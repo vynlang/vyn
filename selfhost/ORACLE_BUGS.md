@@ -85,7 +85,7 @@ B1–B13 là bug template của oracle, port **tái hiện nguyên văn**. Chi t
 | **H19** | A | Borrow-checker có lỗ hổng: ghi qua biến đang borrow, dùng sau destroy, bind ref vào temp **không** bị báo; `checkStore` gần như không tới được ngoài `unsafe`; `unsafe` tắt **mọi** check | `hir_builder.cpp` (borrow/lifetime) | `mir/mir_builder.ivy`: **H10.3** thêm `check_assign_borrow` (gán/`++`/`--`/compound khi đang borrow) và `check_ref_binding` (ref buộc vào temp); gọi từ `ex_assign`, `ex_unary`, `st_decl`; `checkStore` giữ nguyên bypass `unsafe` | `LIFETIME_NOTES.md` §8.7, `H10_NOTES.md` H10.3, `h10_H19_assign_while_borrowed`, `h10_H19_write_forms`, `h10_H19_ref_to_temp`, `h10_H19_use_after_destroy`, `h10_H19_unsafe_escape` |
 | **H20** | A | `--ast` dump **mất thông tin**: in `fn.attrs`/`param.attrs` nhưng **không** in `declaredLifetimes`, `returnLifetime`, `param.lifetime` → native `$a` vô hình | `src/app/main.cpp:331-356` (`dumpAst`) | `selfhost/parsing/astdump` | `LIFETIME_NOTES.md` §8.8 |
 | **H21** | A | Legacy `[[ivy::lt_ret(x)]]` **thắng** native `$a`, dù comment trong code nói ngược lại. Tái hiện **code**, không tái hiện comment | `hir_builder.cpp:244` | `hir_builder.ivy` | `LIFETIME_NOTES.md` §8.9, §4.2 |
-| **H22** | A | Em dash (U+2014) trong output là **mojibake**: viết em dash thật vào `.ivy`, toolchain tái hiện đúng byte của oracle | `src/**` (encode output) | `selfhost/parsing/*` | `LIFETIME_NOTES.md` §8.10, §3.4 |
+| **H22** | A | Em dash (U+2014) trong output là **mojibake**: viết em dash thật vào `.ivy`, toolchain tái hiện đúng byte của oracle | `src/**` (encode output) | `selfhost/codegen/emitter.ivy` (decode/escape): **H10.7** giữ raw UTF-8 ở cả diagnostic lẫn `@.str.N` (`\E2\80\94`); fixture `h10_H22_em_dash` kiểm tra stdout qua link/run | `LIFETIME_NOTES.md` §8.10, §3.4, §6; `H10_NOTES.md` H10.7 |
 | **H23** | A | `consteval` **không** có runtime representation → bị bỏ qua ở cả vòng declare lẫn definition | `codegen.cpp:2674`, `:2695` | `selfhost/codegen/emitter.ivy` (`is_consteval`) | `H82_NOTES.md` §2 |
 | **H24** | A | `move(x)` chỉ là pass-through khi callee **không** có MIR entry; overload `move` do người dùng định nghĩa vẫn là call thật | `codegen.cpp:1539` | `emitter.ivy` (`lower_call`) | `H82_NOTES.md` §2 |
 | **H25** | A | `sizeof(<biểu thức>)` và `switch` trên `enum` bị oracle **từ chối** (không phải parse error mà là lỗi tầng sau) | `src/hir/**` | `selfhost/hir/hir_builder.ivy` | `PLAN.md` H5.1 (L720-721) |
@@ -103,21 +103,21 @@ B1–B13 là bug template của oracle, port **tái hiện nguyên văn**. Chi t
 | **C3** | A | `new T(args)` chỉ **store `args[0]`** (bỏ các arg còn lại) rồi coi là `T` | `codegen.cpp` (`lowerExpr` New) | `emitter.ivy` `lower_new` ≈L4141, store ≈L4160 | `H62_NOTES.md`; fixture `143_new_multiarg`, `152_new_struct_i8` |
 | **C4** | A | `break`/`continue`/`nextcase` viết trong `if` lồng **không** chạy dtor của loop body — chỉ dtor của scope **trong cùng** | `hir_builder.cpp` (`dtorStacks_.back()`) | `hir_builder.ivy` `wrap_scope_dtors`: **H10.2** theo dõi `jscope_`/`nscope_` và destroy mọi scope tới đích của jump | `H62_NOTES.md`, `H10_NOTES.md` H10.2, `h10_C4_break_nested` |
 | **C5** | A | **Global trùng lặp**: `io::print("hi")` sinh **hai** `@.str.N` (`@.str.0` từ pre-pass, `@.str.1` từ segment) vì hai map key khác nhau (`"1:"+bytes` vs raw bytes) | `codegen.cpp` (`stringList_`, `collectExpr` vs `internCString`) | `emitter.ivy` ≈L4015 (`pm_*`/`sm_*`), ≈L1093 | `H62_NOTES.md` §20 |
-| **C6** | A | Quirk format IR: empty struct in `{  }` (hai dấu cách), có dòng trống, struct **không dùng** vẫn được in | `codegen.cpp` (struct/global emission) | `emitter.ivy` | `H62_NOTES.md` §28.5 |
+| **C6** | A | Quirk format IR: empty struct in `{  }` (hai dấu cách), có dòng trống, struct **không dùng** vẫn được in | `codegen.cpp` (struct/global emission) | `emitter.ivy` `emit_struct_defs`: **H10.7** in `{}` cho struct rỗng và chỉ in struct được type trong thân hàm/chữ ký dùng tới (đóng closure qua field); fixture `h10_C6_unused_struct` | `H62_NOTES.md` §28.5, `H10_NOTES.md` H10.7 |
 | **C7** | A | 7 fixture mà `ivy -c` **từ chối IR do chính nó sinh ra**; port phải fail với stderr **byte-identical** | `codegen.cpp` (LLVM parse/verify) | `selfhost/codegen/objdrive.ivy` | `H63_NOTES.md` §7: `103_print_ref`, `104_print_ref_float`, `137_new_struct`, `143_new_multiarg`, `152_new_struct_i8`, `186_ivy_print_explicit`, `190_ivy_print_decl_order` |
 | **C8** | A | `nullptr` literal (không có `_t`) rơi vào nhánh base lạ → **`i8`**, không phải `ptr` (`auto a = nullptr` cấp `i8`) | `codegen.cpp:227`, `:239` | `emitter.ivy` ≈L1280 (`llvm_type`) | `H82_NOTES.md` §2 |
 | **C9** | A | `is_fp_ir` xét theo **spelling base**, không theo type thật | `codegen.cpp` (`isFpIr`) | `emitter.ivy` | `H82_NOTES.md` §2 |
 | **C10** | A | `msvcMangleType` **không có nhánh array** → array mangle như element type (`int32_t[4]` → `H`) | `codegen.cpp` (`msvcMangleType`) | `emitter.ivy` ≈L1939 (`emit_mangle_type`) | `H82_NOTES.md` §2 |
 | **C11** | A | Symbol chưa resolve dùng mangling fallback `?<name>@@YHX@Z` | `codegen.cpp` (`msvcMangleFunction`) | `emitter.ivy` | `H82_NOTES.md` §2 |
 | **C12** | A | `emit()` **tiếp tục** sau lỗi (không dừng module) | `codegen.cpp` (`emit`) | `emitter.ivy` | `H82_NOTES.md` §2 |
-| **C13** | A | Có trường hợp emit `br label %` với **label rỗng** | `codegen.cpp` | `emitter.ivy` | `H82_NOTES.md` §2 |
-| **C14** | A | `-0.0` **giữ dấu** (`std::to_string(-0.0)` = `"-0.000000"`; `-0.0 < 0.0` là false nên phải tự dò dấu) | `codegen.cpp` (float literal) | `emitter.ivy` ≈L1701 | `H82_NOTES.md` §2 |
+| **C13** | A | Có trường hợp emit `br label %` với **label rỗng** | `codegen.cpp` | `emitter.ivy` + `mir_builder.ivy`: **H10.7** `continue` trong switch nhắm loop ngoài (`loop_continue_target`), emitter bỏ nhánh có target âm; fixture `h10_C13_switch_continue` | `H82_NOTES.md` §2, `H10_NOTES.md` H10.7 |
+| **C14** | A | `-0.0` **giữ dấu** (`std::to_string(-0.0)` = `"-0.000000"`; `-0.0 < 0.0` là false nên phải tự dò dấu) | `codegen.cpp` (float literal) | `emitter.ivy` `emit_double_lit`: **H10.7** chuẩn hoá `-0.0` thành `0.000000`; fixture `h10_C14_negative_zero` | `H82_NOTES.md` §2, `H10_NOTES.md` H10.7 |
 | **C15** | A | Biểu thức **không assignable** rơi xuống `lowerLValue` → in `expression is not assignable [nodeIdx=… type.base=… isRef=…]` rồi lower thành literal `null` (D1-debug fallthrough) | `codegen.cpp:1106-1116` | `emitter.ivy` `not_assignable_msg` ≈L584 | `H62_NOTES.md` |
 | **C16** | A | `collectExpr` **không** recurse vào argument của `new` và operand của `delete` → string literal/`io::print` bên trong không được pre-collect, global intern muộn, io runtime không emit | `codegen.cpp` (`collectExpr` New/Delete) | `emitter.ivy` ≈L3738 | `H62_NOTES.md` |
 | **C17** | A | `@__ivy_alloc`/`@__ivy_free` được suppress trùng: chỉ emit một lần dù nhiều `new`/`delete` | `codegen.cpp` (declare emission) | `emitter.ivy` ≈L187 | `H62_NOTES.md` |
 | **C18** | A | Struct local chưa khởi tạo được **zero-init** tại điểm khai báo (không phải ở entry) | `codegen.cpp` (`alloca` hoist) | `emitter.ivy` ≈L4556 | `H62_NOTES.md` |
 | **C19** | B | Record local **còn sống** khi gọi hàm trả record theo giá trị bị codegen làm hỏng khung stack (`setDataLayout("")`) | `codegen.cpp:2763` | `selfhost/codegen/codegen.ivy`: module layout lấy từ TargetMachine **trước** `emit_to_file` (không tái hiện); fixture `h10_C19_record_across_call` (H10.1) | `MIR_NOTES.md` §11.6, `H10_NOTES.md` H10.1 |
-| **C20** | A | Octal escape trong string literal: `"\101"` → byte `0x01`, `"\1"` → `0x00` (bộ đọc bắt đầu từ chữ số mà `switch` đã tiêu thụ) | `codegen.cpp` (`readOctalEscape`) | `emitter.ivy` ≈L633/L657 (`emit_escaped`) | `H62_NOTES.md` §19 |
+| **C20** | A | Octal escape trong string literal: `"\101"` → byte `0x01`, `"\1"` → `0x00` (bộ đọc bắt đầu từ chữ số mà `switch` đã tiêu thụ) | `codegen.cpp` (`readOctalEscape`) | `emitter.ivy` `decode_body`: **H10.7** đọc đủ tối đa 3 chữ số kể cả chữ số đầu (`"\101"` → `A`, `"\1"` → `0x01`); fixture `h10_C20_octal_escape` | `H62_NOTES.md` §19, `H10_NOTES.md` H10.7 |
 
 ### 1.5 Runtime (`lib/ivyrt.c` — port sang Ivy ở H9.1)
 
@@ -380,14 +380,14 @@ Quy tắc:
 
 | File port | ID liên quan |
 |---|---|
-| `selfhost/parsing/lexer.ivy` | P1, H22 |
+| `selfhost/parsing/lexer.ivy` | P1 |
 | `selfhost/parsing/parser.ivy` | P1–P5, P7, B-P5 |
 | `selfhost/parsing/preprocessor.ivy` | P5 |
 | `selfhost/parsing/module_io.ivy` | M1, M2 |
 | `selfhost/hir/hir_builder.ivy` | T1–T13, H15–H18, H21, H23, H25, H26, C4 |
-| `selfhost/mir/mir_builder.ivy` | H14, H19 |
+| `selfhost/mir/mir_builder.ivy` | H14, H19, C13 |
 | `selfhost/mir/interpreter.ivy` | I1 |
-| `selfhost/codegen/emitter.ivy` | C1–C20, H23, H24, H29 |
+| `selfhost/codegen/emitter.ivy` | C1–C20, H22, H23, H24, H29 |
 | `selfhost/codegen/objdrive.ivy` | C7 |
 | `selfhost/codegen/codegen.ivy` | M3, H29 |
 | `lib/ivyrt.c` (→ `std/rt.ivy` ở H9.1) | R1–R3 |

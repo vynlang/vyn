@@ -1120,3 +1120,4 @@ selfhost/corpus/pp/predef/undef_line.ivy:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/mir/lifetime/h10_H19_write_forms.ivy 0 0
 @@ selfhost/corpus/mir/lifetime/h10_H19_unsafe_escape.ivy 0 0
 @@ selfhost/corpus/mir/lifetime/h10_H19_use_after_destroy.ivy 0 0
+@@ selfhost/corpus/interp/h10_I1_selfedge.ivy 0 0

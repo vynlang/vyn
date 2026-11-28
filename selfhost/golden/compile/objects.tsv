@@ -1061,3 +1061,4 @@ selfhost/corpus/mir/lifetime/h10_H19_ref_to_temp.ivy	-	0	-	0
 selfhost/corpus/mir/lifetime/h10_H19_write_forms.ivy	-	0	-	0
 selfhost/corpus/mir/lifetime/h10_H19_unsafe_escape.ivy	FA7D2339BC18A9930A99C8B051D8C2E3B0E64E9AFB0AA4A1682A9DFFDC7D97A9	580	-	0
 selfhost/corpus/mir/lifetime/h10_H19_use_after_destroy.ivy	-	0	-	0
+selfhost/corpus/interp/h10_I1_selfedge.ivy	1D1560AED123CF148C2B16E0540F89F9E6522876F2A90D6D6FA0706ED9567513	1167	-	0

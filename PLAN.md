@@ -951,6 +951,24 @@ Ivy-only), H9.9 (`src/**` đã xoá) xong; không còn gate nào so với oracle
   -Golden` → 12476 checks / 0 failures (1063 fixture), self-link SHA
   `9AAE83B0…717703` (27 141 120 B); `check_repro.ps1` PASS (83 artifacts).
 
+**H10.16 — Interpreter CFG self-edge (I1) — ✅ (2026-11-28)**
+
+- **I1**: `mir/interpreter.ivy` `run_function` (nhánh `marker >= 0`) chạy lại
+  block từ instruction **đầu** (`inst = first`) thay vì instruction thứ hai
+  (`u->insts[first].next`), bỏ bug-compat của oracle `execBlock`
+  (`interpreter.cpp:162-171`). Không thêm cap/timeout: self-jump đúng nghĩa là
+  vòng lặp vô hạn.
+- Fixture shape `selfhost/corpus/interp/h10_I1_selfedge.ivy`: `nextcase` về
+  chính clause tạo self-edge `[i = i + 1; x = 10/(i-2); jump self; jump exit]`,
+  nhưng `main` không chọn clause đó nên `--run` kết thúc.
+- Bằng chứng hành vi `selfhost/mir/selfedgeprobe.ivy`: dựng tay MIR mà frontend
+  không sinh được (`[store; condbranch (i<3) -> self; exit]`); stage1 trước fix
+  treo, sau fix `main` trả `3` (probe exit 0).
+- Golden: 1 fixture × 10 mode (12 record), provenance `expected:H10.16`;
+  không record cũ nào đổi. `build.ps1 -SelfLink -Golden` → 12489 checks /
+  0 failures (1064 fixture), self-link SHA `951EAF74…9679A` (27 141 120 B);
+  `check_repro.ps1` PASS (83 artifacts). Chi tiết ở
+  `selfhost/app/H10_NOTES.md` H10.16.
 **Bảng kế hoạch**
 
 | Mục | ID | Nội dung sửa | Port chính | Fixture / golden ảnh hưởng |
@@ -970,7 +988,7 @@ Ivy-only), H9.9 (`src/**` đã xoá) xong; không còn gate nào so với oracle
 | H10.13 | T3, T4, T7, T8, T9 | Template layout/args pass 2: `sizeof`/`alignof` template-id trả 4 (T3); specialization mất base (T4); arg thừa im lặng (T7); template trùng tên last-wins (T8); `Box<T>` không resolve (T9) | `hir/hir_builder.ivy` | p48/p36/p49/p11/p80/p53/p60 |
 | H10.14 | T10, T12, T13 | Pack/concept/non-type pass 3: pack expansion trong call (T10); concept không tồn tại coi là thỏa (T12); non-type template param không bind (T13) | `hir/hir_builder.ivy` | p85/p21/p71/t03 |
 | H10.15 | M1, M2 | `.ivm` escape: return type free function không escape (M1); `serializeType` escape cả tên gốc (M2) → thống nhất format module interface | `parsing/module_io.ivy` | toàn bộ `.ivm` golden của module có type dấu cách (`codegen`) |
-| H10.16 | I1 | Interpreter: CFG self-edge chạy lại từ instruction thứ hai (I1) → quay về đầu block | `mir/interpreter.ivy` | `--run` fixtures có self-edge; `interp` golden |
+| H10.16 | I1 | Interpreter: CFG self-edge chạy lại từ instruction thứ hai (I1) → quay về đầu block | `mir/interpreter.ivy` | `corpus/interp/h10_I1_selfedge` (shape, `--run`) + `mir/selfedgeprobe.ivy` (MIR dựng tay, hành vi); `interp` golden |
 | H10.17 | H27, B-P5, B-R2 | Audit bug **không** tái hiện / ngoại lệ: giữ `exceptions.txt` (H27) hoặc thu hẹp nếu port đã xử lý; xác nhận B-P5/B-R2 vẫn là deviation có chủ ý; ghi lý do | `golden/exceptions.txt`, docs | `156/157/160`, fixtures lifetime/template tương ứng |
 | H10.18 | — | **Audit cuối**: rà toàn bộ ID trong `ORACLE_BUGS.md` (mọi A phải `fixed` hoặc `accepted` kèm lý do; **M3** đã sửa bằng `--self-link` ở H9.4 nên chỉ cần xác nhận, không phải bug-compat); chạy `check_repro.ps1`; cập nhật README/PLAN/H10_NOTES; tag phát hành `0.6.0` **(chỉ khi user yêu cầu)** | — | full gate + CI |
 

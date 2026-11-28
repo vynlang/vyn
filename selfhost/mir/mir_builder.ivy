@@ -96,6 +96,23 @@ export struct MirBuilder {
     long* sc_start_;     // the scope stack
     long scs_n_;
     long scs_cap_;
+    // H10.4 (C1): the lexical scope interval of every instruction.  The
+    // interval ids come from a monotone counter: a scope's start id is
+    // assigned on push and its end id on pop, so a nested scope's interval is
+    // strictly inside its parent's and sibling intervals are disjoint.
+    // `smeta_` is the open-scope stack: two longs per scope (start id, first
+    // instruction index), used to stamp the end id on pop.
+    long scope_next_;
+    long scope_lo_;
+    long* smeta_;
+    long smeta_n_;
+    long smeta_cap_;
+    // H10.4 (C1): symbol-pool index -> alloca instruction index.  Every Ident
+    // carries the symbol index it was lexically bound to (in `flag`), so the
+    // mapper can name the exact alloca even when the name is shadowed; -1
+    // marks a symbol with no alloca (parameters, globals).
+    long* sym_inst_;
+    long sym_cap_;
 
     // The lifetimes of the parameters of the current function.
     long* pm_name_;      // (long) const char* - the parameter names
@@ -281,6 +298,10 @@ export struct MirBuilder {
         s.next = -1;
         s.line = 0;
         s.col = 0;
+        // H10.4 (C1): the interval is filled by `emit`; -1 means "not
+        // stamped yet" and cannot contain any use.
+        s.scope_lo = 0;
+        s.scope_hi = -1;
         return s;
     }
 
@@ -328,11 +349,11 @@ export struct MirBuilder {
         this.mu.ex_cap = ncap;
     }
 
-    // Grow the instruction pool (the element size is 136 bytes).
+    // Grow the instruction pool (the element size is 152 bytes).
     void grow_insts() {
         long ncap = this.mu.in_cap * 2 + 256;
         unsafe {
-            MInst* p = (MInst*) __ivy_alloc(ncap * 136);
+            MInst* p = (MInst*) __ivy_alloc(ncap * 152);
             long i = 0;
             while (i < this.mu.in_n) {
                 p[i] = this.mu.insts[i];
@@ -610,7 +631,7 @@ export struct MirBuilder {
 
             long nin = u.st_n * 3 + 256;
             this.mu.in_cap = nin;
-            this.mu.insts = (MInst*) __ivy_alloc(nin * 136);
+            this.mu.insts = (MInst*) __ivy_alloc(nin * 152);
             this.mu.in_n = 0;
 
             long nbl = u.st_n * 2 + 64;
@@ -677,6 +698,22 @@ export struct MirBuilder {
             this.scs_cap_ = u.st_n + 64;
             this.sc_start_ = (long*) __ivy_alloc(this.scs_cap_ * 8);
             this.scs_n_ = 0;
+            // H10.4 (C1): the open-scope stack (start id, first instruction).
+            this.smeta_cap_ = u.st_n + 64;
+            this.smeta_ = (long*) __ivy_alloc(this.smeta_cap_ * 16);
+            this.smeta_n_ = 0;
+            this.scope_next_ = 0;
+            this.scope_lo_ = -1;
+            // H10.4 (C1): the symbol -> alloca map.  One slot per HIR statement
+            // is a safe upper bound (every symbol is declared by a statement or
+            // is a parameter); -1 means "no alloca".
+            this.sym_cap_ = u.st_n + 64;
+            this.sym_inst_ = (long*) __ivy_alloc(this.sym_cap_ * 8);
+            long dci = 0;
+            while (dci < this.sym_cap_) {
+                this.sym_inst_[dci] = -1;
+                dci = dci + 1;
+            }
 
             this.pm_cap_ = u.p_n + 16;
             this.pm_name_ = (long*) __ivy_alloc(this.pm_cap_ * 8);
@@ -769,6 +806,8 @@ export struct MirBuilder {
             __ivy_free(this.sc_lt_);
             __ivy_free(this.sc_ltn_);
             __ivy_free(this.sc_start_);
+            __ivy_free(this.smeta_);
+            __ivy_free(this.sym_inst_);
             __ivy_free(this.pm_name_);
             __ivy_free(this.pm_lt_);
             __ivy_free(this.pm_ltn_);
@@ -854,6 +893,31 @@ export struct MirBuilder {
             this.sc_start_[this.scs_n_] = this.sc_n_;
         }
         this.scs_n_ = this.scs_n_ + 1;
+        // H10.4 (C1): open a lexical scope interval.  The end id is assigned
+        // by pop_scope; the instruction index records where to start stamping
+        // it (instructions emitted inside this scope are contiguous).
+        if (this.smeta_n_ >= this.smeta_cap_) {
+            long mcap = this.smeta_cap_ * 2 + 64;
+            unsafe {
+                long* m = (long*) __ivy_alloc(mcap * 16);
+                long k = 0;
+                while (k < this.smeta_n_ * 2) {
+                    m[k] = this.smeta_[k];
+                    k = k + 1;
+                }
+                __ivy_free(this.smeta_);
+                this.smeta_ = m;
+            }
+            this.smeta_cap_ = mcap;
+        }
+        long slo = this.scope_next_;
+        this.scope_next_ = slo + 1;
+        unsafe {
+            this.smeta_[this.smeta_n_ * 2] = slo;
+            this.smeta_[this.smeta_n_ * 2 + 1] = this.mu.in_n;
+        }
+        this.smeta_n_ = this.smeta_n_ + 1;
+        this.scope_lo_ = slo;
         // The borrow and move scopes are pushed in lockstep with the lifetime
         // scope: the oracle does the same at every push site (compound, for
         // and the function body).
@@ -899,6 +963,36 @@ export struct MirBuilder {
     void pop_scope() {
         if (this.scs_n_ <= 0) {
             return;
+        }
+        // H10.4 (C1): close the lexical scope interval.  Stamp the end id on
+        // every instruction emitted inside this scope; instructions of nested
+        // scopes carry a different start id and were stamped by their own pop.
+        if (this.smeta_n_ > 0) {
+            long slo = 0;
+            long ist = 0;
+            unsafe {
+                slo = this.smeta_[(this.smeta_n_ - 1) * 2];
+                ist = this.smeta_[(this.smeta_n_ - 1) * 2 + 1];
+            }
+            long shi = this.scope_next_;
+            this.scope_next_ = shi + 1;
+            long k = ist;
+            while (k < this.mu.in_n) {
+                unsafe {
+                    if (this.mu.insts[k].scope_lo == slo) {
+                        this.mu.insts[k].scope_hi = shi;
+                    }
+                }
+                k = k + 1;
+            }
+            this.smeta_n_ = this.smeta_n_ - 1;
+            if (this.smeta_n_ > 0) {
+                unsafe {
+                    this.scope_lo_ = this.smeta_[(this.smeta_n_ - 1) * 2];
+                }
+            } else {
+                this.scope_lo_ = -1;
+            }
         }
         // The oracle's pop order: the lifetime scope, the borrower release,
         // then the move-state scope.
@@ -1649,6 +1743,8 @@ export struct MirBuilder {
         long i = this.add_inst(kind);
         unsafe {
             this.mu.insts[i].in_unsafe = this.unsafe_depth_ > 0 ? 1 : 0;
+            this.mu.insts[i].scope_lo = this.scope_lo_;
+            this.mu.insts[i].scope_hi = -1;
             long b = this.cur_blk_;
             if (this.mu.blocks[b].first < 0) {
                 this.mu.blocks[b].first = i;
@@ -1956,6 +2052,17 @@ export struct MirBuilder {
             this.mu.exprs[i].type = this.ep[idx].type;
             this.mu.exprs[i].line = this.ep[idx].line;
             this.mu.exprs[i].col = this.ep[idx].col;
+            // H10.4 (C1): an Ident carries the symbol index it was lexically
+            // bound to (+1, 0 = unbound).  Translate it to the symbol's alloca
+            // instruction index (also +1) so the emitter names the exact
+            // declaration instead of the oracle's last-wins lookup.
+            long hint = this.ep[idx].flag;
+            if (hint > 0) {
+                long sym = hint - 1;
+                if (sym >= 0 && sym < this.sym_cap_ && this.sym_inst_[sym] >= 0) {
+                    this.mu.exprs[i].flag = this.sym_inst_[sym] + 1;
+                }
+            }
             // The lifetime is the one of the variable.
             this.lookup(this.ep[idx].sval);
             this.mu.exprs[i].lt = this.lt_kind_;
@@ -2565,6 +2672,12 @@ export struct MirBuilder {
         unsafe {
             this.mu.insts[inst].var = this.sp[idx].sval;
             this.mu.insts[inst].type = this.sp[idx].type;
+            // H10.4 (C1): remember where this declaration's alloca landed so an
+            // Ident lexically bound to the symbol can name it exactly.
+            long sym = this.sp[idx].sym;
+            if (sym >= 0 && sym < this.sym_cap_) {
+                this.sym_inst_[sym] = inst;
+            }
         }
         if (init >= 0) {
             long ii = this.build_expr(init);
@@ -3368,6 +3481,19 @@ export struct MirBuilder {
         this.pm_n_ = 0;
         this.sc_n_ = 0;
         this.scs_n_ = 0;
+        // H10.4 (C1): every function restarts the scope-interval numbering.
+        this.scope_next_ = 0;
+        this.scope_lo_ = -1;
+        this.smeta_n_ = 0;
+        // H10.4 (C1): symbol ids restart with the function's symbol table, so
+        // the symbol -> alloca map is cleared here as well.
+        long sci = 0;
+        while (sci < this.sym_cap_) {
+            unsafe {
+                this.sym_inst_[sci] = -1;
+            }
+            sci = sci + 1;
+        }
         this.bs_n_ = 0;
         this.bsc_n_ = 0;
         this.ar_n_ = 0;

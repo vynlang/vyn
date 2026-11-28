@@ -154,8 +154,23 @@ export struct Emitter {
     // parameter's slot holds the address of the referenced object, so the
     // variable table must remember which slots are references.
     void* vrefs_;
+    // H10.4 (C1): the lexical scope interval and the declaring instruction of
+    // every table entry.  `vids_` is -1 for a parameter (visible everywhere in
+    // the function) and the alloca's instruction index otherwise, so a use
+    // only sees a declaration that precedes it.
+    void* vlos_;
+    void* vhis_;
+    void* vids_;
     long vn_;
     long vcap_;
+    // H10.4 (C1): the scope interval and index of the instruction currently
+    // lowered; `find_var` resolves names against it.  A parameter's interval
+    // is [-1, 2147483647] (i.e. "everywhere"): the upper bound must fit in the
+    // i32 literal the emitter produces, and the scope ids of one function are
+    // far below it.
+    long cur_scope_lo_;
+    long cur_scope_hi_;
+    long cur_inst_;
     // Per-call argument scratch: `arg_vals_` holds VRef records (40 bytes
     // each) and `arg_tys_` holds the final LLVM type string of every
     // argument.  `arg_sp_` is a stack pointer so a nested call used as an
@@ -288,6 +303,9 @@ export struct Emitter {
         this.suppress_ref_load_ = 0;
         this.vn_ = 0;
         this.vcap_ = 4096;
+        this.cur_scope_lo_ = -1;
+        this.cur_scope_hi_ = 2147483647;
+        this.cur_inst_ = -1;
         this.arg_cap_ = 256;
         this.arg_sp_ = 0;
         this.uses_io_print_ = 0;
@@ -317,6 +335,9 @@ export struct Emitter {
             this.vnames_ = __ivy_alloc((unsigned long long) this.vcap_ * 8);
             this.vnums_ = __ivy_alloc((unsigned long long) this.vcap_ * 8);
             this.vrefs_ = __ivy_alloc((unsigned long long) this.vcap_ * 8);
+            this.vlos_ = __ivy_alloc((unsigned long long) this.vcap_ * 8);
+            this.vhis_ = __ivy_alloc((unsigned long long) this.vcap_ * 8);
+            this.vids_ = __ivy_alloc((unsigned long long) this.vcap_ * 8);
             this.arg_vals_ = __ivy_alloc((unsigned long long) this.arg_cap_ * 40);
             this.arg_tys_ = __ivy_alloc((unsigned long long) this.arg_cap_ * 8);
             this.str_bytes_ = __ivy_alloc((unsigned long long) this.str_cap_ * 8);
@@ -341,6 +362,9 @@ export struct Emitter {
             __ivy_free(this.vnames_);
             __ivy_free(this.vnums_);
             __ivy_free(this.vrefs_);
+            __ivy_free(this.vlos_);
+            __ivy_free(this.vhis_);
+            __ivy_free(this.vids_);
             __ivy_free(this.arg_vals_);
             __ivy_free(this.arg_tys_);
             __ivy_free(this.str_bytes_);
@@ -1106,7 +1130,11 @@ export struct Emitter {
         this.vn_ = 0;
     }
 
-    void add_var(const char* name, long slot, long is_ref) {
+    // H10.4 (C1): record a table entry together with its lexical scope
+    // interval and its declaring instruction.  A parameter passes `did = -1`
+    // and the whole-function interval, so it is visible everywhere.
+    void add_var(const char* name, long slot, long is_ref, long lo, long hi,
+                 long did) {
         if (this.vn_ >= this.vcap_) {
             this.fail(0, 0, "too many variables for the H6.2a variable table");
             return;
@@ -1118,21 +1146,83 @@ export struct Emitter {
             long* names = (long*) this.vnames_;
             long* nums = (long*) this.vnums_;
             long* refs = (long*) this.vrefs_;
+            long* los = (long*) this.vlos_;
+            long* his = (long*) this.vhis_;
+            long* ids = (long*) this.vids_;
             names[this.vn_] = (long) name;
             nums[this.vn_] = slot;
             refs[this.vn_] = is_ref;
+            los[this.vn_] = lo;
+            his[this.vn_] = hi;
+            ids[this.vn_] = did;
         }
         this.vn_ = this.vn_ + 1;
     }
 
+    // H10.4 (C1): the innermost declaration of `name` that is visible at the
+    // current instruction.  Scanning backwards returns the last declaration
+    // before the use; the interval test rejects a declaration from a scope
+    // that does not lexically enclose the use (a sibling, or a scope that has
+    // already ended), and `did` rejects a declaration that follows the use.
+    // `allow_self` lets an alloca instruction find its own slot.
+    long find_var_entry(const char* name, long allow_self) {
+        long i = this.vn_ - 1;
+        unsafe {
+            long* names = (long*) this.vnames_;
+            long* los = (long*) this.vlos_;
+            long* his = (long*) this.vhis_;
+            long* ids = (long*) this.vids_;
+            while (i >= 0) {
+                const char* nm = reinterpret_cast<const char*>(names[i]);
+                if (this.streq(nm, name)) {
+                    long dlo = los[i];
+                    long dhi = his[i];
+                    long did = ids[i];
+                    if (dlo <= this.cur_scope_lo_ &&
+                        this.cur_scope_hi_ <= dhi) {
+                        if (did < 0) {
+                            return i;
+                        }
+                        if (allow_self != 0) {
+                            if (did <= this.cur_inst_) {
+                                return i;
+                            }
+                        } else if (did < this.cur_inst_) {
+                            return i;
+                        }
+                    }
+                }
+                i = i - 1;
+            }
+        }
+        return -1;
+    }
+
     long find_var(const char* name) {
+        long i = this.find_var_entry(name, 0);
+        if (i < 0) {
+            return -1;
+        }
+        unsafe {
+            long* nums = (long*) this.vnums_;
+            return nums[i];
+        }
+        return -1;
+    }
+
+    // H10.4 (C1): the table entry that was declared by instruction `did`.
+    // A synthesized dtor call sits outside its declaration's lexical scope, so
+    // the MIR ident carries the declaration's alloca index in `flag` and this
+    // lookup bypasses the interval test.
+    long find_var_at(const char* name, long did) {
         long i = this.vn_ - 1;
         unsafe {
             long* names = (long*) this.vnames_;
             long* nums = (long*) this.vnums_;
+            long* ids = (long*) this.vids_;
             while (i >= 0) {
                 const char* nm = reinterpret_cast<const char*>(names[i]);
-                if (this.streq(nm, name)) {
+                if (ids[i] == did && this.streq(nm, name)) {
                     return nums[i];
                 }
                 i = i - 1;
@@ -1141,20 +1231,63 @@ export struct Emitter {
         return -1;
     }
 
+    // H10.4 (C1): resolve an Ident, honouring its bound declaration when the
+    // MIR attached one (flag = alloca index + 1, 0 = none).
+    long find_var_hint(const char* name, long hint) {
+        if (hint > 0) {
+            long slot = this.find_var_at(name, hint - 1);
+            if (slot >= 0) {
+                return slot;
+            }
+        }
+        return this.find_var(name);
+    }
+
+    // H10.4 (C1): the reference flag of the Ident's bound declaration.
+    long is_ref_var_hint(const char* name, long hint) {
+        if (hint > 0) {
+            long i = this.vn_ - 1;
+            unsafe {
+                long* names = (long*) this.vnames_;
+                long* ids = (long*) this.vids_;
+                long* refs = (long*) this.vrefs_;
+                while (i >= 0) {
+                    const char* nm = reinterpret_cast<const char*>(names[i]);
+                    if (ids[i] == (hint - 1) && this.streq(nm, name)) {
+                        return refs[i];
+                    }
+                    i = i - 1;
+                }
+            }
+        }
+        return this.is_ref_var(name);
+    }
+
+    // H10.4 (C1): the slot of the declaration made by the instruction being
+    // lowered (an `Alloca`), which `find_var` would reject as "not before the
+    // use".
+    long find_var_own(const char* name) {
+        long i = this.find_var_entry(name, 1);
+        if (i < 0) {
+            return -1;
+        }
+        unsafe {
+            long* nums = (long*) this.vnums_;
+            return nums[i];
+        }
+        return -1;
+    }
+
     // H6.2h: mirror of the oracle's `varIsRef_` lookup.  Returns 1 when the
     // variable's alloca holds an address (reference parameter).
     long is_ref_var(const char* name) {
-        long i = this.vn_ - 1;
+        long i = this.find_var_entry(name, 0);
+        if (i < 0) {
+            return 0;
+        }
         unsafe {
-            long* names = (long*) this.vnames_;
             long* refs = (long*) this.vrefs_;
-            while (i >= 0) {
-                const char* nm = reinterpret_cast<const char*>(names[i]);
-                if (this.streq(nm, name)) {
-                    return refs[i];
-                }
-                i = i - 1;
-            }
+            return refs[i];
         }
         return 0;
     }
@@ -2371,7 +2504,7 @@ export struct Emitter {
     // --- expression lowering ---------------------------------------------
 
     VRef lower_ident(MExpr e) {
-        long slot = this.find_var(e.sval);
+        long slot = this.find_var_hint(e.sval, e.flag);
         if (slot < 0) {
             this.fail(e.line, e.col, "internal: identifier is not in the variable table");
             return this.imm(0);
@@ -2425,7 +2558,7 @@ export struct Emitter {
             this.fail(line, col, "array decay is out of scope for H6.2d");
             return -1;
         }
-        long slot = this.find_var(base.sval);
+        long slot = this.find_var_hint(base.sval, base.flag);
         if (slot < 0) {
             this.fail(line, col, "internal: array base is not in the variable table");
         }
@@ -2437,14 +2570,14 @@ export struct Emitter {
     // the GEP, and returns the element address.  The oracle allocates the GEP
     // temporary BEFORE the bounds-check temporaries but emits it after the
     // ok-block label; that ordering fixes the `%tmp.N` numbering.
-    // H8.1: `as_lvalue` selects the oracle branch, because the two disagree on
-    // the GEP element type of a pointer index:
-    //   * lowerLValue (codegen.cpp:1060) uses `llvmElemType(e.type)`, i.e. one
-    //     more pointer decay, so `p[i]` with `char** p` yields `i8`;
-    //   * lowerExpr (codegen.cpp:1747) uses `llvmType(e.type)`, so reading
-    //     `p[i]` yields `ptr`.
-    // Both must be mirrored byte for byte.
-    VRef lower_index_addr(MExpr e, long as_lvalue) {
+    // H10.4 (H29): both the read and the write branch use `llvmType(e.type)`.
+    // The oracle's lowerLValue (codegen.cpp:1060) instead used
+    // `llvmElemType(e.type)`, which drops one pointer level, so `p[i]` with
+    // `char** p` produced `getelementptr i8, ptr %p, i64 i` — an unscaled
+    // byte offset — while the matching read produced a `ptr` GEP.  That is
+    // oracle bug H29; the port no longer reproduces it (the workaround in
+    // codegen.ivy/pipeline.ivy is gone).
+    VRef lower_index_addr(MExpr e) {
         MExpr base;
         MExpr ix;
         unsafe {
@@ -2478,14 +2611,10 @@ export struct Emitter {
                 this.nl();
                 return gep;
             }
-            // H6.2p: pointer indexing (CodeGen::lowerExpr Index / lowerLValue
-            // Index, pointer base).  No bounds check; the GEP element type
-            // depends on the branch: `llvmElemType(resultType)` for an
-            // lvalue, `llvmType(resultType)` for a read.
+            // H6.2p: pointer indexing (CodeGen::lowerExpr Index, pointer
+            // base).  No bounds check.  H10.4 (H29): the GEP element type is
+            // the indexed element type in both branches.
             const char* elem_ty = this.llvm_type(e.type, 0);
-            if (as_lvalue != 0) {
-                elem_ty = this.llvm_elem_type(e.type);
-            }
             VRef bv = this.lower_expr(e.a);
             this.emit_val(gep);
             this.ps(" = getelementptr ");
@@ -2567,7 +2696,7 @@ export struct Emitter {
                 opnd = this.mu->exprs[e.a];
             }
             if (opnd.kind == 6) {
-                long slot = this.find_var(opnd.sval);
+                long slot = this.find_var_hint(opnd.sval, opnd.flag);
                 if (slot < 0) {
                     this.fail(e.line, e.col,
                               "internal: address-of is not in the variable table");
@@ -4316,7 +4445,7 @@ export struct Emitter {
         }
         if (e.kind == 12) {
             // Index as an rvalue: address + load of the element type.
-            VRef gep = this.lower_index_addr(e, 0);
+            VRef gep = this.lower_index_addr(e);
             if (gep.kind == 0) {
                 return gep;
             }
@@ -4387,12 +4516,12 @@ export struct Emitter {
             e = this.mu->exprs[idx];
         }
         if (e.kind == 6) {
-            long slot = this.find_var(e.sval);
+            long slot = this.find_var_hint(e.sval, e.flag);
             if (slot < 0) {
                 this.fail(e.line, e.col, "internal: lvalue is not in the variable table");
                 return this.imm(0);
             }
-            if (this.is_ref_var(e.sval) != 0) {
+            if (this.is_ref_var_hint(e.sval, e.flag) != 0) {
                 // H6.2h: a reference variable's slot holds the address of the
                 // referenced object (CodeGen::lowerLValue's IdentRef case).
                 // H6.2s: the expression type is NOT consulted — a value
@@ -4458,7 +4587,7 @@ export struct Emitter {
             return slot;
         }
         if (e.kind == 12) {
-            return this.lower_index_addr(e, 1);
+            return this.lower_index_addr(e);
         }
         if (e.kind == 13) {
             return this.lower_member_addr(e, 0);
@@ -4516,7 +4645,7 @@ export struct Emitter {
         if (inst.kind == 0) {
             // Alloca: the slot itself was hoisted to the entry block; only
             // the initializer store runs here (mirror of lowerInst).
-            long slot = this.find_var(inst.var);
+            long slot = this.find_var_own(inst.var);
             if (slot < 0) {
                 this.fail(inst.line, inst.col, "internal: alloca is not in the variable table");
                 return;
@@ -4731,6 +4860,12 @@ export struct Emitter {
             unsafe {
                 inst = this.mu->insts[i];
             }
+            // H10.4 (C1): name resolution inside this instruction uses its
+            // lexical scope interval and its index (a declaration is visible
+            // only to later instructions).
+            this.cur_inst_ = i;
+            this.cur_scope_lo_ = inst.scope_lo;
+            this.cur_scope_hi_ = inst.scope_hi;
             this.lower_inst(inst);
             last_kind = inst.kind;
             i = inst.next;
@@ -4759,6 +4894,9 @@ export struct Emitter {
         this.ib_ = 0;
         this.cur_in_unsafe_ = 0;
         this.clear_vars();
+        this.cur_scope_lo_ = -1;
+        this.cur_scope_hi_ = 2147483647;
+        this.cur_inst_ = -1;
         this.cur_fi_ = fi;
         this.cur_block_start_ = func.block_start;
         this.cur_block_n_ = func.block_n;
@@ -4820,7 +4958,8 @@ export struct Emitter {
             this.ps(", ptr ");
             this.emit_slot(p.name, slot);
             this.nl();
-            this.add_var(p.name, slot, p.type.is_ref != 0 ? 1 : 0);
+            this.add_var(p.name, slot, p.type.is_ref != 0 ? 1 : 0,
+                         -1, 2147483647, -1);
             i = i + 1;
         }
 
@@ -4849,7 +4988,8 @@ export struct Emitter {
                         this.ps(this.llvm_type(inst.type, 0));
                     }
                     this.nl();
-                    this.add_var(inst.var, slot, inst.type.is_ref != 0 ? 1 : 0);
+                    this.add_var(inst.var, slot, inst.type.is_ref != 0 ? 1 : 0,
+                                 inst.scope_lo, inst.scope_hi, ii);
                 }
                 ii = inst.next;
             }

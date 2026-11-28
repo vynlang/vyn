@@ -1,0 +1,26 @@
+#pragma ivy cnumber
+
+// H10.4 (H29): a store through a `T**` element must scale the index like the
+// matching load.  The oracle's lowerLValue used `llvmElemType` here, so
+// `p[1] = ...` wrote one byte past `p` instead of eight; `*p[1]` then read
+// uninitialized memory.
+
+extern "C" {
+    int printf(const char* fmt, ...);
+    void* __ivy_alloc(unsigned long long n);
+    void __ivy_free(void* p);
+}
+
+int32 main() {
+    unsafe {
+        int32 a = 7;
+        int32 b = 9;
+        int32** p = (int32**)__ivy_alloc(16);
+        p[0] = &a;
+        p[1] = &b;
+        printf("v0 %d\n", *p[0]);
+        printf("v1 %d\n", *p[1]);
+        __ivy_free((void*)p);
+    }
+    return 0;
+}

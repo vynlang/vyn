@@ -836,12 +836,7 @@ export struct Linker {
                 char** nb = (char**) __ivy_alloc((unsigned long long) (ncap * 8));
                 long k = 0;
                 while (k < this.nmod_) {
-                    // H9.4 workaround (oracle bug H29): an assignment through a
-                    // `char**` element is emitted as an unscaled `i8` GEP,
-                    // while the read is a correct `ptr` GEP.  Copy the pointer
-                    // with __ivy_memcpy to avoid the buggy store path.
-                    char* v = this.mods_[k];
-                    __ivy_memcpy((void*) ((char*) nb + (k * 8)), (void*) &v, 8);
+                    nb[k] = this.mods_[k];
                     k = k + 1;
                 }
                 if (this.mods_ != (char**) 0) {
@@ -850,8 +845,9 @@ export struct Linker {
                 this.mods_ = nb;
                 this.capmod_ = ncap;
             }
-            char* pv = (char*) p;
-            __ivy_memcpy((void*) ((char*) this.mods_ + (this.nmod_ * 8)), (void*) &pv, 8);
+            // H10.4 (H29): the write now uses the same scaled pointer GEP as
+            // the read; the H9.4 `__ivy_memcpy` workaround is gone.
+            this.mods_[this.nmod_] = (char*) p;
             this.nmod_ = this.nmod_ + 1;
         }
     }
@@ -866,10 +862,7 @@ export struct Linker {
                 char** nb = (char**) __ivy_alloc((unsigned long long) (ncap * 8));
                 long k = 0;
                 while (k < this.ncpph_) {
-                    // H9.4 workaround (oracle bug H29), same as
-                    // `add_module_object`.
-                    char* v = this.cpph_[k];
-                    __ivy_memcpy((void*) ((char*) nb + (k * 8)), (void*) &v, 8);
+                    nb[k] = this.cpph_[k];
                     k = k + 1;
                 }
                 if (this.cpph_ != (char**) 0) {
@@ -878,8 +871,7 @@ export struct Linker {
                 this.cpph_ = nb;
                 this.capcpph_ = ncap;
             }
-            char* pv = (char*) p;
-            __ivy_memcpy((void*) ((char*) this.cpph_ + (this.ncpph_ * 8)), (void*) &pv, 8);
+            this.cpph_[this.ncpph_] = (char*) p;
             this.ncpph_ = this.ncpph_ + 1;
         }
     }
@@ -892,8 +884,7 @@ export struct Linker {
                 char** nb = (char**) __ivy_alloc((unsigned long long) (ncap * 8));
                 long k = 0;
                 while (k < this.nch_) {
-                    char* v = this.ch_[k];
-                    __ivy_memcpy((void*) ((char*) nb + (k * 8)), (void*) &v, 8);
+                    nb[k] = this.ch_[k];
                     k = k + 1;
                 }
                 if (this.ch_ != (char**) 0) {
@@ -902,8 +893,7 @@ export struct Linker {
                 this.ch_ = nb;
                 this.capch_ = ncap;
             }
-            char* pv = (char*) p;
-            __ivy_memcpy((void*) ((char*) this.ch_ + (this.nch_ * 8)), (void*) &pv, 8);
+            this.ch_[this.nch_] = (char*) p;
             this.nch_ = this.nch_ + 1;
         }
     }
@@ -933,10 +923,7 @@ export struct Linker {
                 char** nb = (char**) __ivy_alloc((unsigned long long) (ncap * 8));
                 long k = 0;
                 while (k < this.nextra_) {
-                    // H9.4 workaround (oracle bug H29), same as
-                    // `add_module_object`.
-                    char* v = this.extra_[k];
-                    __ivy_memcpy((void*) ((char*) nb + (k * 8)), (void*) &v, 8);
+                    nb[k] = this.extra_[k];
                     k = k + 1;
                 }
                 if (this.extra_ != (char**) 0) {
@@ -945,8 +932,7 @@ export struct Linker {
                 this.extra_ = nb;
                 this.capextra_ = ncap;
             }
-            char* fv = (char*) frag;
-            __ivy_memcpy((void*) ((char*) this.extra_ + (this.nextra_ * 8)), (void*) &fv, 8);
+            this.extra_[this.nextra_] = (char*) frag;
             this.nextra_ = this.nextra_ + 1;
         }
     }
@@ -1483,8 +1469,7 @@ export struct Linker {
                     this.code_ = 4;
                     return 4;
                 }
-                char* pv = op;
-                __ivy_memcpy((void*) ((char*) hobj + (nh * 8)), (void*) &pv, 8);
+                hobj[nh] = op;
                 nh = nh + 1;
                 hk = hk + 1;
             }
@@ -1517,8 +1502,7 @@ export struct Linker {
                     this.code_ = 4;
                     return 4;
                 }
-                char* pv = op;
-                __ivy_memcpy((void*) ((char*) hobj + (nh * 8)), (void*) &pv, 8);
+                hobj[nh] = op;
                 nh = nh + 1;
                 hk = hk + 1;
             }

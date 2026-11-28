@@ -11,10 +11,10 @@ knows it) or when a fix must reach the first generation.
 
 | | |
 |---|---|
-| size | 27 130 368 bytes |
-| SHA-256 | `C5DF31991234D0AD4C9637DA882D8C4DEB9C35ECCBD961307056EAA89EF46008` |
-| built from | commit `d8252ba` (H9.4) |
-| built by | `selfhost/app/bootstrap_smoke.ps1 -SelfLink` — the stage 1 compiler that the oracle built from `src/**` |
+| size | 27 164 160 bytes |
+| SHA-256 | `08957A12902FE3C547B6E9434B07EB5CD347247D7CD3157C302543042E8C9B93` |
+| built from | the H10.4 tree (C1 symbol binding, C18, H29) |
+| built by | the previous seed (`C5DF31…`) — stage 1 that `build.ps1` produced from this tree; later generations reproduce it byte for byte |
 | runtime | `rt.obj` from `std/rt.ivy` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86` + `--system-libs`, `-Wl,/Brepro` |
 

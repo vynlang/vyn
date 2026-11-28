@@ -40,7 +40,6 @@ import io;
 extern "C" void* __ivy_alloc(unsigned long long n);
 extern "C" void  __ivy_free(void* p);
 extern "C" unsigned long long __ivy_strlen(const char* s);
-extern "C" void  __ivy_memcpy(void* dst, const void* src, unsigned long long n);
 export struct Cg {
     Parser pa;
     Imports im;
@@ -799,10 +798,7 @@ export struct Cg {
                 char** nb = (char**) __ivy_alloc((unsigned long long) (ncap * 8));
                 long k = 0;
                 while (k < this.ncpph_) {
-                    // H9.4 workaround (oracle bug H29): stores through
-                    // `char**` are emitted as unscaled `i8` GEPs.
-                    char* v = this.cpph_[k];
-                    __ivy_memcpy((void*) ((char*) nb + (k * 8)), (void*) &v, 8);
+                    nb[k] = this.cpph_[k];
                     k = k + 1;
                 }
                 if (this.cpph_ != (char**) 0) {
@@ -811,8 +807,8 @@ export struct Cg {
                 this.cpph_ = nb;
                 this.capcpph_ = ncap;
             }
-            char* pv = (char*) p;
-            __ivy_memcpy((void*) ((char*) this.cpph_ + (this.ncpph_ * 8)), (void*) &pv, 8);
+            // H10.4 (H29): the write uses the scaled pointer GEP now.
+            this.cpph_[this.ncpph_] = (char*) p;
             this.ncpph_ = this.ncpph_ + 1;
         }
     }
@@ -825,8 +821,7 @@ export struct Cg {
                 char** nb = (char**) __ivy_alloc((unsigned long long) (ncap * 8));
                 long k = 0;
                 while (k < this.nch_) {
-                    char* v = this.ch_[k];
-                    __ivy_memcpy((void*) ((char*) nb + (k * 8)), (void*) &v, 8);
+                    nb[k] = this.ch_[k];
                     k = k + 1;
                 }
                 if (this.ch_ != (char**) 0) {
@@ -835,8 +830,7 @@ export struct Cg {
                 this.ch_ = nb;
                 this.capch_ = ncap;
             }
-            char* pv = (char*) p;
-            __ivy_memcpy((void*) ((char*) this.ch_ + (this.nch_ * 8)), (void*) &pv, 8);
+            this.ch_[this.nch_] = (char*) p;
             this.nch_ = this.nch_ + 1;
         }
     }

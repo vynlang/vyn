@@ -1,0 +1,29 @@
+#pragma ivy cnumber
+
+// H10.4 (C1): a local slot must be bound to its declaration, not to the last
+// local with the same name.  The nested `x` and the sibling `x` are distinct
+// objects, so every read/write below must reach the object that is in scope.
+// The oracle's last-wins table made every use of `x` name the final `alloca`.
+
+extern "C" {
+    int printf(const char* fmt, ...);
+}
+
+int32 main() {
+    int32 x = 1;
+    printf("outer %d\n", x);
+    {
+        int32 x = 2;
+        printf("inner %d\n", x);
+        x = x + 10;
+        printf("inner2 %d\n", x);
+    }
+    printf("outer2 %d\n", x);
+    {
+        int32 x = 3;
+        x = x * 5;
+        printf("sibling %d\n", x);
+    }
+    printf("outer3 %d\n", x);
+    return 0;
+}

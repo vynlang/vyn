@@ -64,7 +64,15 @@ export struct MExpr {
 // An instruction or a terminator.  The alternatives are selected by `kind`;
 // `a` / `b` / `c` hold the operand expressions and the target blocks.
 //
-// sizeof(MInst) is 136 bytes: eleven 8-byte fields plus the 48-byte AType.
+// H10.4 (C1): every instruction records the lexical scope it was built in as
+// a preorder interval [scope_lo, scope_hi].  A declaration whose interval is
+// [dlo, dhi] is visible to a use with interval [ulo, uhi] iff
+// `dlo <= ulo && uhi <= dhi`; nested scopes are therefore strictly inside
+// their parent and sibling scopes are disjoint.  The emitter needs this to
+// resolve a shadowed local to the innermost declaration (the oracle keys its
+// slots by name only, so the last declaration wins).
+//
+// sizeof(MInst) is 152 bytes: thirteen 8-byte fields plus the 48-byte AType.
 export struct MInst {
     long kind;           // 0 alloca 1 store 2 eval 3 ret 4 condbranch 5 jump 6 switch
     long in_unsafe;      // the instruction was built inside an unsafe block
@@ -81,6 +89,8 @@ export struct MInst {
     long next;           // the next instruction of the same block (-1 = end)
     long line;           // the source line (H5.2: the diagnostics)
     long col;            // the source column
+    long scope_lo;       // H10.4 (C1): the start id of the lexical scope
+    long scope_hi;       // H10.4 (C1): the end id of the lexical scope
 };
 
 // A basic block.  A block has no label: its identity is its index in the

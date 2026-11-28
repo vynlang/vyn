@@ -49,6 +49,11 @@ export struct HStmt {
     long next;          // next sibling stmt index (-1)
     long line;          // source line of the statement (G7: MIR diagnostics)
     long col;           // source column of the statement
+    // H10.4 (C1): for a declaration (2), the symbol-pool index of the variable
+    // it declares (-1 otherwise).  The MIR mapper keys the alloca of a symbol
+    // by this index so an Ident that was lexically bound to the declaration
+    // resolves to the right slot even when the name is shadowed.
+    long sym;
 };
 
 // A switch case clause: `value` is an expression index or -1 for default.

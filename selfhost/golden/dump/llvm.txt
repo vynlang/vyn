@@ -5890,9 +5890,9 @@ call void @__ivy_panic(ptr %tmp.20, i32 14)
 unreachable
 bb.i7:
 %tmp.17 = getelementptr [3 x i32], ptr %arr.0, i32 0, i64 %tmp.16
-store ptr %tmp.17, ptr %x.5
-%tmp.21 = load ptr, ptr %x.5
-%tmp.22 = load ptr, ptr %x.5
+store ptr %tmp.17, ptr %x.2
+%tmp.21 = load ptr, ptr %x.2
+%tmp.22 = load ptr, ptr %x.2
 %tmp.23 = load i32, ptr %tmp.22
 %tmp.24 = mul i32 %tmp.23, 10
 store i32 %tmp.24, ptr %tmp.21
@@ -6351,9 +6351,9 @@ bb2:
 %tmp.6 = load i64, ptr %__rfi0.2
 %tmp.7 = call ptr @"?operator[]@Buf@@YAAVAAV_K@Z"(ptr %b.0, i64 %tmp.6)
 %tmp.8 = load i32, ptr %tmp.7
-store i32 %tmp.8, ptr %x.5
+store i32 %tmp.8, ptr %x.3
 %tmp.9 = load i32, ptr %s.1
-%tmp.10 = load i32, ptr %x.5
+%tmp.10 = load i32, ptr %x.3
 %tmp.11 = add i32 %tmp.9, %tmp.10
 store i32 %tmp.11, ptr %s.1
 br label %bb3
@@ -6410,7 +6410,7 @@ define i32 @main() {
 }
 
 @.str.0 = private unnamed_addr constant [7 x i8] c"%d %d\0A\00"
-@@ selfhost/corpus/codegen/233_range_for_struct_elem.ivy 6500 0
+@@ selfhost/corpus/codegen/233_range_for_struct_elem.ivy 6436 0
 ; LLVM IR emitted by ivy
 %struct.P = type { i32, i32 }
 
@@ -6512,91 +6512,89 @@ unreachable
 bb.i13:
 %tmp.35 = getelementptr [3 x %struct.P], ptr %ps.0, i32 0, i64 %tmp.34
 %tmp.39 = load %struct.P, ptr %tmp.35
-store %struct.P %tmp.39, ptr %p.7
+store %struct.P %tmp.39, ptr %p.3
 %tmp.40 = load i32, ptr %s.1
-%tmp.41 = load ptr, ptr %p.7
-%tmp.42 = getelementptr %struct.P, ptr %tmp.41, i32 0, i32 0
-%tmp.43 = load i32, ptr %tmp.42
-%tmp.44 = add i32 %tmp.40, %tmp.43
-%tmp.45 = load ptr, ptr %p.7
-%tmp.46 = getelementptr %struct.P, ptr %tmp.45, i32 0, i32 1
-%tmp.47 = load i32, ptr %tmp.46
-%tmp.48 = add i32 %tmp.44, %tmp.47
-store i32 %tmp.48, ptr %s.1
+%tmp.41 = getelementptr %struct.P, ptr %p.3, i32 0, i32 0
+%tmp.42 = load i32, ptr %tmp.41
+%tmp.43 = add i32 %tmp.40, %tmp.42
+%tmp.44 = getelementptr %struct.P, ptr %p.3, i32 0, i32 1
+%tmp.45 = load i32, ptr %tmp.44
+%tmp.46 = add i32 %tmp.43, %tmp.45
+store i32 %tmp.46, ptr %s.1
 br label %bb3
 bb3:
-%tmp.49 = load i64, ptr %__rfi0.2
-%tmp.50 = add i64 %tmp.49, 1
-store i64 %tmp.50, ptr %__rfi0.2
+%tmp.47 = load i64, ptr %__rfi0.2
+%tmp.48 = add i64 %tmp.47, 1
+store i64 %tmp.48, ptr %__rfi0.2
 br label %bb1
 bb4:
-%tmp.51 = sext i32 0 to i64
-store i64 %tmp.51, ptr %__rfi1.4
+%tmp.49 = sext i32 0 to i64
+store i64 %tmp.49, ptr %__rfi1.4
 br label %bb5
 bb5:
-%tmp.52 = load i64, ptr %__rfi1.4
-%tmp.53 = sext i32 3 to i64
-%tmp.54 = icmp slt i64 %tmp.52, %tmp.53
-br i1 %tmp.54, label %bb6, label %bb8
+%tmp.50 = load i64, ptr %__rfi1.4
+%tmp.51 = sext i32 3 to i64
+%tmp.52 = icmp slt i64 %tmp.50, %tmp.51
+br i1 %tmp.52, label %bb6, label %bb8
 bb6:
-%tmp.55 = load i64, ptr %__rfi1.4
-%tmp.58 = icmp uge i64 %tmp.55, 3
-br i1 %tmp.58, label %bb.i14, label %bb.i15
+%tmp.53 = load i64, ptr %__rfi1.4
+%tmp.56 = icmp uge i64 %tmp.53, 3
+br i1 %tmp.56, label %bb.i14, label %bb.i15
 bb.i14:
-%tmp.59 = getelementptr i8, ptr @.str.7, i64 0
-call void @__ivy_panic(ptr %tmp.59, i32 22)
+%tmp.57 = getelementptr i8, ptr @.str.7, i64 0
+call void @__ivy_panic(ptr %tmp.57, i32 22)
 unreachable
 bb.i15:
-%tmp.56 = getelementptr [3 x %struct.P], ptr %ps.0, i32 0, i64 %tmp.55
-store ptr %tmp.56, ptr %p.7
-%tmp.60 = load ptr, ptr %p.7
+%tmp.54 = getelementptr [3 x %struct.P], ptr %ps.0, i32 0, i64 %tmp.53
+store ptr %tmp.54, ptr %p.5
+%tmp.58 = load ptr, ptr %p.5
+%tmp.59 = getelementptr %struct.P, ptr %tmp.58, i32 0, i32 0
+%tmp.60 = load ptr, ptr %p.5
 %tmp.61 = getelementptr %struct.P, ptr %tmp.60, i32 0, i32 0
-%tmp.62 = load ptr, ptr %p.7
-%tmp.63 = getelementptr %struct.P, ptr %tmp.62, i32 0, i32 0
-%tmp.64 = load i32, ptr %tmp.63
-%tmp.65 = add i32 %tmp.64, 10
-store i32 %tmp.65, ptr %tmp.61
+%tmp.62 = load i32, ptr %tmp.61
+%tmp.63 = add i32 %tmp.62, 10
+store i32 %tmp.63, ptr %tmp.59
 br label %bb7
 bb7:
-%tmp.66 = load i64, ptr %__rfi1.4
-%tmp.67 = add i64 %tmp.66, 1
-store i64 %tmp.67, ptr %__rfi1.4
+%tmp.64 = load i64, ptr %__rfi1.4
+%tmp.65 = add i64 %tmp.64, 1
+store i64 %tmp.65, ptr %__rfi1.4
 br label %bb5
 bb8:
-%tmp.68 = sext i32 0 to i64
-store i64 %tmp.68, ptr %__rfi2.6
+%tmp.66 = sext i32 0 to i64
+store i64 %tmp.66, ptr %__rfi2.6
 br label %bb9
 bb9:
-%tmp.69 = load i64, ptr %__rfi2.6
-%tmp.70 = sext i32 3 to i64
-%tmp.71 = icmp slt i64 %tmp.69, %tmp.70
-br i1 %tmp.71, label %bb10, label %bb12
+%tmp.67 = load i64, ptr %__rfi2.6
+%tmp.68 = sext i32 3 to i64
+%tmp.69 = icmp slt i64 %tmp.67, %tmp.68
+br i1 %tmp.69, label %bb10, label %bb12
 bb10:
-%tmp.72 = load i64, ptr %__rfi2.6
-%tmp.75 = icmp uge i64 %tmp.72, 3
-br i1 %tmp.75, label %bb.i16, label %bb.i17
+%tmp.70 = load i64, ptr %__rfi2.6
+%tmp.73 = icmp uge i64 %tmp.70, 3
+br i1 %tmp.73, label %bb.i16, label %bb.i17
 bb.i16:
-%tmp.76 = getelementptr i8, ptr @.str.8, i64 0
-call void @__ivy_panic(ptr %tmp.76, i32 27)
+%tmp.74 = getelementptr i8, ptr @.str.8, i64 0
+call void @__ivy_panic(ptr %tmp.74, i32 27)
 unreachable
 bb.i17:
-%tmp.73 = getelementptr [3 x %struct.P], ptr %ps.0, i32 0, i64 %tmp.72
-store ptr %tmp.73, ptr %p.7
-%tmp.77 = load i32, ptr %s.1
-%tmp.78 = load ptr, ptr %p.7
-%tmp.79 = getelementptr %struct.P, ptr %tmp.78, i32 0, i32 0
-%tmp.80 = load i32, ptr %tmp.79
-%tmp.81 = add i32 %tmp.77, %tmp.80
-store i32 %tmp.81, ptr %s.1
+%tmp.71 = getelementptr [3 x %struct.P], ptr %ps.0, i32 0, i64 %tmp.70
+store ptr %tmp.71, ptr %p.7
+%tmp.75 = load i32, ptr %s.1
+%tmp.76 = load ptr, ptr %p.7
+%tmp.77 = getelementptr %struct.P, ptr %tmp.76, i32 0, i32 0
+%tmp.78 = load i32, ptr %tmp.77
+%tmp.79 = add i32 %tmp.75, %tmp.78
+store i32 %tmp.79, ptr %s.1
 br label %bb11
 bb11:
-%tmp.82 = load i64, ptr %__rfi2.6
-%tmp.83 = add i64 %tmp.82, 1
-store i64 %tmp.83, ptr %__rfi2.6
+%tmp.80 = load i64, ptr %__rfi2.6
+%tmp.81 = add i64 %tmp.80, 1
+store i64 %tmp.81, ptr %__rfi2.6
 br label %bb9
 bb12:
-%tmp.84 = load i32, ptr %s.1
-ret i32 %tmp.84
+%tmp.82 = load i32, ptr %s.1
+ret i32 %tmp.82
 }
 
 ; C1: C entry point — calls ivy_main()
@@ -7714,17 +7712,17 @@ call void @"?0unique_ptr_int32_t_@@AEXAAV@Z"(ptr %q.2)
 %tmp.7 = icmp ne ptr %tmp.5, %tmp.6
 br i1 %tmp.7, label %bb4, label %bb3
 bb2:
-store i32 1, ptr %__ret.5
+store i32 1, ptr %__ret.3
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %p.0)
-%tmp.8 = load i32, ptr %__ret.5
+%tmp.8 = load i32, ptr %__ret.3
 ret i32 %tmp.8
 bb3:
 %tmp.9 = getelementptr i8, ptr @.str.2, i64 0
 call void @__ivy_write_str(i32 1, ptr %tmp.9)
 call void @__ivy_write_newline(i32 1)
-store i32 0, ptr %__ret.5
+store i32 0, ptr %__ret.4
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %q.2)
-%tmp.10 = load i32, ptr %__ret.5
+%tmp.10 = load i32, ptr %__ret.4
 ret i32 %tmp.10
 bb4:
 store i32 2, ptr %__ret.5
@@ -16903,11 +16901,11 @@ store i32 %arg0, ptr %n.0
 br label %bb0
 bb0:
 %tmp.0 = load i32, ptr %n.0
-store i32 %tmp.0, ptr %x.4
-store i32 1, ptr %x.4
-%tmp.1 = load i32, ptr %x.4
+store i32 %tmp.0, ptr %x.1
+store i32 1, ptr %x.2
+%tmp.1 = load i32, ptr %x.2
 %tmp.2 = add i32 %tmp.1, 1
-store i32 %tmp.2, ptr %x.4
+store i32 %tmp.2, ptr %x.2
 store i32 0, ptr %i.3
 br label %bb1
 bb1:
@@ -21947,7 +21945,7 @@ define void @"?f@@YXX@Z"() {
 %x.1 = alloca i32
 br label %bb0
 bb0:
-store i32 1, ptr %x.1
+store i32 1, ptr %x.0
 store i32 2, ptr %x.1
 ret void
 }

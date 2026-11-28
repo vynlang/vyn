@@ -40,6 +40,10 @@ export struct HirBuilder {
     // oracle's `dtorStacks_`).  `dbase_` is the scope depth of the current
     // function body (the oracle's `dtorBaseline_`).
     long* dsnm_;
+    // H10.4 (C1): the symbol-pool index of each recorded dtor local.  A dtor
+    // call is synthesized after its scope has ended, so it must name the exact
+    // declaration; the symbol index is captured when the local is declared.
+    long* dssi_;
     long ds_n_;
     long ds_cap_;
     long* dscope_;
@@ -365,7 +369,7 @@ export struct HirBuilder {
             this.u.exprs = (HExpr*) __ivy_alloc(this.u.ex_cap * 152);
             this.u.ex_n = 0;
             this.u.st_cap = ntoks * 3 + 4096;
-            this.u.stmts = (HStmt*) __ivy_alloc(this.u.st_cap * 136);
+            this.u.stmts = (HStmt*) __ivy_alloc(this.u.st_cap * 144);
             this.u.st_n = 0;
             this.u.p_cap = ntoks * 2 + 4096;
             this.u.params = (HParam*) __ivy_alloc(this.u.p_cap * 88);
@@ -389,6 +393,7 @@ export struct HirBuilder {
             // H6.2s: dtor tracking (see the field declarations).
             this.ds_cap_ = ntoks * 2 + 64;
             this.dsnm_ = (long*) __ivy_alloc(this.ds_cap_ * 8);
+            this.dssi_ = (long*) __ivy_alloc(this.ds_cap_ * 8);
             this.ds_n_ = 0;
             this.dsc_cap_ = ntoks + 64;
             this.dscope_ = (long*) __ivy_alloc(this.dsc_cap_ * 8);
@@ -630,6 +635,7 @@ export struct HirBuilder {
             __ivy_free(this.smv_);
             __ivy_free(this.scope_);
             __ivy_free(this.dsnm_);
+            __ivy_free(this.dssi_);
             __ivy_free(this.dscope_);
             __ivy_free(this.jscope_);
             __ivy_free(this.nscope_);
@@ -2426,7 +2432,10 @@ export struct HirBuilder {
     }
 
     // recordDtorVar: remember a local that needs a destructor call.
-    void record_dtor_var(const char* name, AType t) {
+    // H10.4 (C1): `sym` is the declaration's symbol-pool index; it is captured
+    // here so the dtor calls emitted later name the exact object even when the
+    // name is shadowed in a nested scope.
+    void record_dtor_var(const char* name, AType t, long sym) {
         if (t.ptr_depth > 0) {
             return;
         }
@@ -2439,6 +2448,7 @@ export struct HirBuilder {
         if (this.ds_n_ < this.ds_cap_) {
             unsafe {
                 this.dsnm_[this.ds_n_] = (long)name;
+                this.dssi_[this.ds_n_] = sym;
             }
             this.ds_n_ = this.ds_n_ + 1;
         }
@@ -2447,8 +2457,14 @@ export struct HirBuilder {
     // Build `dtor(&var)` as an expression statement.  The `this` argument is
     // an IdentRef whose type carries the reference (the oracle's ctor/dtor
     // injection); the emitter lowers it as the variable's address.
-    long build_dtor_stmt(const char* name, long line, long col) {
-        long si = this.find_sym(name);
+    // H10.4 (C1): `sym` is the variable's symbol-pool index; the Ident's
+    // `flag` carries it (+1, 0 = unbound) so the emitter binds the argument to
+    // the exact declaration even though the call sits outside its scope.
+    long build_dtor_stmt(const char* name, long sym, long line, long col) {
+        long si = sym;
+        if (si < 0 || si >= this.s_n_) {
+            si = this.find_sym(name);
+        }
         if (si < 0) {
             return -1;
         }
@@ -2469,6 +2485,7 @@ export struct HirBuilder {
         self.sval = name;
         self.type = vt;
         self.type.is_ref = 1;
+        self.flag = si + 1;
         long selfi = this.push_expr(self);
         this.push_arg(selfi);
         call.astart = run;
@@ -2501,13 +2518,15 @@ export struct HirBuilder {
             long k = hi - 1;
             while (k >= lo) {
                 long nmp = 0;
+                long dsi = -1;
                 unsafe {
                     nmp = this.dsnm_[k];
+                    dsi = this.dssi_[k];
                 }
                 unsafe {
                     const char* nm = reinterpret_cast<const char*>(nmp);
                     if (this.is_returned_local(nm) == 0) {
-                        long st = this.build_dtor_stmt(nm, line, col);
+                        long st = this.build_dtor_stmt(nm, dsi, line, col);
                         if (st >= 0) {
                             if (first < 0) {
                                 first = st;
@@ -2752,7 +2771,12 @@ export struct HirBuilder {
         this.set_sym_moved(si, 0);
     }
 
-    void declare(const char* name, AType t, long line, long col) {
+    // H10.4 (C1): `declare` returns the symbol-pool index of the new variable
+    // (-1 when it is a redeclaration or the pool is full), so the caller can
+    // stamp it on the declaration statement.  The emitter binds every use of a
+    // name to that index instead of searching by name (the oracle's
+    // last-wins lookup, which mis-binds shadowed names).
+    long declare(const char* name, AType t, long line, long col) {
         long start = 0;
         if (this.sc_n_ > 0) {
             unsafe {
@@ -2765,7 +2789,7 @@ export struct HirBuilder {
                 const char* nm = (char*)this.snm_[i];
                 if (this.seq(nm, name)) {
                     this.err_redef(line, col, name);
-                    return;
+                    return -1;
                 }
             }
             i = i + 1;
@@ -2779,7 +2803,9 @@ export struct HirBuilder {
             this.s_n_ = this.s_n_ + 1;
             // A4: a new variable starts in the Initialized move state.
             this.set_sym_moved(this.s_n_ - 1, 0);
+            return this.s_n_ - 1;
         }
+        return -1;
     }
 
     long find_global_enum(const char* name) {
@@ -2888,6 +2914,7 @@ export struct HirBuilder {
         s.next = -1;
         s.line = line;
         s.col = col;
+        s.sym = -1;
         return s;
     }
 
@@ -4158,11 +4185,13 @@ export struct HirBuilder {
         HStmt td = this.new_stmt(2, a.line, a.col);
         td.type = it;
         td.a = init;
+        long tmpsym = -1;
         unsafe {
             const char* tname = reinterpret_cast<const char*>(tmpl);
             td.sval = tname;
-            this.declare(tname, it, a.line, a.col);
+            tmpsym = this.declare(tname, it, a.line, a.col);
         }
+        td.sym = tmpsym;
         long first = this.push_stmt(td);
         long last = first;
         // 2) One declaration per field: `auto a = __sb_N.field;`.
@@ -4183,6 +4212,7 @@ export struct HirBuilder {
             unsafe {
                 be.sval = reinterpret_cast<const char*>(tmpl);
             }
+            be.flag = tmpsym + 1;
             long bei = this.push_expr(be);
             // The member access `__sb_N.field`.
             HExpr me = this.new_expr(14, a.line, a.col);
@@ -4194,11 +4224,13 @@ export struct HirBuilder {
             HStmt fdcl = this.new_stmt(2, a.line, a.col);
             fdcl.type = ft;
             fdcl.a = mei;
+            long fsym = -1;
             unsafe {
                 const char* nm = reinterpret_cast<const char*>(nmp);
                 fdcl.sval = nm;
-                this.declare(nm, ft, a.line, a.col);
+                fsym = this.declare(nm, ft, a.line, a.col);
             }
+            fdcl.sym = fsym;
             long fdi = this.push_stmt(fdcl);
             unsafe {
                 this.u.stmts[last].next = fdi;
@@ -4671,11 +4703,12 @@ export struct HirBuilder {
                 this.db_put(a.sval);
                 this.db_put("' must have an initializer");
                 this.diag(a.line, a.col, this.db_end());
-                this.declare(a.sval, t, a.line, a.col);
+                long s0sym = this.declare(a.sval, t, a.line, a.col);
                 HStmt s0 = this.new_stmt(2, a.line, a.col);
                 s0.type = t;
                 s0.sval = a.sval;
                 s0.a = -1;
+                s0.sym = s0sym;
                 return this.push_stmt(s0);
             }
             init = this.build_expr(a.a);
@@ -4693,11 +4726,12 @@ export struct HirBuilder {
             if (t.ptr_depth > 0) {
                 this.require_unsafe(a.line, a.col, "raw pointer variable declaration");
             }
-            this.declare(a.sval, t, a.line, a.col);
+            long ssym = this.declare(a.sval, t, a.line, a.col);
             HStmt s = this.new_stmt(2, a.line, a.col);
             s.type = t;
             s.sval = a.sval;
             s.a = init;
+            s.sym = ssym;
             return this.push_stmt(s);
         }
         if (a.a >= 0) {
@@ -4732,9 +4766,7 @@ export struct HirBuilder {
                 this.diag(a.line, a.col, this.db_end());
             }
         }
-        this.declare(a.sval, t, a.line, a.col);
-
-        // H6.2s: constructor injection (buildDeclaration in hir_builder.cpp).
+        long dsym = this.declare(a.sval, t, a.line, a.col);
         // A struct with a user-declared constructor is initialized by a
         // synthesized `T::T(&x, args...)` call right after the declaration.
         // An aggregate initializer (`T x = {a, b}`) bypasses the constructors.
@@ -4780,6 +4812,7 @@ export struct HirBuilder {
                     d.type = t;
                     d.sval = a.sval;
                     d.a = init;
+                    d.sym = dsym;
                     long di = this.push_stmt(d);
                     unsafe {
                         this.u.stmts[di].next = csi;
@@ -4788,7 +4821,7 @@ export struct HirBuilder {
                     w.sstart = di;
                     w.sn = 2;
                     long wi = this.push_stmt(w);
-                    this.record_dtor_var(a.sval, t);
+                    this.record_dtor_var(a.sval, t, dsym);
                     return wi;
                 }
             } else {
@@ -4800,14 +4833,16 @@ export struct HirBuilder {
             }
         }
 
-        if (rec_dtor != 0) {
-            this.record_dtor_var(a.sval, t);
-        }
         HStmt s = this.new_stmt(2, a.line, a.col);
         s.type = t;
         s.sval = a.sval;
         s.a = init;
-        return this.push_stmt(s);
+        s.sym = dsym;
+        long si = this.push_stmt(s);
+        if (rec_dtor != 0) {
+            this.record_dtor_var(a.sval, t, dsym);
+        }
+        return si;
     }
 
     // checkCondition in hir_builder.cpp: a condition must be numeric, a
@@ -4901,20 +4936,23 @@ export struct HirBuilder {
                                 this.seq(ve.type.base, rt.base) != 0) ? 1 : 0;
             if (by_value != 0 && plain_local == 0) {
                 this.synth_ret_name();
+                long tsym = -1;
                 unsafe {
                     const char* tn = reinterpret_cast<const char*>(this.retnm_);
-                    this.declare(tn, ve.type, a.line, a.col);
-                    this.record_dtor_var(tn, ve.type);
+                    tsym = this.declare(tn, ve.type, a.line, a.col);
                     this.mark_returned_local(tn);
                     HStmt d = this.new_stmt(2, a.line, a.col);
                     d.type = ve.type;
                     d.sval = tn;
                     d.a = val;
+                    d.sym = tsym;
                     temp_decl = this.push_stmt(d);
+                    this.record_dtor_var(tn, ve.type, tsym);
                     temp_count = 1;
                     HExpr id = this.new_expr(8, a.line, a.col);
                     id.sval = tn;
                     id.type = ve.type;
+                    id.flag = tsym + 1;
                     val = this.push_expr(id);
                 }
             }
@@ -5268,6 +5306,8 @@ export struct HirBuilder {
         e.sval = a.sval;
         if (si >= 0) {
             e.type = this.sym_type(si);
+            // H10.4 (C1): bind the use to the declaration's symbol index (+1).
+            e.flag = si + 1;
             return this.push_expr(e);
         }
         long gi = this.find_global_enum(a.sval);

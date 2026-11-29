@@ -218,56 +218,76 @@ export struct Imports {
         unsafe { return (char*)0; }
     }
 
-    // `ivy::resolveModulePath`: `-I` dirs in order, then `<cwd>/<name>.ivm`,
-    // then `<cwd>/std/<name>.ivm`. Null when nothing exists.
-    char* resolve(const char* name, CliPath* dirs) {
+    // Candidate path `dir/name+ext`, or null when it does not exist.
+    char* probe(const char* dir, const char* name, const char* ext) {
         unsafe {
-            CliPath* d = dirs;
-            while (d != (CliPath*)0) {
-                char* c = this.join(d->value, name, ".ivm");
-                if (this.exists(c)) { return c; }
-                __ivy_free(c);
-                d = d->next;
-            }
-
-            char* base = this.cwd();
-            char* c = this.join(base, name, ".ivm");
+            char* c = this.join(dir, name, ext);
             if (this.exists(c)) { return c; }
             __ivy_free(c);
-
-            char* stdDir = this.join(base, "std", "");
-            char* s = this.join(stdDir, name, ".ivm");
-            if (this.exists(s)) { return s; }
-            __ivy_free(s);
-            __ivy_free(stdDir);
             return (char*)0;
         }
         unsafe { return (char*)0; }
     }
 
-    // D2: locate a module's `.ivy` source: the `-I` directories in order,
-    // then `<cwd>/std`, then `<cwd>` (`main.cpp:1090-1098`). Null when the
-    // module has no source next to its `.ivm` (e.g. a pre-compiled module).
+    // `vyn::resolveModulePath`: `-I` dirs in order, then `<cwd>/<name>.<ext>`,
+    // then `<cwd>/std/<name>.<ext>`.  The Vyn extension is tried first and the
+    // legacy `.ivm` second, so one binary reads both a renamed tree and the
+    // pre-rename seed tree during the transition.  Null when nothing exists.
+    char* resolve(const char* name, CliPath* dirs) {
+        unsafe {
+            CliPath* d = dirs;
+            while (d != (CliPath*)0) {
+                char* c = this.probe(d->value, name, ".vym");
+                if (c != (char*)0) { return c; }
+                c = this.probe(d->value, name, ".ivm");
+                if (c != (char*)0) { return c; }
+                d = d->next;
+            }
+
+            char* base = this.cwd();
+            char* c = this.probe(base, name, ".vym");
+            if (c != (char*)0) { __ivy_free(base); return c; }
+            c = this.probe(base, name, ".ivm");
+            if (c != (char*)0) { __ivy_free(base); return c; }
+
+            char* stdDir = this.join(base, "std", "");
+            char* s = this.probe(stdDir, name, ".vym");
+            if (s != (char*)0) { __ivy_free(stdDir); __ivy_free(base); return s; }
+            s = this.probe(stdDir, name, ".ivm");
+            if (s != (char*)0) { __ivy_free(stdDir); __ivy_free(base); return s; }
+            __ivy_free(stdDir);
+            __ivy_free(base);
+            return (char*)0;
+        }
+        unsafe { return (char*)0; }
+    }
+
+    // D2: locate a module's `.vyn` source: the `-I` directories in order,
+    // then `<cwd>/std`, then `<cwd>` (`main.cpp:1090-1098`).  The Vyn
+    // extension is tried first, `.ivy` second (transition seed, see `resolve`).
     char* resolve_source(const char* name, CliPath* dirs) {
         unsafe {
             CliPath* d = dirs;
             while (d != (CliPath*)0) {
-                char* c = this.join(d->value, name, ".ivy");
-                if (this.exists(c)) { return c; }
-                __ivy_free(c);
+                char* c = this.probe(d->value, name, ".vyn");
+                if (c != (char*)0) { return c; }
+                c = this.probe(d->value, name, ".ivy");
+                if (c != (char*)0) { return c; }
                 d = d->next;
             }
 
             char* base = this.cwd();
             char* stdDir = this.join(base, "std", "");
-            char* s = this.join(stdDir, name, ".ivy");
-            if (this.exists(s)) { return s; }
-            __ivy_free(s);
+            char* s = this.probe(stdDir, name, ".vyn");
+            if (s != (char*)0) { __ivy_free(stdDir); __ivy_free(base); return s; }
+            s = this.probe(stdDir, name, ".ivy");
+            if (s != (char*)0) { __ivy_free(stdDir); __ivy_free(base); return s; }
             __ivy_free(stdDir);
 
-            char* c = this.join(base, name, ".ivy");
-            if (this.exists(c)) { return c; }
-            __ivy_free(c);
+            char* c = this.probe(base, name, ".vyn");
+            if (c != (char*)0) { __ivy_free(base); return c; }
+            c = this.probe(base, name, ".ivy");
+            if (c != (char*)0) { __ivy_free(base); return c; }
             __ivy_free(base);
             return (char*)0;
         }

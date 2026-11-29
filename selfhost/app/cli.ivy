@@ -244,10 +244,10 @@ export struct CliArgs {
     // through `__ivy_write_str` so stdout/stderr share one copy.
 
     void usage(int32 fd) {
-        __ivy_write_str(fd, "usage: ivy [options] <file.ivy>\n");
+        __ivy_write_str(fd, "usage: vyn [options] <file.vyn>\n");
         __ivy_write_str(fd, "\n");
         __ivy_write_str(fd, "Source files:\n");
-        __ivy_write_str(fd, "  .ivy        Ivy source (only accepted extension)\n");
+        __ivy_write_str(fd, "  .vyn        Vyn source (legacy .ivy still accepted)\n");
         __ivy_write_str(fd, "\n");
         __ivy_write_str(fd, "options:\n");
         __ivy_write_str(fd, "  --tokens   print the token stream after preprocessing (debug)\n");
@@ -292,9 +292,9 @@ export struct CliArgs {
             }
             e[n] = 0;
             if (legacy != 0) {
-                io::eprintln("ivy: error: legacy '.{}' files are no longer accepted — use the .ivy extension (rename to .ivy; C++ interop via 'import cpp ...')", e);
+                io::eprintln("vyn: error: legacy '.{}' files are no longer accepted — use the .vyn extension (rename to .vyn; C++ interop via 'import cpp ...')", e);
             } else {
-                io::eprintln("ivy: error: unrecognized file extension '.{}' — expected .ivy", e);
+                io::eprintln("vyn: error: unrecognized file extension '.{}' — expected .vyn", e);
             }
             __ivy_free(e);
         }
@@ -424,10 +424,11 @@ export struct CliArgs {
         // H7.2: the oracle also appends <cwd>/lib, <cwd>/../lib or
         // <cwd>/../../lib to `includePaths` here (main.cpp:1547-1565). Deferred.
 
-        // E5: only `.ivy` is accepted.
-        if (!this.ext_ieq(this.file, "ivy")) {
+        // E5: `.vyn` is the language extension; `.ivy` stays accepted while
+        // pre-rename trees (and the pinned seed) are still in circulation.
+        if (!this.ext_ieq(this.file, "vyn") && !this.ext_ieq(this.file, "ivy")) {
             if (this.ext_missing(this.file)) {
-                io::eprintln("ivy: error: missing file extension — use the .ivy extension");
+                io::eprintln("vyn: error: missing file extension — use the .vyn extension");
             } else if (this.ext_ieq(this.file, "cpp") || this.ext_ieq(this.file, "cc") ||
                        this.ext_ieq(this.file, "cxx") || this.ext_ieq(this.file, "c")) {
                 this.ext_lower_diag(1);

@@ -1660,7 +1660,8 @@ export struct Parser {
                 }
                 this.expect("]", "expected ']'");
                 this.expect("]", "expected ']'");
-                if (!this.cstr_eq(ns, "") && !this.cstr_eq(ns, "ivy")) {
+                if (!this.cstr_eq(ns, "") && !this.cstr_eq(ns, "vyn") &&
+                    !this.cstr_eq(ns, "ivy")) {
                     long m0 = this.sb_n_;
                     const char* p1 = "unknown attribute namespace '";
                     this.sb_put(p1, this.cstr_len(p1));

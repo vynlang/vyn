@@ -517,6 +517,7 @@ export struct Preprocessor {
                this.lexeme_eq(off, len, "__DATE__") ||
                this.lexeme_eq(off, len, "__TIME__") ||
                this.lexeme_eq(off, len, "__cplusplus") ||
+               this.lexeme_eq(off, len, "__vyn__") ||
                this.lexeme_eq(off, len, "__ivy__");
     }
 
@@ -1747,7 +1748,10 @@ export struct Preprocessor {
                 a0 = this.in_[q];
                 a1 = this.in_[q + 1];
             }
-            if (this.lexeme_eq(a0.off, a0.len, "ivy") &&
+            // `#pragma vyn cnumber`, with `#pragma ivy cnumber` kept for
+            // pre-rename sources.
+            if ((this.lexeme_eq(a0.off, a0.len, "vyn") ||
+                 this.lexeme_eq(a0.off, a0.len, "ivy")) &&
                 this.lexeme_eq(a1.off, a1.len, "cnumber")) {
                 recognized = true;
                 if (this.active()) {
@@ -2660,6 +2664,7 @@ export struct Preprocessor {
         // Register the predefined object-like macros (bodies at 0:0). The
         // context-sensitive `__LINE__`/`__FILE__` are handled separately.
         this.register_predefined("__cplusplus", "integer", "202302L");
+        this.register_predefined("__vyn__", "integer", "202604L");
         this.register_predefined("__ivy__", "integer", "202604L");
         this.register_predefined("__DATE__", "string", "\"\"");
         this.register_predefined("__TIME__", "string", "\"\"");

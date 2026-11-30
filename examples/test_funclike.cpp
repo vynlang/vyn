@@ -1,5 +1,5 @@
 // Test preprocessor function-like macro expansion (P1.3).
-#pragma ivy cnumber
+#pragma vyn cnumber
 //
 // Covers:
 //   - #define SQUARE(x) ((x)*(x))        — single param, body with parens
@@ -11,8 +11,8 @@
 //   - Chained: outer macro expands to an inner macro call
 //
 // Run:
-//   ivy -o examples\test_funclike.i examples\test_funclike.cpp   (inspect expansion)
-//   ivy --llvm examples\test_funclike.cpp -o examples\test_funclike.ll
+//   vyn -o examples\test_funclike.i examples\test_funclike.cpp   (inspect expansion)
+//   vyn --llvm examples\test_funclike.cpp -o examples\test_funclike.ll
 
 #define SQUARE(x) ((x) * (x))
 #define ADD(a, b) ((a) + (b))

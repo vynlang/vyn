@@ -1,0 +1,4 @@
+lifetime<$a, $b>
+fn f(const int32& $a x [[vyn::lt(b)]]) -> int32 {
+    return 1;
+}

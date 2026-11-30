@@ -1,10 +1,10 @@
 # selfhost/freeze_golden.ps1 - H9.3: freeze the oracle behaviour into selfhost/golden/.
 #
 # The golden tree is the oracle-free reference for every gate.  Once frozen,
-# `selfhost/check_golden.ps1` compares a built `ivy_selfhost.exe` against these
+# `selfhost/check_golden.ps1` compares a built `vyn_selfhost.exe` against these
 # files and never runs a C++ compiler; a checkout without the C++ tree can
 # therefore still prove parity (H9.5/H9.6/H9.9).  Re-freezing needs the retired
-# oracle from tag `0.5-baseline` (pass -Oracle or set IVY_ORACLE).
+# oracle from tag `0.5-baseline` (pass -Oracle or set VYN_ORACLE).
 #
 # What is recorded, per fixture (repository-relative, forward-slash path):
 #
@@ -15,7 +15,7 @@
 #   dump/mir.txt              --mir    stdout+stderr (merged), exit status
 #   dump/llvm.txt             --llvm   stdout+stderr (merged), exit status
 #   compile/c.txt             -c       stdout+stderr (merged, <OUT> normalized)
-#   compile/objects.tsv       -c       SHA-256/size of the .obj and the .ivm
+#   compile/objects.tsv       -c       SHA-256/size of the .obj and the .vym
 #   compile/o.txt             -o *.i   stdout+stderr (merged, <OUT> normalized)
 #   compile/preproc.tsv       -o *.i   SHA-256/size of the written file
 #   interp/stdout.txt         --run    raw stdout, exit status
@@ -49,20 +49,20 @@
 
 param(
     # H9.9: the C++ oracle no longer ships in the tree.  Point this at a
-    # compiler built from tag `0.5-baseline` (or set IVY_ORACLE) to re-freeze.
+    # compiler built from tag `0.5-baseline` (or set VYN_ORACLE) to re-freeze.
     [string]$Oracle = "",
     [string]$OutDir = "selfhost/golden",
     [string]$TempRoot = "",
     [int]$TimeoutSec = 120,
     # Linker whose path is folded to <CLANG> in the diagnostics.  Defaults to
-    # `$env:IVY_LINKER`, then the first `clang++` on PATH (what the compiler
+    # `$env:VYN_LINKER`, then the first `clang++` on PATH (what the compiler
     # finds), so the baseline stays independent of the LLVM installation path.
     [string]$Linker = "",
-    # Directory holding the prebuilt `.ivm` interfaces the corpus imports;
+    # Directory holding the prebuilt `.vym` interfaces the corpus imports;
     # appended to the fixture's own `-I` (see check_golden.ps1).  Pass the same
     # directory to both scripts so a re-freeze and a check resolve the imports
     # to identical bytes.
-    [string]$IvmDir = "",
+    [string]$VymDir = "",
     # Development helpers: restrict the corpus / section.
     [string]$Filter = "",
     [string]$Modes = "lex,tokens,ast,hir,mir,llvm,c,o,run,link"
@@ -79,9 +79,9 @@ $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
 $oraclePath = $Oracle
-if (-not $oraclePath) { $oraclePath = $env:IVY_ORACLE }
+if (-not $oraclePath) { $oraclePath = $env:VYN_ORACLE }
 if (-not $oraclePath) {
-    Fail "re-freezing needs the C++ oracle from tag 0.5-baseline: pass -Oracle <ivy.exe> or set IVY_ORACLE"
+    Fail "re-freezing needs the C++ oracle from tag 0.5-baseline: pass -Oracle <vyn.exe> or set VYN_ORACLE"
 }
 if (-not [System.IO.Path]::IsPathRooted($oraclePath)) { $oraclePath = Join-Path $repo $oraclePath }
 if (-not (Test-Path -LiteralPath $oraclePath)) { Fail ("oracle not found: " + $oraclePath) }
@@ -123,11 +123,11 @@ function Normalize-Lines([byte[]]$bytes) {
 }
 
 # The oracle bakes the runtime archive path at build time; the self-host driver
-# reads IVYRT_LIB_PATH.  Both spellings are folded to <RT> so a diagnostic that
+# reads VYNRT_LIB_PATH.  Both spellings are folded to <RT> so a diagnostic that
 # prints the linker command line stays location independent.
 $script:RtPaths = @(
-    (Join-Path $repo "build\Release\ivyrt.lib"),
-    ((Join-Path $repo "build\Release\ivyrt.lib") -replace '\\', '/'),
+    (Join-Path $repo "build\Release\vynrt.lib"),
+    ((Join-Path $repo "build\Release\vynrt.lib") -replace '\\', '/'),
     (Join-Path $repo "build\rt.obj"),
     ((Join-Path $repo "build\rt.obj") -replace '\\', '/')
 )
@@ -135,13 +135,13 @@ $script:RtPaths = @(
 # H9.6: the linker path is baked into the `linker failed (exit code ...)`
 # diagnostics.  Fold both spellings of the path to `<CLANG>` so the same
 # baseline is valid on any machine, including a CI runner whose LLVM lives
-# somewhere else.  `-Linker` wins, then IVY_LINKER (the compiler's own
+# somewhere else.  `-Linker` wins, then VYN_LINKER (the compiler's own
 # override), then the first `clang++` on PATH.  The path is matched before the
 # file name (the compiler prints `"C:/.../clang++.exe"` in its command line and
 # `clang++: error: ...` for clang's own driver errors; the shorter `clang++`
 # stays as is).
 $linkerPath = $Linker
-if (-not $linkerPath) { $linkerPath = $env:IVY_LINKER }
+if (-not $linkerPath) { $linkerPath = $env:VYN_LINKER }
 if (-not $linkerPath) {
     $cmd = Get-Command "clang++" -CommandType Application -ErrorAction SilentlyContinue |
            Select-Object -First 1
@@ -270,7 +270,7 @@ function Get-Size([string]$path) {
 
 # --- corpus --------------------------------------------------------------------
 $corpusRoot = Join-Path $repo "selfhost\corpus"
-$all = @(Get-ChildItem -LiteralPath $corpusRoot -Recurse -Filter *.ivy -File |
+$all = @(Get-ChildItem -LiteralPath $corpusRoot -Recurse -Filter *.vyn -File |
          ForEach-Object { $_.FullName.Substring($repo.Length + 1).Replace('\', '/') } |
          Sort-Object)
 if ($Filter -ne "") { $all = @($all | Where-Object { (Split-Path $_ -Leaf) -like $Filter }) }
@@ -284,7 +284,7 @@ function Get-FixtureDir([string]$rel) {
 function Get-ModeArgs([string]$mode, [string]$rel, [string]$objPath, [string]$outFile) {
     $dir = Get-FixtureDir $rel
     $inc = @("-I", $dir)
-    if ($IvmDir -ne "") { $inc += @("-I", $IvmDir) }
+    if ($VymDir -ne "") { $inc += @("-I", $VymDir) }
     switch ($mode) {
         "lex"    { return @("--lex", $rel) + $inc }
         "tokens" { return @("--tokens", $rel) + $inc }
@@ -302,7 +302,7 @@ function Get-ModeArgs([string]$mode, [string]$rel, [string]$objPath, [string]$ou
 
 $capture = Join-Path $work "capture.txt"
 $objPath = Join-Path $work "out.obj"
-$ivmPath = Join-Path $work "out.ivm"
+$vymPath = Join-Path $work "out.vym"
 $preprocPath = Join-Path $work "out.i"
 
 # --- 1. dump modes -------------------------------------------------------------
@@ -320,20 +320,20 @@ foreach ($mode in $dumpModes) {
     }
 }
 
-# --- 2. -c: merged output + object/.ivm hashes ---------------------------------
+# --- 2. -c: merged output + object/.vym hashes ---------------------------------
 if ($modeSet.ContainsKey("c")) {
     Write-Output ("[c] -c over " + $all.Count + " fixtures ...")
     $n = 0
     foreach ($rel in $all) {
-        Remove-Item -LiteralPath $objPath, $ivmPath -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $objPath, $vymPath -ErrorAction SilentlyContinue
         $code = Invoke-Merged $oraclePath (Get-ModeArgs "c" $rel $objPath "") $capture
         $text = Normalize-Paths (Read-Bytes $capture) $work
         Add-Record "compile/c.txt" $rel $code $text
         $objSha = Get-Sha $objPath
         $objSize = Get-Size $objPath
-        $ivmSha = Get-Sha $ivmPath
-        $ivmSize = Get-Size $ivmPath
-        Add-Tsv "compile/objects.tsv" ($rel + "`t" + $objSha + "`t" + $objSize + "`t" + $ivmSha + "`t" + $ivmSize)
+        $vymSha = Get-Sha $vymPath
+        $vymSize = Get-Size $vymPath
+        Add-Tsv "compile/objects.tsv" ($rel + "`t" + $objSha + "`t" + $objSize + "`t" + $vymSha + "`t" + $vymSize)
         $n++
         if (($n % 200) -eq 0) { Write-Output ("       " + $n + " / " + $all.Count) }
     }

@@ -1,0 +1,28 @@
+// 8.5 test: vyn::print / vyn::println — type-aware printing
+#pragma vyn cnumber
+
+extern "C" {
+    int printf(const char* fmt, ...);
+}
+
+int main() {
+    // --- vyn::println with various types ---
+    vyn::println(42);
+    vyn::println(3.14);
+    vyn::println("Hello, Vyn!");
+    vyn::println('A');
+
+    // --- vyn::print (no newline) + vyn::println ---
+    vyn::print("value = ");
+    vyn::println(100);
+
+    // --- vyn::print with various types ---
+    vyn::print(7);
+    vyn::print(" ");
+    vyn::print(2.5);
+    vyn::print(" ");
+    vyn::print('X');
+    vyn::println();
+
+    return 0;
+}

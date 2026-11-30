@@ -1,0 +1,16 @@
+// Explicit vyn::print_*/println_* builtins: the '::' separator becomes a
+// single '_' (H10.6 fixed the old double underscore, which matched no declare).
+#pragma vyn cnumber
+int32 main() {
+    vyn::print_int(42);
+    vyn::print_float(3.5);
+    vyn::print_str("hi");
+    vyn::print_char('A');
+    vyn::println_int(7);
+    vyn::println_float(2.5);
+    vyn::println_str("bye");
+    vyn::println_char('Z');
+    vyn::println();
+    vyn::print();
+    return 0;
+}

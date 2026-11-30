@@ -1,5 +1,5 @@
 // Codegen stress test — exercises every lowering path.
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 extern "C" void* malloc(unsigned long size);
 extern "C" void free(void* p);
@@ -21,9 +21,9 @@ int main() {
     if ((t == 99) || (t == 11)) {
         t = t * 2;  // t = 22
     }
-    // new / delete / index / pointer arithmetic (unsafe API in the Ivy subset)
+    // new / delete / index / pointer arithmetic (unsafe API in the Vyn subset)
     int back = 0;
-    [[ivy::unsafe]] {
+    [[vyn::unsafe]] {
         int* p = new int(7);
         p[0] = t;  // p[0] = 22
         int* q = p + 1;

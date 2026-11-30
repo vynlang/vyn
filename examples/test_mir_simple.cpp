@@ -1,4 +1,4 @@
-#pragma ivy cnumber
+#pragma vyn cnumber
 extern "C" int printf(const char* fmt, ...);
 
 int32_t main() {

@@ -1,6 +1,6 @@
 # ⏱️ Compile-Time Programming
 
-Ivy features powerful compile-time evaluation mechanisms to compute values, specialize algorithms, and eliminate runtime overhead without sacrificing safety.
+Vyn features powerful compile-time evaluation mechanisms to compute values, specialize algorithms, and eliminate runtime overhead without sacrificing safety.
 
 ---
 
@@ -9,7 +9,7 @@ Ivy features powerful compile-time evaluation mechanisms to compute values, spec
 - **`constexpr` Variables:** Must be initialized with a compile-time constant expression.
 - **`constexpr` Functions:** Can be evaluated at compile time if called with constant arguments, or evaluated at runtime if called with runtime arguments.
 
-```ivy
+```vyn
 constexpr int32 factorial(int32 n) {
     if (n <= 1) return 1;
     return n * factorial(n - 1);
@@ -27,7 +27,7 @@ int32 fact_val = factorial(runtime_input); // Evaluated at runtime
 
 Functions marked `consteval` are **immediate functions**. They are guaranteed to be evaluated strictly at compile time. Calling a `consteval` function with non-constant arguments produces a compile-time error.
 
-```ivy
+```vyn
 consteval int32 square(int32 n) {
     return n * n;
 }
@@ -46,7 +46,7 @@ int32 x = 5;
 
 `constinit` enforces that a variable with static or thread-local storage duration must be initialized at compile time. Unlike `constexpr`, `constinit` **does not make the variable immutable**; the variable can still be modified at runtime after program startup.
 
-```ivy
+```vyn
 constexpr int32 getInitialSeed() {
     return 1337;
 }
@@ -67,7 +67,7 @@ void increment() {
 
 `if constexpr` evaluates a condition during compilation. The discarded branch is never compiled into the binary, preventing type errors or unused code bloat.
 
-```ivy
+```vyn
 template<typename T>
 void processValue(T val) {
     if constexpr (sizeof(T) > 4) {
@@ -86,7 +86,7 @@ void processValue(T val) {
 
 `static_assert` verifies invariant conditions during compilation. If the condition evaluates to `false`, compilation fails with the provided diagnostic message.
 
-```ivy
+```vyn
 static_assert(sizeof(int32) == 4, "int32 must be exactly 4 bytes");
 static_assert(sizeof(iptr) == sizeof(void*), "iptr width must match pointer size");
 ```
@@ -97,7 +97,7 @@ static_assert(sizeof(iptr) == sizeof(void*), "iptr width must match pointer size
 
 Templates accept non-type parameters (such as integers, pointers, and enums) to parameterize types and algorithms at compile time.
 
-```ivy
+```vyn
 template<typename T, int32 N>
 struct FixedArray {
     T data[N];
@@ -113,6 +113,6 @@ static_assert(buffer.size() == 10, "Buffer size mismatch");
 
 ---
 
-### 7. Comptime Execution with IvyInterpret
+### 7. Comptime Execution with VynInterpret
 
-Unlike traditional C++ template meta-evaluation limits, `ivy` integrates **IvyInterpret** directly into the compiler pipeline. Non-trivial constant expressions and comptime functions are executed directly on MIR data structures at compile time, enabling fast and comprehensive meta-programming.
+Unlike traditional C++ template meta-evaluation limits, `vyn` integrates **VynInterpret** directly into the compiler pipeline. Non-trivial constant expressions and comptime functions are executed directly on MIR data structures at compile time, enabling fast and comprehensive meta-programming.

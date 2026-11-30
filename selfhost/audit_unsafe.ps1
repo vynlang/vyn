@@ -1,7 +1,7 @@
 # selfhost/audit_unsafe.ps1 - I2: map every `unsafe` site to the escape
 # capability classes it actually exercises.
 #
-#   powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver <stage1>\ivy_selfhost.exe
+#   powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver <stage1>\vyn_selfhost.exe
 #
 # Runs the driver with `--audit-unsafe -c` over the corpus and aggregates the
 # `audit:` lines the compiler prints on stderr:
@@ -19,7 +19,7 @@
 # least one input compiled, no crash, and no driver error; a corpus fixture with
 # a real diagnostic is not a failure of the audit, but a run that saw nothing (a
 # driver without the flag, an empty corpus, every input failing) is.  Exit 1 is
-# a diagnostic; 2/3 are the driver's own usage/IO errors (`app/main.ivy:481,
+# a diagnostic; 2/3 are the driver's own usage/IO errors (`app/main.vyn:481,
 # :557, :599, :733, :744`); anything else is a crash.  The split is keyed on the
 # code, not on the call site: another `return 2;`/`return 3;` still lands in
 # `errors` — the risk is the reverse, a new 2/3 that is really a diagnostic
@@ -30,8 +30,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Driver,
     [string]$Corpus = "selfhost/corpus",
-    [string]$IvmDir = "",
-    [string]$Filter = "*.ivy",
+    [string]$VymDir = "",
+    [string]$Filter = "*.vyn",
     # Comma-separated path fragments; a fixture whose full path contains any of
     # them (case-insensitive) is skipped, e.g. `-Exclude corpus` to audit the
     # compiler: pair it with `-Corpus selfhost`.
@@ -57,10 +57,10 @@ if (-not (Test-Path -LiteralPath $Corpus -PathType Container)) {
     exit 1
 }
 
-$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("ivy_audit_" + [guid]::NewGuid().ToString("N").Substring(0, 12))
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("vyn_audit_" + [guid]::NewGuid().ToString("N").Substring(0, 12))
 New-Item -ItemType Directory -Path $tmp | Out-Null
-# The driver writes its temporary .ll through _tempnam(TEMP, "ivy")
-# (`app/main.ivy:238-256`); two concurrent audits sharing %TEMP% collide and
+# The driver writes its temporary .ll through _tempnam(TEMP, "vyn")
+# (`app/main.vyn:238-256`); two concurrent audits sharing %TEMP% collide and
 # show up as extra failures, so pin TEMP for this run and restore it below.
 $tempEnv = $env:TEMP
 $tmpEnv = $env:TMP
@@ -92,7 +92,7 @@ try {
         $flag = "--audit-unsafe"
         if ($MirAfterHir) { $flag = "--audit-mir-after-hir-error" }
         $argv = @($f.FullName, $flag, "-c", "-o", $obj)
-        foreach ($dir in ($IvmDir -split ";")) {
+        foreach ($dir in ($VymDir -split ";")) {
             $d = $dir.Trim()
             if ($d -ne "") { $argv += @("-I", $d) }
         }

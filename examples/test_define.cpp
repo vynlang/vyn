@@ -1,5 +1,5 @@
 // Test preprocessor object-like macro expansion (P1.2).
-#pragma ivy cnumber
+#pragma vyn cnumber
 //
 // Covers:
 //   - #define with an integer body
@@ -15,8 +15,8 @@
 // `-o .i` expansion check.
 //
 // Run:
-//   ivy -o examples\test_define.i examples\test_define.cpp   (inspect expansion)
-//   ivy --llvm examples\test_define.cpp -o examples\test_define.ll
+//   vyn -o examples\test_define.i examples\test_define.cpp   (inspect expansion)
+//   vyn --llvm examples\test_define.cpp -o examples\test_define.ll
 
 #define ANSWER 42
 #define PI 3.14

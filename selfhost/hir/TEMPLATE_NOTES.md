@@ -1,10 +1,10 @@
 # H4.4 — Template instantiation: reconnaissance notes
 
-**Milestone:** H4.4 (Template instantiation) — Ivy self-host port.
+**Milestone:** H4.4 (Template instantiation) — Vyn self-host port.
 **Author:** RECONNAISSANCE agent (phase 1 of 6).
 **Date:** 2026-10-21.
-**Oracle:** `build\Release\ivy.exe` (2026-10-21 16:41:44). **Never rebuilt.** All statements below
-were verified by running that binary (`ivy --hir <file>`) on throw-away fixtures in
+**Oracle:** `build\Release\vyn.exe` (2026-10-21 16:41:44). **Never rebuilt.** All statements below
+were verified by running that binary (`vyn --hir <file>`) on throw-away fixtures in
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h44recon\`.
 **Corpus:** `C:\Users\ASUS\AppData\Local\Temp\opencode\h44recon\corpus\` (12 canonical
 fixtures `C01..C12`) + ~110 scratch fixtures in the parent directory.
@@ -66,7 +66,7 @@ produces errors prints diagnostics only.
    **no** `function` entry. Only *instantiations* are dumped. (C01, C02, C08)
 2. **Instantiated function name = `mangled`** = `<template name> "<" args ">"`, e.g.
    `identity<int32_t>`, `count<int32_t,int32_t>`, `ns::id<int32_t>`, `count_args<>`.
-   (C01, C04, p72, examples/test_variadic.ivy)
+   (C01, C04, p72, examples/test_variadic.vyn)
 3. **Arg mangling** = `base` + `" unsigned"`? + `" const"`? + `"*"`×ptrDepth. No spaces after
    commas. (C04, p81)
 4. **Dump order:** all ordinary functions first (source order), then instantiations in
@@ -87,7 +87,7 @@ produces errors prints diagnostics only.
    `T = arg type`. Reference-ness is stripped. **Array/pointer decay is not modelled** except
    that a `T*` param deduces the pointee. Deduction of a *literal* yields type `int`
    (NOT `int32_t`) → `identity(1)` and `identity<int32>(1)` are **different specializations**.
-   (C03, p42, p43, examples/test_template_deduction.ivy)
+   (C03, p42, p43, examples/test_template_deduction.vyn)
 10. **Concepts are checked at instantiation time only** and are *permissive*: an unknown
     concept name is assumed satisfied; `bool`/`int`/… count as arithmetic and satisfy
     `a + b`; a struct needs a real `operator+` overload. (C06, C07, p21, p09) — **unknown
@@ -123,8 +123,8 @@ produces errors prints diagnostics only.
 | `template <typename T, typename U> …` | **supported**; `U` unmapped ⇒ type name `U` leaks | p03, t12 |
 | `template <int32 N> …` (non-type) | **parses**, never bindable; `N` ⇒ `undeclared identifier 'N'` | p71, t03 — **fixed H10.14 (T13)**: explicit value args bind `N` |
 | `template <auto V> …` | **parses** (non-type param); unusable | p22 — value args bind it since H10.14 (T13) |
-| `template <typename... Args> …` | **supported**; pack expands to N params | C04, examples/test_variadic.ivy |
-| `template <typename T, typename... Args> …` | **supported**; fixed param keeps its name, pack params become `__<name>N` | examples/test_variadic.ivy (`count_after<int,int>`) |
+| `template <typename... Args> …` | **supported**; pack expands to N params | C04, examples/test_variadic.vyn |
+| `template <typename T, typename... Args> …` | **supported**; fixed param keeps its name, pack params become `__<name>N` | examples/test_variadic.vyn (`count_after<int,int>`) |
 | `template <Addable T> …` (constrained) | **supported**; constraint checked at instantiation | C06, C07 |
 | `template <typename T> requires C<T> { }` (trailing) | **PARSE ERROR** (3 errors) | p23 |
 | `concept Name = requires(T a, T b) { a + b; };` | **parses**; requirements kept as raw text | C06, p21 |
@@ -145,7 +145,7 @@ produces errors prints diagnostics only.
 | `static` member in a struct template | **PARSE ERROR** | p46 |
 | `sizeof(T)` / `alignof(T)` inside a template | compiles; **value is the 4-byte fallback**, not the real size | p30, p48 |
 | `sizeof...(pack)` / `sizeof...(Pack)` | **supported** (pack size) | p62, p86 |
-| fold expression `(args + ...)`, `(... + args)`, `(init + ... + args)`, `(f(args), ...)` | **supported**; expanded to a **left-nested** binary chain | examples/test_variadic.ivy, p88 |
+| fold expression `(args + ...)`, `(... + args)`, `(init + ... + args)`, `(f(args), ...)` | **supported**; expanded to a **left-nested** binary chain | examples/test_variadic.vyn, p88 |
 | pack expansion in a call `f(args...)` (not a fold) | **BROKEN**: `undeclared identifier 'args'` | p85 — **fixed H10.14 (T10)**: expands to `__args0`, ... |
 | `if constexpr` inside a template | condition evaluated at instantiation; the **discarded branch is not checked** | C12, p39, p51, p52 |
 | template-id on a non-template struct `Box<int32>` (plain struct) | parsed; the args are **ignored** (type stays `Box`) | p79 |
@@ -243,13 +243,13 @@ Hence:
 
 ## 4. Verbatim oracle output (12 representative programs)
 
-All captured with `ivy --hir <file>`; stdout+stderr merged; the exit code is the last line.
+All captured with `vyn --hir <file>`; stdout+stderr merged; the exit code is the last line.
 The source of each fixture is in `…\h44recon\corpus\C01..C12`; the raw capture is
 `…\h44recon\corpus_oracle.txt`.
 
 ### C01 — simple type-parameter template (explicit argument)
 
-```ivy
+```vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = identity<int32>(1); }
 ```
@@ -271,7 +271,7 @@ exit 0.
 
 ### C02 — a template that is never instantiated
 
-```ivy
+```vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = 1; }
 ```
@@ -286,7 +286,7 @@ exit 0. **The template produces no dump entry at all** — not a prototype, not 
 
 ### C03 — implicit deduction
 
-```ivy
+```vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = identity(1); }
 ```
@@ -311,7 +311,7 @@ exit 0. H10.12 (T6): an integer literal's HIR type is `int` (`hir_builder.cpp:13
 
 ### C04 — variadic template
 
-```ivy
+```vyn
 template <typename... Args> int32 count(Args... args) { return 0; }
 void f() { int32 a = count<int32, int32>(1, 2); }
 ```
@@ -336,7 +336,7 @@ never a scope name.
 
 ### C05 — struct template with methods
 
-```ivy
+```vyn
 template <typename T> struct Box {
     T value;
     T get() { return this.value; }
@@ -371,7 +371,7 @@ exit 0. The struct itself is **not** dumped (only functions are), the `this` par
 
 ### C06 — concept satisfied
 
-```ivy
+```vyn
 concept Addable = requires(T a, T b) { a + b; };
 template <Addable T> T add(T a, T b) { return a + b; }
 void f() { int32 r = add<int32>(3, 4); }
@@ -397,23 +397,23 @@ exit 0.
 
 ### C07 — concept NOT satisfied (failing file)
 
-```ivy
+```vyn
 concept Addable = requires(T a, T b) { a + b; };
 struct P { int32 x; };
 template <Addable T> T add(T a, T b) { return a; }
 void f() { P p; P q; P r = add<P>(p, q); }
 ```
 ```
-…\C07_concept_fail.ivy:5:31: error: concept 'Addable' not satisfied: type 'P' does not support operator '+'
-…\C07_concept_fail.ivy:5:31: error: failed to instantiate template 'add'
-…\C07_concept_fail.ivy:5:22: error: cannot initialize variable 'r' of type 'P' with a value of type 'int'
+…\C07_concept_fail.vyn:5:31: error: concept 'Addable' not satisfied: type 'P' does not support operator '+'
+…\C07_concept_fail.vyn:5:31: error: failed to instantiate template 'add'
+…\C07_concept_fail.vyn:5:22: error: cannot initialize variable 'r' of type 'P' with a value of type 'int'
 ```
 exit 1, **no HIR dump**. Three diagnostics, in that order. The third one is a knock-on: the
 failed call keeps the dummy type `int` (`dummyType()`, `hir_builder.cpp:128`).
 
 ### C08 — body error in a never-instantiated template
 
-```ivy
+```vyn
 template <typename T> T broken(T x) { return undefined_name; }
 void f() { int32 a = 1; }
 ```
@@ -428,7 +428,7 @@ exit 0. **No diagnostic** — the template body is never checked.
 
 ### C09 — ordering and de-duplication
 
-```ivy
+```vyn
 template <typename T> T id(T x) { return x; }
 void a() { int32 v = id<int32>(1); }
 void b() { int32 v = 2; }
@@ -479,7 +479,7 @@ exit 0.
 
 ### C10 — local declaration of `T` is substituted (H10.12, T1)
 
-```ivy
+```vyn
 template <typename T> T f(T x) { T y = x; return y; }
 void g() { int32 r = f<int32>(1); }
 ```
@@ -500,12 +500,12 @@ function f<int32_t>
       ident y
 ```
 exit 0. The oracle reports `cannot initialize variable 'y' of type 'T' …`
-(`C10_local_T_not_substituted.ivy`) because `currentTypeMapping_` is empty while a function
+(`C10_local_T_not_substituted.vyn`) because `currentTypeMapping_` is empty while a function
 template is instantiated. The port keeps the mapping active for the body (H10.12).
 
 ### C11 — a template calling another template (H10.12, T2)
 
-```ivy
+```vyn
 template <typename T> T id(T x) { return x; }
 template <typename T> T outer(T x) { return id<T>(x); }
 void f() { int32 a = outer<int32>(1); }
@@ -532,13 +532,13 @@ function id<int32_t>
       ident x
 ```
 exit 0. The oracle instantiates the inner call as `id<T>` (the explicit argument is not
-substituted) and reports three errors (`C11_template_calls_template.ivy`). The port
+substituted) and reports three errors (`C11_template_calls_template.vyn`). The port
 substitutes the call-site argument with the active function-template mapping (H10.12),
 so the explicit `id<T>` becomes `id<int32_t>`.
 
 ### C12 — `if constexpr` inside a template
 
-```ivy
+```vyn
 template <typename T> int32 f(T x) { if constexpr (sizeof(T) == 8) { return undefined_thing; } else { return 2; } }
 void g() { int32 r = f<int32>(1); }
 ```
@@ -592,8 +592,8 @@ condition is false, the `else` branch is kept and the `if` branch (with
 | variadic pack | `Args... args` | expands to N params `__args0…` | C04 |
 | pack in `sizeof...(args)` | | pack element count | p62 |
 | pack in `sizeof...(Args)` | | pack element count (template-param name also works) | p86 |
-| fold `(args + ...)` | | left-nested binary chain | examples/test_variadic.ivy, p88 |
-| fold with an empty pack | | identity: `+`→0, `&&`→true, `||`→false, `,`→0 | examples/test_variadic.ivy |
+| fold `(args + ...)` | | left-nested binary chain | examples/test_variadic.vyn, p88 |
+| fold with an empty pack | | identity: `+`→0, `&&`→true, `||`→false, `,`→0 | examples/test_variadic.vyn |
 
 ---
 
@@ -613,7 +613,7 @@ condition is false, the `else` branch is kept and the `if` branch (with
 | the same type param deduced twice with different types | **deduction fails** | `hir_builder.cpp:5303` |
 | fewer args than params, trailing params have defaults | allowed | `hir_builder.cpp:5250-5254` |
 | fewer args than params, no defaults | **deduction fails** | p56, t12 |
-| variadic template | fixed params deduce one-to-one, the pack absorbs the rest | examples/test_variadic.ivy, p87 |
+| variadic template | fixed params deduce one-to-one, the pack absorbs the rest | examples/test_variadic.vyn, p87 |
 | non-type params | **never deduced** ⇒ deduction fails; a value argument binds it explicitly (H10.14, T13) | t04 (`cannot deduce template arguments for 'f'`), `e_nontype_param_deduce` |
 | explicit args given | deduction is skipped entirely (no conflict check!) | p11 (extra args ignored) |
 | deduction fails | `cannot deduce template arguments for 'X'` (bare name, not mangled) | p56, t04 |
@@ -650,7 +650,7 @@ Diagnostics:
 | then | `failed to instantiate template 'add'` (same location) |
 | then (knock-on) | `cannot initialize variable 'r' of type 'P' with a value of type 'int'` |
 
-`examples/test_concept_fail.ivy` reproduces exactly this (it is a real repo example that
+`examples/test_concept_fail.vyn` reproduces exactly this (it is a real repo example that
 fails to compile).
 
 ---
@@ -709,10 +709,10 @@ For any file that produces at least one diagnostic the oracle prints **only** th
 diagnostics (on stderr) and **no HIR dump at all**, and exits 1:
 
 ```
-$ ivy --hir failing.ivy
-failing.ivy:5:31: error: concept 'Addable' not satisfied: type 'P' does not support operator '+'
-failing.ivy:5:31: error: failed to instantiate template 'add'
-failing.ivy:5:22: error: cannot initialize variable 'r' of type 'P' with a value of type 'int'
+$ vyn --hir failing.vyn
+failing.vyn:5:31: error: concept 'Addable' not satisfied: type 'P' does not support operator '+'
+failing.vyn:5:31: error: failed to instantiate template 'add'
+failing.vyn:5:22: error: cannot initialize variable 'r' of type 'P' with a value of type 'int'
 $ echo $?
 1
 ```
@@ -730,7 +730,7 @@ $ echo $?
 |---|---|---|---|
 | `a + b` where `a`,`b` are structs without `operator+` | **YES** | **NO** | p64 (template) and p68 (plain) both crash |
 | `obj(args)` where `obj` is a struct without `operator()` | **YES** | **NO** | p65 (template) and p69 (plain) both crash |
-| `examples/test_b5_expected.ivy` (`expected<T,E>` init-list) | **YES** | **NO** | running `ivy --hir examples/test_b5_expected.ivy` crashes |
+| `examples/test_b5_expected.vyn` (`expected<T,E>` init-list) | **YES** | **NO** | running `vyn --hir examples/test_b5_expected.vyn` crashes |
 
 These are pre-existing oracle bugs, not template bugs. **The corpus must not contain such
 files** (a crash gives empty output and a non-1 exit code, which breaks the differ).
@@ -788,7 +788,7 @@ the `--ast` dump stays **byte-identical** (the C++ `--ast` dump prints neither t
 parameters nor template arguments — `dumpAst`/`dumpType` in `main.cpp:331-355` ignore them;
 `dumpType` prints only the base name of a template-id).
 
-Required AST additions (self-host `selfhost/parsing/ast.ivy`):
+Required AST additions (self-host `selfhost/parsing/ast.vyn`):
 
 | New record | Fields | Why |
 |---|---|---|
@@ -799,7 +799,7 @@ Required AST additions (self-host `selfhost/parsing/ast.ivy`):
 | `AConcept` + a concept pool | `name`, `param_name`, `requirements` (joined text) | `ast::ConceptDecl` (`src/parsing/ast.h:87-95`) |
 | `AExpr.tpl_args` + `tpl_n` | pool of `AType` | the explicit args of a template-id **call** (`ast::Expr::Call::tplArgs`) |
 
-Parser work (`selfhost/parsing/parser.ivy`):
+Parser work (`selfhost/parsing/parser.vyn`):
 
 * `parse_template_params` (line 3349) currently *discards* the parameters — collect them
   into a pool and return them; keep registering the `typename` names in
@@ -820,18 +820,18 @@ Parser work (`selfhost/parsing/parser.ivy`):
   close template argument list`) because the parser corpus (H3.5) is byte-compared.
 
 Risks:
-* `AType` is copied by value in ~95 places in `selfhost/hir/hir_builder.ivy` and ~20 in the
+* `AType` is copied by value in ~95 places in `selfhost/hir/hir_builder.vyn` and ~20 in the
   parser; adding a pointer field means the two explicit initialisers (`parse_type` line 1084
   and `empty_type` line 1693) must initialise it, and any *value* copy of an `AType` now
   shares the pool pointer (fine — the pool is append-only, and the C++ AST does the same
   with `std::vector<Type>` by value).
 * the self-host `AType` has no `arraySize`-like template slot today; check that
-  `same_type` (`hir_builder.ivy:3761`) ignores template args, exactly like
+  `same_type` (`hir_builder.vyn:3761`) ignores template args, exactly like
   `ast::Type::operator==`… **no**: `ast::Type::operator==` *does* compare `tplArgs`
   (`src/parsing/ast.h:45`). The self-host `same_type` said "minus template arguments" —
   the port had to add the `tplArgs` comparison or the overload resolution would differ.
   **Resolved in phase 4**: `same_type` now compares `tpl_n` and the template arguments
-  (`hir_builder.ivy:3767-3778`, see L5).
+  (`hir_builder.vyn:3767-3778`, see L5).
 
 ### Phase 3 — function templates
 
@@ -890,56 +890,56 @@ Sub-tasks / pitfalls:
 Minimal but **real** list (each file must be a *behavioural* test of one rule):
 
 ```
-tpl/01_type_param.ivy            C01   explicit <int32>
-tpl/02_uninstantiated.ivy        C02   template never instantiated -> no dump entry
-tpl/03_deduce.ivy                C03   implicit deduction -> "int"
-tpl/04_deduce_two_params.ivy     p57   two params deduced
-tpl/05_deduce_ref.ivy            p42   const T& deduction
-tpl/06_explicit_and_deduced.ivy  p50/p03  two specializations of the same template
-tpl/07_variadic.ivy              C04   pack -> N params __args0..
-tpl/08_variadic_mixed.ivy        p87   fixed + pack
-tpl/09_variadic_empty.ivy        examples/test_variadic.ivy  empty pack, folds
-tpl/10_struct_field.ivy          p13   struct template, field only
-tpl/11_struct_methods.ivy        C05   struct template, methods
-tpl/12_struct_ctor.ivy           p34   ctor naming
-tpl/13_struct_local_T.ivy        p82   local T substituted in a struct template
-tpl/14_struct_base.ivy           p49   base list dropped
-tpl/15_concept_ok.ivy            C06   satisfied concept
-tpl/16_concept_unknown.ivy       p21   unknown concept -> satisfied
-tpl/17_order_dedup.ivy           C09   dump order + de-duplication
-tpl/18_namespace.ivy             p72   ns::id<int32_t>
-tpl/19_recursion.ivy             p18   recursive template
-tpl/20_prototype.ivy             p74   declaration-only template
-tpl/21_constexpr.ivy             p63   constexpr template (call folded)
-tpl/22_overload_with_plain.ivy   p54   plain overload wins for an implicit call
-tpl/23_if_constexpr.ivy          C12   discarded branch not checked
-tpl/24_struct_calls_template.ivy p76   currentTypeMapping_ active in a struct template
-tpl/e_01_deduce_fail.ivy         p56   cannot deduce template arguments
-tpl/e_02_unknown_template.ivy    p41   'X' is not a template
-tpl/e_03_concept_fail.ivy        C07   concept not satisfied
-tpl/e_04_wrong_arg_count.ivy     p40   expects N argument(s), got M
-tpl/e_05_arg_type_mismatch.ivy   p15   argument 1 of 'X' expects 'A', got 'B'
-tpl/e_06_too_few_tpl_args.ivy    p14   'U' leaks
-tpl/e_07_local_T.ivy             C10   local T not substituted
-tpl/e_08_template_calls_tpl.ivy  C11   id<T> not substituted
-tpl/e_09_nontype_param.ivy       p71   undeclared identifier 'N'
-tpl/e_10_too_many_tpl_args.ivy   p11   extra args accepted
-tpl/e_11_empty_tpl_args.ivy      p19   parse error: unexpected token in expression
-tpl/e_12_nested_tplid.ivy        t3    parse error: expected '>' to close ...
-tpl/e_13_member_template.ivy     p25   parse error: expected field or method ...
-tpl/e_14_explicit_spec.ivy       p44   parse error
-tpl/e_15_trailing_requires.ivy   p23   parse error
-tpl/e_16_static_member.ivy       p46   parse error
+tpl/01_type_param.vyn            C01   explicit <int32>
+tpl/02_uninstantiated.vyn        C02   template never instantiated -> no dump entry
+tpl/03_deduce.vyn                C03   implicit deduction -> "int"
+tpl/04_deduce_two_params.vyn     p57   two params deduced
+tpl/05_deduce_ref.vyn            p42   const T& deduction
+tpl/06_explicit_and_deduced.vyn  p50/p03  two specializations of the same template
+tpl/07_variadic.vyn              C04   pack -> N params __args0..
+tpl/08_variadic_mixed.vyn        p87   fixed + pack
+tpl/09_variadic_empty.vyn        examples/test_variadic.vyn  empty pack, folds
+tpl/10_struct_field.vyn          p13   struct template, field only
+tpl/11_struct_methods.vyn        C05   struct template, methods
+tpl/12_struct_ctor.vyn           p34   ctor naming
+tpl/13_struct_local_T.vyn        p82   local T substituted in a struct template
+tpl/14_struct_base.vyn           p49   base list dropped
+tpl/15_concept_ok.vyn            C06   satisfied concept
+tpl/16_concept_unknown.vyn       p21   unknown concept -> satisfied
+tpl/17_order_dedup.vyn           C09   dump order + de-duplication
+tpl/18_namespace.vyn             p72   ns::id<int32_t>
+tpl/19_recursion.vyn             p18   recursive template
+tpl/20_prototype.vyn             p74   declaration-only template
+tpl/21_constexpr.vyn             p63   constexpr template (call folded)
+tpl/22_overload_with_plain.vyn   p54   plain overload wins for an implicit call
+tpl/23_if_constexpr.vyn          C12   discarded branch not checked
+tpl/24_struct_calls_template.vyn p76   currentTypeMapping_ active in a struct template
+tpl/e_01_deduce_fail.vyn         p56   cannot deduce template arguments
+tpl/e_02_unknown_template.vyn    p41   'X' is not a template
+tpl/e_03_concept_fail.vyn        C07   concept not satisfied
+tpl/e_04_wrong_arg_count.vyn     p40   expects N argument(s), got M
+tpl/e_05_arg_type_mismatch.vyn   p15   argument 1 of 'X' expects 'A', got 'B'
+tpl/e_06_too_few_tpl_args.vyn    p14   'U' leaks
+tpl/e_07_local_T.vyn             C10   local T not substituted
+tpl/e_08_template_calls_tpl.vyn  C11   id<T> not substituted
+tpl/e_09_nontype_param.vyn       p71   undeclared identifier 'N'
+tpl/e_10_too_many_tpl_args.vyn   p11   extra args accepted
+tpl/e_11_empty_tpl_args.vyn      p19   parse error: unexpected token in expression
+tpl/e_12_nested_tplid.vyn        t3    parse error: expected '>' to close ...
+tpl/e_13_member_template.vyn     p25   parse error: expected field or method ...
+tpl/e_14_explicit_spec.vyn       p44   parse error
+tpl/e_15_trailing_requires.vyn   p23   parse error
+tpl/e_16_static_member.vyn       p46   parse error
 ```
 
 Candidate real-repo sources that can be reused verbatim as corpus files (they exercise the
-same paths): `examples/test_template_deduction.ivy`, `examples/test_template_struct.ivy`,
-`examples/test_variadic.ivy`, `examples/test_concepts.ivy`, `examples/test_ivy_ext.ivy`
-(all use `#pragma ivy cnumber`, so C-style `int`/`double` types appear — the mangled names
+same paths): `examples/test_template_deduction.vyn`, `examples/test_template_struct.vyn`,
+`examples/test_variadic.vyn`, `examples/test_concepts.vyn`, `examples/test_vyn_ext.vyn`
+(all use `#pragma vyn cnumber`, so C-style `int`/`double` types appear — the mangled names
 then contain `int`/`double` instead of `int32_t`).
 
 The *phase 2* corpus should additionally include the existing
-`selfhost/corpus/parser/template/*.ivy` (15 files, H3.5) — those must **stay** byte-identical
+`selfhost/corpus/parser/template/*.vyn` (15 files, H3.5) — those must **stay** byte-identical
 under `--ast` after the AST is extended.
 
 ---
@@ -948,10 +948,10 @@ under `--ast` after the AST is extended.
 
 | File | What is there today | What phase 2/3/4 must add |
 |---|---|---|
-| `selfhost/parsing/ast.ivy` | `AType` (no `tpl_args`), `AFunction` (no template info), `AStruct` (no template info), no concept record | `AType.tpl_args/tpl_n`, `ATemplateParam`, `AConcept`, `AFunction.tpl_params/tpl_n`, `AStruct.tpl_params/tpl_n`, `AExpr.tpl_args/tpl_n` |
-| `selfhost/parsing/parser.ivy` | `parse_template_params` (3349) discards; `parse_template` (3396); `parse_concept` (3423) discards; `parse_type` (1083) calls `skip_angle_args` (1113); the template-id call branch in the postfix loop discards the args | collect the params/args/concepts |
-| `selfhost/hir/hir.ivy` | `HFunction` has `name`, `ret`, params, `body`; no `is_template`/`tpl_args` (not needed for the dump) | possibly nothing; the mangled name is just a `const char*` |
-| `selfhost/hir/hir_builder.ivy` | `build()` (4509) = enums → structs → extern-C signatures → signatures → bodies → method bodies; `build_call` (2980); `resolve_overload` (2864); `check_call` (2926); `is_assignable` (1281) | template registries, `instantiate_template`, `deduce_template_args`, `substitute_type`, `instantiate_struct_template`, `resolve_template_struct_type`, `check_constraint`; wire them into `build_call` and into the type-resolution path (`resolveTypeAlias` equivalent) |
+| `selfhost/parsing/ast.vyn` | `AType` (no `tpl_args`), `AFunction` (no template info), `AStruct` (no template info), no concept record | `AType.tpl_args/tpl_n`, `ATemplateParam`, `AConcept`, `AFunction.tpl_params/tpl_n`, `AStruct.tpl_params/tpl_n`, `AExpr.tpl_args/tpl_n` |
+| `selfhost/parsing/parser.vyn` | `parse_template_params` (3349) discards; `parse_template` (3396); `parse_concept` (3423) discards; `parse_type` (1083) calls `skip_angle_args` (1113); the template-id call branch in the postfix loop discards the args | collect the params/args/concepts |
+| `selfhost/hir/hir.vyn` | `HFunction` has `name`, `ret`, params, `body`; no `is_template`/`tpl_args` (not needed for the dump) | possibly nothing; the mangled name is just a `const char*` |
+| `selfhost/hir/hir_builder.vyn` | `build()` (4509) = enums → structs → extern-C signatures → signatures → bodies → method bodies; `build_call` (2980); `resolve_overload` (2864); `check_call` (2926); `is_assignable` (1281) | template registries, `instantiate_template`, `deduce_template_args`, `substitute_type`, `instantiate_struct_template`, `resolve_template_struct_type`, `check_constraint`; wire them into `build_call` and into the type-resolution path (`resolveTypeAlias` equivalent) |
 | `selfhost/difftest.ps1` | per-feature `-Dir`/`-Oracle`/`-Modules` | add a `-Dir selfhost/corpus/hir/tpl -Kinds all -Oracle --hir` invocation for H4.4 (same shape as the H4.1–H4.3 entries) |
 
 **Reminder:** the self-host `--ast` dump must stay byte-identical — the C++ `--ast` dump
@@ -983,8 +983,8 @@ prints *no* template information, so all the new AST fields are invisible to it.
 
 ## 14. Phase 2 findings (IMPLEMENTATION agent, phase 2 of 6)
 
-**Date:** 2026-10-21. **Changed:** `selfhost/parsing/ast.ivy`,
-`selfhost/parsing/parser.ivy`, this file. `selfhost/parsing/astdrive.ivy` was
+**Date:** 2026-10-21. **Changed:** `selfhost/parsing/ast.vyn`,
+`selfhost/parsing/parser.vyn`, this file. `selfhost/parsing/astdrive.vyn` was
 **not** touched (the `--ast` dump is unchanged). Nothing under `src/**` was
 touched, the oracle was not rebuilt, nothing was committed.
 
@@ -1040,7 +1040,7 @@ AST records themselves (`AFunction.tpl_params`, `AType.tpl_args`, …).
    to the C++). `concept Addable = requires(T a, T b) { a + b; };` → one
    requirement, the text `"a + b"`.
 6. **Ownership / mutability**: a template-argument list is an immutable block
-   allocated by the parser (`__ivy_alloc`), tracked in `Parser.argblk_` and
+   allocated by the parser (`__vyn_alloc`), tracked in `Parser.argblk_` and
    freed by `Parser::release()`. The C++ stores `std::vector<Type>` *by
    value*, so a consumer that substitutes into the arguments must build a
    **new** list instead of writing through the pointer. The HIR builder will
@@ -1052,8 +1052,8 @@ AST records themselves (`AFunction.tpl_params`, `AType.tpl_args`, …).
 
 ### 14.3 Why `AType` still has 48 bytes
 
-`selfhost/hir/hir_builder.ivy:295` allocates the scope-type pool with a
-hard-coded 48-byte stride (`__ivy_alloc(this.s_cap_ * 48)`) and that file
+`selfhost/hir/hir_builder.vyn:295` allocates the scope-type pool with a
+hard-coded 48-byte stride (`__vyn_alloc(this.s_cap_ * 48)`) and that file
 must not be touched in phase 2. `AType` therefore could not grow: the three
 qualifier flags became `bool` (1 byte each — this also matches
 `ast::Type::isUnsigned/isConst/isReference` in the C++, which are `bool`),
@@ -1068,7 +1068,7 @@ strides of the parser were updated accordingly (`AFunction` 136 → 152,
 |---|---|---|---|---|
 | D1 | `Box<Box<int32>>` (nested template-id; `>>` is one token) | 3 diagnostics: `expected '>' to close template argument list` ×2 + `expected variable name` | **accepted silently** — `skip_angle_args()` skipped a balanced `< … >` | identical to the oracle: the port now parses the argument list with the oracle's algorithm (`parseTemplateArgs`) |
 | D2 | `template <1 T> …` / `template <typename> …` (malformed parameter list) | `expected 'typename', a concept name, or a type in template parameter list` (or `expected template parameter name`) **plus** `expected '>' to close template parameter list` | only the first diagnostic — the port `return`ed from `parse_template_params` right after the error and skipped the `expect(">")` | identical to the oracle: the port now `break`s out of the loop (like `parser.cpp:1668/1682`) and then expects `>` |
-| D3 | files whose **HIR** is invalid (C07, C10, C11, …) | `ivy --ast` also runs the HIR builder and prints its diagnostics | the port's `astdrive` is parse-only → no HIR diagnostics | unchanged — this is a phase-3/4 concern, not a parser divergence |
+| D3 | files whose **HIR** is invalid (C07, C10, C11, …) | `vyn --ast` also runs the HIR builder and prints its diagnostics | the port's `astdrive` is parse-only → no HIR diagnostics | unchanged — this is a phase-3/4 concern, not a parser divergence |
 
 Questions left open by phase 1, now answered:
 
@@ -1097,12 +1097,12 @@ Questions left open by phase 1, now answered:
 ### 14.5 `--ast` byte-identity
 
 Method: the repo harness `selfhost/difftest.ps1` compares the oracle's
-`ivy --ast` with the port's `astdrive` output file by file (the harness
+`vyn --ast` with the port's `astdrive` output file by file (the harness
 drops empty lines on both sides — the port has never emitted the oracle's
 extra blank line after each function; that difference predates this phase
 and is invisible to the harness).
 
-* `selfhost/corpus/parser/template/*.ivy` → **15/15 PASS** (unchanged).
+* `selfhost/corpus/parser/template/*.vyn` → **15/15 PASS** (unchanged).
 * Phase-1 fixtures `C01..C12` + 24 extra scratch fixtures (nested
   template-ids, default arguments, trailing `requires`, bad parameter lists,
   qualified names, concepts, non-type/variadic/constrained parameters,
@@ -1133,7 +1133,7 @@ and is invisible to the harness).
 ### 14.7 What phases 3–4 must know (not stated in sections 1–13)
 
 1. **Uninitialised-field landmine (must fix in phase 3).**
-   `selfhost/hir/hir_builder.ivy` builds `AType` values through
+   `selfhost/hir/hir_builder.vyn` builds `AType` values through
    `ty_empty()` (line 828) and creates `AFunction`/`AField` records locally
    (lines 976, 1023, 1202–1204, 1234–1235, 1409). None of them initialise
    the new fields, so `tpl_args` / `tpl_n` / `tpl_params` are **garbage**
@@ -1157,7 +1157,7 @@ and is invisible to the harness).
    (`unexpected token in expression`) — the port reproduces it.
 5. **`AType.tpl_args` is not compared by the port's `same_type` yet.** The
    C++'s `ast::Type::operator==` *does* compare `tplArgs`; the port's
-   `same_type` (in `hir_builder.ivy`) ignores them. Phase 3/4 must add the
+   `same_type` (in `hir_builder.vyn`) ignores them. Phase 3/4 must add the
    comparison, otherwise overload resolution differs from the oracle.
 6. **The concept requirement texts are raw source text** (tokens joined by a
    single space), exactly like the C++'s `ast::ConceptDecl::requirements`.
@@ -1172,8 +1172,8 @@ and is invisible to the harness).
 
 ## 15. Phase 3 findings (IMPLEMENTATION agent, phase 3 of 6)
 
-**Date:** 2026-10-21. **Changed:** `selfhost/hir/hir_builder.ivy` (only),
-this file. `selfhost/hir/hir.ivy` was **not** changed (the HIR model needed no
+**Date:** 2026-10-21. **Changed:** `selfhost/hir/hir_builder.vyn` (only),
+this file. `selfhost/hir/hir.vyn` was **not** changed (the HIR model needed no
 new field: the mangled name is just a `const char*` and the pack expansion is
 handled entirely inside the call builder). Nothing under `src/**` was touched,
 the oracle was not rebuilt, nothing was committed, and
@@ -1185,7 +1185,7 @@ fixtures that need them — `C05`, `C07` — still differ, see 15.8).
 
 ### 15.1 The algorithm as implemented
 
-All of it lives in `selfhost/hir/hir_builder.ivy`.
+All of it lives in `selfhost/hir/hir_builder.vyn`.
 
 **Registration (pass 1).** `build_free_signature` (line 2157) now takes the
 AST function index. A function with `tpl_n > 0` is **not** registered in the
@@ -1334,11 +1334,11 @@ had that behaviour, no change was needed.
 
 | # | Landmine | Fix |
 |---|---|---|
-| L1 | `ty_empty()` left the new `AType.tpl_args` / `AType.tpl_n` fields uninitialised (`__ivy_alloc` is `malloc`) — every `AType` the port creates had a garbage `tpl_n` | `hir_builder.ivy:1168` — `ty_empty()` now sets `tpl_args = 0` and `tpl_n = 0`. Every `AType` the port builds goes through `ty_empty()` (directly or through `ty_int()`/`ty_void()`/…), so this one place covers all of them. |
-| L2 | `get_expr()`'s fallback path built an `AExpr` without initialising `tpl_args` / `tpl_n` | `hir_builder.ivy:2144` — the fallback now sets them. |
+| L1 | `ty_empty()` left the new `AType.tpl_args` / `AType.tpl_n` fields uninitialised (`__vyn_alloc` is `malloc`) — every `AType` the port creates had a garbage `tpl_n` | `hir_builder.vyn:1168` — `ty_empty()` now sets `tpl_args = 0` and `tpl_n = 0`. Every `AType` the port builds goes through `ty_empty()` (directly or through `ty_int()`/`ty_void()`/…), so this one place covers all of them. |
+| L2 | `get_expr()`'s fallback path built an `AExpr` without initialising `tpl_args` / `tpl_n` | `hir_builder.vyn:2144` — the fallback now sets them. |
 | L3 | The local `AFunction` / `AField` copies (lines 976/1023/1202-1204/1234-1235/1409 of the old file) | **No change needed**: they are copies of the parser's records, and the parser initialises the new fields (`parse_type`, `empty_type`, `fresh`, `push_method_record`). Verified — the port reads `tpl_n` only on records that come from the parser. |
 | L4 | `AType` in `ATemplateParam` (`ATemplateParam.type`) | **No change needed**: the parser's `parse_template_params` initialises it with `empty_type()`. |
-| L5 | `same_type` ignored the template arguments (the C++'s `ast::Type::operator==` compares them) | `hir_builder.ivy:3761` — `same_type` now compares `tpl_n` and the argument lists recursively. |
+| L5 | `same_type` ignored the template arguments (the C++'s `ast::Type::operator==` compares them) | `hir_builder.vyn:3761` — `same_type` now compares `tpl_n` and the argument lists recursively. |
 
 ### 15.5 Divergences from phase 1's notes
 
@@ -1372,7 +1372,7 @@ the oracle's `undeclared identifier 'args'` is reproduced) and the call
 splices one argument per pack element (`F47`).
 
 Phase 4 (or a separate parser phase) should add `sizeof...(pack)` and the
-fold expressions to `selfhost/parsing/parser.ivy`; the HIR side of
+fold expressions to `selfhost/parsing/parser.vyn`; the HIR side of
 `sizeof...(pack)` is a one-liner once the parser produces the node (the
 pack frame already knows the element count).
 
@@ -1396,7 +1396,7 @@ phase-1 probes were re-checked in
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h44f3\probes\` (115 files).
 The comparison script is
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h44f3\cmp.ps1`; it runs the
-oracle (`build\Release\ivy.exe --hir`) and the port (`hirdrive`) on every
+oracle (`build\Release\vyn.exe --hir`) and the port (`hirdrive`) on every
 file and compares stdout+stderr byte for byte.
 
 **Result: 65 / 67 identical.** The two failures are `C05` and `C07`, both
@@ -1535,193 +1535,193 @@ differences are exactly the cases listed in 15.7.
 The `C01..C12` fixtures are the phase-1 ones (their source is in section 4
 of this file and in the phase-1 corpus directory). The `F*` fixtures are new in phase 3:
 
-```ivy
-// F04_deduce_variable.ivy
+```vyn
+// F04_deduce_variable.vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = 1; int32 b = identity(a); }
 
 ```
 
-```ivy
-// F05_deduce_two_params.ivy
+```vyn
+// F05_deduce_two_params.vyn
 template <typename T, typename U> T pair(T a, U b) { return a; }
 void f() { int32 a = pair(1, 2); }
 
 ```
 
-```ivy
-// F06_deduce_const_ref.ivy
+```vyn
+// F06_deduce_const_ref.vyn
 template <typename T> T id(const T& x) { return x; }
 void f() { int32 a = id(1); }
 
 ```
 
-```ivy
-// F07_explicit_and_deduced.ivy
+```vyn
+// F07_explicit_and_deduced.vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = identity<int32>(1); int32 b = identity(2); }
 
 ```
 
-```ivy
-// F09_variadic_mixed.ivy
+```vyn
+// F09_variadic_mixed.vyn
 template <typename T, typename... Args> int32 count_after(T first, Args... rest) { return 0; }
 void f() { int32 a = count_after<int32, int32>(10, 20); }
 
 ```
 
-```ivy
-// F10_variadic_empty.ivy
+```vyn
+// F10_variadic_empty.vyn
 template <typename... Args> int32 count_args(Args... args) { return 0; }
 void f() { int32 a = count_args<>(); }
 
 ```
 
-```ivy
-// F12_too_many_explicit.ivy
+```vyn
+// F12_too_many_explicit.vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = identity<int32, int32>(1); }
 
 ```
 
-```ivy
-// F13_too_few_explicit.ivy
+```vyn
+// F13_too_few_explicit.vyn
 template <typename T, typename U> T first(T a, U b) { return a; }
 void f() { int32 r = first<int32>(1, 2); }
 
 ```
 
-```ivy
-// F14_deduce_fail.ivy
+```vyn
+// F14_deduce_fail.vyn
 template <typename T> T id(T x) { return x; }
 void f() { int32 a = id(); }
 
 ```
 
-```ivy
-// F15_unknown_template.ivy
+```vyn
+// F15_unknown_template.vyn
 void f() { int32 a = nosuch<int32>(1); }
 
 ```
 
-```ivy
-// F16_nontype_param.ivy
+```vyn
+// F16_nontype_param.vyn
 template <int32 N> int32 val(int32 x) { return x + N; }
 void f() { int32 a = val<int32>(1); }
 
 ```
 
-```ivy
-// F17_nontype_deduce_fail.ivy
+```vyn
+// F17_nontype_deduce_fail.vyn
 template <int32 N> int32 val(int32 x) { return x; }
 void f() { int32 a = val(1); }
 
 ```
 
-```ivy
-// F20_recursive.ivy
+```vyn
+// F20_recursive.vyn
 template <typename T> T rec(T x) { return rec(x); }
 void f() { int32 a = rec<int32>(1); }
 
 ```
 
-```ivy
-// F21_ptr_T.ivy
+```vyn
+// F21_ptr_T.vyn
 template <typename T> T* ptr(T x) { return &x; }
 void f() { int32 a = ptr<int32>(1); }
 
 ```
 
-```ivy
-// F22_unsigned_arg.ivy
+```vyn
+// F22_unsigned_arg.vyn
 template <typename T> T id(T x) { return x; }
 void f() { uint32 a = id<uint32>(1); }
 
 ```
 
-```ivy
-// F23_wrong_arg_count.ivy
+```vyn
+// F23_wrong_arg_count.vyn
 template <typename T> T id(T x) { return x; }
 void f() { int32 a = id<int32>(1, 2); }
 
 ```
 
-```ivy
-// F24_arg_type_mismatch.ivy
+```vyn
+// F24_arg_type_mismatch.vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = identity("hello"); }
 
 ```
 
-```ivy
-// F25_overload_with_plain.ivy
+```vyn
+// F25_overload_with_plain.vyn
 int32 a(int32 x) { return x; }
 template <typename T> T a(T x) { return x; }
 void f() { int32 r = a(1); int32 s = a<int32>(2); }
 
 ```
 
-```ivy
-// F26_prototype_only.ivy
+```vyn
+// F26_prototype_only.vyn
 template <typename T> T id(T x);
 void f() { int32 a = id<int32>(1); }
 
 ```
 
-```ivy
-// F27_constexpr_template.ivy
+```vyn
+// F27_constexpr_template.vyn
 template <typename T> constexpr T cst(T x) { return x; }
 void f() { int32 a = cst<int32>(1); }
 
 ```
 
-```ivy
-// F28_two_templates_same_name.ivy
+```vyn
+// F28_two_templates_same_name.vyn
 template <typename T> T a(T x) { return x; }
 template <typename T> T a(T x, T y) { return x; }
 void f() { int32 r = a<int32>(1); }
 
 ```
 
-```ivy
-// F29_deduce_array.ivy
+```vyn
+// F29_deduce_array.vyn
 template <typename T> int32 arr(T a) { return 0; }
 void f() { int32 xs[4]; int32 a = arr(xs); }
 
 ```
 
-```ivy
-// F30_template_calls_normal.ivy
+```vyn
+// F30_template_calls_normal.vyn
 int32 helper(int32 x) { return x; }
 template <typename T> T call_helper(T x) { return helper(x); }
 void f() { int32 a = call_helper<int32>(1); }
 
 ```
 
-```ivy
-// F31_instantiated_calls_template.ivy
+```vyn
+// F31_instantiated_calls_template.vyn
 template <typename T> T id(T x) { return x; }
 template <typename T> T outer(T x) { return id<T>(x); }
 void f() { int32 a = outer<int32>(1); }
 
 ```
 
-```ivy
-// F32_body_error_in_instantiated.ivy
+```vyn
+// F32_body_error_in_instantiated.vyn
 template <typename T> T broken(T x) { return undefined_name; }
 void f() { int32 a = broken<int32>(1); }
 
 ```
 
-```ivy
-// F33_export_template.ivy
+```vyn
+// F33_export_template.vyn
 export template <typename T> T id(T x) { return x; }
 void f() { int32 a = id<int32>(1); }
 
 ```
 
-```ivy
-// F34_order_three_specs.ivy
+```vyn
+// F34_order_three_specs.vyn
 template <typename T> T id(T x) { return x; }
 void a() { int32 v = id<int32>(1); }
 void b() { int32 v = id<int64>(2); }
@@ -1730,206 +1730,206 @@ void d() { int32 v = id<int32>(4); }
 
 ```
 
-```ivy
-// F35_deduce_conflict.ivy
+```vyn
+// F35_deduce_conflict.vyn
 template <typename T> T two(T a, T b) { return a; }
 void f() { int32 a = two(1, 2); }
 
 ```
 
-```ivy
-// F36_deduce_string.ivy
+```vyn
+// F36_deduce_string.vyn
 template <typename T> T identity(T x) { return x; }
 void f() { int32 a = identity("hello"); }
 
 ```
 
-```ivy
-// F37_default_arg_in_template.ivy
+```vyn
+// F37_default_arg_in_template.vyn
 template <typename T> T withdefault(T x, int32 y = 5) { return x; }
 void f() { int32 a = withdefault<int32>(1); }
 
 ```
 
-```ivy
-// F38_mixed_deduce.ivy
+```vyn
+// F38_mixed_deduce.vyn
 template <typename T, typename... Args> int32 count_after(T first, Args... rest) { return 0; }
 void f() { int32 a = count_after(10, 20); }
 
 ```
 
-```ivy
-// F39_deduce_char.ivy
+```vyn
+// F39_deduce_char.vyn
 template <typename T> T identity(T x) { return x; }
 void f() { char c = identity('a'); }
 
 ```
 
-```ivy
-// F40_nested_template_two_levels.ivy
+```vyn
+// F40_nested_template_two_levels.vyn
 template <typename T> T id(T x) { return x; }
 template <typename T> T outer(T x) { return id<int32>(x); }
 void f() { int32 a = outer<int32>(1); }
 
 ```
 
-```ivy
-// F41_no_return.ivy
+```vyn
+// F41_no_return.vyn
 template <typename T> T noret(T x) { }
 void f() { int32 a = noret<int32>(1); }
 
 ```
 
-```ivy
-// F42_ref_param.ivy
+```vyn
+// F42_ref_param.vyn
 template <typename T> T ref(T& x) { return x; }
 void f() { int32 a = 1; int32 b = ref<int32>(a); }
 
 ```
 
-```ivy
-// F43_no_args_template.ivy
+```vyn
+// F43_no_args_template.vyn
 template <typename T> int32 zero() { return 0; }
 void f() { int32 a = zero<int32>(); }
 
 ```
 
-```ivy
-// F44_local_name_shadow.ivy
+```vyn
+// F44_local_name_shadow.vyn
 template <typename T> T id(T x) { return x; }
 void f() { int32 x = 1; int32 a = x<int32>(1); }
 
 ```
 
-```ivy
-// F45_call_before_decl.ivy
+```vyn
+// F45_call_before_decl.vyn
 void f() { int32 a = later<int32>(1); }
 template <typename T> T later(T x) { return x; }
 
 ```
 
-```ivy
-// F46_template_in_template_body.ivy
+```vyn
+// F46_template_in_template_body.vyn
 template <typename T> T id(T x) { return x; }
 template <typename T> T outer(T x) { return id(x); }
 void f() { int32 a = outer<int32>(1); }
 
 ```
 
-```ivy
-// F47_pack_call_expansion.ivy
+```vyn
+// F47_pack_call_expansion.vyn
 void take(int32 x) { }
 template <typename... Args> void pass(Args... args) { take(args...); }
 void f() { pass<int32>(1); }
 
 ```
 
-```ivy
-// F48_struct_arg.ivy
+```vyn
+// F48_struct_arg.vyn
 struct P { int32 v; }
 template <typename T> T id(T x) { return x; }
 void f() { P p; P q = id(p); }
 
 ```
 
-```ivy
-// F49_explicit_and_call_twice.ivy
+```vyn
+// F49_explicit_and_call_twice.vyn
 template <typename T> T id(T x) { return x; }
 void f() { int32 a = id<int32>(1); int32 b = id<int32>(2); int32 c = id<int32>(3); }
 
 ```
 
-```ivy
-// F50_deduce_bool.ivy
+```vyn
+// F50_deduce_bool.vyn
 template <typename T> T id(T x) { return x; }
 void f() { bool a = id(true); }
 
 ```
 
-```ivy
-// F51_deduce_double.ivy
+```vyn
+// F51_deduce_double.vyn
 template <typename T> T id(T x) { return x; }
 void f() { double a = id(1.5); }
 
 ```
 
-```ivy
-// F52_multiple_templates.ivy
+```vyn
+// F52_multiple_templates.vyn
 template <typename T> T a(T x) { return x; }
 template <typename T> T b(T x) { return x; }
 void f() { int32 r = a<int32>(1); int32 s = b<int32>(2); }
 
 ```
 
-```ivy
-// F53_template_in_method.ivy
+```vyn
+// F53_template_in_method.vyn
 template <typename T> T g(T x) { return x; }
 struct S { int32 f() { return g<int32>(1); } };
 void h() { S s; int32 a = s.f(); }
 
 ```
 
-```ivy
-// F54_ptr_param_deduce.ivy
+```vyn
+// F54_ptr_param_deduce.vyn
 template <typename T> T* first(T* p) { return p; }
 void f() { int32 v = 1; int32* p = &v; int32* q = first(p); }
 
 ```
 
-```ivy
-// F55_const_param.ivy
+```vyn
+// F55_const_param.vyn
 template <typename T> T id(const T x) { return x; }
 void f() { int32 a = id<int32>(1); }
 
 ```
 
-```ivy
-// F56_alias_explicit_arg.ivy
+```vyn
+// F56_alias_explicit_arg.vyn
 using MyInt = int32;
 template <typename T> T id(T x) { return x; }
 void f() { int32 a = id<MyInt>(1); }
 
 ```
 
-```ivy
-// F57_proto_never_instantiated.ivy
+```vyn
+// F57_proto_never_instantiated.vyn
 template <typename T> T id(T x);
 void f() { int32 a = 1; }
 
 ```
 
-```ivy
-// F58_deduce_with_default.ivy
+```vyn
+// F58_deduce_with_default.vyn
 template <typename T> T withdefault(T x, int32 y = 5) { return x; }
 void f() { int32 a = withdefault(1); }
 
 ```
 
-```ivy
-// F59_template_calls_template_deduced.ivy
+```vyn
+// F59_template_calls_template_deduced.vyn
 template <typename T> T id(T x) { return x; }
 template <typename T> T outer(T x) { return id(x); }
 void f() { int32 a = outer<int32>(1); }
 
 ```
 
-```ivy
-// F60_same_name_two_specs.ivy
+```vyn
+// F60_same_name_two_specs.vyn
 template <typename T> T id(T x) { return x; }
 void f() { int32 a = id<int32>(1); int32 b = id<int64>(2); int32 c = id<int32>(3); }
 
 ```
 
-```ivy
-// F61_nested_call_in_instantiated.ivy
+```vyn
+// F61_nested_call_in_instantiated.vyn
 template <typename T> T id(T x) { return x; }
 template <typename T> T outer(T x) { int32 y = id<int32>(1); return x; }
 void f() { int32 a = outer<int32>(1); }
 
 ```
 
-```ivy
-// F62_variadic_empty_deduced.ivy
+```vyn
+// F62_variadic_empty_deduced.vyn
 template <typename... Args> int32 count_args(Args... args) { return 0; }
 void f() { int32 a = count_args(); }
 ```
@@ -1938,9 +1938,9 @@ void f() { int32 a = count_args(); }
 
 ## 16. Phase 4 findings (IMPLEMENTATION agent, phase 4 of 6)
 
-**Date:** 2026-10-21. **Changed:** `selfhost/hir/hir_builder.ivy` (only),
-`selfhost/parsing/parser.ivy` (one 3-line location fix, see 16.9),
-this file. `selfhost/hir/hir.ivy` and `selfhost/parsing/ast.ivy` were **not**
+**Date:** 2026-10-21. **Changed:** `selfhost/hir/hir_builder.vyn` (only),
+`selfhost/parsing/parser.vyn` (one 3-line location fix, see 16.9),
+this file. `selfhost/hir/hir.vyn` and `selfhost/parsing/ast.vyn` were **not**
 changed (the AST already carried the template data of phase 2 and the HIR
 model needs no new field). Nothing under `src/**` was touched, the oracle was
 not rebuilt, nothing was committed, and `selfhost/difftest.ps1` /
@@ -1951,7 +1951,7 @@ Function templates were phase 3.
 
 ### 16.1 The class-template instantiation algorithm as implemented
 
-All of it lives in `selfhost/hir/hir_builder.ivy`.
+All of it lives in `selfhost/hir/hir_builder.vyn`.
 
 **Registration (pass 1b).** `build_structs` (line 2482) walks the AST
 structs. A struct/class whose `tpl_n > 0` is **not** built: it is put into
@@ -2128,7 +2128,7 @@ failing fixture above produces *only* diagnostics.
 Fixture directory: `C:\Users\ASUS\AppData\Local\Temp\opencode\h44f4\fix\`
 (56 files). The comparison script is
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h44f4\cmp.ps1` (it runs the
-oracle `ivy --hir` and the port `hirdrive` on every file and compares
+oracle `vyn --hir` and the port `hirdrive` on every file and compares
 stdout+stderr byte for byte).
 
 **Result: 56 / 56 identical.**
@@ -2199,9 +2199,9 @@ known gaps of 16.8 (namespaces, `sizeof...(pack)`, fold expressions) and
 the four inputs on which **the oracle crashes** (§10.1).
 
 The four real examples of the repository were also checked:
-`examples/test_template_struct.ivy`, `examples/test_concepts.ivy`,
-`examples/test_concept_fail.ivy` and `examples/test_template_deduction.ivy`
-are byte-identical; `examples/test_variadic.ivy` differs because of the
+`examples/test_template_struct.vyn`, `examples/test_concepts.vyn`,
+`examples/test_concept_fail.vyn` and `examples/test_template_deduction.vyn`
+are byte-identical; `examples/test_variadic.vyn` differs because of the
 `sizeof...(pack)` / fold-expression parser gap (16.8).
 
 ### 16.6 Divergences from the phases 1–3 notes
@@ -2259,18 +2259,18 @@ The fixtures live in `C:\Users\ASUS\AppData\Local\Temp\opencode\h44f4\gaps\`.
 
 | # | fixture | why it differs | phase |
 |---|---|---|---|
-| G1 | `G01_ctor_call_explicit.ivy` | `Box<int32> b = Box<int32>(1);` — the oracle resolves the **constructor** of the specialization (and injects the variable as `this`). The port has **no constructor support at all** (no ctor overload resolution, no ctor injection, no member initializer lists) — that is a general struct feature, not a template one | H4.5+ |
-| G2 | `G02_tplid_call_no_ctor.ivy` | `Box<int32>(1)` where the specialization has **no** constructor: the oracle creates the specialization and leaves the call without a target (the call's type stays the dummy `int`, so only the "cannot initialize variable" diagnostic appears). The port reports `undeclared identifier 'Box'` + `'Box' is not a template` because it looks for a *function* template | H4.5+ (needs the ctor list of a specialization) |
-| G3 | `G04_sizeof_pack.ivy` | `sizeof...(pack)` — the **parser** does not accept it | phase 3 gap (15.6) |
-| G4 | `G05_fold_expr.ivy` | the fold expression `(args + ...)` — the **parser** does not accept it | phase 3 gap (15.6) |
-| G5 | `G06_namespace.ivy` | `ns::id<int32>` — the port has no namespace support | phase 3 gap (15.7) |
+| G1 | `G01_ctor_call_explicit.vyn` | `Box<int32> b = Box<int32>(1);` — the oracle resolves the **constructor** of the specialization (and injects the variable as `this`). The port has **no constructor support at all** (no ctor overload resolution, no ctor injection, no member initializer lists) — that is a general struct feature, not a template one | H4.5+ |
+| G2 | `G02_tplid_call_no_ctor.vyn` | `Box<int32>(1)` where the specialization has **no** constructor: the oracle creates the specialization and leaves the call without a target (the call's type stays the dummy `int`, so only the "cannot initialize variable" diagnostic appears). The port reports `undeclared identifier 'Box'` + `'Box' is not a template` because it looks for a *function* template | H4.5+ (needs the ctor list of a specialization) |
+| G3 | `G04_sizeof_pack.vyn` | `sizeof...(pack)` — the **parser** does not accept it | phase 3 gap (15.6) |
+| G4 | `G05_fold_expr.vyn` | the fold expression `(args + ...)` — the **parser** does not accept it | phase 3 gap (15.6) |
+| G5 | `G06_namespace.vyn` | `ns::id<int32>` — the port has no namespace support | phase 3 gap (15.7) |
 
-`G03_ctor_call_style_init.ivy` (`Box<int32> b(1);`) is byte-identical
+`G03_ctor_call_style_init.vyn` (`Box<int32> b(1);`) is byte-identical
 after the parser fix of 16.9 and is **not** a gap any more.
 
 ### 16.9 The one parser change (and its justification)
 
-`selfhost/parsing/parser.ivy`, the constructor-style initializer
+`selfhost/parsing/parser.vyn`, the constructor-style initializer
 (`Type name(args)`): the **synthesized callee** of the call was created
 without a location (`fresh()` leaves `line`/`col` at 0). The oracle sets
 it to the location of the first token of the argument list
@@ -2279,7 +2279,7 @@ such a call were reported at `0:0` instead of the real position.
 
 The fix is three lines:
 
-```ivy
+```vyn
             AExpr callee = this.fresh(8);
             // The synthesized callee is located at the first token of the
             // argument list (the oracle's `locOf(peek())`).
@@ -2338,7 +2338,7 @@ resulting call is part of the byte-comparison.
 in phase 5; 99 after the phase-6 verification added the four regression
 files of §18.2).
 **Changed:** `selfhost/difftest.ps1` (the header comment only), `PLAN.md`,
-this file. `selfhost/hir/hir_builder.ivy`, `selfhost/hir/hir.ivy` and
+this file. `selfhost/hir/hir_builder.vyn`, `selfhost/hir/hir.vyn` and
 `selfhost/parsing/**` were **not** touched — the implementation of phases
 2–4 was already byte-identical, so no defect had to be fixed. Nothing under
 `src/**` was touched, the oracle was not rebuilt, nothing was committed.
@@ -2366,36 +2366,36 @@ Every file is self-contained (no `#include`, no path dependency) and covers
 
 | file | rule it covers |
 |---|---|
-| `01_type_param_explicit.ivy` | a type parameter with an explicit `<int32>` argument → the specialization `identity<int32_t>` (§1 rule 2) |
-| `01_never_instantiated.ivy` | a template that is never instantiated produces **no** dump entry (§1 rule 1) |
-| `01_body_error_never_instantiated.ivy` | a body error is only reported when the template is instantiated (§1 rule 6) |
-| `01_deduce_literal.ivy` | implicit deduction: an int literal deduces `int`, **not** `int32_t` (bug B6) |
-| `01_deduce_variable.ivy` | deduction from a variable → `int32_t` |
-| `01_deduce_const_ref.ivy` | deduction through `const T&` (the reference is stripped) |
-| `01_deduce_ref.ivy` | a `T&` parameter keeps the reference in the specialization |
-| `01_deduce_char.ivy` | a character literal deduces `char` |
-| `01_deduce_bool.ivy` | a boolean literal deduces `bool` |
-| `01_deduce_double.ivy` | a floating-point literal deduces `double` |
-| `01_deduce_string.ivy` | a string literal deduces `char const*`; the substitution into a plain `T` drops the const and the pointer qualifiers ⇒ the argument mismatch (bug B5) |
-| `01_deduce_array.ivy` | an array argument deduces the element type |
-| `01_deduce_pointer.ivy` | a `T*` parameter deduces the pointee; the parameter of the specialization is `int32_t*` |
-| `01_deduce_two_params.ivy` | two type parameters are deduced independently (`pair<int,int>`) |
-| `01_deduce_struct.ivy` | a struct argument deduces the struct type (`id<P>`) |
-| `01_const_param.ivy` | a `const T` parameter: the const comes from the *declaration*, not from the argument |
+| `01_type_param_explicit.vyn` | a type parameter with an explicit `<int32>` argument → the specialization `identity<int32_t>` (§1 rule 2) |
+| `01_never_instantiated.vyn` | a template that is never instantiated produces **no** dump entry (§1 rule 1) |
+| `01_body_error_never_instantiated.vyn` | a body error is only reported when the template is instantiated (§1 rule 6) |
+| `01_deduce_literal.vyn` | implicit deduction: an int literal deduces `int`, **not** `int32_t` (bug B6) |
+| `01_deduce_variable.vyn` | deduction from a variable → `int32_t` |
+| `01_deduce_const_ref.vyn` | deduction through `const T&` (the reference is stripped) |
+| `01_deduce_ref.vyn` | a `T&` parameter keeps the reference in the specialization |
+| `01_deduce_char.vyn` | a character literal deduces `char` |
+| `01_deduce_bool.vyn` | a boolean literal deduces `bool` |
+| `01_deduce_double.vyn` | a floating-point literal deduces `double` |
+| `01_deduce_string.vyn` | a string literal deduces `char const*`; the substitution into a plain `T` drops the const and the pointer qualifiers ⇒ the argument mismatch (bug B5) |
+| `01_deduce_array.vyn` | an array argument deduces the element type |
+| `01_deduce_pointer.vyn` | a `T*` parameter deduces the pointee; the parameter of the specialization is `int32_t*` |
+| `01_deduce_two_params.vyn` | two type parameters are deduced independently (`pair<int,int>`) |
+| `01_deduce_struct.vyn` | a struct argument deduces the struct type (`id<P>`) |
+| `01_const_param.vyn` | a `const T` parameter: the const comes from the *declaration*, not from the argument |
 
 #### 17.1.2 `02_` — explicit template arguments
 
 | file | rule it covers |
 |---|---|
-| `02_explicit_overrides_deduction.ivy` | an explicit argument and a deduced call name the **same** specialization `identity<int32_t>` (H10.12, T6) |
-| `02_too_many_args.ivy` | extra explicit arguments are rejected with `too many template arguments for 'id'` (H10.13, T7) |
-| `02_too_few_args.ivy` | too few explicit arguments: the unmapped parameter keeps its literal name `U` (§8 D14) |
-| `02_unsigned_arg.ivy` | the `" unsigned"` suffix of the argument mangling (§3.1) |
-| `02_no_arguments.ivy` | a template without function parameters, instantiated with an explicit argument |
+| `02_explicit_overrides_deduction.vyn` | an explicit argument and a deduced call name the **same** specialization `identity<int32_t>` (H10.12, T6) |
+| `02_too_many_args.vyn` | extra explicit arguments are rejected with `too many template arguments for 'id'` (H10.13, T7) |
+| `02_too_few_args.vyn` | too few explicit arguments: the unmapped parameter keeps its literal name `U` (§8 D14) |
+| `02_unsigned_arg.vyn` | the `" unsigned"` suffix of the argument mangling (§3.1) |
+| `02_no_arguments.vyn` | a template without function parameters, instantiated with an explicit argument |
 
 The "unknown template" scenario of this group is covered by the error
-files of §17.1.7: `e_undeclared_identifier.ivy` (the name does not exist
-at all) and `e_not_a_template.ivy` (the name exists but is not a
+files of §17.1.7: `e_undeclared_identifier.vyn` (the name does not exist
+at all) and `e_not_a_template.vyn` (the name exists but is not a
 template). They are not duplicated here because the *rule* they pin is
 the diagnostic, not the argument syntax.
 
@@ -2403,105 +2403,105 @@ the diagnostic, not the argument syntax.
 
 | file | rule it covers |
 |---|---|
-| `03_pack_expansion.ivy` | the pack expands into one parameter per element, named `__args0`, `__args1` (§1 rule 3) |
-| `03_empty_pack_deduced.ivy` | an empty pack is mangled `count_args<>` and the specialization has **no** parameter |
-| `03_mixed_pack.ivy` | a fixed parameter followed by a pack (explicit arguments) |
-| `03_mixed_pack_deduced.ivy` | the same template with the pack deduced from the call arguments |
-| `03_pack_call_expansion.ivy` | a pack expansion in a call expands to `__args0`, ... and the call succeeds (H10.14, T10) |
+| `03_pack_expansion.vyn` | the pack expands into one parameter per element, named `__args0`, `__args1` (§1 rule 3) |
+| `03_empty_pack_deduced.vyn` | an empty pack is mangled `count_args<>` and the specialization has **no** parameter |
+| `03_mixed_pack.vyn` | a fixed parameter followed by a pack (explicit arguments) |
+| `03_mixed_pack_deduced.vyn` | the same template with the pack deduced from the call arguments |
+| `03_pack_call_expansion.vyn` | a pack expansion in a call expands to `__args0`, ... and the call succeeds (H10.14, T10) |
 
 #### 17.1.4 `04_` — overloads, recursion, prototypes, ordering
 
 | file | rule it covers |
 |---|---|
-| `04_overload_wins.ivy` | an ordinary overload wins for an implicit call; a template-id call always uses the template (§6) |
-| `04_recursive.ivy` | a recursive template (the specialization is registered before its body is built) |
-| `04_prototype_only.ivy` | a template declared without a body ⇒ the specialization is dumped as `(declaration only)` |
-| `04_prototype_never_instantiated.ivy` | a template declaration that is never used produces no entry |
-| `04_constexpr_template.ivy` | a `constexpr` template: the call is folded |
-| `04_same_name_templates.ivy` | two function templates with the same name form an overload set; the one-argument call selects the one-parameter template (H10.13, T8) |
-| `04_order_and_dedup.ivy` | the dump order and the de-duplication (§1 rule 4) |
-| `04_two_specializations.ivy` | two specializations of one template; the repeated one is emitted once |
-| `04_if_constexpr.ivy` | `if constexpr`: the discarded branch is not checked (`sizeof(T)` folds to 4) |
-| `04_export_template.ivy` | `export template <...>` |
-| `04_nested_instantiation.ivy` | a template instantiated from the body of another template |
-| `04_template_calls_function.ivy` | a template calling an ordinary function |
-| `04_template_in_method.ivy` | a template called from the body of a method |
-| `04_call_before_declaration.ivy` | a template used before its declaration still instantiates |
+| `04_overload_wins.vyn` | an ordinary overload wins for an implicit call; a template-id call always uses the template (§6) |
+| `04_recursive.vyn` | a recursive template (the specialization is registered before its body is built) |
+| `04_prototype_only.vyn` | a template declared without a body ⇒ the specialization is dumped as `(declaration only)` |
+| `04_prototype_never_instantiated.vyn` | a template declaration that is never used produces no entry |
+| `04_constexpr_template.vyn` | a `constexpr` template: the call is folded |
+| `04_same_name_templates.vyn` | two function templates with the same name form an overload set; the one-argument call selects the one-parameter template (H10.13, T8) |
+| `04_order_and_dedup.vyn` | the dump order and the de-duplication (§1 rule 4) |
+| `04_two_specializations.vyn` | two specializations of one template; the repeated one is emitted once |
+| `04_if_constexpr.vyn` | `if constexpr`: the discarded branch is not checked (`sizeof(T)` folds to 4) |
+| `04_export_template.vyn` | `export template <...>` |
+| `04_nested_instantiation.vyn` | a template instantiated from the body of another template |
+| `04_template_calls_function.vyn` | a template calling an ordinary function |
+| `04_template_in_method.vyn` | a template called from the body of a method |
+| `04_call_before_declaration.vyn` | a template used before its declaration still instantiates |
 
 #### 17.1.5 `05_` — class/struct templates
 
 | file | rule it covers |
 |---|---|
-| `05_struct_field.ivy` | a field of the template parameter type |
-| `05_struct_methods.ivy` | the methods of a specialization: `Box<int32_t>::get`, `this` is `Box<int32_t>&` (§1 rule 5) |
-| `05_class_ctor.ivy` | a class template with a constructor ⇒ `Holder<int32_t>::Holder` |
-| `05_base_dropped.ivy` | the base list of a specialization is substituted and kept (H10.13, T4) |
-| `05_base_field_lost.ivy` | an inherited field is found (H10.13, T4) |
-| `05_base_ctor_not_inherited.ivy` | the base list is kept, but the base constructor is still not inherited (T4) |
-| `05_explicit_too_few_args.ivy` | too few explicit arguments on a struct template |
-| `05_explicit_too_many_args.ivy` | too many explicit arguments on a struct template → `too many template arguments for 'Box'` (H10.13, T7) |
-| `05_nested_specialization.ivy` | `Box<Box<int32> >` is mangled `Box<Box>` (the argument is mangled by its base name only) |
-| `05_template_redefinition.ivy` | the redefinition of a struct template: **no** diagnostic (§8 D15) |
-| `05_template_and_plain_struct.ivy` | a struct template and a plain struct with the same name may coexist |
-| `05_template_id_on_plain_struct.ivy` | a template-id on a plain struct: the arguments are ignored (§8 D12) |
-| `05_method_call.ivy` | a method call on a specialization |
-| `05_local_type_param.ivy` | a local `T` **is** substituted inside a struct-template method (bug B11, the other half) |
-| `05_struct_calls_template.ivy` | a method calls `id<T>(...)` ⇒ `id<int32_t>` (bug B11) |
-| `05_sizeof_template_id.ivy` | `sizeof`/`alignof` of a template-id resolve the specialization (H10.13, T3) |
-| `05_field_in_struct.ivy` | a template-id as a field of a plain struct (pass 1b) |
-| `05_param_type.ivy` | a template-id as a parameter type |
-| `05_param_type_order.ivy` | a specialization created while a signature is built precedes that function |
-| `05_return_type.ivy` | a template-id as a return type |
-| `05_alias.ivy` | `using MyBox = Box<int32>;` — the alias expands to the template-id |
-| `05_overloaded_methods.ivy` | two methods with the same name in a specialization |
-| `05_nontype_param.ivy` | a non-type parameter of a struct template binds its value argument and is used in a method body (H10.14, T13) |
-| `05_variadic.ivy` | a variadic struct template (the arguments are mapped one to one) |
-| `05_own_type_field.ivy` | a field of the template's own type |
-| `05_pass_specialization.ivy` | a specialization passed as an argument |
-| `05_dedup.ivy` | a specialization that is used twice is emitted once |
-| `05_order.ivy` | two specializations in creation order |
-| `05_struct_template_wins_over_function_template.ivy` | a name that is both a struct template and a function template: the **struct template** wins for a template-id call (phase-6 regression, §18.2 D1) |
-| `05_specid_call_without_constructor.ivy` | a template-id call on a struct template without a constructor: the specialization is created and the call stays unresolved (phase-6 regression, §18.2 D1) |
-| `05_duplicate_template_name_implicit_call.ivy` | the same name without an explicit template-id: the **function template** is used (phase-6 regression, §18.2 D1) |
+| `05_struct_field.vyn` | a field of the template parameter type |
+| `05_struct_methods.vyn` | the methods of a specialization: `Box<int32_t>::get`, `this` is `Box<int32_t>&` (§1 rule 5) |
+| `05_class_ctor.vyn` | a class template with a constructor ⇒ `Holder<int32_t>::Holder` |
+| `05_base_dropped.vyn` | the base list of a specialization is substituted and kept (H10.13, T4) |
+| `05_base_field_lost.vyn` | an inherited field is found (H10.13, T4) |
+| `05_base_ctor_not_inherited.vyn` | the base list is kept, but the base constructor is still not inherited (T4) |
+| `05_explicit_too_few_args.vyn` | too few explicit arguments on a struct template |
+| `05_explicit_too_many_args.vyn` | too many explicit arguments on a struct template → `too many template arguments for 'Box'` (H10.13, T7) |
+| `05_nested_specialization.vyn` | `Box<Box<int32> >` is mangled `Box<Box>` (the argument is mangled by its base name only) |
+| `05_template_redefinition.vyn` | the redefinition of a struct template: **no** diagnostic (§8 D15) |
+| `05_template_and_plain_struct.vyn` | a struct template and a plain struct with the same name may coexist |
+| `05_template_id_on_plain_struct.vyn` | a template-id on a plain struct: the arguments are ignored (§8 D12) |
+| `05_method_call.vyn` | a method call on a specialization |
+| `05_local_type_param.vyn` | a local `T` **is** substituted inside a struct-template method (bug B11, the other half) |
+| `05_struct_calls_template.vyn` | a method calls `id<T>(...)` ⇒ `id<int32_t>` (bug B11) |
+| `05_sizeof_template_id.vyn` | `sizeof`/`alignof` of a template-id resolve the specialization (H10.13, T3) |
+| `05_field_in_struct.vyn` | a template-id as a field of a plain struct (pass 1b) |
+| `05_param_type.vyn` | a template-id as a parameter type |
+| `05_param_type_order.vyn` | a specialization created while a signature is built precedes that function |
+| `05_return_type.vyn` | a template-id as a return type |
+| `05_alias.vyn` | `using MyBox = Box<int32>;` — the alias expands to the template-id |
+| `05_overloaded_methods.vyn` | two methods with the same name in a specialization |
+| `05_nontype_param.vyn` | a non-type parameter of a struct template binds its value argument and is used in a method body (H10.14, T13) |
+| `05_variadic.vyn` | a variadic struct template (the arguments are mapped one to one) |
+| `05_own_type_field.vyn` | a field of the template's own type |
+| `05_pass_specialization.vyn` | a specialization passed as an argument |
+| `05_dedup.vyn` | a specialization that is used twice is emitted once |
+| `05_order.vyn` | two specializations in creation order |
+| `05_struct_template_wins_over_function_template.vyn` | a name that is both a struct template and a function template: the **struct template** wins for a template-id call (phase-6 regression, §18.2 D1) |
+| `05_specid_call_without_constructor.vyn` | a template-id call on a struct template without a constructor: the specialization is created and the call stays unresolved (phase-6 regression, §18.2 D1) |
+| `05_duplicate_template_name_implicit_call.vyn` | the same name without an explicit template-id: the **function template** is used (phase-6 regression, §18.2 D1) |
 
 #### 17.1.6 `06_` — concepts
 
 | file | rule it covers |
 |---|---|
-| `06_concept_satisfied.ivy` | an arithmetic type satisfies `a + b` |
-| `06_concept_bool.ivy` | `bool` is arithmetic |
-| `06_unknown_concept.ivy` | an unknown concept name is reported: `unknown concept 'UnknownConcept'` + `failed to instantiate template 'id'` (H10.14, T12) |
-| `06_concept_equality.ivy` | the `==` requirement: a struct type does **not** satisfy it (no free `operator==`) |
-| `06_concept_member_unchecked.ivy` | a requirement without a binary operator (a member access) is not checked at all |
-| `06_concept_sizeof_unchecked.ivy` | a `sizeof` requirement is not checked at all |
-| `06_concept_two_requirements.ivy` | a concept with two requirements: every requirement is checked |
-| `06_struct_concept_ok.ivy` | a struct template with a satisfied constraint |
-| `06_concept_in_method.ivy` | the constraint check inside a struct-template method |
+| `06_concept_satisfied.vyn` | an arithmetic type satisfies `a + b` |
+| `06_concept_bool.vyn` | `bool` is arithmetic |
+| `06_unknown_concept.vyn` | an unknown concept name is reported: `unknown concept 'UnknownConcept'` + `failed to instantiate template 'id'` (H10.14, T12) |
+| `06_concept_equality.vyn` | the `==` requirement: a struct type does **not** satisfy it (no free `operator==`) |
+| `06_concept_member_unchecked.vyn` | a requirement without a binary operator (a member access) is not checked at all |
+| `06_concept_sizeof_unchecked.vyn` | a `sizeof` requirement is not checked at all |
+| `06_concept_two_requirements.vyn` | a concept with two requirements: every requirement is checked |
+| `06_struct_concept_ok.vyn` | a struct template with a satisfied constraint |
+| `06_concept_in_method.vyn` | the constraint check inside a struct-template method |
 
 #### 17.1.7 `e_` — error cases (each verified against the oracle)
 
 | file | the diagnostic(s) it must trigger |
 |---|---|
-| `e_undeclared_identifier.ivy` | `undeclared identifier 'nosuch'` **and** `'nosuch' is not a template` (§8 D1) |
-| `e_not_a_template.ivy` | `'plain' is not a template` (§8 D1) |
-| `e_cannot_deduce.ivy` | `cannot deduce template arguments for 'id'` (§8 D2) |
-| `e_deduce_conflict.ivy` | `cannot deduce template arguments for 'two'` (the same type parameter deduced with two different types) |
-| `e_nontype_param_deduce.ivy` | `cannot deduce template arguments for 'val'` (a non-type parameter is never deduced) |
-| `e_nontype_type_arg.ivy` | `template argument for non-type parameter 'N' must be a constant` + `failed to instantiate template 'fixed'` (H10.14, T13) |
-| `e_failed_to_instantiate.ivy` | `concept 'Addable' not satisfied: type 'P' does not support operator '+'` **and** `failed to instantiate template 'add'` (§8 D3, D4) |
-| `e_unsatisfied_concept.ivy` | the same two, plus the knock-on `cannot initialize variable 'r' of type 'P' with a value of type 'int'` |
-| `e_concept_deduce_fail.ivy` | `concept ... not satisfied` **and** `failed to deduce template arguments for 'add'` (the deduced path) |
-| `e_struct_concept_fail.ivy` | `concept ... not satisfied` **and** `variable 'b' must be initialized (uninitialized variables are not allowed)` — the struct-template **fallback** to the unmangled name |
-| `e_arity_mismatch.ivy` | `call to 'id<int32_t>' expects 1 argument(s), got 2` (§8 D5) |
-| `e_argument_type_mismatch.ivy` | `argument 1 of 'id<int32_t>' expects 'int32_t', got 'const char*'` (§8 D7) |
-| `e_local_type_param_not_substituted.ivy` | H10.12: a local `T` **is** substituted in a function template (`f<int32_t>`, `decl int32_t y`) |
-| `e_template_calls_template.ivy` | H10.12: `id<T>(x)` inside `outer<T>` instantiates `id<int32_t>` |
-| `e_default_argument_lost.ivy` | `call to 'withdefault<int32_t>' missing argument 2 (parameter 'y' has no default value)` (§8 D6) |
-| `e_alias_template_argument.ivy` | `argument 1 of 'id<MyInt>' expects 'MyInt', got 'int'` — an alias is not resolved in an explicit template argument |
-| `e_body_error_in_instantiated.ivy` | `undeclared identifier 'undefined_name'` (§8 D10) |
-| `e_missing_return.ivy` | `function 'noret<int32_t>' may reach the end without returning a value` (reported at the call site with the mangled name) |
-| `e_empty_template_argument_list.ivy` | `unexpected token in expression` — `f<>()` is rejected by the **parser** (an explicit template argument must be a type) |
-| `e_long_diagnostic_message.ivy` | a long name in two consecutive template-id diagnostics: the message must be complete and the second message must not be prefixed with the first one (phase-6 regression, §18.2 D2) |
+| `e_undeclared_identifier.vyn` | `undeclared identifier 'nosuch'` **and** `'nosuch' is not a template` (§8 D1) |
+| `e_not_a_template.vyn` | `'plain' is not a template` (§8 D1) |
+| `e_cannot_deduce.vyn` | `cannot deduce template arguments for 'id'` (§8 D2) |
+| `e_deduce_conflict.vyn` | `cannot deduce template arguments for 'two'` (the same type parameter deduced with two different types) |
+| `e_nontype_param_deduce.vyn` | `cannot deduce template arguments for 'val'` (a non-type parameter is never deduced) |
+| `e_nontype_type_arg.vyn` | `template argument for non-type parameter 'N' must be a constant` + `failed to instantiate template 'fixed'` (H10.14, T13) |
+| `e_failed_to_instantiate.vyn` | `concept 'Addable' not satisfied: type 'P' does not support operator '+'` **and** `failed to instantiate template 'add'` (§8 D3, D4) |
+| `e_unsatisfied_concept.vyn` | the same two, plus the knock-on `cannot initialize variable 'r' of type 'P' with a value of type 'int'` |
+| `e_concept_deduce_fail.vyn` | `concept ... not satisfied` **and** `failed to deduce template arguments for 'add'` (the deduced path) |
+| `e_struct_concept_fail.vyn` | `concept ... not satisfied` **and** `variable 'b' must be initialized (uninitialized variables are not allowed)` — the struct-template **fallback** to the unmangled name |
+| `e_arity_mismatch.vyn` | `call to 'id<int32_t>' expects 1 argument(s), got 2` (§8 D5) |
+| `e_argument_type_mismatch.vyn` | `argument 1 of 'id<int32_t>' expects 'int32_t', got 'const char*'` (§8 D7) |
+| `e_local_type_param_not_substituted.vyn` | H10.12: a local `T` **is** substituted in a function template (`f<int32_t>`, `decl int32_t y`) |
+| `e_template_calls_template.vyn` | H10.12: `id<T>(x)` inside `outer<T>` instantiates `id<int32_t>` |
+| `e_default_argument_lost.vyn` | `call to 'withdefault<int32_t>' missing argument 2 (parameter 'y' has no default value)` (§8 D6) |
+| `e_alias_template_argument.vyn` | `argument 1 of 'id<MyInt>' expects 'MyInt', got 'int'` — an alias is not resolved in an explicit template argument |
+| `e_body_error_in_instantiated.vyn` | `undeclared identifier 'undefined_name'` (§8 D10) |
+| `e_missing_return.vyn` | `function 'noret<int32_t>' may reach the end without returning a value` (reported at the call site with the mangled name) |
+| `e_empty_template_argument_list.vyn` | `unexpected token in expression` — `f<>()` is rejected by the **parser** (an explicit template argument must be a type) |
+| `e_long_diagnostic_message.vyn` | a long name in two consecutive template-id diagnostics: the message must be complete and the second message must not be prefixed with the first one (phase-6 regression, §18.2 D2) |
 
 ### 17.2 The fixtures that had to be rewritten (and why)
 
@@ -2510,12 +2510,12 @@ the rule they were named after. They were rewritten (or dropped) here:
 
 | fixture | problem | what the corpus does now |
 |---|---|---|
-| `F39_deduce_char` | `char` is not an Ivy type — the file was a *parse* error, not a deduction | `01_deduce_char.ivy` uses `auto c = identity('a')` (the type of a char literal is `char`) |
-| `F51_deduce_double` | `double` is not an Ivy type — a *parse* error | `01_deduce_double.ivy` uses `auto d = identity(1.5)` (the type of a float literal is `double`) |
-| `F48_struct_arg` | the struct was written without the trailing `;` — a *parse* error | `01_deduce_struct.ivy` uses a well-formed struct |
-| `F54_ptr_param_deduce` | a raw pointer needs an `unsafe` block — a *semantic* error | `01_deduce_pointer.ivy` wraps the pointer code in `unsafe` and returns `int32` (a pointer **return** would trip the MIR lifetime check, see below) |
-| `F21_ptr_T` | `&x` outside `unsafe` and `int32 a = <pointer>` — two unrelated errors | dropped; the `T*` **parameter** substitution is covered by `01_deduce_pointer.ivy` |
-| `F10_variadic_empty` | `count_args<>()` is a **parse** error (`unexpected token in expression`) — the empty pack was never instantiated | dropped from `03_`; the empty pack is covered by `03_empty_pack_deduced.ivy` (the deduced empty pack *is* mangled `count_args<>`); the parse rejection is kept as `e_empty_template_argument_list.ivy` |
+| `F39_deduce_char` | `char` is not an Vyn type — the file was a *parse* error, not a deduction | `01_deduce_char.vyn` uses `auto c = identity('a')` (the type of a char literal is `char`) |
+| `F51_deduce_double` | `double` is not an Vyn type — a *parse* error | `01_deduce_double.vyn` uses `auto d = identity(1.5)` (the type of a float literal is `double`) |
+| `F48_struct_arg` | the struct was written without the trailing `;` — a *parse* error | `01_deduce_struct.vyn` uses a well-formed struct |
+| `F54_ptr_param_deduce` | a raw pointer needs an `unsafe` block — a *semantic* error | `01_deduce_pointer.vyn` wraps the pointer code in `unsafe` and returns `int32` (a pointer **return** would trip the MIR lifetime check, see below) |
+| `F21_ptr_T` | `&x` outside `unsafe` and `int32 a = <pointer>` — two unrelated errors | dropped; the `T*` **parameter** substitution is covered by `01_deduce_pointer.vyn` |
+| `F10_variadic_empty` | `count_args<>()` is a **parse** error (`unexpected token in expression`) — the empty pack was never instantiated | dropped from `03_`; the empty pack is covered by `03_empty_pack_deduced.vyn` (the deduced empty pack *is* mangled `count_args<>`); the parse rejection is kept as `e_empty_template_argument_list.vyn` |
 
 Two further candidates were dropped because the **oracle** emits a
 diagnostic that the port cannot reproduce (the diagnostic comes from the
@@ -2526,8 +2526,8 @@ a pointer or a reference from a template.
 
 The duplicate `T11`/`T25` (two identical struct templates) and
 `T31`/`T32` (a template and a plain struct, both orders — the dumps are
-identical) were merged into `05_template_redefinition.ivy` and
-`05_template_and_plain_struct.ivy`.
+identical) were merged into `05_template_redefinition.vyn` and
+`05_template_and_plain_struct.vyn`.
 
 ### 17.3 What is **not** in the corpus
 
@@ -2535,7 +2535,7 @@ identical) were merged into `05_template_redefinition.ivy` and
   specialization), `sizeof...(pack)`, the fold expressions, the namespaces;
 * the inputs on which the oracle **crashes** (§10.1: `a + b` on a struct
   without `operator+`, `obj(args)` on a struct without `operator()`,
-  `examples/test_b5_expected.ivy`);
+  `examples/test_b5_expected.vyn`);
 * the parser-level rejections that belong to the H3.5 parser corpus
   (member function templates, `template <> …`, a trailing `requires`
   clause, a `static` member, a nested template-id `Box<Box<int32>>`).
@@ -2587,13 +2587,13 @@ are *not* gaps: they are pinned by the corpus (see 17.1.1, 17.1.5, 17.1.7).
 The milestone was re-verified from scratch: the pool strides were re-derived
 from the record layouts, the implementation was reviewed against the oracle,
 120+ independent fixtures (outside the corpus) were compared byte-for-byte
-against `ivy --hir`, and every suite was re-run.
+against `vyn --hir`, and every suite was re-run.
 
 ### 18.1 The pool strides (re-derived, not trusted)
 
-Every `__ivy_alloc` in `selfhost/parsing/parser.ivy` and
-`selfhost/hir/hir_builder.ivy` was checked against the record layouts of
-`selfhost/parsing/ast.ivy` and `selfhost/hir/hir.ivy` (x86-64: pointer 8,
+Every `__vyn_alloc` in `selfhost/parsing/parser.vyn` and
+`selfhost/hir/hir_builder.vyn` was checked against the record layouts of
+`selfhost/parsing/ast.vyn` and `selfhost/hir/hir.vyn` (x86-64: pointer 8,
 `long` 8, `double` 8, `bool` = `i1` = 1 byte with alignment 1, every other
 member aligned to 8).  The sizes were also confirmed **empirically** with a
 `sizeof` probe through the oracle itself (`sizeof` of a record with the same
@@ -2616,7 +2616,7 @@ records the **H4.4-era** record sizes; for current sizes see `PLAN.md` and
 | | | `HCase` | 24 |
 
 **No stride mismatch was found.**  Every pool is allocated with the size of
-its element and every pool is freed with `__ivy_free` (the size does not
+its element and every pool is freed with `__vyn_free` (the size does not
 matter for `free`, and no pool is freed with a *different* size than it was
 allocated with).
 
@@ -2624,21 +2624,21 @@ allocated with).
 
 | # | defect | where | fix |
 |---|---|---|---|
-| D1 | **the struct-template registry was not consulted for a template-id call**.  The oracle looks up the struct templates *before* the function templates (`buildCall` in `hir_builder.cpp`), so a name that is both a struct template and a function template is resolved as the struct template, and a template-id call on a struct template never reports "`X` is not a template".  The port only looked at the function templates: the wrong specialization was built, or a bogus "`X` is not a template" / "undeclared identifier" diagnostic was emitted. | `hir_builder.ivy` (the `a.tpl_n > 0` branch of the call builder) | the struct-template registry is now consulted first; the specialization is instantiated with the explicit arguments and the call is left unresolved (the callee keeps the bare name, the type is the dummy type) — exactly what the oracle produces for a specialization without a constructor |
-| D2 | **the diagnostic messages were cut off silently**.  All the HIR diagnostics were built in one fixed scratch buffer (`dbuf_`, `ntoks * 16 + 16384` bytes) and the diagnostic kept a *pointer into it*; when the buffer was full, `db_put` dropped the text and the diagnostic showed a truncated (sometimes empty) message.  The H4.4 diagnostics (`not a template`, `cannot deduce`, `failed to instantiate`, `concept ... not satisfied`) share that buffer. | `hir_builder.ivy` (`db_end`) | the message is now copied into a stable allocation (the `strs_` pool, which grew) and the scratch buffer is reused for the next message |
+| D1 | **the struct-template registry was not consulted for a template-id call**.  The oracle looks up the struct templates *before* the function templates (`buildCall` in `hir_builder.cpp`), so a name that is both a struct template and a function template is resolved as the struct template, and a template-id call on a struct template never reports "`X` is not a template".  The port only looked at the function templates: the wrong specialization was built, or a bogus "`X` is not a template" / "undeclared identifier" diagnostic was emitted. | `hir_builder.vyn` (the `a.tpl_n > 0` branch of the call builder) | the struct-template registry is now consulted first; the specialization is instantiated with the explicit arguments and the call is left unresolved (the callee keeps the bare name, the type is the dummy type) — exactly what the oracle produces for a specialization without a constructor |
+| D2 | **the diagnostic messages were cut off silently**.  All the HIR diagnostics were built in one fixed scratch buffer (`dbuf_`, `ntoks * 16 + 16384` bytes) and the diagnostic kept a *pointer into it*; when the buffer was full, `db_put` dropped the text and the diagnostic showed a truncated (sometimes empty) message.  The H4.4 diagnostics (`not a template`, `cannot deduce`, `failed to instantiate`, `concept ... not satisfied`) share that buffer. | `hir_builder.vyn` (`db_end`) | the message is now copied into a stable allocation (the `strs_` pool, which grew) and the scratch buffer is reused for the next message |
 
 D1 is pinned by three new corpus files
-(`05_struct_template_wins_over_function_template.ivy`,
-`05_specid_call_without_constructor.ivy`,
-`05_duplicate_template_name_implicit_call.ivy`); D2 by
-`e_long_diagnostic_message.ivy`.
+(`05_struct_template_wins_over_function_template.vyn`,
+`05_specid_call_without_constructor.vyn`,
+`05_duplicate_template_name_implicit_call.vyn`); D2 by
+`e_long_diagnostic_message.vyn`.
 
 ### 18.3 The latent defects that were fixed
 
 | # | defect | where | fix |
 |---|---|---|---|
-| L1 | the layout of a struct **specialization** never marked it as polymorphic: `layout_spec` looped over the *specialization's* methods, but the specialization record has no methods (`nmethods = 0`), so `spc_poly_` was always 0 and the vptr was never counted.  The oracle's `buildStruct(cloned)` computes the polymorphism from the **cloned methods**. | `hir_builder.ivy` (`layout_spec`) | `layout_spec` now takes the template and derives the polymorphism (and the vptr) from the template's methods |
-| L2 | `new_stmt(kind, line, col)` ignores its `line`/`col` arguments.  `HStmt` has no `line`/`col` fields, so nothing was left uninitialised — but the dead code in `get_stmt` assigns `s.line`/`s.col`, which does not exist (it only compiles because it is unreachable). | `hir_builder.ivy` | nothing to initialise; the misleading dead assignment in `get_stmt` was left as is (it is unreachable) |
+| L1 | the layout of a struct **specialization** never marked it as polymorphic: `layout_spec` looped over the *specialization's* methods, but the specialization record has no methods (`nmethods = 0`), so `spc_poly_` was always 0 and the vptr was never counted.  The oracle's `buildStruct(cloned)` computes the polymorphism from the **cloned methods**. | `hir_builder.vyn` (`layout_spec`) | `layout_spec` now takes the template and derives the polymorphism (and the vptr) from the template's methods |
+| L2 | `new_stmt(kind, line, col)` ignores its `line`/`col` arguments.  `HStmt` has no `line`/`col` fields, so nothing was left uninitialised — but the dead code in `get_stmt` assigns `s.line`/`s.col`, which does not exist (it only compiles because it is unreachable). | `hir_builder.vyn` | nothing to initialise; the misleading dead assignment in `get_stmt` was left as is (it is unreachable) |
 
 ### 18.4 The gaps that stay (confirmed, not regressions)
 

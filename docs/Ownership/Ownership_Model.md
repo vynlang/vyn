@@ -1,6 +1,6 @@
 # 🛡️ Ownership & Memory Model
 
-Ivy implements an **Ownership & Borrowing** model designed to combine zero-cost abstractions with compile-time memory safety.
+Vyn implements an **Ownership & Borrowing** model designed to combine zero-cost abstractions with compile-time memory safety.
 
 ---
 
@@ -22,7 +22,7 @@ When a variable is moved via built-in `move(a)`:
 - Reading or accessing `a` produces a **compile-time error**.
 - Reassigning `a = value;` re-initializes the variable, making it valid again.
 
-```ivy
+```vyn
 int32 a = 100;
 int32 b = move(a); // 'a' is moved-out
 
@@ -35,9 +35,9 @@ int32 d = a;            // ✅ OK: 'a' is now valid
 
 ### 3. Safe Zone vs Unsafe Zone
 
-Ivy provides a first-class `unsafe { ... }` block for low-level system operations:
+Vyn provides a first-class `unsafe { ... }` block for low-level system operations:
 
-```ivy
+```vyn
 unsafe {
     int32* rawPtr = nullptr;
     // Direct pointer arithmetic and manual memory management
@@ -46,7 +46,7 @@ unsafe {
 
 | Concept | Safe Zone (Default) | Unsafe Zone (`unsafe { ... }`) |
 | :--- | :--- | :--- |
-| **`nullptr`** | ❌ Forbidden (use `ivy::optional<T>`) | ✅ Allowed (`nullptr_t` support) |
+| **`nullptr`** | ❌ Forbidden (use `vyn::optional<T>`) | ✅ Allowed (`nullptr_t` support) |
 | **Raw Pointers** | ❌ Forbidden | ✅ Allowed |
 | **Manual `free()` / Pointer Arithmetic** | ❌ Forbidden | ✅ Allowed |
 | **Unsafe Blocks** | Disallowed | `unsafe { ... }` |
@@ -55,18 +55,18 @@ unsafe {
 
 ### 4. Ownership Across OOP Boundaries
 
-Object-oriented features do **not** weaken Ivy's ownership rules.
+Object-oriented features do **not** weaken Vyn's ownership rules.
 
 1. **Upcasting does not transfer ownership.** Converting `Derived&` to `Base&` only changes the view of the object, not its owner.
 2. **Method calls borrow `this`.** A non-`const` method borrows `this` mutably; a `const` method borrows `this` immutably.
 3. **Casts do not bypass borrow checking.** Any reference produced through a cast must still satisfy lifetime and aliasing rules.
 4. **Unsafe casts stay unsafe.** Reinterpretation across unrelated object layouts remains restricted to `unsafe`.
 
-```ivy
+```vyn
 Square sq = {4};
 Shape& base = sq; // Borrow/view conversion only, ownership stays with `sq`
 
 int32 area = base.area();
 ```
 
-This rule is one reason Ivy avoids adding `as` / `is` keywords for OOP. Safe polymorphism should remain C++-shaped and explicit, while ownership and borrowing continue to be enforced uniformly by the compiler.
+This rule is one reason Vyn avoids adding `as` / `is` keywords for OOP. Safe polymorphism should remain C++-shaped and explicit, while ownership and borrowing continue to be enforced uniformly by the compiler.

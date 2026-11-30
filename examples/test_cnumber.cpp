@@ -1,19 +1,19 @@
-// Test #pragma ivy cnumber (B3): C-style number types opt-in.
+// Test #pragma vyn cnumber (B3): C-style number types opt-in.
 //
-// Without `#pragma ivy cnumber`, Ivy only accepts fixed-width types
+// Without `#pragma vyn cnumber`, Vyn only accepts fixed-width types
 // (int8_t, int16_t, int32_t, int64_t, uint8_t, ..., float32_t, float64_t,
 // ..., size_t, ptrdiff_t, bool, void). C-style types like int, unsigned,
 // long, short, char, float, double, long long are rejected.
 //
-// With `#pragma ivy cnumber`, all C-style types become accepted.
+// With `#pragma vyn cnumber`, all C-style types become accepted.
 // Hex/octal/binary integer literals are always allowed (they are syntax,
 // not a type).
 //
 // Run:
-//   ivy --llvm examples\test_cnumber.cpp -o examples\test_cnumber.ll
-//   ivy --llvm examples\test_no_cnumber.cpp -o examples\test_no_cnumber.ll  (should fail)
+//   vyn --llvm examples\test_cnumber.cpp -o examples\test_cnumber.ll
+//   vyn --llvm examples\test_no_cnumber.cpp -o examples\test_no_cnumber.ll  (should fail)
 
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 // --- C-style types now allowed ---
 int c_int() { return 42; }

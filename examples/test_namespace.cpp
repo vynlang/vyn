@@ -1,5 +1,5 @@
 // Test P4.2: namespace support
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 // --- Basic namespace with functions ---
 namespace math {

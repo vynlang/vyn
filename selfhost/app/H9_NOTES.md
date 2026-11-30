@@ -1,21 +1,21 @@
-# H9.1 - Runtime `lib/ivyrt.c` -> `std/rt.ivy`
+# H9.1 - Runtime `lib/vynrt.c` -> `std/rt.vyn`
 
 ## 1. Pham vi
 
-H9.1 thay **runtime C** (`lib/ivyrt.c`, 327 dong, 41 export `__ivy_*`) bang
-`std/rt.ivy`, mot translation unit Ivy goi thang UCRT qua `extern "C"`.
-Object sinh ra (`rt.obj`) thay the archive `libivyrt` trong moi duong link:
+H9.1 thay **runtime C** (`lib/vynrt.c`, 327 dong, 41 export `__vyn_*`) bang
+`std/rt.vyn`, mot translation unit Vyn goi thang UCRT qua `extern "C"`.
+Object sinh ra (`rt.obj`) thay the archive `libvynrt` trong moi duong link:
 
-- `CMakeLists.txt`: bo `add_library(ivyrt STATIC lib/ivyrt.c)`, them custom
-  command/target `ivyrt` chay `ivy -c std/rt.ivy -I std -o build/rt.obj`;
-  `IVYRT_LIB_PATH` gio tro **object** do (khong con la archive);
-- `selfhost/app/main.ivy` `find_ivyrt()`: `IVYRT_LIB_PATH`, roi `rt.obj` canh
-  `argv[0]`; bo hai nhanh `ivyrt.lib` / `libivyrt.a`;
+- `CMakeLists.txt`: bo `add_library(vynrt STATIC lib/vynrt.c)`, them custom
+  command/target `vynrt` chay `vyn -c std/rt.vyn -I std -o build/rt.obj`;
+  `VYNRT_LIB_PATH` gio tro **object** do (khong con la archive);
+- `selfhost/app/main.vyn` `find_vynrt()`: `VYNRT_LIB_PATH`, roi `rt.obj` canh
+  `argv[0]`; bo hai nhanh `vynrt.lib` / `libvynrt.a`;
 - 8 harness (`bootstrap_smoke`, `build_smoke`, `build_object_smoke`,
   `build_link_smoke`, `build_cli_smoke`, `build_import_smoke`,
-  `build_diag_smoke`, `build_ivm_smoke`) build `rt.obj` bang `ivy -c` thay vi
-  `clang -c lib/ivyrt.c`; `driver_smoke` dung `build/rt.obj` do CMake target
-  `ivyrt` sinh. Ba harness `build_cli_smoke`/`build_import_smoke`/
+  `build_diag_smoke`, `build_ivm_smoke`) build `rt.obj` bang `vyn -c` thay vi
+  `clang -c lib/vynrt.c`; `driver_smoke` dung `build/rt.obj` do CMake target
+  `vynrt` sinh. Ba harness `build_cli_smoke`/`build_import_smoke`/
   `build_diag_smoke` da hong tu H8.1 (xem muc 8) nen o do chi buoc build
   runtime duoc cap nhat, chua chay lai duoc;
 - file nay + `PLAN.md` dong H9.1 + `selfhost/ORACLE_BUGS.md` (R1/R2/R3, B-R2).
@@ -24,31 +24,31 @@ Khong sua `src/**`, khong rebuild oracle.
 
 ## 2. Giu nguyen ABI
 
-Ten symbol, thu tu tham so va layout `struct __ivy_file` giu y nguyen
-`lib/ivyrt.h`, nen IR da emit (`declare void @__ivy_write_str(i32, ptr)`,
-`ptr @__ivy_fmt_int(i64)`, `i1` cho `fmt_bool`, `i8` cho `write_char`, ...)
-link khong doi. `struct __ivy_file` van la mot `uint64 handle` (that chat la
+Ten symbol, thu tu tham so va layout `struct __vyn_file` giu y nguyen
+`lib/vynrt.h`, nen IR da emit (`declare void @__vyn_write_str(i32, ptr)`,
+`ptr @__vyn_fmt_int(i64)`, `i1` cho `fmt_bool`, `i8` cho `write_char`, ...)
+link khong doi. `struct __vyn_file` van la mot `uint64 handle` (that chat la
 `FILE*`), kich thuoc 8 byte nhu ban C.
 
-**ABI pun bat buoc**: Ivy subset tu choi raw pointer o tham so/return cua
+**ABI pun bat buoc**: Vyn subset tu choi raw pointer o tham so/return cua
 **ham co body** (`raw pointer parameter type requires an unsafe block`), va
 khong co cu phap `unsafe` cho signature (`unsafe extern "C"`,
-`extern "C" { unsafe ... }`, `[[ivy::unsafe]]` deu bi tu choi);
+`extern "C" { unsafe ... }`, `[[vyn::unsafe]]` deu bi tu choi);
 `export extern "C"` cung bi tu choi. Vi vay moi slot con tro trong **dinh
-nghia** `__ivy_*` duoc khai bao `uint64`; chi **declaration** `extern "C"`
+nghia** `__vyn_*` duoc khai bao `uint64`; chi **declaration** `extern "C"`
 moi dung `void*`/`char*` that (declaration khong bi rule nay). Tren Win64
 pointer va `uint64` la cung mot thanh ghi 8 byte -> ABI may khong doi. Cac
 `(uint64)` / `(char*)` trong file la noi duy nhat biet ve quy uoc nay.
 
 He qua khac cua subset: khong file-scope/`static` bien, khong `export module`
-(neu khai bao se sinh `std/rt.ivm` vao repo), khong `sizeof` cho struct C.
+(neu khai bao se sinh `std/rt.vym` vao repo), khong `sizeof` cho struct C.
 
 ## 3. Cac phan da port
 
 | Nhom | Ghi chu |
 |---|---|
-| `alloc`/`free` | `malloc`/`free` cua UCRT; `__ivy_free(0)` van null-safe |
-| write | `__ivy_write_str`/`_char`/`_newline` -> `_write(fd, ...)`, khong `printf` |
+| `alloc`/`free` | `malloc`/`free` cua UCRT; `__vyn_free(0)` van null-safe |
+| write | `__vyn_write_str`/`_char`/`_newline` -> `_write(fd, ...)`, khong `printf` |
 | `fmt_*` | `fmt_int` viet tay vong chia 10 (tranh varargs, xu ly `INT64_MIN` bang wrap unsigned); `fmt_float` dung `_gcvt(v, 15, buf)` de giu quirk `"2."`; `fmt_bool` tra `"true"`/`"false"` |
 | `panic` | `puts(msg)` (neu khac null) + `abort()` |
 | string | `strlen`/`memcpy`/`memset`/`strcmp`/`strdup` giu nguyen semantics C (memcpy/memset la byte loop; `strcmp` null -> `""`) |
@@ -68,7 +68,7 @@ He qua khac cua subset: khong file-scope/`static` bien, khong `export module`
 2. **`read_line` cap 1024 byte bang heap** thay vi `char buf[1024]` tren
    stack: subset khong cho array decay thanh pointer o call site
    (`argument 1 of 'fgets' expects 'char*', got 'char'`), `&buf[0]`/`&buf`
-   cung khong hop le. Buffer duoc `__ivy_free` o **moi** return path.
+   cung khong hop le. Buffer duoc `__vyn_free` o **moi** return path.
 3. **`stdin` -> `__acrt_iob_func(0)`**: `stdin` la bien global cua UCRT,
    subset khong khai bao duoc.
 
@@ -76,10 +76,10 @@ He qua khac cua subset: khong file-scope/`static` bien, khong `export module`
 
 | Kiem tra | Ket qua |
 |---|---|
-| `ivy -c std/rt.ivy -I std` (oracle) | exit 0, `rt.obj` 8 711 byte |
-| `dumpbin /symbols rt.obj` | du 41 `__ivy_*`, ten khong mangled, moi symbol 1 SECT |
+| `vyn -c std/rt.vyn -I std` (oracle) | exit 0, `rt.obj` 8 711 byte |
+| `dumpbin /symbols rt.obj` | du 41 `__vyn_*`, ten khong mangled, moi symbol 1 SECT |
 | `rt.obj` do oracle vs do stage1 (selfhost) | **byte-identical** (cung la buoc 2b cua `bootstrap_smoke.ps1`) |
-| So output/exit khi link bang `rt.obj` vs `ivyrt.lib` | giong het (fmt int/float/bool/char, eprintln, read/write_file, read_line, 19 math, panic -> exit `-1073740791`, string ops) |
+| So output/exit khi link bang `rt.obj` vs `vynrt.lib` | giong het (fmt int/float/bool/char, eprintln, read/write_file, read_line, 19 math, panic -> exit `-1073740791`, string ops) |
 | `selfhost/codegen/build_link_smoke.ps1` | PASS 8/8 link+run, 2/2 negative, 1/1 space-path |
 | `selfhost/dogfood.ps1` | **DOGFOOD PASS** (xem 6) |
 
@@ -88,8 +88,8 @@ He qua khac cua subset: khong file-scope/`static` bien, khong `export module`
 Chay lai toan bo gate H8.2 voi runtime moi:
 
 - **F2 PASS**: stage0 (oracle) build stage1, stage1 build stage2 -
-  18/18 object, 17/17 `.ivm` va executable **byte-identical**; them buoc 2b:
-  stage1 tu build `std/rt.ivy` -> `rt.obj` va object do **byte-identical**
+  18/18 object, 17/17 `.vym` va executable **byte-identical**; them buoc 2b:
+  stage1 tu build `std/rt.vyn` -> `rt.obj` va object do **byte-identical**
   voi `rt.obj` oracle build o dau script;
 - `--llvm` **1052/1052** fixture khop oracle;
 - `-c` **1052/1052** object khop oracle;
@@ -98,28 +98,28 @@ Chay lai toan bo gate H8.2 voi runtime moi:
   buoc link nhu H8.1.
 
 Trong 249 fixture do co **5 fixture co tinh khong link duoc** (goi extern
-khong ton tai / `ivy::print*` chua co runtime / pure virtual thieu dinh
-nghia): `168_ptr_arg`, `171_variadic_zero`, `185_ivy_print_types`,
-`191_ivy_print_enum`, `236_inherit_pure_virtual`. Ca hai compiler deu that bai
+khong ton tai / `vyn::print*` chua co runtime / pure virtual thieu dinh
+nghia): `168_ptr_arg`, `171_variadic_zero`, `185_vyn_print_types`,
+`191_vyn_print_enum`, `236_inherit_pure_virtual`. Ca hai compiler deu that bai
 giong nhau; chi khac **duong dan runtime** trong chan doan - xem muc 7.
 
 ## 7. Chuan hoa duong dan runtime trong chan doan link
 
-Oracle da duoc build tu truoc H9.1 nen `IVYRT_LIB_PATH` **bake san** trong
-binary la `build/Release/ivyrt.lib`; no **khong doc** bien moi truong. Ban
-selfhost thi doc `IVYRT_LIB_PATH` (gio la `build/rt.obj`). Voi cac fixture
+Oracle da duoc build tu truoc H9.1 nen `VYNRT_LIB_PATH` **bake san** trong
+binary la `build/Release/vynrt.lib`; no **khong doc** bien moi truong. Ban
+selfhost thi doc `VYNRT_LIB_PATH` (gio la `build/rt.obj`). Voi cac fixture
 link that bai, driver in nguyen dong lenh linker ra stderr, nen hai ben khac
 nhau dung o duong dan runtime.
 
 `driver_smoke.ps1` va `build_link_smoke.ps1` vi vay chuan hoa **ca hai**
-spelling (`<repo>/build/Release/ivyrt.lib` cua oracle va `build/rt.obj` cua
+spelling (`<repo>/build/Release/vynrt.lib` cua oracle va `build/rt.obj` cua
 selfhost) thanh `<RT>` truoc khi so sanh - cung cach chung da chuan hoa
 duong dan exe thanh `<OUT>`. Khong mat tin hieu: moi phan con lai cua chan
 doan van so byte-exact.
 
 ## 8. Con lai (ngoai H9.1)
 
-- `lib/ivyrt.c` / `lib/ivyrt.h` **van con** lam tai lieu tham chieu ABI; chi
+- `lib/vynrt.c` / `lib/vynrt.h` **van con** lam tai lieu tham chieu ABI; chi
   xoa o H9.9 (cung `src/**`, `CMakeLists.txt`);
 - H9.4: `Linker::link_text` chua passthrough `-l`/`-L`/`-Wl,` nen compiler
   chua tu link chinh no (M3) - khong thuoc H9.1;
@@ -128,20 +128,20 @@ doan van so byte-exact.
 - ba harness H7.x `build_cli_smoke.ps1`, `build_import_smoke.ps1`,
   `build_diag_smoke.ps1` **da hong tu H8.1**, khong phai do H9.1: chung chi
   build 6 module cua driver H7 (diagnostic/token/lexer/preprocessor/cli/
-  imports) trong khi `main.ivy` tu H8.1 import ca pipeline (ast/parser/
+  imports) trong khi `main.vyn` tu H8.1 import ca pipeline (ast/parser/
   module_io/hir/hir_builder/mir/mir_builder/pipeline/emitter/codegen), nen
   buoc `[1/6] building modules` that bai voi `module 'ast' not found` truoc
   khi cham runtime. Da kiem chung bang `git worktree` tai `b238ee1` (HEAD
   truoc H9.1): loi y nguyen. Chuc nang chung (assert "dispatch not ported
   yet", exit 3) cung da bi H8.1 thay the. H9.1 chi sua buoc build runtime
-  trong 3 file do (`ivy -c std/rt.ivy` thay `clang lib/ivyrt.c`) de khong con
+  trong 3 file do (`vyn -c std/rt.vyn` thay `clang lib/vynrt.c`) de khong con
   tham chieu file se bi xoa o H9.9; re-base (hoac xoa) chung thuoc H9.3/H9.6.
 
 # H9.2 - Driver: noi cac mode dump va interpreter
 
 ## 1. Pham vi
 
-`selfhost/app/main.ivy` truoc H9.2 tra `3` (kem chan doan "dispatch is not
+`selfhost/app/main.vyn` truoc H9.2 tra `3` (kem chan doan "dispatch is not
 ported yet") cho `--lex`, `--tokens`, `-o *.i|*.ii`, `--ast`, `--hir`,
 `--mir` va `--run`. H9.2 noi tat ca vao driver that, dung **thu tu stage cua
 oracle** (`src/app/main.cpp`):
@@ -151,12 +151,12 @@ oracle** (`src/app/main.cpp`):
 | 1 | lexer | `--lex` | `TokenPrinter` tren `Lexer.tokens()` |
 | 2 | preprocessor | `-o *.i\|*.ii` | `Preprocessor.reconstruct_source()` |
 | 3 | preprocessor | `--tokens` | `TokenPrinter` tren `Preprocessor.output()` |
-| 4 | import scan + parser + merge + splice + `.ivm` | | |
-| 5 | (truoc HIR) | `--ast` | `AstDumper` (`ast.ivy`) |
+| 4 | import scan + parser + merge + splice + `.vym` | | |
+| 5 | (truoc HIR) | `--ast` | `AstDumper` (`ast.vyn`) |
 | 6 | HIR | | |
-| 7 | (truoc MIR) | `--hir` | `HirDumper` (`hir.ivy`) |
+| 7 | (truoc MIR) | `--hir` | `HirDumper` (`hir.vyn`) |
 | 8 | MIR | | |
-| 9 | (sau MIR) | `--mir`, `--run` | `MirDumper` (`mir.ivy`), `InterpRunner` (`interpreter.ivy`) |
+| 9 | (sau MIR) | `--mir`, `--run` | `MirDumper` (`mir.vyn`), `InterpRunner` (`interpreter.vyn`) |
 
 Diem quan trong: `--ast` phai in **truoc** khi build HIR, `--hir` truoc khi
 build MIR; neu tang sau co chan doan thi dump cua tang truoc **van phai in
@@ -166,11 +166,11 @@ khong tai hien duoc thu tu nay - vi vay H9.2 tach no thanh tung stage.
 ## 2. Khong tao module moi
 
 Bon printer va runner duoc dat ngay trong module model tuong ung
-(`ast.ivy`, `hir.ivy`, `mir.ivy`, `preprocessor.ivy`, `interpreter.ivy`) thay
+(`ast.vyn`, `hir.vyn`, `mir.vyn`, `preprocessor.vyn`, `interpreter.vyn`) thay
 vi module moi, de:
 
 - khong phai sua danh sach module cua 7 harness;
-- khong nhan doi code: cac `*drive.ivy` gio chi con phan doc file roi goi
+- khong nhan doi code: cac `*drive.vyn` gio chi con phan doc file roi goi
   cung struct ma driver that dung.
 
 Moi printer la `export struct` vi subset **cam raw pointer o tham so/return
@@ -181,16 +181,16 @@ giu con tro toi pool cua parser/HIR/MIR.
 
 | File | Thay doi |
 |---|---|
-| `parsing/ast.ivy` | `export struct AstDumper` (nguyen van `struct Dumper` cua `astdrive.ivy`) |
-| `hir/hir.ivy` | `export struct HirDumper` (nguyen van `HDumper`) |
-| `mir/mir.ivy` | `export struct MirDumper` (nguyen van `MirDumper`) |
-| `parsing/preprocessor.ivy` | `reconstruct_source()` + `export struct TokenPrinter` (thay `Printer`/`kind_is_eof` cua `ppdrive`) |
-| `mir/interpreter.ivy` | `export struct InterpRunner` (`exec(MUnit, char*)` -> exit code, `setup_failed`) |
-| `app/pipeline.ivy` | `Cg.lex_stage/pp_stage/parse_stage/hir_stage/mir_stage`; `compile()` = chuoi stage (giu chu ky cho `cgdrive`); `dump_lex/dump_tokens/dump_ast/dump_hir/dump_mir/write_preprocessed`; field `content_` |
-| `app/main.ivy` | dispatch theo bang o muc 1; bo hai stub `exit 3` |
-| `parsing/ppdrive.ivy` | dung `TokenPrinter`, them `println` sau moi file (xem 4.3) |
-| `parsing/astdrive.ivy`, `hir/hirdrive.ivy`, `mir/mirdrive.ivy`, `mir/interpdrive.ivy` | xoa struct da chuyen, doi ten, goi struct cua module |
-| `app/bootstrap_smoke.ps1`, `app/driver_smoke.ps1` | them `interpreter` vao danh sach module (`main.ivy` import no) |
+| `parsing/ast.vyn` | `export struct AstDumper` (nguyen van `struct Dumper` cua `astdrive.vyn`) |
+| `hir/hir.vyn` | `export struct HirDumper` (nguyen van `HDumper`) |
+| `mir/mir.vyn` | `export struct MirDumper` (nguyen van `MirDumper`) |
+| `parsing/preprocessor.vyn` | `reconstruct_source()` + `export struct TokenPrinter` (thay `Printer`/`kind_is_eof` cua `ppdrive`) |
+| `mir/interpreter.vyn` | `export struct InterpRunner` (`exec(MUnit, char*)` -> exit code, `setup_failed`) |
+| `app/pipeline.vyn` | `Cg.lex_stage/pp_stage/parse_stage/hir_stage/mir_stage`; `compile()` = chuoi stage (giu chu ky cho `cgdrive`); `dump_lex/dump_tokens/dump_ast/dump_hir/dump_mir/write_preprocessed`; field `content_` |
+| `app/main.vyn` | dispatch theo bang o muc 1; bo hai stub `exit 3` |
+| `parsing/ppdrive.vyn` | dung `TokenPrinter`, them `println` sau moi file (xem 4.3) |
+| `parsing/astdrive.vyn`, `hir/hirdrive.vyn`, `mir/mirdrive.vyn`, `mir/interpdrive.vyn` | xoa struct da chuyen, doi ten, goi struct cua module |
+| `app/bootstrap_smoke.ps1`, `app/driver_smoke.ps1` | them `interpreter` vao danh sach module (`main.vyn` import no) |
 
 ## 4. Chi tiet can luu y
 
@@ -200,7 +200,7 @@ giu con tro toi pool cua parser/HIR/MIR.
 2. **eof khong co newline**: oracle in `line:col<TAB>eof` roi `break` truoc
    `newline`. `TokenPrinter.show()` vi vay `return` ngay tai eof. Ban cu
    (`Lexer.emit_eof`/`Printer`) in them `\n`; difftest so theo dong nen khong
-   bat, nhung `ivy --lex`/`--tokens` that phai khong co newline (da kiem
+   bat, nhung `vyn --lex`/`--tokens` that phai khong co newline (da kiem
    chung byte-exact).
 3. **`ppdrive` can newline giua cac file**: khi chay nhieu file qua stdin,
    `ppdrive` in them `io::println("")` sau `show()` de khong dinh dong cua
@@ -215,7 +215,7 @@ giu con tro toi pool cua parser/HIR/MIR.
    stdout/stderr cua chuong trinh, in chan doan runtime (`fname:line:col:
    error: ...`), roi tra `r.status` / `1` / `read_int` / `0` nhu
    `main.cpp:1325-1338`. `setup()` that bai khong co trong oracle: driver in
-   `ivy: error: cannot initialize the interpreter` va tra 1 (`setup_failed`).
+   `vyn: error: cannot initialize the interpreter` va tra 1 (`setup_failed`).
 6. **Thu tu in cua `--run`**: oracle in stdout/stderr ngay khi chuong trinh
    chay, chan doan sau khi ket thuc; ban port buffer roi in theo dung thu tu
    do (stdout, stderr, chan doan).
@@ -224,10 +224,10 @@ giu con tro toi pool cua parser/HIR/MIR.
 
 - `selfhost/difftest.ps1`:
   - `-DriverExe <path>`: bo buoc build module/driver, chay **chinh**
-    `ivy_selfhost.exe` moi file mot process (cung cach thu voi oracle) va so
+    `vyn_selfhost.exe` moi file mot process (cung cach thu voi oracle) va so
     **ca exit code**;
   - `-Recurse`: lay fixture ca trong thu muc con (corpus duoc chia nhom);
-  - `-TempRoot`: thu muc scratch (module `.obj`/`.ivm` build vao day, khong
+  - `-TempRoot`: thu muc scratch (module `.obj`/`.vym` build vao day, khong
     con ghi vao repo);
   - `-Kinds all` giu nguyen nghia "so toan bo dong".
 - `selfhost/interpdiff.ps1`: `-DriverExe <path>` chay `--run <file>` moi
@@ -250,14 +250,14 @@ giu con tro toi pool cua parser/HIR/MIR.
 | `difftest -DriverExe --mir` (93 fixture mir) | PASS 93/93 |
 | `interpdiff -DriverExe` (23 fixture interp) | PASS 23/23 (stdout/stderr/exit byte-exact) |
 | 6 feature driver cu (lexdrive/ppdrive/astdrive/hirdrive/mirdrive/interpdrive) | build lai OK; chay lai harness goc: 10/10 pp, 13/13 ast, 124/124 hir, 75/75 mir, 10/10 lex, interpdiff 23/23 |
-| `selfhost/dogfood.ps1 -Dumps` | **DOGFOOD PASS**: F2 19/19 object + 18/18 `.ivm` + `rt.obj` + EXE identical (them module `interpreter`); `--llvm` 1052/1052, `-c` 1052/1052, link+run 249/249; dump/interp: 46/46 + 105/105 + 111/111 + 425/425 + 93/93 + 23/23 |
+| `selfhost/dogfood.ps1 -Dumps` | **DOGFOOD PASS**: F2 19/19 object + 18/18 `.vym` + `rt.obj` + EXE identical (them module `interpreter`); `--llvm` 1052/1052, `-c` 1052/1052, link+run 249/249; dump/interp: 46/46 + 105/105 + 111/111 + 425/425 + 93/93 + 23/23 |
 
 ## 7. Con lai
 
 - `--run` setup failure la **deviation** (oracle khong co duong nay); ghi o
   day, khong phai bug-compat.
 - `difftest`/`interpdiff` van can oracle cho che do so truc tiep; H9.3 thay
-  bang `selfhost/golden/` de gate khong can `build/Release/ivy.exe`.
+  bang `selfhost/golden/` de gate khong can `build/Release/vyn.exe`.
 - Cac harness H7.x da hong tu H8.1 (xem H9.1 muc 8) van chua duoc re-base.
 
 ---
@@ -268,15 +268,15 @@ giu con tro toi pool cua parser/HIR/MIR.
 
 H9.2 chung minh driver khop oracle khi **chay oracle cung luc**. H9.3 dong bang
 hanh vi do thanh du lieu co the commit, de tu day cac gate chay **khong can**
-`build/Release/ivy.exe`. Tag `0.5-baseline` (H0.2) la moc cuoi cua `src/**`;
-golden duoc sinh tu chinh `build/Release/ivy.exe` cua moc do.
+`build/Release/vyn.exe`. Tag `0.5-baseline` (H0.2) la moc cuoi cua `src/**`;
+golden duoc sinh tu chinh `build/Release/vyn.exe` cua moc do.
 
 Hai script:
 
 | Script | Vai tro |
 |---|---|
 | `selfhost/freeze_golden.ps1` | chay oracle tren toan corpus, ghi `selfhost/golden/` |
-| `selfhost/check_golden.ps1` | chay `ivy_selfhost.exe`, so voi golden, **khong** goi oracle |
+| `selfhost/check_golden.ps1` | chay `vyn_selfhost.exe`, so voi golden, **khong** goi oracle |
 
 ## 2. Layout golden
 
@@ -287,7 +287,7 @@ Hai script:
 | `corpus.txt` | danh sach 1052 fixture (repo-relative, `/`) |
 | `manifest.txt` | `format=1`, so fixture, modes, SHA-256/size oracle + `rt.obj` |
 | `dump/{lex,tokens,ast,hir,mir,llvm}.txt` | 6 mode dump, moi fixture mot record |
-| `compile/c.txt`, `compile/objects.tsv` | `-c`: output + SHA-256/size `.obj` va `.ivm` |
+| `compile/c.txt`, `compile/objects.tsv` | `-c`: output + SHA-256/size `.obj` va `.vym` |
 | `compile/o.txt`, `compile/preproc.tsv` | `-o *.i`: output + SHA-256/size file |
 | `interp/{stdout,stderr}.txt` | `--run` 23 fixture interp (byte-exact) |
 | `link/{diag,stdout,stderr,sideeffects}.txt` | 249 fixture link + executable |
@@ -309,8 +309,8 @@ Khong nen: dump text ~2.8 MB, object chi luu hash.
   (giong `difftest.ps1`); `--run`, stdout/stderr executable, object va `.i` la
   **byte-exact**.
 - `<OUT>`: thu muc scratch (ca hai kieu slash) trong diagnostics.
-- `<RT>`: `build/Release/ivyrt.lib` (oracle bake) va `build/rt.obj` (selfhost
-  doc qua `IVYRT_LIB_PATH`) duoc thay bang cung mot token.
+- `<RT>`: `build/Release/vynrt.lib` (oracle bake) va `build/rt.obj` (selfhost
+  doc qua `VYNRT_LIB_PATH`) duoc thay bang cung mot token.
 - `<CLANG>`: duong dan `clang++` ma driver in trong chan doan
   `linker failed (...)`, thay bang mot token (them o H9.6) — neu khong, golden
   chi dung tren may co LLVM o cung duong dan.
@@ -321,12 +321,12 @@ Khong nen: dump text ~2.8 MB, object chi luu hash.
 
 ```
 powershell -NoProfile -File selfhost/freeze_golden.ps1
-powershell -NoProfile -File selfhost/check_golden.ps1 -Driver <stage1>\ivy_selfhost.exe
+powershell -NoProfile -File selfhost/check_golden.ps1 -Driver <stage1>\vyn_selfhost.exe
 powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Modes ast,hir,mir
 powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Filter 135_*
 ```
 
-`check_golden.ps1` tu set `IVYRT_LIB_PATH=build/rt.obj` neu chua co va canh bao
+`check_golden.ps1` tu set `VYNRT_LIB_PATH=build/rt.obj` neu chua co va canh bao
 neu SHA-256 cua `rt.obj` khac manifest. Moi lan chay dung TEMP/TMP rieng.
 
 ## 5. Parity gap ma gate mo rong bat duoc
@@ -337,11 +337,11 @@ port** (truoc do H9.2 chi chay `--ast` tren `parser/`, `--hir` tren `hir/`,
 
 | File | Gap | Fix |
 |---|---|---|
-| `parsing/ast.ivy` | thieu kind 21 `new`, 22 `delete`/`delete[]`, 23 `init-list`, 24 `sizeof...`, 25 `fold` | them vao `AstDumper.dump_expr` dung `src/app/main.cpp:145-197` |
-| `hir/hir.ivy` | thieu kind 20 `new : T*`, 21 `delete` | them vao `HirDumper.dump_expr` dung `main.cpp:428-437` |
-| `mir/mir.ivy` + `mir_builder.ivy` | `virtual_call ''` mat ten method | copy `HExpr.msval` vao `MExpr.sval2` |
-| `mir_builder.ivy` | `return lifetime:` in ca tren function **khong co body** | oracle copy trong `buildFunction`; port chi copy khi co body |
-| `mir_builder.ivy` | `move(x)` in `[lt: ...]` sai | bug-compat H28: oracle gan `out->lifetime` **sau** `std::move(arg)` nen `arg` null -> call giu `None`; port bo copy lifetime (xem `ORACLE_BUGS.md`) |
+| `parsing/ast.vyn` | thieu kind 21 `new`, 22 `delete`/`delete[]`, 23 `init-list`, 24 `sizeof...`, 25 `fold` | them vao `AstDumper.dump_expr` dung `src/app/main.cpp:145-197` |
+| `hir/hir.vyn` | thieu kind 20 `new : T*`, 21 `delete` | them vao `HirDumper.dump_expr` dung `main.cpp:428-437` |
+| `mir/mir.vyn` + `mir_builder.vyn` | `virtual_call ''` mat ten method | copy `HExpr.msval` vao `MExpr.sval2` |
+| `mir_builder.vyn` | `return lifetime:` in ca tren function **khong co body** | oracle copy trong `buildFunction`; port chi copy khi co body |
+| `mir_builder.vyn` | `move(x)` in `[lt: ...]` sai | bug-compat H28: oracle gan `out->lifetime` **sau** `std::move(arg)` nen `arg` null -> call giu `None`; port bo copy lifetime (xem `ORACLE_BUGS.md`) |
 
 Quirk AST giu nguyen: leaf node **khong** co newline (vi vay
 `new int32_t` + `int 5` dinh vao dong ke tiep) va `<zero-init>`/`<null lhs>` dung
@@ -359,10 +359,10 @@ nhung **bat buoc port exit 0** (khong tai hien crash).
 
 | Kiem tra | Ket qua |
 |---|---|
-| `bootstrap_smoke.ps1` (F2) | **PASS**: 19 object + 18 `.ivm` + `rt.obj` + EXE identical |
+| `bootstrap_smoke.ps1` (F2) | **PASS**: 19 object + 18 `.vym` + `rt.obj` + EXE identical |
 | `check_golden.ps1 -Driver <stage1>` (ca 10 mode) | **PASS 12337 check, 0 failure** (1052 fixture) |
 | `check_golden.ps1 -Modes ast,hir,mir` | PASS 3156/3156 |
-| Gate khi **khong co** `build/Release/ivy.exe` | dung golden, khong goi oracle |
+| Gate khi **khong co** `build/Release/vyn.exe` | dung golden, khong goi oracle |
 
 Luu y: gate golden **thay the** nhu cau chay `difftest`/`interpdiff` truc tiep
 trong CI tu H9.3; hai script cu van giu de debug khi con oracle.
@@ -381,8 +381,8 @@ trong CI tu H9.3; hai script cu van giu de debug khi con oracle.
 ## 1. Pham vi
 
 Truoc H9.4 `Linker::link_text` chi biet `"<linker>" "<obj>" -o "<exe>"
-["ivyrt"]`, nen selfhost chi link duoc chuong trinh nguoi dung (khong import
-LLVM). H9.4 cho `ivy_selfhost.exe` tu link **chinh no**: cung mot command line
+["vynrt"]`, nen selfhost chi link duoc chuong trinh nguoi dung (khong import
+LLVM). H9.4 cho `vyn_selfhost.exe` tu link **chinh no**: cung mot command line
 ma `selfhost/app/bootstrap_smoke.ps1` dung (`clang++` + toan bo module object +
 `rt.obj` + `LLVM*.lib` + system libs + `/Brepro`).
 
@@ -391,7 +391,7 @@ co `--self-link` va usage cua oracle khong doi.
 
 ## 2. Thiet ke
 
-`selfhost/codegen/codegen.ivy` - `Linker`:
+`selfhost/codegen/codegen.vyn` - `Linker`:
 
 | Thanh phan | Vai tro |
 |---|---|
@@ -404,8 +404,8 @@ Loc system libs y het `bootstrap_smoke.ps1`: ten khong nam trong `$sdkLibs` bi
 bo (thuc te `libxml2s`), ten SDK doi thanh `-l<name>`. `llvm-config --libs x86`
 tra full path tung `.lib`, duoc quote.
 
-`selfhost/app/cli.ivy`: co `self_link` (init 0), nhan `--self-link` va ep
-`link_mode = 1`. `selfhost/app/main.ivy`:
+`selfhost/app/cli.vyn`: co `self_link` (init 0), nhan `--self-link` va ep
+`link_mode = 1`. `selfhost/app/main.vyn`:
 `link_executable(..., long self_link)` goi `set_self_link(1)` +
 `collect_self_link()` **truoc** khi them module object (thu tu fragment tren
 command line la co dinh).
@@ -415,24 +415,24 @@ command line la co dinh).
 `bootstrap_smoke.ps1` dung hai danh sach khac nhau:
 
 - `$modules` - thu tu **build** (`io` dau tien vi cac module khac import no);
-- `$linkOrder` - thu tu **`import`** cua `main.ivy` (diagnostic, token, lexer,
+- `$linkOrder` - thu tu **`import`** cua `main.vyn` (diagnostic, token, lexer,
   preprocessor, ast, parser, module_io, imports, cli, hir, hir_builder, mir,
   mir_builder, interpreter, pipeline, emitter, codegen, io).
 
 Link phai dung `$linkOrder`, neu khong PE khac byte du object giong het. Ten
 file object khong anh huong, chi thu tu. `--self-link` tai hien dung thu tu nay
-tu `Cg::module_object(i)` (pipeline duyet theo import cua `main.ivy`).
+tu `Cg::module_object(i)` (pipeline duyet theo import cua `main.vyn`).
 
 ## 4. Bug oracle H29 (workaround bat buoc)
 
 Ghi qua phan tu `T**` (`p[i] = x`) emit `getelementptr i8` **khong scale**,
 trong khi doc `p[i]` emit `getelementptr ptr` dung. `Linker` giu `char** mods_`
 / `char** extra_` dung pattern nay, nen `add_module_object()`/`add_extra()`
-**khong** duoc viet `this.mods_[i] = p`; phai copy 8 byte bang `__ivy_memcpy`:
+**khong** duoc viet `this.mods_[i] = p`; phai copy 8 byte bang `__vyn_memcpy`:
 
-```ivy
+```vyn
 char* v = p;
-__ivy_memcpy((void*) ((char*) this.mods_ + (this.nmod_ * 8)), (void*) &v, 8);
+__vyn_memcpy((void*) ((char*) this.mods_ + (this.nmod_ * 8)), (void*) &v, 8);
 ```
 
 Chi tiet + repro: `selfhost/ORACLE_BUGS.md` muc 1.3 (H29) va 2.6.
@@ -445,10 +445,10 @@ powershell -NoProfile -File selfhost\app\bootstrap_smoke.ps1 `
     -TempRoot "$env:TEMP\h94" -SelfLink
 
 # chi build stage1 tu stage0, roi tu link bang chinh no
-& .\ivy_selfhost.exe --self-link -I std -I selfhost\app ... selfhost\app\main.ivy
+& .\vyn_selfhost.exe --self-link -I std -I selfhost\app ... selfhost\app\main.vyn
 ```
 
-`--self-link` can `LLVM_ROOT` (hoac `D:\Cpp\Clang`) + `IVYRT_LIB_PATH` tro
+`--self-link` can `LLVM_ROOT` (hoac `D:\Cpp\Clang`) + `VYNRT_LIB_PATH` tro
 `rt.obj`; thieu linker thi exit 1 kem diagnostic `linker failed (exit code 1)`
 va **nguyen command line** de debug.
 
@@ -456,7 +456,7 @@ va **nguyen command line** de debug.
 
 | Kiem tra | Ket qua |
 |---|---|
-| `bootstrap_smoke.ps1 -SelfLink` | **PASS**: 18/18 object + 17/17 `.ivm` + `rt.obj` + stage1/stage2 EXE identical |
+| `bootstrap_smoke.ps1 -SelfLink` | **PASS**: 18/18 object + 17/17 `.vym` + `rt.obj` + stage1/stage2 EXE identical |
 | Buoc `[self-link]` | **EXE self-link identical** (27 130 368 byte) |
 | `check_golden.ps1 -Driver <stage1>` | **PASS 12337 check, 0 failure** |
 
@@ -473,31 +473,31 @@ va **nguyen command line** de debug.
 
 ## 1. Pham vi
 
-H8.1/H9.4 chung minh compiler Ivy tu build + tu link duoc, nhung stage 0 van la
-oracle C++ (`build\Release\ivy.exe`). H9.5 thay stage 0 bang mot binary Ivy
+H8.1/H9.4 chung minh compiler Vyn tu build + tu link duoc, nhung stage 0 van la
+oracle C++ (`build\Release\vyn.exe`). H9.5 thay stage 0 bang mot binary Vyn
 **dong bang** trong repo, nen mot checkout chi can LLVM + MSVC CRT/SDK la build
 duoc, khong doc `src/**`, khong CMake, khong oracle.
 
 Chuoi moi:
 
 ```
-selfhost/bootstrap/ivy-stage0.exe  ->  stage1  ->  stage2
+selfhost/bootstrap/vyn-stage0.exe  ->  stage1  ->  stage2
                                          |            |
-                                         +-- F2: OBJ/IVM/rt.obj/EXE byte-identical
+                                         +-- F2: OBJ/VYM/rt.obj/EXE byte-identical
 ```
 
 ## 2. Stage 0 (seed)
 
 | | |
 |---|---|
-| file | `selfhost/bootstrap/ivy-stage0.exe` |
+| file | `selfhost/bootstrap/vyn-stage0.exe` |
 | size | 27 130 368 byte |
 | SHA-256 | `C5DF31991234D0AD4C9637DA882D8C4DEB9C35ECCBD961307056EAA89EF46008` |
 | sinh tu | commit `d8252ba` (H9.4), stage 1 do oracle build |
-| kiem tra | `ivy-stage0.sha256` (dinh dang `sha256sum`), verify truoc khi dung |
+| kiem tra | `vyn-stage0.sha256` (dinh dang `sha256sum`), verify truoc khi dung |
 
 `selfhost/bootstrap/README.md` ghi nguon goc, ly do commit binary, va cach tai
-sinh. `.gitignore` co `*.exe` nen them ngoai le `!selfhost/bootstrap/ivy-stage0.exe`;
+sinh. `.gitignore` co `*.exe` nen them ngoai le `!selfhost/bootstrap/vyn-stage0.exe`;
 `.gitattributes` them `-text` de git khong doi byte.
 
 Seed **khong** phai build output: no chi can doi khi compiler khong con build
@@ -513,10 +513,10 @@ Tham so: `-TempRoot`, `-LlvmRoot`, `-Stage0`, `-Stage1File`, `-SelfLink`,
    duong dan tuy y);
 2. do LLVM nhu cac harness (`-LlvmRoot` -> `LLVM_ROOT` -> `D:\Cpp\Clang` ->
    `llvm-config` PATH); moi run co `TEMP`/`TMP` rieng;
-3. stage 0 build `rt.obj` tu `std/rt.ivy`, dat `IVYRT_LIB_PATH`;
-4. stage 0 build 18 module + `main.ivy` -> stage 1, harness link (`$linkOrder`
+3. stage 0 build `rt.obj` tu `std/rt.vyn`, dat `VYNRT_LIB_PATH`;
+4. stage 0 build 18 module + `main.vyn` -> stage 1, harness link (`$linkOrder`
    nhu H9.4);
-5. stage 1 build lai tat ca -> stage 2; so **19 object + 18 `.ivm`** byte-exact;
+5. stage 1 build lai tat ca -> stage 2; so **19 object + 18 `.vym`** byte-exact;
 6. stage 1 build lai `rt.obj`, so voi ban cua stage 0;
 7. link stage 2, so EXE stage1/stage2;
 8. `-SelfLink`: stage 1 tu link stage 2 bang `--self-link`, so voi harness;
@@ -526,10 +526,10 @@ Tat ca file trung gian nam trong `-TempRoot`; repo khong bi ghi.
 
 ## 4. `check_golden.ps1 -Runtime`
 
-Gate cu chi chuan hoa `<RT>` cho `build\Release\ivyrt.lib` va `build\rt.obj`.
+Gate cu chi chuan hoa `<RT>` cho `build\Release\vynrt.lib` va `build\rt.obj`.
 Khi `build.ps1` link bang `rt.obj` trong TEMP (dung, va la duong **bat buoc**
 sau khi xoa `src/**`), 5 fixture `link` hong vi stderr con duong dan that. Them
-tham so `-Runtime` (mac dinh `$env:IVYRT_LIB_PATH`, roi `build\rt.obj`) va
+tham so `-Runtime` (mac dinh `$env:VYNRT_LIB_PATH`, roi `build\rt.obj`) va
 chuan hoa `<RT>` theo runtime **dang dung**. Chi doi cach in chan doan, khong
 doi byte output cua compiler.
 
@@ -537,11 +537,11 @@ doi byte output cua compiler.
 
 | Kiem tra | Ket qua |
 |---|---|
-| `build.ps1 -SelfLink -Golden` | **PASS**: seed hash dung, F2 19 OBJ + 18 IVM + `rt.obj`, EXE stage1/stage2 identical, EXE self-link identical |
+| `build.ps1 -SelfLink -Golden` | **PASS**: seed hash dung, F2 19 OBJ + 18 VYM + `rt.obj`, EXE stage1/stage2 identical, EXE self-link identical |
 | golden (khong oracle) | **PASS 12337 check, 0 failure** |
 | **copy repo khong co `build/`** roi chay `build.ps1 -SelfLink -Golden` | **PASS y het** — khong oracle, khong `build\rt.obj`, khong `src/**` |
 | `check_golden.ps1 -Modes link` kieu cu (`build\rt.obj`) | PASS 719/719 |
-| oracle `build\Release\ivy.exe` | khong bi doc/ghi: size 27 031 552, SHA-256 `FFB376CF…313E` khong doi |
+| oracle `build\Release\vyn.exe` | khong bi doc/ghi: size 27 031 552, SHA-256 `FFB376CF…313E` khong doi |
 
 Bang chung truc tiep cho tieu chi H9.5: mot cay chi co source + seed + golden
 van build va kiem duoc. Chi con thieu buoc "khong co `src/**`" (H9.9) va CI
@@ -549,7 +549,7 @@ dung seed (H9.6).
 
 ## 6. Con lai
 
-- CI chi dung Ivy: H9.6 (thay oracle + CMake trong workflow bang seed +
+- CI chi dung Vyn: H9.6 (thay oracle + CMake trong workflow bang seed +
   `build.ps1 -Golden`).
 - Reproducible build (`/Brepro` cho moi link, khong duong dan tuyet doi, 2 thu
   muc khac nhau ra cung exe): H9.7.
@@ -558,12 +558,12 @@ dung seed (H9.6).
 
 ---
 
-# H9.6 - CI chi dung Ivy
+# H9.6 - CI chi dung Vyn
 
 ## 1. Pham vi
 
 H9.5 chung minh mot cay chi co `selfhost/` + seed van build duoc, nhung CI van
-chay `dogfood.ps1` tren oracle C++ (`build\Release\ivy.exe`, CMake, `src/**`).
+chay `dogfood.ps1` tren oracle C++ (`build\Release\vyn.exe`, CMake, `src/**`).
 H9.6 doi workflow sang seed:
 
 ```
@@ -578,12 +578,12 @@ Khong CMake, khong `src/**`, khong `build/Release`.
 |---|---|
 | Checkout | `actions/checkout@v4` |
 | Cache LLVM | `C:\LLVM`, key `llvm-21.1.6-full-${{ runner.os }}-v1` (tang `-v1` khi layout archive/patch DIA doi) |
-| Install LLVM | tai `clang+llvm-21.1.6-x86_64-pc-windows-msvc.tar.xz` (~900 MB) khi cache miss; `Test-FullLlvm` doi hoi `clang.exe`, `clang++.exe`, `llvm-config.exe`, `LLVMConfig.cmake`; patch DIA SDK **idempotent** (chi khi file con duong dan cu); them `bin` vao `GITHUB_PATH`, `LLVM_ROOT` + `IVY_LINKER` vao `GITHUB_ENV` |
+| Install LLVM | tai `clang+llvm-21.1.6-x86_64-pc-windows-msvc.tar.xz` (~900 MB) khi cache miss; `Test-FullLlvm` doi hoi `clang.exe`, `clang++.exe`, `llvm-config.exe`, `LLVMConfig.cmake`; patch DIA SDK **idempotent** (chi khi file con duong dan cu); them `bin` vao `GITHUB_PATH`, `LLVM_ROOT` + `VYN_LINKER` vao `GITHUB_ENV` |
 | Bootstrap | `pwsh -File selfhost\build.ps1 -LlvmRoot $env:LLVM_ROOT -TempRoot $env:RUNNER_TEMP\h96 -SelfLink -Golden` |
 | Failure logs | upload `*.err`/`*.out` khi fail |
 
 LLVM cua runner: goi `llvm` cua chocolatey chi co command line tools (khong
-header/lib/`llvm-config`), phai dung ban full. `IVY_LINKER` ghim dung cay dang
+header/lib/`llvm-config`), phai dung ban full. `VYN_LINKER` ghim dung cay dang
 cache; `windows-latest` con co `clang++` khac tren PATH.
 
 ## 3. `<CLANG>` trong golden
@@ -591,7 +591,7 @@ cache; `windows-latest` con co `clang++` khac tren PATH.
 5 fixture (`168`, `171`, `185`, `191`, `236`) in nguyen command line link vao
 chan doan `linker failed (exit code 1120)`, nen golden cu chua
 `D:\Cpp\Clang\bin\clang++.exe`. `freeze_golden.ps1` va `check_golden.ps1`
-them `-Linker` (mac dinh `$env:IVY_LINKER`, roi `clang++` tren PATH - dung thu
+them `-Linker` (mac dinh `$env:VYN_LINKER`, roi `clang++` tren PATH - dung thu
 tu driver tim linker) va chuan hoa ca 2 kieu slash thanh `<CLANG>` trong
 `Normalize-Paths`. Chi doi `link/diag.txt` (5 record, -21 B/record). Ten
 `clang++` tran khong bi thay (tranh doi output cua fixture).
@@ -607,21 +607,21 @@ Ban freeze moi ghi lai byte tho (`ef\r\n`); moi record khop `nbytes`.
 ## 5. Corpus phai la LF
 
 Runner checkout bang `core.autocrlf=true` nen fixture thanh CRLF, trong khi
-golden freeze tren cay LF. Chi `lexer/str/raw.ivy` lo ra: raw string cua no
+golden freeze tren cay LF. Chi `lexer/str/raw.vyn` lo ra: raw string cua no
 trai 3 dong, token text in nguyen byte xuong dong nen `--lex`/`--tokens` lech
 +3 B va `-o` lech +3 B (CI: 23 failure). `.gitattributes` them
 `selfhost/corpus/** text eol=lf` va `std/** text eol=lf`; 155 fixture dang CRLF
 trong working tree (blob da LF tu truoc) duoc chuan hoa lai. Golden khong doi
 byte.
 
-## 6. std `.ivm` phai co
+## 6. std `.vym` phai co
 
 Fixture `247_std_math`, `248_std_unique_ptr`, `249_std_vector` dung
-`import math|unique_ptr|vector;`, va oracle chi tim `.ivm`
-(`<cwd>/std/<name>.ivm`), khong compile `std/*.ivy`. `std/*.ivm` la build
+`import math|unique_ptr|vector;`, va oracle chi tim `.vym`
+(`<cwd>/std/<name>.vym`), khong compile `std/*.vyn`. `std/*.vym` la build
 product bi ignore nen checkout sach khong co -> CI bao `module 'vector' not
 found` (21 failure). `build.ps1 -Golden` prebuild 3 interface do bang stage 1
-vao `$runDir\std-ivm` va truyen `-IvmDir`; `check_golden.ps1`/
+vao `$runDir\std-vym` va truyen `-IvmDir`; `check_golden.ps1`/
 `freeze_golden.ps1` nhan `-IvmDir` va noi them `-I <dir>` sau `-I <fixture
 dir>`. Byte interface do stage 1 sinh == ban oracle sinh == ban tung nam trong
 `std/` (da so hash), nen baseline khong doi.
@@ -631,8 +631,8 @@ dir>`. Byte interface do stage 1 sinh == ban oracle sinh == ban tung nam trong
 | Kiem tra | Ket qua |
 |---|---|
 | freeze lai golden (oracle, `-IvmDir`) | 1052 fixture, 3 974 156 B - **giong het** ban dang commit |
-| **checkout sach khong oracle** (`git archive` LF, khong `std/*.ivm`, khong `build/`) + `build.ps1 -Golden` | **PASS**: F2 19 OBJ + 18 IVM + `rt.obj`, EXE identical, **12337 check, 0 failure** |
-| junction `mklink /J` toi LLVM khac + prepend PATH (khong `IVY_LINKER`) | `-Modes link` PASS 719/719 nho `<CLANG>` |
+| **checkout sach khong oracle** (`git archive` LF, khong `std/*.vym`, khong `build/`) + `build.ps1 -Golden` | **PASS**: F2 19 OBJ + 18 VYM + `rt.obj`, EXE identical, **12337 check, 0 failure** |
+| junction `mklink /J` toi LLVM khac + prepend PATH (khong `VYN_LINKER`) | `-Modes link` PASS 719/719 nho `<CLANG>` |
 | CI run `44926968286` (truoc fix) | **do**: 23 failure, dung 2 loai loi o muc 5 va 6 |
 | CI run `44931247724` (commit `be7fdce`) | **xanh 7m53s**: Install LLVM 97s (cache cold), Bootstrap 339s, Post Cache 24s; baseline oracle cu 6m10s |
 | CI run `44932030326` (cache am) | **xanh 6m21s**: Cache LLVM 45s, Install LLVM 1s, Bootstrap 323s; baseline 6m10s (+11s) |
@@ -646,8 +646,8 @@ Bon yeu cau, ca bon deu do duoc:
 1. **Moi link deu `/Brepro`** - link harness (stage 1/2), link `--self-link`,
    va link thuong cua driver (chuong trinh nguoi dung).
 2. **Object khong chua duong dan tuyet doi** - build o hai thu muc khac nhau
-   cho ra `.obj`/`.ivm`/`.exe` giong het tung byte.
-3. **`ivy --version`** - oracle khong co flag nay; in version + git hash.
+   cho ra `.obj`/`.vym`/`.exe` giong het tung byte.
+3. **`vyn --version`** - oracle khong co flag nay; in version + git hash.
 4. **Cong bo SHA-256** - `build.ps1` in hash/kich thuoc stage 1/2 va self-link.
 
 ## 2. `/Brepro` cho moi link
@@ -655,7 +655,7 @@ Bon yeu cau, ca bon deu do duoc:
 - Harness (`selfhost/build.ps1`, `bootstrap_smoke.ps1`) da truyen
   `-Wl,/Brepro` tu H8/H9.4; `--self-link` cung da co trong
   `Linker.collect_self_link()`.
-- `selfhost/codegen/codegen.ivy`: nhanh link thuong chen `-Wl,/Brepro` ngay
+- `selfhost/codegen/codegen.vyn`: nhanh link thuong chen `-Wl,/Brepro` ngay
   truoc `-o`. Truoc khi sua, hai lan link cung input nhung cach nhau 3 giay
   khac nhau o offset 248 (PE `TimeDateStamp`) va 89396 (PDB path); sau khi
   sua, hai exe giong het.
@@ -668,14 +668,14 @@ Bon yeu cau, ca bon deu do duoc:
 
 Stage 1/2 duoc emit khong co debug info, nen LLVM khong nhung duong dan source
 vao object. Vi vay hai checkout o hai do sau khac nhau (do dai duong dan khac
-nhau) van cho ra cung `.obj`, `.ivm`, `.exe`. Gate moi
+nhau) van cho ra cung `.obj`, `.vym`, `.exe`. Gate moi
 `selfhost/check_repro.ps1`:
 
 - copy working tree hai lan bang `robocopy` (bo `.git` va `build/`) vao
   `a\repo` va `b\much\deeper\source\tree\repo`;
 - chay `build.ps1 -SelfLink -GitHash <hash>` trong tung ban (khong oracle,
   khong CMake, khong `build/`);
-- so SHA-256 cua moi `.obj`/`.ivm`/`.exe` theo duong dan tuong doi trong run
+- so SHA-256 cua moi `.obj`/`.vym`/`.exe` theo duong dan tuong doi trong run
   dir. `-GitHash` giu stamp `--version` giong nhau vi ban copy khong co `.git`.
 
 Chuoi tuyet doi duy nhat con trong binary la hang fallback `D:\Cpp\Clang` cua
@@ -687,21 +687,21 @@ Workflow rieng `.github/workflows/selfhost-repro.yml` chay gate nay hang tuan
 va bang `workflow_dispatch` (hai bootstrap day du ~10-12 phut); CI push van chi
 chay dogfood nhanh.
 
-## 4. `ivy --version`
+## 4. `vyn --version`
 
-- Module moi `selfhost/app/buildinfo.ivy`: `struct BuildInfo` voi
+- Module moi `selfhost/app/buildinfo.vyn`: `struct BuildInfo` voi
   `version()` va `git_hash()` (method cua struct vi free function khong duoc
   tra raw pointer). Ban checked-in tra `0.5.0` / `unknown` cho cac harness dev.
-- `build.ps1` sinh `$runDir\buildinfo.ivy` voi version + `git rev-parse
+- `build.ps1` sinh `$runDir\buildinfo.vyn` voi version + `git rev-parse
   --short=12 HEAD` (hoac `-GitHash`, hoac `unknown` khi khong co `.git`), them
   vao `$modules` dau tien va vao cuoi `$linkOrder` (khop thu tu `import` cua
-  `main.ivy`). `Build-Stage` ho tro duong dan source tuyet doi.
-- `main.ivy`: quet argv truoc `CliArgs.parse()`; gap `--version` thi in
-  `ivy <version> (<hash>)` ra stdout va exit 0 (flag moi, khong co trong
-  oracle). `cli.ivy` them dong `--version` vao usage text.
-- Kiem tra: stage1 in `ivy 0.5.0 (0001071755ee)` (hash cua HEAD luc build),
+  `main.vyn`). `Build-Stage` ho tro duong dan source tuyet doi.
+- `main.vyn`: quet argv truoc `CliArgs.parse()`; gap `--version` thi in
+  `vyn <version> (<hash>)` ra stdout va exit 0 (flag moi, khong co trong
+  oracle). `cli.vyn` them dong `--version` vao usage text.
+- Kiem tra: stage1 in `vyn 0.5.0 (0001071755ee)` (hash cua HEAD luc build),
   exit 0; `--help` co dong moi. `build.ps1` cung chay `stage1 --version` va doi
-  dung chuoi `ivy <version> (<hash>)`, nen CI bat loi stamp ngay trong gate.
+  dung chuoi `vyn <version> (<hash>)`, nen CI bat loi stamp ngay trong gate.
 
 ## 5. SHA-256
 
@@ -724,21 +724,21 @@ CI `windows-latest` voi LLVM 21.1.6 cho
 27 131 904 B. Moi toolchain van reproducible tuyet doi (hai cay = mot hash),
 nhung chi so cong bo phai ghi kem toolchain/run ID.
 
-Seed `ivy-stage0.exe` da co hash rieng trong `bootstrap/README.md`; CI log
+Seed `vyn-stage0.exe` da co hash rieng trong `bootstrap/README.md`; CI log
 va release note co the cong bo ca ba cung luc.
 
 ## 6. Ket qua (2026-11-22)
 
 | Kiem tra | Ket qua |
 |---|---|
-| `build.ps1 -SelfLink -Golden` (stage1, HEAD `0001071`) | **PASS**: F2 20 OBJ + 19 IVM + `rt.obj`, EXE identical, self-link identical, golden **12337 check / 0 failure** |
-| `ivy --version` (stage1) | `ivy 0.5.0 (0001071755ee)`, exit 0 |
+| `build.ps1 -SelfLink -Golden` (stage1, HEAD `0001071`) | **PASS**: F2 20 OBJ + 19 VYM + `rt.obj`, EXE identical, self-link identical, golden **12337 check / 0 failure** |
+| `vyn --version` (stage1) | `vyn 0.5.0 (0001071755ee)`, exit 0 |
 | link thuong 2 lan cach 3s (truoc fix) | khac nhau o offset 248 + 89396 |
 | link thuong 2 lan cach 3s (sau fix) | **giong het** |
-| `check_repro.ps1` (2 cay khac do sau) | **PASS** - 83 artifact giong het (42 `.obj`, 38 `.ivm`, 3 `.exe`); stage1 SHA-256 `7DCC7282…9ED4C9`, 27 130 880 B |
-| CI `44937668286` (dogfood, `9436e27`) | **xanh 6m26s**; bootstrap 5m10s: F2 20 OBJ + 19 IVM + `rt.obj`, self-link identical, golden **12337/0**; `--version` = `ivy 0.5.0 (9436e27999d3)`; SHA `7B3E82D9…3172A5`, 27 131 904 B |
+| `check_repro.ps1` (2 cay khac do sau) | **PASS** - 83 artifact giong het (42 `.obj`, 38 `.vym`, 3 `.exe`); stage1 SHA-256 `7DCC7282…9ED4C9`, 27 130 880 B |
+| CI `44937668286` (dogfood, `9436e27`) | **xanh 6m26s**; bootstrap 5m10s: F2 20 OBJ + 19 VYM + `rt.obj`, self-link identical, golden **12337/0**; `--version` = `vyn 0.5.0 (9436e27999d3)`; SHA `7B3E82D9…3172A5`, 27 131 904 B |
 | CI `44937692833` (repro, dispatch, `9436e27`) | **xanh 1m37s** (2 bootstrap ~37s): 83 artifact identical; SHA trung dogfood |
-| oracle `build\Release\ivy.exe` | khong doc/ghi; SHA-256 khong doi |
+| oracle `build\Release\vyn.exe` | khong doc/ghi; SHA-256 khong doi |
 
 # H9.8 - `import cpp` parity (va `import c`)
 
@@ -752,19 +752,19 @@ link that bai. H9.8 port ca hai (cung mot co che, khac moi `-x c++` / `-x c`).
 
 ## 2. Thu thap va phan giai header
 
-- `selfhost/app/imports.ivy`: `scan` ghi them `HdrRec { name, is_cpp }` theo
+- `selfhost/app/imports.vyn`: `scan` ghi them `HdrRec { name, is_cpp }` theo
   thu tu khai bao (oracle: `TranslationUnit::imports`). Ten header dung quy tac
   parser: form quote bo 2 dau nhay, form `<...>` noi lexeme bang mot dau cach
   (`parser.cpp:1948-1957`). System header khong co tren dia van duoc ghi ten,
   nhung se bi bo qua o buoc phan giai.
-- `selfhost/app/pipeline.ivy`: `Cg::collect_headers(path, includes)` chay ngay
+- `selfhost/app/pipeline.vyn`: `Cg::collect_headers(path, includes)` chay ngay
   sau pre-scan: `<thu muc source>/<name>` truoc, roi tung `-I` theo thu tu
   (`main.cpp:1207-1260`); ten khong ton tai = system header, khong sinh object.
   `Cg` giu danh sach path (cpp truoc, c sau) cho driver.
 
 ## 3. Linker
 
-`selfhost/codegen/codegen.ivy`, `Linker`:
+`selfhost/codegen/codegen.vyn`, `Linker`:
 
 - `add_cpp_header` / `add_c_header` (cung kieu mang + workaround H29).
 - `header_obj_path`: `<exe dir>/<stem>__cpp<i>.obj` / `__c<i>.obj`, dung
@@ -775,18 +775,18 @@ link that bai. H9.8 port ca hai (cung mot co che, khac moi `-x c++` / `-x c`).
   `failed to compile C++ header '<h>' (exit code N): <cmd>` (code 4; driver in
   o `0:0` giong oracle), xoa object chinh + cac header object da tao.
 - Command line: object chuong trinh, header cpp, header c, module D1, `-o`,
-  `"<ivyrt>"`; thanh cong thi xoa het object tam (`codegen.cpp:2999-3061`).
+  `"<vynrt>"`; thanh cong thi xoa het object tam (`codegen.cpp:2999-3061`).
 
-`selfhost/app/main.ivy` truyen danh sach tu `Cg` sang `Linker` truoc
-`link_text`; `selfhost/codegen/linkdrive.ivy` nhan them 2 danh sach tuy chon
+`selfhost/app/main.vyn` truyen danh sach tu `Cg` sang `Linker` truoc
+`link_text`; `selfhost/codegen/linkdrive.vyn` nhan them 2 danh sach tuy chon
 tu stdin de harness kiem tra rieng phan link.
 
 ## 4. Fixture va harness
 
-- `selfhost/corpus/codegen/243_import_cpp.ivy` + `243_helper.hpp`:
+- `selfhost/corpus/codegen/243_import_cpp.vyn` + `243_helper.hpp`:
   `import cpp "243_helper.hpp"` (header local, `extern "C"`), them
   `import cpp <cstdint>` (system) de kiem tra nhanh declaration-only.
-- `selfhost/corpus/codegen/244_import_c.ivy` + `244_helper.h`: cung bai toan
+- `selfhost/corpus/codegen/244_import_c.vyn` + `244_helper.h`: cung bai toan
   voi `import c` / `-x c`.
 - `selfhost/codegen/build_link_smoke.ps1`: tu doc fixture, phan giai header
   giong oracle (thu muc source), truyen cho `linkdrive`, so executable +
@@ -797,35 +797,35 @@ tu stdin de harness kiem tra rieng phan link.
 
 | Kiem tra | Ket qua |
 |---|---|
-| `build.ps1 -SelfLink -Golden` (HEAD `0c9c960` + H9.8) | **PASS**: F2 20 OBJ + 19 IVM + `rt.obj`, self-link identical SHA-256 `8D66DEF0…90D9` (27 138 560 B), golden **12337/0** |
+| `build.ps1 -SelfLink -Golden` (HEAD `0c9c960` + H9.8) | **PASS**: F2 20 OBJ + 19 VYM + `rt.obj`, self-link identical SHA-256 `8D66DEF0…90D9` (27 138 560 B), golden **12337/0** |
 | `build_link_smoke.ps1` | **PASS 10/10** fixture (them `243`/`244`), negative 2/2, space-path 1/1 |
 | `driver_smoke.ps1 -SkipOwn -Filter 24[34]*` | **PASS**: `--llvm` 4/4, `-c` 4/4, link+run 4/4 |
 | driver stage1 vs oracle tren `243`/`244` | ca hai build exit 0, chay exit **42** |
 | CI dogfood `44975834452` (`a961ac7`) | **xanh 5m59s**: bootstrap PASS, golden **12337/0**, self-link SHA-256 `AFACA75F…30E3D` (27 139 072 B; size/hash phu thuoc toolchain nhu H9.7) |
-| oracle `build\Release\ivy.exe` | khong doc/ghi; SHA-256 khong doi |
+| oracle `build\Release\vyn.exe` | khong doc/ghi; SHA-256 khong doi |
 
 # H9.9 - Xoa ban C++ khoi san pham
 
 ## 1. Pham vi
 
 Ban C++ (`src/**`, 25 file, + `CMakeLists.txt`) la oracle trong suot qua trinh
-port. Sau khi H9.5 (bootstrap khong oracle) + H9.6 (CI chi Ivy) + H9.7
+port. Sau khi H9.5 (bootstrap khong oracle) + H9.6 (CI chi Vyn) + H9.7
 (reproducible) + H9.8 (import cpp) xanh, no duoc xoa khoi nhanh `main`; lich su
-van con o tag `0.5-baseline`. Tu day `ivy` (do Ivy build) la trinh bien dich
+van con o tag `0.5-baseline`. Tu day `vyn` (do Vyn build) la trinh bien dich
 duy nhat trong repo.
 
 ## 2. Thay doi
 
 - `git rm -r src CMakeLists.txt`.
-- 14 harness doi chieu oracle khong con duong dan `build\Release\ivy.exe`:
+- 14 harness doi chieu oracle khong con duong dan `build\Release\vyn.exe`:
   `difftest.ps1`, `interpdiff.ps1`, `dogfood.ps1`, `app/bootstrap_smoke.ps1`,
   `app/driver_smoke.ps1`, `app/build_cli_smoke.ps1`,
   `app/build_import_smoke.ps1`, `codegen/build_link_smoke.ps1`,
   `codegen/build_object_smoke.ps1`, `codegen/build_smoke.ps1`,
   `codegen/cgdiff.ps1`, `common/build_diag_smoke.ps1`,
-  `parsing/build_ivm_smoke.ps1` doc oracle tu `IVY_ORACLE` va bao loi ro rang
+  `parsing/build_ivm_smoke.ps1` doc oracle tu `VYN_ORACLE` va bao loi ro rang
   neu thieu; `freeze_golden.ps1` doi `-Oracle` mac dinh rong (fallback
-  `IVY_ORACLE`). Cac gate oracle-free (`build.ps1`, `check_golden.ps1`,
+  `VYN_ORACLE`). Cac gate oracle-free (`build.ps1`, `check_golden.ps1`,
   `check_repro.ps1`) giu nguyen.
 - Comment cua `build.ps1`, `check_golden.ps1`, `freeze_golden.ps1` va workflow
   dogfood noi ro khong can C++/CMake sau H9.9.
@@ -839,9 +839,9 @@ duy nhat trong repo.
 
 | Kiem tra | Ket qua |
 |---|---|
-| cay **khong co** `src/**`/`CMakeLists.txt`: `build.ps1 -SelfLink -Golden` | **PASS**: F2 20 OBJ + 19 IVM + `rt.obj`, self-link identical SHA-256 `B5FDA259…DC92` (27 138 560 B), golden **12337/0** |
+| cay **khong co** `src/**`/`CMakeLists.txt`: `build.ps1 -SelfLink -Golden` | **PASS**: F2 20 OBJ + 19 VYM + `rt.obj`, self-link identical SHA-256 `B5FDA259…DC92` (27 138 560 B), golden **12337/0** |
 | CI dogfood `44979013655` (`dfc71d2`, checkout **khong co** `src/**`/`CMakeLists.txt`) | **xanh**: bootstrap PASS 5m36s, golden **12337/0**, self-link SHA-256 `46BFA0EE…15B5` (27 139 072 B) |
-| oracle cu | khong con trong cay; khong doc/ghi `build\Release\ivy.exe` (van nguyen SHA-256 `FFB376CF…313E`) |
+| oracle cu | khong con trong cay; khong doc/ghi `build\Release\vyn.exe` (van nguyen SHA-256 `FFB376CF…313E`) |
 
 # H9.10 - Viet lai phan gioi thieu README
 
@@ -853,17 +853,17 @@ Chi sua tai lieu: `README.md`. Khong dong toi ma nguon, gate hay golden.
 
 - Tagline: "A C++ successor with Rust-style memory safety - familiar syntax,
   native ABI compatibility, and zero-cost performance."
-- **What is Ivy?** viet lai: Ivy ke thua cu phap/tinh nang/ABI/thu vien C++,
+- **What is Vyn?** viet lai: Vyn ke thua cu phap/tinh nang/ABI/thu vien C++,
   di theo tinh than Carbon (giu ngon ngu lap trinh vien da biet), 80-90% cu
   phap lay truc tiep tu C++; ba uu diem: an toan bo nho kieu Rust tren nen C++
   (khong GC, khong overhead), zero-FFI nho dung chung ABI (Itanium tren
   Unix-like, MSVC tren Windows), cu phap quen thuoc; cau dinh vi
-  "If C3 is a modern C, Ivy is a modern C++".
+  "If C3 is a modern C, Vyn is a modern C++".
 - Muc moi **History**: khoi dau la safe subset cua C++ -> rang buoc ISO/IEEE
   chan hien dai hoa cu phap va kiem tra an toan -> tro thanh ngon ngu doc lap,
   giu ergonomics/ABI/thu vien C++ -> self-host 22/11/2026 (link toi muc
   Self-Hosted Compiler).
-- **Core Language Features**: bo 2 bullet trung voi "Why Ivy?" (memory safety,
+- **Core Language Features**: bo 2 bullet trung voi "Why Vyn?" (memory safety,
   familiar ergonomics); giu lifetime annotations, zero-cost abstractions,
   RAII/explicit moves.
 

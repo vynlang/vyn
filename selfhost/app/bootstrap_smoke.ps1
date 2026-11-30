@@ -1,16 +1,16 @@
-# selfhost/app/bootstrap_smoke.ps1 - H8.1: `ivy` compiles itself (F2).
+# selfhost/app/bootstrap_smoke.ps1 - H8.1: `vyn` compiles itself (F2).
 #
 # Stage 0 is a compiler built from tag `0.5-baseline` (the retired C++ oracle,
-# set IVY_ORACLE).  It compiles every
-# selfhost module plus `selfhost/app/main.ivy` into a fresh TEMP directory and
+# set VYN_ORACLE).  It compiles every
+# selfhost module plus `selfhost/app/main.vyn` into a fresh TEMP directory and
 # the resulting objects are linked (clang + LLVM libraries + the H9.1 runtime
-# `rt.obj`, built from std/rt.ivy) into the
+# `rt.obj`, built from std/rt.vyn) into the
 # **stage 1** compiler.  Stage 1 then compiles the very same sources into a
 # second directory (**stage 2**).  F2 holds when
 #
 #   * every stage 2 object is byte-identical to the stage 1 object,
-#   * every stage 2 `.ivm` is byte-identical to the stage 1 `.ivm`,
-#   * the runtime object stage 1 builds from `std/rt.ivy` is byte-identical to
+#   * every stage 2 `.vym` is byte-identical to the stage 1 `.vym`,
+#   * the runtime object stage 1 builds from `std/rt.vyn` is byte-identical to
 #     the one the oracle built at the top of this script (H9.1), and
 #   * the stage 2 executable is byte-identical to the stage 1 executable.
 #
@@ -20,7 +20,7 @@
 # deterministic with `-Wl,/Brepro`; without it two links of the same objects
 # differ in the two PE `TimeDateStamp` fields.
 #
-# Nothing is written into the repository: every object, `.ivm` and executable
+# Nothing is written into the repository: every object, `.vym` and executable
 # lives in a per-run directory under -TempRoot (or the platform temp dir), which
 # is also the children's TEMP/TMP.
 #
@@ -51,11 +51,11 @@ function Fail([string]$msg) {
 }
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to use this harness.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Fail "this harness needs the C++ oracle from tag 0.5-baseline: set IVY_ORACLE"
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Fail "this harness needs the C++ oracle from tag 0.5-baseline: set VYN_ORACLE"
 }
 
 # Locate the LLVM installation: -LlvmRoot first, then $env:LLVM_ROOT, then the
@@ -158,21 +158,21 @@ function Test-BytesEqual([string]$a, [string]$b) {
 
 # --- the compiler's own sources ------------------------------------------------
 
-# H9.1: build the Ivy runtime (std/rt.ivy -> rt.obj) with the oracle.  The
+# H9.1: build the Vyn runtime (std/rt.vyn -> rt.obj) with the oracle.  The
 # object is linked into both stages and is also what the stage 1 driver uses
-# for `-o` (via IVYRT_LIB_PATH, set right below).
-$ivyrt = Join-Path $runDir "rt.obj"
+# for `-o` (via VYNRT_LIB_PATH, set right below).
+$vynrt = Join-Path $runDir "rt.obj"
 $rtOut = Join-Path $runDir "build_rt.out"
 $rtErr = Join-Path $runDir "build_rt.err"
-$rtArgs = @("-c", (Join-Path $repo "std\rt.ivy"),
-            "-I", (Join-Path $repo "std"), "-o", $ivyrt)
-$rtCode = Invoke-Separate $ivy $rtArgs $rtOut $rtErr
-if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $ivyrt)) {
+$rtArgs = @("-c", (Join-Path $repo "std\rt.vyn"),
+            "-I", (Join-Path $repo "std"), "-o", $vynrt)
+$rtCode = Invoke-Separate $vyn $rtArgs $rtOut $rtErr
+if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $vynrt)) {
     Fail ("runtime build failed (exit " + $rtCode + "); see " + $rtErr)
 }
 # Forward slashes: this is the form the oracle bakes in at build time, so the
 # linker command line matches the oracle's verbatim.
-$env:IVYRT_LIB_PATH = ($ivyrt -replace '\\', '/')
+$env:VYNRT_LIB_PATH = ($vynrt -replace '\\', '/')
 $moduleDirs = @("selfhost\common", "selfhost\parsing", "selfhost\hir", "selfhost\mir",
                 "selfhost\codegen", "selfhost\app", "std")
 $modules = @(
@@ -196,19 +196,19 @@ $modules = @(
     @("selfhost\codegen", "codegen"),
     @("selfhost\app", "pipeline")
 )
-$mainSrc = Join-Path $repo "selfhost\app\main.ivy"
+$mainSrc = Join-Path $repo "selfhost\app\main.vyn"
 
 # H9.4: the order in which the module objects are handed to the linker.  It
-# mirrors the `import` statements of `main.ivy` (which is also the order
+# mirrors the `import` statements of `main.vyn` (which is also the order
 # `--self-link` walks `cg.import_count()`), because the MSVC/lld layout of the
 # PE depends on the input order.  `$modules` stays the *build* order: `io` is
-# built first so every other module can read `io.ivm`.
+# built first so every other module can read `io.vym`.
 $linkOrder = @("diagnostic", "token", "lexer", "preprocessor", "ast", "parser",
                "module_io", "imports", "cli", "hir", "hir_builder", "mir",
                "mir_builder", "interpreter", "pipeline", "emitter", "codegen",
                "io", "buildinfo")
 
-# Include path: the run directory first (the `.ivm` files written there), then
+# Include path: the run directory first (the `.vym` files written there), then
 # the source directories.
 function Include-Args([string]$outDir) {
     $a = @("-I", $outDir)
@@ -255,12 +255,12 @@ foreach ($n in @((& $llvmConfig --system-libs) -split '\s+' | Where-Object { $_ 
     }
 }
 
-# Link `$outDir`'s objects into `$outDir\ivy_selfhost.exe`.
+# Link `$outDir`'s objects into `$outDir\vyn_selfhost.exe`.
 function Link-Stage([string]$outDir) {
     $objs = @((Join-Path $outDir "main.obj"))
     foreach ($name in $linkOrder) { $objs += (Join-Path $outDir ($name + ".obj")) }
-    $exe = Join-Path $outDir "ivy_selfhost.exe"
-    $largs = $objs + @($ivyrt) + $llvmLibs + $systemArgs + @("-Wl,/Brepro", "-o", $exe)
+    $exe = Join-Path $outDir "vyn_selfhost.exe"
+    $largs = $objs + @($vynrt) + $llvmLibs + $systemArgs + @("-Wl,/Brepro", "-o", $exe)
     $code = Invoke-Separate $clang $largs (Join-Path $outDir "link.out") (Join-Path $outDir "link.err")
     if ($code -ne 0) {
         # The MSVC linker reports the individual unresolved symbols on stdout and
@@ -280,12 +280,12 @@ function Link-Stage([string]$outDir) {
     return $exe
 }
 
-# Compile every module + main.ivy with `$compiler` into `$outDir`.
+# Compile every module + main.vyn with `$compiler` into `$outDir`.
 function Build-Stage([string]$compiler, [string]$outDir) {
     $inc = Include-Args $outDir
     foreach ($m in $modules) {
         $name = $m[1]
-        $src = Join-Path $repo (Join-Path $m[0] ($name + ".ivy"))
+        $src = Join-Path $repo (Join-Path $m[0] ($name + ".vyn"))
         $obj = Join-Path $outDir ($name + ".obj")
         $code = Invoke-Separate $compiler (@($src) + $inc + @("-c", "-o", $obj)) `
                                  (Join-Path $outDir ("b_" + $name + ".out")) `
@@ -308,7 +308,7 @@ function Build-Stage([string]$compiler, [string]$outDir) {
 
 # --- 1. stage 0 (oracle) -> stage 1 -------------------------------------------
 Write-Output "[1/3] stage 0 (oracle) builds stage 1 ..."
-Build-Stage $ivy $stage1
+Build-Stage $vyn $stage1
 $stage1Exe = Link-Stage $stage1
 Write-Output ("      " + $stage1Exe)
 # H8.2: the dogfood gate reuses this freshly built compiler instead of building
@@ -331,23 +331,23 @@ foreach ($name in $names) {
     $same = Test-BytesEqual $a $b
     Write-Output ("      OBJ " + $name.PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
     if (-not $same) { $fail++ }
-    $ai = Join-Path $stage1 ($name + ".ivm")
-    $bi = Join-Path $stage2 ($name + ".ivm")
+    $ai = Join-Path $stage1 ($name + ".vym")
+    $bi = Join-Path $stage2 ($name + ".vym")
     if ((Test-Path -LiteralPath $ai) -and (Test-Path -LiteralPath $bi)) {
         $same = Test-BytesEqual $ai $bi
-        Write-Output ("      IVM " + $name.PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
+        Write-Output ("      VYM " + $name.PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
         if (-not $same) { $fail++ }
     }
 }
 if ($fail -ne 0) { Fail "stage 1 and stage 2 disagree" }
 
-# --- 2b. the runtime object, rebuilt by the Ivy compiler ----------------------
-# H9.1: `$ivyrt` was produced by the oracle at the top of this script.  The
-# runtime is ordinary Ivy source now, so stage 1 must reproduce that object
+# --- 2b. the runtime object, rebuilt by the Vyn compiler ----------------------
+# H9.1: `$vynrt` was produced by the oracle at the top of this script.  The
+# runtime is ordinary Vyn source now, so stage 1 must reproduce that object
 # byte for byte.
 $rtSelf = Join-Path $stage2 "rt.obj"
 $rtCode = Invoke-Separate $stage1Exe `
-              (@((Join-Path $repo "std\rt.ivy"), "-I", (Join-Path $repo "std"),
+              (@((Join-Path $repo "std\rt.vyn"), "-I", (Join-Path $repo "std"),
                  "-c", "-o", $rtSelf)) `
               (Join-Path $stage2 "b_rt.out") (Join-Path $stage2 "b_rt.err")
 if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $rtSelf)) {
@@ -355,7 +355,7 @@ if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $rtSelf)) {
     Get-Content (Join-Path $stage2 "b_rt.err") | Select-Object -First 10
     exit 1
 }
-$same = Test-BytesEqual $rtSelf $ivyrt
+$same = Test-BytesEqual $rtSelf $vynrt
 Write-Output ("      RT  " + "rt.obj".PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
 if (-not $same) { Fail "stage 1 rt.obj differs from the oracle rt.obj" }
 
@@ -373,7 +373,7 @@ if (-not $same) { Fail "stage 1 and stage 2 executables differ" }
 if ($SelfLink) {
     Write-Output "[self-link] stage 1 links stage 2 by itself ..."
     $env:LLVM_ROOT = $LlvmRoot
-    $selfExe = Join-Path $stage2 "ivy_selflink.exe"
+    $selfExe = Join-Path $stage2 "vyn_selflink.exe"
     $inc = Include-Args $stage2
     $code = Invoke-Separate $stage1Exe (@($mainSrc) + $inc + @("--self-link", "-o", $selfExe)) `
              (Join-Path $stage2 "selflink.out") (Join-Path $stage2 "selflink.err")

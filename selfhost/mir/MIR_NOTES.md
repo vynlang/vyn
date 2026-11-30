@@ -15,10 +15,10 @@ made and the oracle was not rebuilt.
 
 | item | value |
 |---|---|
-| repo | `D:\project\Ivy\ivyc` (drive `D:`) |
+| repo | `D:\project\Vyn\ivyc` (drive `D:`) |
 | HEAD | `0cbcd31` (`selfhost: fix missing "not assignable" diagnostic after a failed member LHS`) |
 | working tree | clean at the start of the phase (`git status --porcelain` empty); at the end the only entry is the new untracked `selfhost/mir/` |
-| oracle | `build\Release\ivy.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (unchanged) |
+| oracle | `build\Release\vyn.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (unchanged) |
 | scratch | `C:\Users\ASUS\AppData\Local\Temp\opencode\h51r1\` |
 
 The scratch directory of this phase:
@@ -43,22 +43,22 @@ FIRST and the diagnostic AFTER, so the port can never match it byte-for-byte
 does.**  In `src/app/main.cpp`:
 
 ```
-1315:  ivy::MirBuilder mirBuilder(*hir);
-1316:  std::unique_ptr<ivy::mir::TranslationUnit> mir = mirBuilder.build();
-1317:  for (const ivy::Diagnostic& d : mirBuilder.diagnostics()) { ... std::cerr ... failed = true; }
+1315:  vyn::MirBuilder mirBuilder(*hir);
+1316:  std::unique_ptr<vyn::mir::TranslationUnit> mir = mirBuilder.build();
+1317:  for (const vyn::Diagnostic& d : mirBuilder.diagnostics()) { ... std::cerr ... failed = true; }
 1321:  if (failed) return 1;
 1323:  if (showMir && mir) dumpMir(*mir, std::cout);
 ```
 
 `MirBuilder::build()` returns `nullptr` when a diagnostic was reported
 (`mir_builder.cpp:1221`), so `dumpMir` is **never** reached and the MIR
-dump is **not** printed.  Measured on the fixture `29_borrow_mut_mut.ivy`:
+dump is **not** printed.  Measured on the fixture `29_borrow_mut_mut.vyn`:
 stdout = **0 bytes**, stderr = 172 bytes, exit code = 1.
 
 The "dump first, diagnostic after" behaviour is the **HIR** stage
 (`main.cpp:1313` prints the HIR dump, then `main.cpp:1315` runs the MIR
 builder, whose diagnostics land on stderr afterwards).  That constraint
-concerns `ivy --hir`, not `ivy --mir`.
+concerns `vyn --hir`, not `vyn --mir`.
 
 **Consequence for H5.1**: a MIR-stage diagnostic *is* matchable byte for
 byte - the port has to emit the same diagnostic text and print **no** MIR
@@ -84,7 +84,7 @@ checker, the `nextcase` check) are H5.2 work; the *shape* of the output
 struct Lifetime {
     enum class Kind {
         None,     // 0  non-pointer value (or nullptr): no lifetime to track
-        Named,    // 1  tied to a [[ivy::lt_def]] lifetime; name is valid
+        Named,    // 1  tied to a [[vyn::lt_def]] lifetime; name is valid
         Static,   // 2  string literal: lives forever
         Local,    // 3  points into a local variable's storage
         Unknown,  // 4  opaque (extern "C" call result, unannotated pointer param)
@@ -134,7 +134,7 @@ A `std::variant` with **20 alternatives, in this exact order**:
 | 16 | `Delete` | `Expr* operand`, `bool isArray` | H5.1 (printed) - same |
 | 17 | `InitList` | `std::vector<Expr*> elements` | H5.1 |
 | 18 | `Lambda` | `std::string_view funcName`, `std::string_view closureType`, `std::vector<Expr*> captureInits` | dead - the oracle crashes before the MIR stage on a lambda (fixture `37_lambda`) |
-| 19 | `Cast` | `CastKind kind` (`ivy::Expr::CastKind` = `Static=0, Reinterpret=1, Const=2, CStyle=3`), `Expr* operand` | H5.1 |
+| 19 | `Cast` | `CastKind kind` (`vyn::Expr::CastKind` = `Static=0, Reinterpret=1, Const=2, CStyle=3`), `Expr* operand` | H5.1 |
 
 The enclosing record:
 
@@ -161,7 +161,7 @@ std::variant<...> node;
 struct Param {
     Type type;
     std::string_view name;      // empty if unnamed
-    std::string_view lifetime;  // lowered [[ivy::lt(a)]]
+    std::string_view lifetime;  // lowered [[vyn::lt(a)]]
     SourceLoc loc;
 };
 ```
@@ -197,7 +197,7 @@ The enclosing record:
 
 ```cpp
 Kind kind;
-bool inUnsafe = false;   // the instruction was built inside an [[ivy::unsafe]] block
+bool inUnsafe = false;   // the instruction was built inside an [[vyn::unsafe]] block
 SourceLoc loc;
 std::variant<Alloca, Store, Eval, Ret, CondBranch, Jump, Switch> node;
 ```
@@ -243,8 +243,8 @@ struct Function {
     std::string_view namespacePrefix;  // "ns1::ns2::" or ""
     Type returnType;
     std::vector<Param> params;
-    std::vector<Lifetime> lifetimes;   // lowered [[ivy::lt_def(a)]]
-    std::string_view returnLifetime;   // lowered [[ivy::lt_ret(a)]]
+    std::vector<Lifetime> lifetimes;   // lowered [[vyn::lt_def(a)]]
+    std::string_view returnLifetime;   // lowered [[vyn::lt_ret(a)]]
     std::vector<std::unique_ptr<Block>> blocks;
     bool isExternC = false;
     bool hasBody = false;
@@ -501,7 +501,7 @@ its **initializer**:
 
 | parameter | the lifetime in `params_` |
 |---|---|
-| with a declared lifetime (`$a` / `[[ivy::lt(a)]]`) | `Named(a)` |
+| with a declared lifetime (`$a` / `[[vyn::lt(a)]]`) | `Named(a)` |
 | a raw pointer without a declared lifetime | `Unknown` |
 | anything else (a value, a reference without an annotation) | `None` |
 
@@ -663,7 +663,7 @@ normalisation.  `selfhost/difftest.ps1` normalises CRLF -> LF anyway
 
 ### 3.5 Real samples (raw captures)
 
-**`01_empty.ivy`** - `h51r1/out/01_empty.out.bin` (42 bytes):
+**`01_empty.vyn`** - `h51r1/out/01_empty.out.bin` (42 bytes):
 
 ```
 function f\r\n
@@ -672,7 +672,7 @@ function f\r\n
 \r\n
 ```
 
-**`26_lifetime.ivy`** - `h51r1/out/26_lifetime.out.bin` (145 bytes):
+**`26_lifetime.vyn`** - `h51r1/out/26_lifetime.out.bin` (145 bytes):
 
 ```
 function f\r\n
@@ -685,7 +685,7 @@ function f\r\n
 \r\n
 ```
 
-**`13_if.ivy`** - `h51r1/out/13_if.out.bin`:
+**`13_if.vyn`** - `h51r1/out/13_if.out.bin`:
 
 ```
 function f\r\n
@@ -708,7 +708,7 @@ function f\r\n
 (`block 1` is the `cont` block: both branches return, so it is unreachable
 and empty.)
 
-**`19_break_continue.ivy`** - `h51r1/out/19_break_continue.out.bin`
+**`19_break_continue.vyn`** - `h51r1/out/19_break_continue.out.bin`
 (the block numbering was derived by hand and matches the oracle exactly -
 see 5.5):
 
@@ -768,7 +768,7 @@ the loop's exit block, and the `if` handler then emits its own
 `jumpTo(cont)`.  `jumpTo` only suppresses the jump when the last
 instruction is a `Ret`.
 
-**`17_switch_int.ivy`** - `h51r1/out/17_switch_int.out.bin`:
+**`17_switch_int.vyn`** - `h51r1/out/17_switch_int.out.bin`:
 
 ```
 function f\r\n
@@ -791,7 +791,7 @@ function f\r\n
 prints nothing**.  `block 1` is the switch's `exitB`.  `block 2..4` are the
 three case clauses.
 
-**`77_virtual_call.ivy`** - `h51r1/out/77_virtual_call.out.bin` (the
+**`77_virtual_call.vyn`** - `h51r1/out/77_virtual_call.out.bin` (the
 virtual-call label):
 
 ```
@@ -801,7 +801,7 @@ virtual-call label):
         ident a\r\n
 ```
 
-**`34_struct_ctor.ivy`** - `h51r1/out/34_struct_ctor.out.bin` (the
+**`34_struct_ctor.vyn`** - `h51r1/out/34_struct_ctor.out.bin` (the
 injected constructor call):
 
 ```
@@ -816,7 +816,7 @@ function f\r\n
 \r\n
 ```
 
-**`22_ptr.ivy`** - `h51r1/out/22_ptr.out.bin` (the `[unsafe]` marker and
+**`22_ptr.vyn`** - `h51r1/out/22_ptr.out.bin` (the `[unsafe]` marker and
 the `local` lifetime):
 
 ```
@@ -841,9 +841,9 @@ function f\r\n
 ### 4.1 The method
 
 * 91 fixtures in `h51r1/fx/`.
-* For each fixture: `cmd /c "ivy --mir <file> > <name>.out.bin 2> <name>.err.bin"`,
+* For each fixture: `cmd /c "vyn --mir <file> > <name>.out.bin 2> <name>.err.bin"`,
   the exit code is recorded.
-* The same fixtures were run through `ivy --hir` and through the **port's**
+* The same fixtures were run through `vyn --hir` and through the **port's**
   HIR driver (`h51r1/port/hir/hirdrive.exe`, built from a *copy* of
   `selfhost/parsing` + `selfhost/hir` so that no build product is written
   into the tree) and the two `--hir` byte streams were compared.  That
@@ -865,97 +865,97 @@ Total: **91**.
 
 | # | fixture | class | what it covers | oracle stdout | oracle stderr | rc |
 |---|---|---|---|---|---|---|
-| 1 | `01_empty.ivy` | A | an empty body | 42 | 0 | 0 |
-| 2 | `02_return_void.ivy` | A | a bare `return` | 51 | 0 | 0 |
-| 3 | `03_return_const.ivy` | A | a constant return | 68 | 0 | 0 |
-| 4 | `04_local_init.ivy` | A | an `int32` local with an initializer | 104 | 0 | 0 |
-| 5 | `05_local_noinit.ivy` | D | an uninitialized scalar local -> HIR error | 0 | 159 | 1 |
-| 6 | `06_two_locals.ivy` | A | two locals | 186 | 0 | 0 |
-| 7 | `07_param.ivy` | A | a by-value parameter | 78 | 0 | 0 |
-| 8 | `08_param_ref.ivy` | A | a reference parameter | 85 | 0 | 0 |
-| 9 | `09_param_ptr.ivy` | D | a raw pointer parameter + body -> HIR error | 0 | 133 | 1 |
-| 10 | `10_arith.ivy` | A | arithmetic on locals | 288 | 0 | 0 |
-| 11 | `11_call.ivy` | A | a call to another function | 157 | 0 | 0 |
-| 12 | `12_call_args.ivy` | A | a call with two arguments | 256 | 0 | 0 |
-| 13 | `13_if.ivy` | A | a comparison and an `if`/`else` | 204 | 0 | 0 |
-| 14 | `14_while.ivy` | A | a `while` loop | 317 | 0 | 0 |
-| 15 | `15_for.ivy` | A | a `for` loop | 496 | 0 | 0 |
-| 16 | `16_dowhile.ivy` | A | a `do-while` loop | 317 | 0 | 0 |
-| 17 | `17_switch_int.ivy` | A | a `switch` over an int | 166 | 0 | 0 |
-| 18 | `18_switch_enum.ivy` | D | a `switch` over an enum -> HIR error | 0 | 125 | 1 |
-| 19 | `19_break_continue.ivy` | A | `break` and `continue` | 728 | 0 | 0 |
-| 20 | `20_nested_block.ivy` | A | a nested block | 180 | 0 | 0 |
-| 21 | `21_struct.ivy` | A | a struct local + member read/write | 334 | 0 | 0 |
-| 22 | `22_ptr.ivy` | A | a pointer dereference and an address-of | 266 | 0 | 0 |
-| 23 | `23_this.ivy` | A | a `this` method | 123 | 0 | 0 |
-| 24 | `24_template.ivy` | A | a template function + its instantiation | 193 | 0 | 0 |
-| 25 | `25_constexpr.ivy` | A | a `constexpr` function | 68 | 0 | 0 |
-| 26 | `26_lifetime.ivy` | A | a lifetime annotation (H4.5 syntax) | 145 | 0 | 0 |
-| 27 | `27_move.ivy` | A | `move()` (H4.6 syntax) | 126 | 0 | 0 |
-| 28 | `28_borrow_error.ivy` | D | `int32& a = &x` -> HIR type error | 0 | 330 | 1 |
-| 29 | `29_borrow_mut_mut.ivy` | C | two mutable borrows -> MIR borrow error | 0 | 172 | 1 |
-| 30 | `30_borrow_mut_shared.ivy` | C | a shared borrow under a mutable one -> MIR borrow error | 0 | 168 | 1 |
-| 31 | `31_borrow_shared_shared.ivy` | A | two shared borrows (allowed) | 165 | 0 | 0 |
-| 32 | `32_dangling_return.ivy` | C | returning a local by reference -> MIR dangling error | 0 | 150 | 1 |
-| 33 | `33_extern_c.ivy` | A | `extern "C"` declarations (bodyless) | 130 | 0 | 0 |
-| 34 | `34_struct_ctor.ivy` | **B** | a struct constructor + `S s(1)` | 263 | 0 | 0 |
-| 35 | `35_struct_dtor.ivy` | **B** | a struct destructor (RAII) | 236 | 0 | 0 |
-| 36 | `36_new_delete.ivy` | **B** | `new` / `delete` | 174 | 0 | 0 |
-| 37 | `37_lambda.ivy` | **E** | a lambda -> **the oracle crashes** | 0 | 0 | -1073741819 |
-| 38 | `38_namespace.ivy` | **B** | a `namespace` block | 86 | 0 | 0 |
-| 39 | `39_ternary.ivy` | A | a ternary | 180 | 0 | 0 |
-| 40 | `40_index.ivy` | A | an index expression | 210 | 0 | 0 |
-| 41 | `41_cast.ivy` | A | a `static_cast` | 98 | 0 | 0 |
-| 42 | `42_unsafe_block.ivy` | A | an `unsafe` block | 176 | 0 | 0 |
-| 43 | `43_nextcase.ivy` | A | an unlabelled `nextcase` | 163 | 0 | 0 |
-| 44 | `44_labeled_switch.ivy` | D | a labeled switch -> a parse error | 0 | 778 | 1 |
-| 45 | `45_virtual.ivy` | A | virtual methods (definitions only) | 176 | 0 | 0 |
-| 46 | `46_multi_decl.ivy` | A | a multi-declarator statement | 112 | 0 | 0 |
-| 47 | `47_struct_initlist.ivy` | **B** | `Point p = {1, 2}` | 121 | 0 | 0 |
-| 48 | `48_string.ivy` | A | a string and a char literal | 156 | 0 | 0 |
-| 49 | `49_global.ivy` | D | a global variable -> a parse error | 0 | 796 | 1 |
-| 50 | `50_static_cast.ivy` | A | `static_cast<int64>(ptr)` | 277 | 0 | 0 |
-| 51 | `51_array.ivy` | A | an array local | 143 | 0 | 0 |
-| 52 | `52_auto.ivy` | A | `auto` type inference | 111 | 0 | 0 |
-| 53 | `53_method_call.ivy` | A | method calls on a local | 527 | 0 | 0 |
-| 54 | `54_operator_overload.ivy` | A | an operator overload | 295 | 0 | 0 |
-| 55 | `55_default_arg.ivy` | A | a default argument | 393 | 0 | 0 |
-| 56 | `56_enum_const.ivy` | A | an enum constant | 100 | 0 | 0 |
-| 57 | `57_inherit.ivy` | A | an inherited field | 200 | 0 | 0 |
-| 58 | `58_constexpr_call.ivy` | A | a folded `constexpr` call | 198 | 0 | 0 |
-| 59 | `59_scoped_enum.ivy` | A | a scoped enum | 75 | 0 | 0 |
-| 60 | `60_return_struct.ivy` | A | returning a struct by value | 87 | 0 | 0 |
-| 61 | `61_nextcase_label.ivy` | C | `nextcase <label>` -> MIR nextcase error | 0 | 146 | 1 |
-| 62 | `62_extern_c_body.ivy` | A | an `extern "C"` definition | 151 | 0 | 0 |
-| 63 | `63_variadic_body.ivy` | D | a variadic definition -> HIR error | 0 | 137 | 1 |
-| 64 | `64_string_literal.ivy` | D | a raw pointer return + body -> HIR error | 0 | 135 | 1 |
-| 65 | `65_char_and_float.ivy` | A | char / float / bool literals | 192 | 0 | 0 |
-| 66 | `66_prefix_inc.ivy` | A | `++` / `--` (prefix and postfix) | 303 | 0 | 0 |
-| 67 | `67_compound_assign.ivy` | A | `+= -= *= /= %=` | 487 | 0 | 0 |
-| 68 | `68_logical.ivy` | A | `&&` / `||` | 326 | 0 | 0 |
-| 69 | `69_shift_bitwise.ivy` | A | `<< >> & \| ^` | 335 | 0 | 0 |
-| 70 | `70_nested_if.ivy` | A | a nested `if`/`else` | 332 | 0 | 0 |
-| 71 | `71_for_empty.ivy` | A | `for (;;)` | 136 | 0 | 0 |
-| 72 | `72_return_in_loop.ivy` | A | a `return` inside a loop | 385 | 0 | 0 |
-| 73 | `73_scope_shadow.ivy` | A | a shadowed local | 112 | 0 | 0 |
-| 74 | `74_struct_ptr_member.ivy` | D | `this->x` -> HIR error | 0 | 274 | 1 |
-| 75 | `75_mangled_template.ivy` | A | a two-argument template instantiation | 233 | 0 | 0 |
-| 76 | `76_sizeof.ivy` | A | `sizeof` / `alignof` (folded at the HIR stage) | 174 | 0 | 0 |
-| 77 | `77_virtual_call.ivy` | **B** | a virtual call through a base reference | 315 | 0 | 0 |
-| 78 | `78_base_call.ivy` | A | a static call to a base method | 289 | 0 | 0 |
-| 79 | `79_sizeof_expr.ivy` | D | `sizeof(expr)` -> a parse error | 0 | 271 | 1 |
-| 80 | `80_lt_mismatch.ivy` | C | a lifetime mismatch -> MIR lifetime error | 0 | 160 | 1 |
-| 81 | `81_lt_unknown_return.ivy` | A | returning an unannotated reference (allowed) | 92 | 0 | 0 |
-| 82 | `82_store_dangling.ivy` | A | a pointer local (the store check is unreachable) | 167 | 0 | 0 |
-| 83 | `83_ret_named_ok.ivy` | A | a matching named lifetime | 145 | 0 | 0 |
-| 84 | `84_param_unknown_lt.ivy` | A | a bodyless declaration with a pointer param | 44 | 0 | 0 |
-| 85 | `85_move_use.ivy` | D | a use after `move()` -> HIR error | 0 | 111 | 1 |
-| 86 | `86_assign_expr.ivy` | D | `y = (x = 1)` -> a parse error | 0 | 360 | 1 |
-| 87 | `87_borrow_mut_after_shared.ivy` | C | a mutable borrow under a shared one -> MIR borrow error | 0 | 173 | 1 |
-| 88 | `88_ternary_store.ivy` | A | a ternary in a store | 229 | 0 | 0 |
-| 89 | `89_call_in_expr.ivy` | A | calls inside a binary expression | 225 | 0 | 0 |
-| 90 | `90_void_call_stmt.ivy` | A | a void call statement | 127 | 0 | 0 |
-| 91 | `91_nested_call_arg.ivy` | A | a call as a call argument | 223 | 0 | 0 |
+| 1 | `01_empty.vyn` | A | an empty body | 42 | 0 | 0 |
+| 2 | `02_return_void.vyn` | A | a bare `return` | 51 | 0 | 0 |
+| 3 | `03_return_const.vyn` | A | a constant return | 68 | 0 | 0 |
+| 4 | `04_local_init.vyn` | A | an `int32` local with an initializer | 104 | 0 | 0 |
+| 5 | `05_local_noinit.vyn` | D | an uninitialized scalar local -> HIR error | 0 | 159 | 1 |
+| 6 | `06_two_locals.vyn` | A | two locals | 186 | 0 | 0 |
+| 7 | `07_param.vyn` | A | a by-value parameter | 78 | 0 | 0 |
+| 8 | `08_param_ref.vyn` | A | a reference parameter | 85 | 0 | 0 |
+| 9 | `09_param_ptr.vyn` | D | a raw pointer parameter + body -> HIR error | 0 | 133 | 1 |
+| 10 | `10_arith.vyn` | A | arithmetic on locals | 288 | 0 | 0 |
+| 11 | `11_call.vyn` | A | a call to another function | 157 | 0 | 0 |
+| 12 | `12_call_args.vyn` | A | a call with two arguments | 256 | 0 | 0 |
+| 13 | `13_if.vyn` | A | a comparison and an `if`/`else` | 204 | 0 | 0 |
+| 14 | `14_while.vyn` | A | a `while` loop | 317 | 0 | 0 |
+| 15 | `15_for.vyn` | A | a `for` loop | 496 | 0 | 0 |
+| 16 | `16_dowhile.vyn` | A | a `do-while` loop | 317 | 0 | 0 |
+| 17 | `17_switch_int.vyn` | A | a `switch` over an int | 166 | 0 | 0 |
+| 18 | `18_switch_enum.vyn` | D | a `switch` over an enum -> HIR error | 0 | 125 | 1 |
+| 19 | `19_break_continue.vyn` | A | `break` and `continue` | 728 | 0 | 0 |
+| 20 | `20_nested_block.vyn` | A | a nested block | 180 | 0 | 0 |
+| 21 | `21_struct.vyn` | A | a struct local + member read/write | 334 | 0 | 0 |
+| 22 | `22_ptr.vyn` | A | a pointer dereference and an address-of | 266 | 0 | 0 |
+| 23 | `23_this.vyn` | A | a `this` method | 123 | 0 | 0 |
+| 24 | `24_template.vyn` | A | a template function + its instantiation | 193 | 0 | 0 |
+| 25 | `25_constexpr.vyn` | A | a `constexpr` function | 68 | 0 | 0 |
+| 26 | `26_lifetime.vyn` | A | a lifetime annotation (H4.5 syntax) | 145 | 0 | 0 |
+| 27 | `27_move.vyn` | A | `move()` (H4.6 syntax) | 126 | 0 | 0 |
+| 28 | `28_borrow_error.vyn` | D | `int32& a = &x` -> HIR type error | 0 | 330 | 1 |
+| 29 | `29_borrow_mut_mut.vyn` | C | two mutable borrows -> MIR borrow error | 0 | 172 | 1 |
+| 30 | `30_borrow_mut_shared.vyn` | C | a shared borrow under a mutable one -> MIR borrow error | 0 | 168 | 1 |
+| 31 | `31_borrow_shared_shared.vyn` | A | two shared borrows (allowed) | 165 | 0 | 0 |
+| 32 | `32_dangling_return.vyn` | C | returning a local by reference -> MIR dangling error | 0 | 150 | 1 |
+| 33 | `33_extern_c.vyn` | A | `extern "C"` declarations (bodyless) | 130 | 0 | 0 |
+| 34 | `34_struct_ctor.vyn` | **B** | a struct constructor + `S s(1)` | 263 | 0 | 0 |
+| 35 | `35_struct_dtor.vyn` | **B** | a struct destructor (RAII) | 236 | 0 | 0 |
+| 36 | `36_new_delete.vyn` | **B** | `new` / `delete` | 174 | 0 | 0 |
+| 37 | `37_lambda.vyn` | **E** | a lambda -> **the oracle crashes** | 0 | 0 | -1073741819 |
+| 38 | `38_namespace.vyn` | **B** | a `namespace` block | 86 | 0 | 0 |
+| 39 | `39_ternary.vyn` | A | a ternary | 180 | 0 | 0 |
+| 40 | `40_index.vyn` | A | an index expression | 210 | 0 | 0 |
+| 41 | `41_cast.vyn` | A | a `static_cast` | 98 | 0 | 0 |
+| 42 | `42_unsafe_block.vyn` | A | an `unsafe` block | 176 | 0 | 0 |
+| 43 | `43_nextcase.vyn` | A | an unlabelled `nextcase` | 163 | 0 | 0 |
+| 44 | `44_labeled_switch.vyn` | D | a labeled switch -> a parse error | 0 | 778 | 1 |
+| 45 | `45_virtual.vyn` | A | virtual methods (definitions only) | 176 | 0 | 0 |
+| 46 | `46_multi_decl.vyn` | A | a multi-declarator statement | 112 | 0 | 0 |
+| 47 | `47_struct_initlist.vyn` | **B** | `Point p = {1, 2}` | 121 | 0 | 0 |
+| 48 | `48_string.vyn` | A | a string and a char literal | 156 | 0 | 0 |
+| 49 | `49_global.vyn` | D | a global variable -> a parse error | 0 | 796 | 1 |
+| 50 | `50_static_cast.vyn` | A | `static_cast<int64>(ptr)` | 277 | 0 | 0 |
+| 51 | `51_array.vyn` | A | an array local | 143 | 0 | 0 |
+| 52 | `52_auto.vyn` | A | `auto` type inference | 111 | 0 | 0 |
+| 53 | `53_method_call.vyn` | A | method calls on a local | 527 | 0 | 0 |
+| 54 | `54_operator_overload.vyn` | A | an operator overload | 295 | 0 | 0 |
+| 55 | `55_default_arg.vyn` | A | a default argument | 393 | 0 | 0 |
+| 56 | `56_enum_const.vyn` | A | an enum constant | 100 | 0 | 0 |
+| 57 | `57_inherit.vyn` | A | an inherited field | 200 | 0 | 0 |
+| 58 | `58_constexpr_call.vyn` | A | a folded `constexpr` call | 198 | 0 | 0 |
+| 59 | `59_scoped_enum.vyn` | A | a scoped enum | 75 | 0 | 0 |
+| 60 | `60_return_struct.vyn` | A | returning a struct by value | 87 | 0 | 0 |
+| 61 | `61_nextcase_label.vyn` | C | `nextcase <label>` -> MIR nextcase error | 0 | 146 | 1 |
+| 62 | `62_extern_c_body.vyn` | A | an `extern "C"` definition | 151 | 0 | 0 |
+| 63 | `63_variadic_body.vyn` | D | a variadic definition -> HIR error | 0 | 137 | 1 |
+| 64 | `64_string_literal.vyn` | D | a raw pointer return + body -> HIR error | 0 | 135 | 1 |
+| 65 | `65_char_and_float.vyn` | A | char / float / bool literals | 192 | 0 | 0 |
+| 66 | `66_prefix_inc.vyn` | A | `++` / `--` (prefix and postfix) | 303 | 0 | 0 |
+| 67 | `67_compound_assign.vyn` | A | `+= -= *= /= %=` | 487 | 0 | 0 |
+| 68 | `68_logical.vyn` | A | `&&` / `||` | 326 | 0 | 0 |
+| 69 | `69_shift_bitwise.vyn` | A | `<< >> & \| ^` | 335 | 0 | 0 |
+| 70 | `70_nested_if.vyn` | A | a nested `if`/`else` | 332 | 0 | 0 |
+| 71 | `71_for_empty.vyn` | A | `for (;;)` | 136 | 0 | 0 |
+| 72 | `72_return_in_loop.vyn` | A | a `return` inside a loop | 385 | 0 | 0 |
+| 73 | `73_scope_shadow.vyn` | A | a shadowed local | 112 | 0 | 0 |
+| 74 | `74_struct_ptr_member.vyn` | D | `this->x` -> HIR error | 0 | 274 | 1 |
+| 75 | `75_mangled_template.vyn` | A | a two-argument template instantiation | 233 | 0 | 0 |
+| 76 | `76_sizeof.vyn` | A | `sizeof` / `alignof` (folded at the HIR stage) | 174 | 0 | 0 |
+| 77 | `77_virtual_call.vyn` | **B** | a virtual call through a base reference | 315 | 0 | 0 |
+| 78 | `78_base_call.vyn` | A | a static call to a base method | 289 | 0 | 0 |
+| 79 | `79_sizeof_expr.vyn` | D | `sizeof(expr)` -> a parse error | 0 | 271 | 1 |
+| 80 | `80_lt_mismatch.vyn` | C | a lifetime mismatch -> MIR lifetime error | 0 | 160 | 1 |
+| 81 | `81_lt_unknown_return.vyn` | A | returning an unannotated reference (allowed) | 92 | 0 | 0 |
+| 82 | `82_store_dangling.vyn` | A | a pointer local (the store check is unreachable) | 167 | 0 | 0 |
+| 83 | `83_ret_named_ok.vyn` | A | a matching named lifetime | 145 | 0 | 0 |
+| 84 | `84_param_unknown_lt.vyn` | A | a bodyless declaration with a pointer param | 44 | 0 | 0 |
+| 85 | `85_move_use.vyn` | D | a use after `move()` -> HIR error | 0 | 111 | 1 |
+| 86 | `86_assign_expr.vyn` | D | `y = (x = 1)` -> a parse error | 0 | 360 | 1 |
+| 87 | `87_borrow_mut_after_shared.vyn` | C | a mutable borrow under a shared one -> MIR borrow error | 0 | 173 | 1 |
+| 88 | `88_ternary_store.vyn` | A | a ternary in a store | 229 | 0 | 0 |
+| 89 | `89_call_in_expr.vyn` | A | calls inside a binary expression | 225 | 0 | 0 |
+| 90 | `90_void_call_stmt.vyn` | A | a void call statement | 127 | 0 | 0 |
+| 91 | `91_nested_call_arg.vyn` | A | a call as a call argument | 223 | 0 | 0 |
 
 The raw bytes are in `h51r1/out/<name>.out.bin` and
 `h51r1/out/<name>.err.bin`.
@@ -1069,12 +1069,12 @@ ctor/dtor calls nor the `__ret` temporary (see section 6).
 
 ## 6. The HIR-fidelity gap list (the most important output)
 
-The port's HIR model (`selfhost/hir/hir.ivy`) is a **dump-oriented**
+The port's HIR model (`selfhost/hir/hir.vyn`) is a **dump-oriented**
 reduction of `src/hir/hir.h`: 19 expression kinds, 14 statement kinds and
 a handful of function fields.  It reproduces the `--hir` dump byte for
 byte, but the dump does not exercise every field of the oracle's HIR.
 
-The measurement: 91 fixtures, `ivy --hir` vs. the port's `hirdrive`:
+The measurement: 91 fixtures, `vyn --hir` vs. the port's `hirdrive`:
 **78 byte-identical, 13 different**.  The 13 break down as:
 
 * **6** are *not* HIR gaps - they are MIR-stage diagnostics that the
@@ -1100,7 +1100,7 @@ The measurement: 91 fixtures, `ivy --hir` vs. the port's `hirdrive`:
 | **G12** | **`hir::Expr::PackExpansion` / `FoldExpr` / `SizeofPack`** | present in the HIR model | absent | folded away by the HIR builder; the MIR builder does not handle them anyway | dead |
 | **G13** | **`hir::Expr::SizeOf` / `AlignOf`** | present in the HIR model | the port folds them to an `IntegerLit` as well (kind 1) | the MIR builder does not handle them (it would fall through to `IntegerLit{0}`), but they never survive | dead |
 | **G14** | **`hir::Expr::NulloptLit`** | the AST has it; the HIR builder folds it into an `InitList` / an `optional<T>` | the port handles it the same way | not printed differently | OK |
-| **G15** | **`hir::Param::defaultValue`** | `const ivy::Expr*` (the AST default) | `HParam.default_value` (the AST expr index) | the HIR builder already expands the default at each call site, so the MIR never sees it | OK |
+| **G15** | **`hir::Param::defaultValue`** | `const vyn::Expr*` (the AST default) | `HParam.default_value` (the AST expr index) | the HIR builder already expands the default at each call site, so the MIR never sees it | OK |
 
 ### 6.2 The summary
 
@@ -1147,14 +1147,14 @@ G7 is an H5.2 prerequisite.
 
 | file | content | size estimate |
 |---|---|---|
-| `selfhost/mir/mir.ivy` | the MIR model: `MExpr`, `MInst`, `MBlock`, `MFunction`, `MParam`, `MLifetime`, `MTranslationUnit` (+ `MEnumInfo` / `MStructInfo` for H5.3) | 200-280 lines |
-| `selfhost/mir/mir_builder.ivy` | the builder: `MirBuilder` with the CFG construction, the expression lowering, the lifetime propagation and (optionally) the H5.2 checks | 1100-1500 lines |
-| `selfhost/mir/mirdrive.ivy` | the driver: read the file list from stdin, run the lexer / preprocessor / parser / HIR builder / MIR builder and print the `--mir` dump (or the diagnostics) | 250-350 lines |
+| `selfhost/mir/mir.vyn` | the MIR model: `MExpr`, `MInst`, `MBlock`, `MFunction`, `MParam`, `MLifetime`, `MTranslationUnit` (+ `MEnumInfo` / `MStructInfo` for H5.3) | 200-280 lines |
+| `selfhost/mir/mir_builder.vyn` | the builder: `MirBuilder` with the CFG construction, the expression lowering, the lifetime propagation and (optionally) the H5.2 checks | 1100-1500 lines |
+| `selfhost/mir/mirdrive.vyn` | the driver: read the file list from stdin, run the lexer / preprocessor / parser / HIR builder / MIR builder and print the `--mir` dump (or the diagnostics) | 250-350 lines |
 
 ### 7.2 The model in the port's idiom
 
 The port's idiom is a **flat pool of records** with index-based links
-(see `selfhost/hir/hir.ivy`):
+(see `selfhost/hir/hir.vyn`):
 
 * `HExpr` has `a`, `b`, `c` as the child *indices* and `astart`/`an` for
   the call arguments;
@@ -1163,7 +1163,7 @@ The port's idiom is a **flat pool of records** with index-based links
 
 The MIR model should follow the same shape:
 
-```ivy
+```vyn
 //  1 int  2 float  3 string  4 char  5 bool  6 nullptr  7 ident  8 this
 //  9 unary 10 binary 11 ternary 12 call 13 index 14 member 15 assign
 // 16 new 17 delete 18 init-list 19 lambda 20 cast
@@ -1199,7 +1199,7 @@ so the natural representation is a flat `MBlock` array plus an
 instruction pool with a per-block run - exactly like the port's `HStmt`
 sibling lists.
 
-**Sizes** (x86-64, the port's convention - see `selfhost/hir/hir.ivy:23`):
+**Sizes** (x86-64, the port's convention - see `selfhost/hir/hir.vyn:23`):
 `AType` is 48 bytes, a pointer is 8, a `long` is 8, a `bool` is 1.  The
 pool element sizes must be multiples of 8 (or the struct must use
 `bool` flags to avoid padding surprises) - the port's `HExpr` is 144
@@ -1207,22 +1207,22 @@ bytes, `HStmt` 120, `HParam` 88.
 
 ### 7.3 The port's idioms to follow
 
-* `#pragma ivy cnumber` at the top of every file (the port uses the C
+* `#pragma vyn cnumber` at the top of every file (the port uses the C
   type names `int32`, `long`, `bool`, ...).
 * `export module <name>;` + `import <dep>;` (the module system of the
   port: `token`, `lexer`, `preprocessor`, `ast`, `parser`, `hir`,
   `hir_builder`).
-* `extern "C" void* __ivy_alloc(unsigned long long n);` and
-  `extern "C" void __ivy_free(void* p);` for the pools.
+* `extern "C" void* __vyn_alloc(unsigned long long n);` and
+  `extern "C" void __vyn_free(void* p);` for the pools.
 * **No globals**: everything is a field of a struct (`HirBuilder`,
   `HDumper`); the driver puts the raw pointers into a struct because
   "free functions cannot take raw-pointer parameters" (see
-  `selfhost/hir/hirdrive.ivy:25`).
+  `selfhost/hir/hirdrive.vyn:25`).
 * `unsafe { ... }` around every raw-pointer dereference.
 * NUL-terminated `const char*` strings; the names come from the parser's
   interned pool, so they can be stored as pointers without copying.
 * Every pool has a `release()` that frees **every** allocation (see
-  `selfhost/hir/hir_builder.ivy:454-520`).
+  `selfhost/hir/hir_builder.vyn:454-520`).
 * English comments; the port's comment style is a `//` block at the top of
   the file explaining the mirror, then short comments on the non-obvious
   lines.
@@ -1269,13 +1269,13 @@ the H5.2 corpus.
 
 | sub-phase | content | reviewable output | depends on |
 |---|---|---|---|
-| **5.1.1** | the model `selfhost/mir/mir.ivy` + the dump printer skeleton (the function/block/instruction lines, no expressions) | a driver that prints the function headers and the (empty) blocks | - |
+| **5.1.1** | the model `selfhost/mir/mir.vyn` + the dump printer skeleton (the function/block/instruction lines, no expressions) | a driver that prints the function headers and the (empty) blocks | - |
 | **5.1.2** | the builder's **statement** lowering: `Compound`, `Null`, `Decl`, `Return`, `Break`, `Continue`, `ExprStmt` (Store / Eval), `Unsafe` | the dump of the "straight-line" fixtures matches | 5.1.1 |
 | **5.1.3** | the builder's **control flow**: `If`, `While`, `DoWhile`, `For`, `Switch`, `NextCase` | the dump of the control-flow fixtures matches | 5.1.2 |
 | **5.1.4** | the builder's **expressions**: the literals, `IdentRef`, `Unary`, `Binary`, `Ternary`, `Call`, `Index`, `Member`, `Assign`, `InitList`, `Cast` + the compound-assignment expansion + `cloneExpr` | the dump of the expression fixtures matches | 5.1.2 |
 | **5.1.5** | the **lifetime propagation** (`params_`, `scopes_`, `mergeLifetime`, the `&`/`*`/`+`/`-`/ternary rules, the `move()` rule, the unconditional `Unknown` of a call) + the `[lt: X]` suffix in the printer | the dump of the lifetime fixtures matches | 5.1.4 |
-| **5.1.6** | the **driver** `mirdrive.ivy` + the `difftest.ps1` wiring + the corpus | the new suite passes | 5.1.5 |
-| **5.1.7** | the HIR gap **G1**: the virtual dispatch (the HIR builder's detection + `HExpr`'s `isVirtual` / `vtableSlot` / `methodName`) | the virtual-call fixture matches | 5.1.4 + a `hir.ivy` / `hir_builder.ivy` change |
+| **5.1.6** | the **driver** `mirdrive.vyn` + the `difftest.ps1` wiring + the corpus | the new suite passes | 5.1.5 |
+| **5.1.7** | the HIR gap **G1**: the virtual dispatch (the HIR builder's detection + `HExpr`'s `isVirtual` / `vtableSlot` / `methodName`) | the virtual-call fixture matches | 5.1.4 + a `hir.vyn` / `hir_builder.vyn` change |
 | **5.1.8** | the edge cases: the `float` formatting, the empty function, the bodyless declaration, the `[unsafe]` marker, the CRLF line endings | the whole corpus passes | 5.1.6 |
 
 **The recommended order** is 5.1.1 -> 5.1.2 -> 5.1.4 -> 5.1.5 -> 5.1.3 ->
@@ -1293,12 +1293,12 @@ The harness takes:
   `all` is required (the `=== path ===` markers and every line are kept);
 * `-Oracle --mir` - the oracle's flag;
 * `-Modules token,lexer,preprocessor,ast,parser,hir,hir_builder,mir,mir_builder`
-  - the modules, compiled **in this order** (each one's `.ivm` must exist
+  - the modules, compiled **in this order** (each one's `.vym` must exist
   before its dependents);
 * `-ModuleDirs selfhost/parsing,selfhost/hir,selfhost/mir` - where the
-  module sources live (the first directory that contains `<m>.ivy` wins);
+  module sources live (the first directory that contains `<m>.vyn` wins);
 * `-DriverDir selfhost/mir` - where the driver source lives;
-* `-Driver mirdrive` - the driver's base name (`selfhost/mir/mirdrive.ivy`
+* `-Driver mirdrive` - the driver's base name (`selfhost/mir/mirdrive.vyn`
   -> `selfhost/mir/mirdrive.exe`).
 
 The expected invocation:
@@ -1312,7 +1312,7 @@ powershell -File selfhost/difftest.ps1 `
 ```
 
 **The driver must print the `=== <path> ===` marker** exactly like
-`selfhost/hir/hirdrive.ivy:451` (the harness prepends the same marker to
+`selfhost/hir/hirdrive.vyn:451` (the harness prepends the same marker to
 the oracle's side, `difftest.ps1:277`), and it must print the
 **diagnostics instead of** (never in addition to) the dump when the HIR or
 the MIR stage reports an error - the oracle prints the diagnostic on
@@ -1351,10 +1351,10 @@ matches.  (This is exactly what the H4.5 / H4.6 corpora already rely on.)
 | the estimated line count | the model ~250, the builder ~1300, the driver ~300, the corpus ~60 files |
 | the oracle's reference | `src/mir/mir.h` 215 lines, `src/mir/mir_builder.cpp` 1401 lines, `src/app/main.cpp`'s `dumpMir*` ~190 lines |
 
-For comparison, the port's HIR builder is 7193 lines of Ivy for a 5612-line
+For comparison, the port's HIR builder is 7193 lines of Vyn for a 5612-line
 C++ HIR builder (the port's is bigger because it is a single struct with
 flat pools and explicit index handling).  A 1300-1600-line
-`mir_builder.ivy` is a reasonable estimate.
+`mir_builder.vyn` is a reasonable estimate.
 
 ---
 
@@ -1380,7 +1380,7 @@ flat pools and explicit index handling).  A 1300-1600-line
 * **Created**: `selfhost/mir/` (the directory) and
   `selfhost/mir/MIR_NOTES.md` (this file).
 * **Unchanged**: `src/**` (the oracle was **not** rebuilt -
-  `build\Release\ivy.exe` keeps its mtime `2026-10-21 16:41:44` and its
+  `build\Release\vyn.exe` keeps its mtime `2026-10-21 16:41:44` and its
   size 27031552), `selfhost/parsing/**`, `selfhost/hir/**`,
   `selfhost/difftest.ps1`, `selfhost/corpus/**`, `PLAN.md`, `.gitignore`,
   `examples/`, `opencode.json`.
@@ -1390,7 +1390,7 @@ flat pools and explicit index handling).  A 1300-1600-line
   `selfhost/mir/MIR_NOTES.md`.
 * **The port build was done outside the tree**: `selfhost/parsing` and
   `selfhost/hir` were **copied** to `h51r1\port\` and compiled there, so
-  no `.obj` / `.ivm` / `.exe` was written into `selfhost/**`.
+  no `.obj` / `.vym` / `.exe` was written into `selfhost/**`.
 * **The opencode session store was never touched**: no file under
   `C:\Users\ASUS\.local\share\opencode\` was read, grepped, listed or
   written, and no `opencode.db*` was accessed anywhere on the machine.
@@ -1409,10 +1409,10 @@ checks; phase 4 adds the corpus and verifies.
 
 | item | value |
 |---|---|
-| repo | `D:\project\Ivy\ivyc` (drive `D:`) |
+| repo | `D:\project\Vyn\ivyc` (drive `D:`) |
 | HEAD | `0cbcd31` (unchanged - **no commit was made**) |
 | working tree | `git status --porcelain` shows only the untracked `selfhost/mir/` |
-| oracle | `build\Release\ivy.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
+| oracle | `build\Release\vyn.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
 | `src/**` | **unchanged** |
 | `selfhost/parsing/**`, `selfhost/hir/**` | **unchanged** |
 | `selfhost/difftest.ps1`, `PLAN.md`, `selfhost/corpus/**` | **unchanged** |
@@ -1422,11 +1422,11 @@ The three new files (the only sources that were added):
 
 | file | lines | bytes | content |
 |---|---|---|---|
-| `selfhost/mir/mir.ivy` | 161 | 6.7 K | the MIR model (the mirror of `src/mir/mir.h`) |
-| `selfhost/mir/mir_builder.ivy` | 2355 | 72.6 K | the builder (the mirror of `src/mir/mir_builder.cpp`) |
-| `selfhost/mir/mirdrive.ivy` | 674 | 21.1 K | the driver (the `--mir` path of `src/app/main.cpp`) |
+| `selfhost/mir/mir.vyn` | 161 | 6.7 K | the MIR model (the mirror of `src/mir/mir.h`) |
+| `selfhost/mir/mir_builder.vyn` | 2355 | 72.6 K | the builder (the mirror of `src/mir/mir_builder.cpp`) |
+| `selfhost/mir/mirdrive.vyn` | 674 | 21.1 K | the driver (the `--mir` path of `src/app/main.cpp`) |
 
-### 10.2 The model (`selfhost/mir/mir.ivy`)
+### 10.2 The model (`selfhost/mir/mir.vyn`)
 
 The port keeps the oracle's **alternative order** and its **alternative
 numbers**: the kind of an expression is the index of the oracle's
@@ -1492,13 +1492,13 @@ the mapping of section 10.3 mechanical.
 
 **The sizes** (x86-64, the port's convention): `sizeof(MExpr)` = 176,
 `sizeof(MInst)` = 136, `sizeof(MBlock)` = 16, `sizeof(MParam)` = 80,
-`sizeof(MLifetime)` = 16, `sizeof(MFunction)` = 128.  Every `__ivy_alloc`
+`sizeof(MLifetime)` = 16, `sizeof(MFunction)` = 128.  Every `__vyn_alloc`
 uses the exact element size; the sizes were **measured** with a test
 program that writes a record at a candidate offset and reads it back
-through the real indexing (`h51f2\sizes.ivy`).
+through the real indexing (`h51f2\sizes.vyn`).
 
 > **Correction (phase 5, D2).**  `sizeof(MParam)` was documented as **88**
-> here (and in `selfhost/mir/mir.ivy`); the real size is **80** (the
+> here (and in `selfhost/mir/mir.vyn`); the real size is **80** (the
 > 48-byte `AType` + four 8-byte fields = 32).  The "88" was an arithmetic
 > slip in the sentence that follows it - the sentence already said "four
 > 8-byte fields plus the 48-byte AType", which is 32 + 48 = 80.  The
@@ -1511,12 +1511,12 @@ through the real indexing (`h51f2\sizes.ivy`).
 > (`%struct.MParam = type { %struct.AType, ptr, ptr, i64, i64 }` with
 > `%struct.AType = type { ptr, ptr, i64, i1, i1, i1, i64, i64 }`).
 > The two allocations now use `* 80`
-> (`selfhost/mir/mir_builder.ivy:308` - `grow_mparams` - and `:564` -
+> (`selfhost/mir/mir_builder.vyn:308` - `grow_mparams` - and `:564` -
 > `setup`).
 
-### 10.3 The builder (`selfhost/mir/mir_builder.ivy`)
+### 10.3 The builder (`selfhost/mir/mir_builder.vyn`)
 
-`MirBuilder` mirrors `ivy::MirBuilder`:
+`MirBuilder` mirrors `vyn::MirBuilder`:
 
 | oracle | port |
 |---|---|
@@ -1539,9 +1539,9 @@ expression form of the oracle (including the control flow, the compound
 assignment expansion and the `move()` special case), so phase 3 only has
 to add the H5.2 checks.
 
-### 10.4 The driver (`selfhost/mir/mirdrive.ivy`)
+### 10.4 The driver (`selfhost/mir/mirdrive.vyn`)
 
-The driver is a copy of `selfhost/hir/hirdrive.ivy` with the MIR stage
+The driver is a copy of `selfhost/hir/hirdrive.vyn` with the MIR stage
 added:
 
 * it reads the file paths from stdin (one per line), prints the
@@ -1632,15 +1632,15 @@ byte-identical at the MIR level too.
 
 | # | pitfall | the workaround |
 |---|---|---|
-| 1 | **The C++ code generator of the port miscompiles a record that is kept in a local variable across a call.**  A `MInst` (136 bytes) that was read with `get_minst()`, modified and written back with `set_minst()` came back **corrupted** (the `kind` was `-1` instead of `4`, the block targets were garbage) when the enclosing function had many large locals.  The corruption is silent: the dump simply loses the `condbranch` instruction.  The same code in a small function works, and adding an unrelated statement to the function "fixes" it - the trigger is the frame layout. | **Every statement form and every expression form has its own method** (a small frame) and **no record is kept in a local variable across a call**: the records are read and written through the pool pointers (`this.mu.exprs[i].field = ...`).  The rule is documented at the top of `mir_builder.ivy`.  This is a bug of the oracle's code generator (`src/codegen/codegen.cpp`), **not** of the port - it must not be "fixed" in `src/**`. |
-| 2 | **The runtime of the port formats a double differently from the oracle.**  `lib/ivyrt.c` uses `_gcvt(v, 15, buf)` on Windows, so `2.0` is printed as `2.`, while the oracle's `operator<<(ostream, double)` prints `2`. | The MIR dump prints the **text** of the float literal (`MExpr.sval`, the text that the port's HIR builder already formatted like the oracle) instead of the double.  The same rule as in 7.7. |
-| 3 | **The element size of the expression pool.**  The first version of the model used 168 bytes for `MExpr`; the real size is 176 (sixteen 8-byte fields plus the 48-byte `AType`).  The pool then overflowed into the neighbouring allocation and corrupted the instructions. | The sizes are documented in `mir.ivy` and were **measured** (see 10.2).  Every `__ivy_alloc` uses the exact size. |
+| 1 | **The C++ code generator of the port miscompiles a record that is kept in a local variable across a call.**  A `MInst` (136 bytes) that was read with `get_minst()`, modified and written back with `set_minst()` came back **corrupted** (the `kind` was `-1` instead of `4`, the block targets were garbage) when the enclosing function had many large locals.  The corruption is silent: the dump simply loses the `condbranch` instruction.  The same code in a small function works, and adding an unrelated statement to the function "fixes" it - the trigger is the frame layout. | **Every statement form and every expression form has its own method** (a small frame) and **no record is kept in a local variable across a call**: the records are read and written through the pool pointers (`this.mu.exprs[i].field = ...`).  The rule is documented at the top of `mir_builder.vyn`.  This is a bug of the oracle's code generator (`src/codegen/codegen.cpp`), **not** of the port - it must not be "fixed" in `src/**`. |
+| 2 | **The runtime of the port formats a double differently from the oracle.**  `lib/vynrt.c` uses `_gcvt(v, 15, buf)` on Windows, so `2.0` is printed as `2.`, while the oracle's `operator<<(ostream, double)` prints `2`. | The MIR dump prints the **text** of the float literal (`MExpr.sval`, the text that the port's HIR builder already formatted like the oracle) instead of the double.  The same rule as in 7.7. |
+| 3 | **The element size of the expression pool.**  The first version of the model used 168 bytes for `MExpr`; the real size is 176 (sixteen 8-byte fields plus the 48-byte `AType`).  The pool then overflowed into the neighbouring allocation and corrupted the instructions. | The sizes are documented in `mir.vyn` and were **measured** (see 10.2).  Every `__vyn_alloc` uses the exact size. |
 | 4 | The C-style cast `(const char*)` is not accepted by the parser (only the built-in number types are). | `reinterpret_cast<const char*>(...)` (inside an `unsafe` block), like the rest of the port. |
 | 5 | A raw pointer variable and a pointer dereference require an `unsafe` block, and a C-style cast requires one too. | The pools and the raw pointers are declared and dereferenced inside `unsafe` blocks. |
-| 6 | The port's HIR statements have **no** source location (the gap **G7** of section 6.1): the `HStmt` of `selfhost/hir/hir.ivy` has no `line` / `col`.  The MIR instructions therefore take the location of their expression (and `0` when they have none). | The diagnostics of the MIR stage are therefore located at the *expression*; the `nextcase` diagnostic is located at `0:0`.  Fixing it needs a `line` / `col` in the port's `HStmt` (a change in `selfhost/hir/hir.ivy`, i.e. **G7**). |
+| 6 | The port's HIR statements have **no** source location (the gap **G7** of section 6.1): the `HStmt` of `selfhost/hir/hir.vyn` has no `line` / `col`.  The MIR instructions therefore take the location of their expression (and `0` when they have none). | The diagnostics of the MIR stage are therefore located at the *expression*; the `nextcase` diagnostic is located at `0:0`.  Fixing it needs a `line` / `col` in the port's `HStmt` (a change in `selfhost/hir/hir.vyn`, i.e. **G7**). |
 | 7 | The `Function::lifetimes` of the MIR are filled by the oracle's `buildFunction()`, so a function **without a body** has **no** lifetimes in the MIR (the `lifetimes:` line is not printed), even though its HIR has them. | The port copies the lifetimes in `build_function()` (and not in `build()`), like the oracle.  Without this, `84_param_unknown_lt` differs. |
 | 8 | The arguments of a **nested** call are pushed into the argument pool before the arguments of the enclosing call, so the run of the arguments of a call does not start where the enclosing call's run starts. | The start of the run is the position of the **first** argument that the call pushes (not the position of the pool before the arguments are built). |
-| 9 | The oracle cannot open a file that does not exist: it prints `ivy: error: cannot open file '"<path>"'` and exits with **2** (not 1). | The driver prints the same message and returns 2; a diagnostic of a stage returns 1 (the oracle's behaviour).  The driver processes a list of files, so the code of the **first** failure is the exit code. |
+| 9 | The oracle cannot open a file that does not exist: it prints `vyn: error: cannot open file '"<path>"'` and exits with **2** (not 1). | The driver prints the same message and returns 2; a diagnostic of a stage returns 1 (the oracle's behaviour).  The driver processes a list of files, so the code of the **first** failure is the exit code. |
 
 ### 10.8 The harness wiring that phase 4 needs
 
@@ -1652,7 +1652,7 @@ ten fixtures the harness reports
 [1/4] building selfhost modules ...
 [2/4] collecting corpus ...
       files: 10
-[3/4] running C++ oracle + Ivy port ...
+[3/4] running C++ oracle + Vyn port ...
 [4/4] comparing (kinds: all) ...
 PASS: identical (filtered) output on 10 files
 ```
@@ -1667,7 +1667,7 @@ powershell -File selfhost/difftest.ps1 `
   -DriverDir selfhost/mir -Driver mirdrive
 ```
 
-* the modules must be compiled **in that order** (each one's `.ivm` must
+* the modules must be compiled **in that order** (each one's `.vym` must
   exist before its dependents);
 * `-Kinds all` is required (the MIR dump has no token kinds);
 * the corpus must stay **MIR-clean** for H5.1: a fixture that makes the
@@ -1715,8 +1715,8 @@ invocations of the header comment of `difftest.ps1`:
 
 ### 10.10 The bookkeeping record (phase 2)
 
-* **Created**: `selfhost/mir/mir.ivy`, `selfhost/mir/mir_builder.ivy`,
-  `selfhost/mir/mirdrive.ivy` (and this section of the notes).
+* **Created**: `selfhost/mir/mir.vyn`, `selfhost/mir/mir_builder.vyn`,
+  `selfhost/mir/mirdrive.vyn` (and this section of the notes).
 * **Unchanged**: `src/**` (the oracle was **not** rebuilt - it keeps its
   mtime `2026-10-21 16:41:44` and its size 27031552),
   `selfhost/parsing/**`, `selfhost/hir/**`, `selfhost/difftest.ps1`,
@@ -1726,7 +1726,7 @@ invocations of the header comment of `difftest.ps1`:
   the repo in `h51f2\shadow\`) only.
 * **No commit** was made.  `git status --porcelain` shows only the new
   `selfhost/mir/`.
-* **The build products** (`selfhost/mir/*.obj`, `selfhost/mir/*.ivm`) are
+* **The build products** (`selfhost/mir/*.obj`, `selfhost/mir/*.vym`) are
   the ones the harness itself writes (they are covered by `.gitignore`,
   like the ones of `selfhost/parsing` and `selfhost/hir`).
 * **The opencode session store was never touched**: no file under
@@ -1752,10 +1752,10 @@ corpus and verifies.
 
 | item | value |
 |---|---|
-| repo | `D:\project\Ivy\ivyc` (drive `D:`) |
+| repo | `D:\project\Vyn\ivyc` (drive `D:`) |
 | HEAD | `0cbcd31` (unchanged - **no commit was made**) |
 | working tree | `git status --porcelain` shows only the untracked `selfhost/mir/` |
-| oracle | `build\Release\ivy.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
+| oracle | `build\Release\vyn.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
 | `src/**` | **unchanged** |
 | `selfhost/parsing/**` | **CHANGED** (3 places, see 11.4) |
 | `selfhost/hir/**` | **CHANGED** (3 places, see 11.4) |
@@ -1766,7 +1766,7 @@ corpus and verifies.
 The phase-3 probe set: **222 new fixtures** in five groups (`fx`, `fx2`,
 `fx3`, `fx4`, `fx5`) plus the **91 recon fixtures** of phase 1
 (`h51r1\fx`) re-verified.  The probe harness (`h51f3\probe.ps1`) compares
-the **raw bytes** of `ivy --mir <file>` with the raw bytes of the port's
+the **raw bytes** of `vyn --mir <file>` with the raw bytes of the port's
 `mirdrive.exe` (the output of the two streams is captured with `cmd /c`
 redirection, never with a PowerShell text capture).
 
@@ -1789,7 +1789,7 @@ The three differences:
 
 | fixture | class | what differs | why |
 |---|---|---|---|
-| `q02_labelled_nextcase_in_loop_in_switch` | (d) | the oracle reports `…ivy:6:17: error: nextcase target 'one' is not a case label in this switch`, the port reports the same message at `0:0` | **G7**: the port's `HStmt` carries no source location (11.5) |
+| `q02_labelled_nextcase_in_loop_in_switch` | (d) | the oracle reports `…vyn:6:17: error: nextcase target 'one' is not a case label in this switch`, the port reports the same message at `0:0` | **G7**: the port's `HStmt` carries no source location (11.5) |
 | `q15_nextcase_to_default_label` | (d) | the same, at `6:13` vs `0:0` | **G7** |
 | `t01_compound_lhs_call` | (c) | the oracle **crashes** (access violation, exit code `-1073741819` = `0xC0000005`) and prints nothing; the port prints the HIR diagnostic `struct 'S' has no matching operator '&'` | an oracle bug: the address of a **struct-typed local** crashes the oracle (see 11.7) |
 
@@ -1901,12 +1901,12 @@ byte-identical except for the two G7 locations and the one oracle crash.
 
 | port | oracle |
 |---|---|
-| `selfhost/parsing/ast.ivy:311-316` - `ACase` gets `long next;` and `const char* label;` | `src/parsing/ast.h:320-324` - `ast::Stmt::CaseClause::caseLabel` |
-| `selfhost/parsing/parser.ivy:3082` - the label is interned when the clause is `case LABEL: value:` | `src/parsing/parser.cpp:2505-2521` |
-| `selfhost/parsing/parser.ivy:2123` / `:2139` - `push_case` / `set_case_next` | `src/parsing/parser.cpp:2517` (`clause.caseLabel = peek().lexeme`) |
-| `selfhost/hir/hir.ivy:63-68` - `HCase` gets `long next;` and `const char* label;` | `src/hir/hir.h:217-221` - `hir::Stmt::CaseClause::caseLabel` |
-| `selfhost/hir/hir_builder.ivy:3489` - `hc.label = ac.label;` | `src/hir/hir_builder.cpp:2103` - `cc.caseLabel = ac.caseLabel;` |
-| `selfhost/mir/mir_builder.ivy:1993` (`st_switch`), `:2224` (`loop_label_blk`), `:2252` (`push_lbl`), `:1944` (`st_nextcase`) - the case-label map of the switch | `src/mir/mir_builder.cpp:993-997` (`caseLabels`), `:911-917` (the lookup) |
+| `selfhost/parsing/ast.vyn:311-316` - `ACase` gets `long next;` and `const char* label;` | `src/parsing/ast.h:320-324` - `ast::Stmt::CaseClause::caseLabel` |
+| `selfhost/parsing/parser.vyn:3082` - the label is interned when the clause is `case LABEL: value:` | `src/parsing/parser.cpp:2505-2521` |
+| `selfhost/parsing/parser.vyn:2123` / `:2139` - `push_case` / `set_case_next` | `src/parsing/parser.cpp:2517` (`clause.caseLabel = peek().lexeme`) |
+| `selfhost/hir/hir.vyn:63-68` - `HCase` gets `long next;` and `const char* label;` | `src/hir/hir.h:217-221` - `hir::Stmt::CaseClause::caseLabel` |
+| `selfhost/hir/hir_builder.vyn:3489` - `hc.label = ac.label;` | `src/hir/hir_builder.cpp:2103` - `cc.caseLabel = ac.caseLabel;` |
+| `selfhost/mir/mir_builder.vyn:1993` (`st_switch`), `:2224` (`loop_label_blk`), `:2252` (`push_lbl`), `:1944` (`st_nextcase`) - the case-label map of the switch | `src/mir/mir_builder.cpp:993-997` (`caseLabels`), `:911-917` (the lookup) |
 
 The oracle's `caseLabels` map is built from the clauses of the switch
 *before* the bodies are built (`mir_builder.cpp:993-997`) and the lookup
@@ -1924,19 +1924,19 @@ run with a **linked list**:
 
 | port | oracle |
 |---|---|
-| `selfhost/parsing/ast.ivy:314` - `ACase.next` (the next clause of the same switch) | `src/parsing/ast.h:320-324` - `std::vector<CaseClause> cases` |
-| `selfhost/parsing/parser.ivy:3112-3125` - `parse_switch` builds the list and counts the clauses | `src/parsing/parser.cpp:2498-2536` |
-| `selfhost/parsing/astdrive.ivy:361` - the AST dump walks the list | `src/app/main.cpp` - `dumpStmt` (the switch) |
-| `selfhost/hir/hir.ivy:66` - `HCase.next` | `src/hir/hir.h:219-220` |
-| `selfhost/hir/hir_builder.ivy:3447-3503` - `build_switch` walks the AST list and links the HIR clauses | `src/hir/hir_builder.cpp:2101-2137` |
-| `selfhost/hir/hirdrive.ivy:349` - the HIR dump walks the list | `src/app/main.cpp` - `dumpHirStmt` (the switch) |
-| `selfhost/mir/mir_builder.ivy:1993-2152` - `st_switch` walks the HIR list | `src/mir/mir_builder.cpp:982-1040` |
+| `selfhost/parsing/ast.vyn:314` - `ACase.next` (the next clause of the same switch) | `src/parsing/ast.h:320-324` - `std::vector<CaseClause> cases` |
+| `selfhost/parsing/parser.vyn:3112-3125` - `parse_switch` builds the list and counts the clauses | `src/parsing/parser.cpp:2498-2536` |
+| `selfhost/parsing/astdrive.vyn:361` - the AST dump walks the list | `src/app/main.cpp` - `dumpStmt` (the switch) |
+| `selfhost/hir/hir.vyn:66` - `HCase.next` | `src/hir/hir.h:219-220` |
+| `selfhost/hir/hir_builder.vyn:3447-3503` - `build_switch` walks the AST list and links the HIR clauses | `src/hir/hir_builder.cpp:2101-2137` |
+| `selfhost/hir/hirdrive.vyn:349` - the HIR dump walks the list | `src/app/main.cpp` - `dumpHirStmt` (the switch) |
+| `selfhost/mir/mir_builder.vyn:1993-2152` - `st_switch` walks the HIR list | `src/mir/mir_builder.cpp:982-1040` |
 
 The **pool element size** changed: `ACase` and `HCase` are now
 `value(8) + sstart(8) + next(8) + label(8) = 32` bytes (measured with
-`h51f3\sizes.ivy`, not guessed).  The two allocations that use the size
-were updated: `selfhost/parsing/parser.ivy:308` (`* 24` -> `* 32`) and
-`selfhost/hir/hir_builder.ivy:287` (`* 24` -> `* 32`).
+`h51f3\sizes.vyn`, not guessed).  The two allocations that use the size
+were updated: `selfhost/parsing/parser.vyn:308` (`* 24` -> `* 32`) and
+`selfhost/hir/hir_builder.vyn:287` (`* 24` -> `* 32`).
 
 **The dump impact of D1 and D2: none.**  Neither the `--ast` dump nor the
 `--hir` dump prints the case label (`src/app/main.cpp` has no
@@ -1954,11 +1954,11 @@ context from a switch context.
 
 | port | oracle |
 |---|---|
-| `selfhost/mir/mir_builder.ivy:96-99` - the per-context switch data (`lp_sw_base_`, `lp_sw_n_`, `lp_lbl_base_`, `lp_lbl_n_`) | `src/mir/mir_builder.h:102-110` - `LoopCtx::caseBlocks` / `LoopCtx::caseLabels` |
-| `selfhost/mir/mir_builder.ivy:2189` `loop_is_switch`, `:2198` `loop_case_n`, `:2206` `loop_case_blk`, `:2224` `loop_label_blk` | `src/mir/mir_builder.cpp:905` (`l.caseBlocks.size()`), `:911` (`l.caseLabels`) |
-| `selfhost/mir/mir_builder.ivy:2288` - `push_loop_sw` (the switch data is pushed with the context) | `src/mir/mir_builder.cpp:1027-1030` (`loops_.push_back(std::move(lc))`) |
-| `selfhost/mir/mir_builder.ivy:1944-1989` - `st_nextcase` | `src/mir/mir_builder.cpp:893-919` |
-| `selfhost/mir/mir_builder.ivy:2099-2121` - the label map of the switch | `src/mir/mir_builder.cpp:993-997` |
+| `selfhost/mir/mir_builder.vyn:96-99` - the per-context switch data (`lp_sw_base_`, `lp_sw_n_`, `lp_lbl_base_`, `lp_lbl_n_`) | `src/mir/mir_builder.h:102-110` - `LoopCtx::caseBlocks` / `LoopCtx::caseLabels` |
+| `selfhost/mir/mir_builder.vyn:2189` `loop_is_switch`, `:2198` `loop_case_n`, `:2206` `loop_case_blk`, `:2224` `loop_label_blk` | `src/mir/mir_builder.cpp:905` (`l.caseBlocks.size()`), `:911` (`l.caseLabels`) |
+| `selfhost/mir/mir_builder.vyn:2288` - `push_loop_sw` (the switch data is pushed with the context) | `src/mir/mir_builder.cpp:1027-1030` (`loops_.push_back(std::move(lc))`) |
+| `selfhost/mir/mir_builder.vyn:1944-1989` - `st_nextcase` | `src/mir/mir_builder.cpp:893-919` |
+| `selfhost/mir/mir_builder.vyn:2099-2121` - the label map of the switch | `src/mir/mir_builder.cpp:993-997` |
 
 The unlabelled `nextcase` now follows the oracle exactly:
 
@@ -1987,9 +1987,9 @@ visible from a nested loop (this is the oracle's behaviour, verified by
 reports the `nextcase` diagnostic with **the location of the statement**:
 `error(s.loc, "nextcase target '" + ... + "' is not a case label in this
 switch")` (`src/mir/mir_builder.cpp:915`).  The port's `HStmt`
-(`selfhost/hir/hir.ivy:36-47`) had **no** `line`/`col` field, so before
+(`selfhost/hir/hir.vyn:36-47`) had **no** `line`/`col` field, so before
 H5.2 the port had no location to report and passed `0, 0` to `diag()`
-(then at `selfhost/mir/mir_builder.ivy:1988`; H5.2 added the fields and the
+(then at `selfhost/mir/mir_builder.vyn:1988`; H5.2 added the fields and the
 call now passes the statement location at `:2723`).
 
 **Where the location comes from in the oracle.**  The AST statement's
@@ -2001,14 +2001,14 @@ keyword (fixture `61_nextcase_label`: the oracle says `5:13`, the `nextcase`
 keyword is at line 5, column 13).
 
 **The good news: the port's parser already has the exact location.**  The
-port's `AStmt` carries `line`/`col` (`selfhost/parsing/ast.ivy:288-289`)
+port's `AStmt` carries `line`/`col` (`selfhost/parsing/ast.vyn:288-289`)
 and the parser sets them from the first token of the statement
-(`selfhost/parsing/parser.ivy:2838-2839` for `nextcase`: `s.line =
+(`selfhost/parsing/parser.vyn:2838-2839` for `nextcase`: `s.line =
 start.line; s.col = start.col;` where `start = this.peek(0)`).
 
 **And the port's HIR builder already passes the location around**: the
 helper `HStmt new_stmt(long kind, long line, long col)`
-(`selfhost/hir/hir_builder.ivy:2135`) receives the AST statement's
+(`selfhost/hir/hir_builder.vyn:2135`) receives the AST statement's
 `a.line`/`a.col` at **every** call site (19 call sites, all of the form
 `this.new_stmt(<kind>, a.line, a.col)`) - the two parameters are simply
 **discarded**.
@@ -2017,23 +2017,23 @@ helper `HStmt new_stmt(long kind, long line, long col)`
 
 | # | change | file | the impact |
 |---|---|---|---|
-| 1 | add `long line; long col;` to `HStmt` | `selfhost/hir/hir.ivy:36-47` | the record grows from **120** to **136** bytes (measured, see below) |
-| 2 | `s.line = line; s.col = col;` in `new_stmt` | `selfhost/hir/hir_builder.ivy:2135-2150` | - |
-| 3 | the statement pool: `* 120` -> `* 136` | `selfhost/hir/hir_builder.ivy:281` | the HIR statement pool grows by 13% (`st_cap = ntoks * 3 + 128`) |
-| 4 | the `nextcase` diagnostic: `this.diag(line, col, ...)` after reading `this.sp[idx].line`/`.col` | `selfhost/mir/mir_builder.ivy:2710-2723` | the location of fixture `61_nextcase_label` is `5:13` (verified in H5.2) |
-| 5 | (for the H5.2 checks) the location of the instructions: the oracle uses `s.loc` for every `emit` (`src/mir/mir_builder.cpp:726`, `:793`, `:844`, `:861`, `:873`, `:925`), the port uses the location of the *expression* | `selfhost/mir/mir_builder.ivy` (`st_decl`, `st_return`, `st_exprstmt`, `st_if`, `st_while`, `st_dowhile`, `st_for`, `st_switch`) | the location is **not printed** by the `--mir` dump, so the dump does not change |
+| 1 | add `long line; long col;` to `HStmt` | `selfhost/hir/hir.vyn:36-47` | the record grows from **120** to **136** bytes (measured, see below) |
+| 2 | `s.line = line; s.col = col;` in `new_stmt` | `selfhost/hir/hir_builder.vyn:2135-2150` | - |
+| 3 | the statement pool: `* 120` -> `* 136` | `selfhost/hir/hir_builder.vyn:281` | the HIR statement pool grows by 13% (`st_cap = ntoks * 3 + 128`) |
+| 4 | the `nextcase` diagnostic: `this.diag(line, col, ...)` after reading `this.sp[idx].line`/`.col` | `selfhost/mir/mir_builder.vyn:2710-2723` | the location of fixture `61_nextcase_label` is `5:13` (verified in H5.2) |
+| 5 | (for the H5.2 checks) the location of the instructions: the oracle uses `s.loc` for every `emit` (`src/mir/mir_builder.cpp:726`, `:793`, `:844`, `:861`, `:873`, `:925`), the port uses the location of the *expression* | `selfhost/mir/mir_builder.vyn` (`st_decl`, `st_return`, `st_exprstmt`, `st_if`, `st_while`, `st_dowhile`, `st_for`, `st_switch`) | the location is **not printed** by the `--mir` dump, so the dump does not change |
 
 **The measured sizes** (x86-64, the port's convention; the measurement
-program is `h51f3\sizes_hstmt.ivy`, it writes a record at a candidate
+program is `h51f3\sizes_hstmt.vyn`, it writes a record at a candidate
 offset and reads it back through the real indexing):
 
 | record | the fields | the size | the allocation |
 |---|---|---|---|
-| `HStmt` (today) | kind, sval, type(48), flag, a, b, c, sstart, sn, next | **120** | `selfhost/hir/hir_builder.ivy:281` (`* 120`) |
+| `HStmt` (today) | kind, sval, type(48), flag, a, b, c, sstart, sn, next | **120** | `selfhost/hir/hir_builder.vyn:281` (`* 120`) |
 | `HStmt` (with G7) | + line, col | **136** | `* 136` |
-| `HExpr` | 144 (unchanged) | 144 | `selfhost/hir/hir_builder.ivy:278` |
-| `HParam` | 88 (unchanged) | 88 | `selfhost/hir/hir_builder.ivy:284` |
-| `ACase` / `HCase` | 32 (after D1/D2) | 32 | `parser.ivy:308`, `hir_builder.ivy:287` |
+| `HExpr` | 144 (unchanged) | 144 | `selfhost/hir/hir_builder.vyn:278` |
+| `HParam` | 88 (unchanged) | 88 | `selfhost/hir/hir_builder.vyn:284` |
+| `ACase` / `HCase` | 32 (after D1/D2) | 32 | `parser.vyn:308`, `hir_builder.vyn:287` |
 
 **The dump impact: none.**  The `--hir` dump does not print the location
 of a statement (`src/app/main.cpp`, `dumpHirStmt`), so the 26 existing
@@ -2055,7 +2055,7 @@ oracle's code generator: "a record that is kept in a local variable across
 a call ... came back corrupted ... when the enclosing function had many
 large locals".  Phase 3 reproduced the symptom and isolated the trigger.
 
-**The reproduction.**  The phase-2 builder (`h51f2\dbgb.ivy`) still
+**The reproduction.**  The phase-2 builder (`h51f2\dbgb.vyn`) still
 miscompiles with the current oracle: the `condbranch` instruction of a
 function comes back with `kind = -1` and garbage block targets, so the
 dump **silently loses the instruction**:
@@ -2072,7 +2072,7 @@ phase-2 note.
 **The trigger (bisected).**  The builder's "if" case of the phase-2 code
 was:
 
-```ivy
+```vyn
 long inst = this.emit(4);
 MInst cb = this.get_minst(inst);     // a 136-byte record in a local
 cb.a = ci; cb.b = thenb; cb.c = elseb;
@@ -2090,8 +2090,8 @@ ce.line; cb.col = ce.col;` makes the corruption **disappear**
 > by value.**
 
 The self-contained equivalent (the same shape with **local** record types,
-`h51f3\cg_p5.ivy`) does **not** corrupt; the reproduction needs the record
-types of an **imported module** (`mir.ivm`'s `MInst`/`MExpr`).  The
+`h51f3\cg_p5.vyn`) does **not** corrupt; the reproduction needs the record
+types of an **imported module** (`mir.vym`'s `MInst`/`MExpr`).  The
 emitted LLVM IR is correct in both cases (the same type definitions, the
 same instructions - only the type *names* differ), so the miscompilation
 happens in the **machine code**, not in the IR.  The oracle compiles the
@@ -2102,7 +2102,7 @@ classification of a large aggregate return, and the frame layout of the
 caller and the callee can disagree.
 
 **Is it a frame-size issue?  NO.**  The minimal reproducer
-(`h51f3\cg_phase4.ivy`, 60 lines) miscompiles in a **small** function
+(`h51f3\cg_phase4.vyn`, 60 lines) miscompiles in a **small** function
 with two record locals.  The phase-2 note's "the enclosing function had
 many large locals" was an incidental observation: what matters is that
 the record local is **live across** the call.
@@ -2114,27 +2114,27 @@ keyed by NAME only - the code generator has no scope information.**
 `src/codegen/codegen.cpp:2503-2526` emits one `alloca` per local with the
 name `%<name>.<n>` and stores it in `vars_[<name>]`; two locals with the
 same name in **different scopes** therefore share one slot, and the last
-one wins.  The minimal reproducer (`h51f3\cg_shadow2.ivy`):
+one wins.  The minimal reproducer (`h51f3\cg_shadow2.vyn`):
 
-```ivy
+```vyn
 MInst x;  x.kind = 4; x.a = 7;
 { long x = 5; x = x + 1; }
 io::println("kind={}", x.kind);   // the oracle prints 6, not 4
 ```
 
-**The impact on the port: none.**  The port's `mir_builder.ivy` never
+**The impact on the port: none.**  The port's `mir_builder.vyn` never
 keeps a record in a local across a call (the STYLE rule at the top of the
 file: the records are read and written through the pool pointers,
 `this.mu.exprs[i].field = ...`), and **no method of the port's self-host
 sources declares the same local name twice** (checked with
-`h51f3\dupnames.ps1` for `selfhost/mir/mir_builder.ivy`,
-`selfhost/mir/mirdrive.ivy`, `selfhost/mir/mir.ivy`,
-`selfhost/hir/hir_builder.ivy`, `selfhost/hir/hirdrive.ivy`,
-`selfhost/parsing/parser.ivy` and `selfhost/parsing/astdrive.ivy`: **0
+`h51f3\dupnames.ps1` for `selfhost/mir/mir_builder.vyn`,
+`selfhost/mir/mirdrive.vyn`, `selfhost/mir/mir.vyn`,
+`selfhost/hir/hir_builder.vyn`, `selfhost/hir/hirdrive.vyn`,
+`selfhost/parsing/parser.vyn` and `selfhost/parsing/astdrive.vyn`: **0
 duplicates**).  This is why the 222 new probes and the 78 recon fixtures
 are byte-identical.
 
-**The consequence for the corpus (phase 4):** the corpus contains *Ivy
+**The consequence for the corpus (phase 4):** the corpus contains *Vyn
 source files*, not the port's own sources, and the oracle only compiles
 the corpus when the corpus is used with `--run` or a native build - the
 `--mir` dump does not run the code generator at all.  The bug therefore
@@ -2148,16 +2148,16 @@ looks the slot up by that id, so duplicate local names are no longer a hazard
 for the port's sources (the "no duplicate local names" rule above is
 historical).  The record-across-a-call hazard (C19) is *not* a slot bug and
 the first rule still applies.  See `H10_NOTES.md` H10.4 and
-`corpus/codegen/h10_C1_slot_shadow.ivy`.
+`corpus/codegen/h10_C1_slot_shadow.vyn`.
 
 ### 11.7 The other oracle bug that the probes found
 
-`h51f3\fx5\t01_compound_lhs_call.ivy` makes the **oracle crash**: the
+`h51f3\fx5\t01_compound_lhs_call.vyn` makes the **oracle crash**: the
 address of a **struct-typed local** (`int32* p = &s;` with `s` a `struct`)
 raises an access violation (`0xC0000005`) - the oracle prints nothing and
 exits with `-1073741819`.  The port rejects the same program with a clean
 HIR diagnostic (`struct 'S' has no matching operator '&'`).  The minimal
-reproducer is `h51f3\crash\a1.ivy`.  This is an oracle bug (the port's
+reproducer is `h51f3\crash\a1.vyn`.  This is an oracle bug (the port's
 behaviour is the documented one), it is **outside** the MIR layer and it
 must simply be avoided by the corpus.
 
@@ -2167,22 +2167,22 @@ must simply be avoided by the corpus.
 `operator<<(ostream&, double)` (`src/app/main.cpp:638`), i.e. the C++
 default formatting: **six significant digits in the `%g` layout** (fixed
 notation when `-4 <= exp < 6`, scientific otherwise).  The port's runtime
-formats a double differently (`lib/ivyrt.c:77` uses `_gcvt(v, 15, buf)`,
+formats a double differently (`lib/vynrt.c:77` uses `_gcvt(v, 15, buf)`,
 so `2.0` is printed as `2.`), but **the MIR dump never prints a double**:
 the port prints the **text** of the float literal (`MExpr.sval`), which is
 already formatted the way the oracle formats it:
 
 * the **parser** renders the literal with the `%g`/six-digit rule itself
-  (`selfhost/parsing/parser.ivy:734-741` documents the rule, the
+  (`selfhost/parsing/parser.vyn:734-741` documents the rule, the
   implementation is `format_float`);
 * the **HIR builder** renders the **folded** literals with the same rule
-  (`fmt_double`, `selfhost/hir/hir_builder.ivy:5142-5146`: "the oracle
+  (`fmt_double`, `selfhost/hir/hir_builder.vyn:5142-5146`: "the oracle
   prints a float literal with `operator<<(ostream&, double)`, i.e.
   `printf("%g")` with 6 significant digits (C locale)").
 
 **So the double formatting difference cannot affect the MIR dump, and no
 change was needed in the MIR layer.**  The evidence: the fixture
-`h51f3\fx4\r01_float_rendering.ivy` puts 13 different float literals in
+`h51f3\fx4\r01_float_rendering.vyn` puts 13 different float literals in
 one function and the oracle's and the port's dumps are byte-identical:
 
 ```
@@ -2202,7 +2202,7 @@ one function and the oracle's and the port's dumps are byte-identical:
 ```
 
 (The HIR layer has the same rule: the corpus
-`selfhost/corpus/hir/constexpr/16_float_literal_rendering.ivy` covers it
+`selfhost/corpus/hir/constexpr/16_float_literal_rendering.vyn` covers it
 and the H4.3 suite passes.)
 
 ### 11.9 The regression
@@ -2300,7 +2300,7 @@ switch and the constexpr folding) - both PASS, so the `--ast` and the
 * the **declarations and the parameters**: by value, by reference, the
   pointer (in a *declaration only* - a definition with a raw pointer
   parameter is rejected by the oracle), the `const`, the struct-typed,
-  the lifetime-annotated (the native `$a` and the legacy `[[ivy::lt]]`),
+  the lifetime-annotated (the native `$a` and the legacy `[[vyn::lt]]`),
   the `move()`, the `this` in a method, the `extern "C"`, the `constexpr`
   and `if constexpr`, the declaration only;
 * the **stress shapes**: a function with many locals, with many
@@ -2323,7 +2323,7 @@ switch and the constexpr folding) - both PASS, so the `--ast` and the
 | `sizeof(<expression>)` | the oracle rejects it (`expected type after 'sizeof('`) |
 | a **definition** with a raw pointer parameter, a raw pointer return type or a `nullptr_t` parameter | the oracle rejects them (`requires an unsafe block`) |
 | an **uninitialized** local | the oracle rejects it (`must be initialized`) |
-| the C-style types (`char`, `double`, `short`, `int`, `long`) without `#pragma ivy cnumber` | the oracle rejects them |
+| the C-style types (`char`, `double`, `short`, `int`, `long`) without `#pragma vyn cnumber` | the oracle rejects them |
 | a `static` method | the oracle's parser does not accept the `static` keyword |
 | a template **struct** with a member access (`Box<int32>.value`) | the oracle's HIR rejects it (`'Box' is not a struct type`) |
 | an array-typed **parameter** (`int32 arr[4]`) | the oracle's parser rejects it |
@@ -2350,15 +2350,15 @@ the oracle crash of 11.7.
 
 ### 11.12 The bookkeeping record (phase 3)
 
-* **Created**: `selfhost/mir/mir_builder.ivy` (the fixes of D1-D4),
-  `selfhost/mir/mir_builder.ivm` / `.obj` (the build products of the
+* **Created**: `selfhost/mir/mir_builder.vyn` (the fixes of D1-D4),
+  `selfhost/mir/mir_builder.vym` / `.obj` (the build products of the
   harness, covered by `.gitignore`), and this section of the notes.
-* **Changed**: `selfhost/parsing/ast.ivy` (the `ACase` record),
-  `selfhost/parsing/parser.ivy` (the case list, the case label, the case
-  count), `selfhost/parsing/astdrive.ivy` (the AST dump walks the case
-  list), `selfhost/hir/hir.ivy` (the `HCase` record),
-  `selfhost/hir/hir_builder.ivy` (the case list, the case label), and
-  `selfhost/hir/hirdrive.ivy` (the HIR dump walks the case list).
+* **Changed**: `selfhost/parsing/ast.vyn` (the `ACase` record),
+  `selfhost/parsing/parser.vyn` (the case list, the case label, the case
+  count), `selfhost/parsing/astdrive.vyn` (the AST dump walks the case
+  list), `selfhost/hir/hir.vyn` (the `HCase` record),
+  `selfhost/hir/hir_builder.vyn` (the case list, the case label), and
+  `selfhost/hir/hirdrive.vyn` (the HIR dump walks the case list).
   **The `--ast` and the `--hir` dumps are unchanged** (the 26 suites, 684
   files, all pass).
 * **Unchanged**: `src/**` (the oracle was **not** rebuilt - it keeps its
@@ -2392,10 +2392,10 @@ the corpus.
 
 | item | value |
 |---|---|
-| repo | `D:\project\Ivy\ivyc` (drive `D:`) |
+| repo | `D:\project\Vyn\ivyc` (drive `D:`) |
 | HEAD | `0cbcd31` (unchanged - **no commit was made**) |
-| working tree | `git status --porcelain` shows the phase-3 changes (`selfhost/parsing/ast.ivy`, `astdrive.ivy`, `parser.ivy`, `selfhost/hir/hir.ivy`, `hir_builder.ivy`, `hirdrive.ivy`) plus the two untracked directories `selfhost/mir/` and `selfhost/corpus/mir/` |
-| oracle | `build\Release\ivy.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
+| working tree | `git status --porcelain` shows the phase-3 changes (`selfhost/parsing/ast.vyn`, `astdrive.vyn`, `parser.vyn`, `selfhost/hir/hir.vyn`, `hir_builder.vyn`, `hirdrive.vyn`) plus the two untracked directories `selfhost/mir/` and `selfhost/corpus/mir/` |
+| oracle | `build\Release\vyn.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
 | `src/**` | **unchanged** |
 | `selfhost/parsing/**`, `selfhost/hir/**` | **unchanged** by this phase (the phase-3 changes are still in the tree) |
 | `selfhost/mir/**` | **unchanged** by this phase (the model / the builder / the driver are the phase-2/3 ones) |
@@ -2439,7 +2439,7 @@ The rules of the corpus:
 * **no** file that carries the oracle's code-generator miscompilation
   pattern (a record local written to **after** a call that returns a record
   **by value**): the only file that returns a record by value is
-  `01_return_struct_by_value.ivy`, and it does not call anything - so the
+  `01_return_struct_by_value.vyn`, and it does not call anything - so the
   pattern does not occur in the corpus.  (The bug is in `src/**` and must
   not be "fixed" there - see 11.6.)
 
@@ -2447,87 +2447,87 @@ The rules of the corpus:
 
 | file | the rule | the source |
 |---|---|---|
-| `01_bodyless_declaration.ivy` | a declaration without a body: the function has no block at all | phase-3 probe `d14_decl_only` |
-| `01_constant_return.ivy` | a constant return value | phase-1 fixture `03_return_const` |
-| `01_constexpr_function.ivy` | a constexpr function: it is folded, but it is still in the dump | phase-1 fixture `25_constexpr` |
-| `01_empty_function.ivy` | an empty body: the entry block is created and stays empty | phase-1 fixture `01_empty` |
-| `01_extern_c_declaration.ivy` | an extern C declaration: the extern C marker after the function name | phase-1 fixture `33_extern_c` |
-| `01_multi_function_order.ivy` | several functions in one unit: the order of the dump is the HIR order | phase-3 probe `x08_multi_function` |
-| `01_return_call.ivy` | the return of a call: the call keeps the unknown lifetime | phase-1 fixture `11_call` |
-| `01_return_local.ivy` | the return of a local: the ident of the local in the ret | phase-1 fixture `04_local_init` |
-| `01_return_struct_by_value.ivy` | returning a struct by value: no NRVO temporary without a destructor | phase-1 fixture `60_return_struct` |
-| `01_void_return.ivy` | a bare return: a ret instruction with no value | phase-1 fixture `02_return_void` |
-| `02_decl_multiple_names.ivy` | a declaration with several names: one alloca per name | phase-1 fixture `46_multi_decl` |
-| `02_local_auto.ivy` | an auto local: the alloca carries the deduced type | phase-1 fixture `52_auto` |
-| `02_local_bool.ivy` | a local of type bool | phase-3 probe `e22_bool_local` |
-| `02_local_char.ivy` | a local of type char | phase-3 probe `e24_char_local` |
-| `02_local_enum.ivy` | a local of an enum type, initialised with an enum constant | phase-1 fixture `56_enum_const` |
-| `02_local_float.ivy` | a local of a floating-point type: the C-style double under the cnumber pragma | phase-3 probe `e17_float_literal` |
-| `02_local_shadowed.ivy` | a shadowed local: the inner scope declares its own binding | phase-1 fixture `73_scope_shadow` |
-| `02_locals_several.ivy` | several locals: one alloca per local, in the declaration order | phase-1 fixture `06_two_locals` |
-| `02_param_by_reference.ivy` | a by-reference parameter: the reference marks the parameter type | phase-1 fixture `08_param_ref` |
-| `02_param_by_value.ivy` | a by-value parameter | phase-1 fixture `07_param` |
-| `02_param_const.ivy` | a const parameter | phase-3 probe `d04_param_const` |
-| `02_param_pointer.ivy` | a raw pointer parameter: only a declaration is allowed, a definition needs an unsafe block | phase-3 probe `p29_const_ptr_param_decl` |
-| `03_arith_mixed_widths.ivy` | arithmetic on the mixed integer widths: the int64 and the uint64 operands | phase-3 probe `p23_wide_ints` |
-| `03_bool_logic_short_circuit.ivy` | the boolean operators and the short circuit | phase-3 probe `e04_bool_logic` |
-| `03_cast_const.ivy` | a const_cast | phase-3 probe `e11_cast_const` |
-| `03_cast_reinterpret.ivy` | a reinterpret_cast inside an unsafe block | phase-3 probe `e10_cast_reinterpret` |
-| `03_cast_static.ivy` | a static_cast to another integer width | phase-1 fixture `41_cast` |
-| `03_comparisons.ivy` | the comparison operators | phase-3 probe `e07_compare_chain` |
-| `03_literal_nullptr.ivy` | the nullptr literal | phase-3 probe `e18_nullptr` |
-| `03_literal_string_escapes.ivy` | a string literal with the escapes: the raw text is kept in the dump | phase-3 probe `r22_string_escapes` |
-| `03_sizeof_alignof_types.ivy` | sizeof and alignof of the types: they are folded to integer literals at the HIR stage | phase-1 fixture `76_sizeof` |
-| `03_ternary_nested.ivy` | a ternary with nested branches | phase-3 probe `e08_ternary_nested` |
-| `03_unary_incdec.ivy` | the prefix and the postfix increment and decrement | phase-3 probe `e06_unary_incdec` |
-| `03_unary_operators.ivy` | the unary operators: the minus, the bitwise not and the logical not | phase-3 probe `e05_unary_ops` |
-| `04_call_as_argument.ivy` | a call as a call argument: the nested call is the **first** argument (the only position where the argument run stayed contiguous before the phase-5 fix) | phase-1 fixture `91_nested_call_arg` |
-| `04_call_builtin.ivy` | a call to the io builtin | phase-3 probe `c13_call_builtin_io` |
-| `04_call_in_condition.ivy` | a call in a condition | phase-3 probe `c06_call_in_condition` |
-| `04_call_many_args.ivy` | a call with many arguments | phase-3 probe `c03_call_many` |
-| `04_call_method_local_struct.ivy` | a method called on a local struct | phase-3 probe `c11_call_method_local` |
-| `04_call_method_this.ivy` | a method called on a local: the this parameter is the first one | phase-3 probe `c10_call_method_this` |
-| `04_call_nested_arg_last.ivy` | a call with a nested call at the **last** position of a three-argument call (the phase-5 regression) | phase-5 probe `f02_nested_arg_last` |
-| `04_call_nested_arg_pos1.ivy` | a call with a nested call at argument position **1** (the phase-5 regression) | phase-5 probe `f01_nested_arg_pos1` |
-| `04_call_nested_arg_two_levels.ivy` | a nested call nested **two levels deep** in a non-first position (the phase-5 regression) | phase-5 probe `f03_nested_arg_two_levels` |
-| `04_call_no_args.ivy` | a call without arguments | phase-3 probe `c01_call_zero` |
-| `04_call_one_arg.ivy` | a call with one argument | phase-3 probe `c02_call_one` |
-| `04_call_recursive.ivy` | a recursive call | phase-3 probe `c15_call_recursive` |
-| `04_call_template.ivy` | a call to an instantiated template function | phase-3 probe `c14_call_template` |
-| `05_assign_array_element.ivy` | an assignment to an array element | phase-3 probe `s26_assign_array_elem` |
-| `05_assign_compound.ivy` | the compound assignments: the store and the expanded binary | phase-3 probe `s22_assign_compound` |
-| `05_assign_field.ivy` | an assignment to a struct field | phase-3 probe `s24_assign_field` |
-| `05_assign_through_pointer.ivy` | an assignment through a pointer | phase-3 probe `s25_assign_through_ptr` |
-| `05_break_continue.ivy` | break and continue inside a loop | phase-3 probe `s15_break_continue` |
-| `05_do_while.ivy` | a do-while loop: the body block comes before the condition block | phase-3 probe `s06_dowhile` |
-| `05_else_if_chain.ivy` | a chain of else-if branches | phase-3 probe `s03_else_if_chain` |
-| `05_for_full.ivy` | a for loop with an initializer, a condition and an increment: the increment is an eval in its own block | phase-3 probe `s07_for_full` |
-| `05_if_else.ivy` | an if with an else: the cont block comes first, then the two branches | phase-3 probe `s02_if_else` |
-| `05_nested_blocks.ivy` | a nested block: the compound pushes and pops a scope | phase-1 fixture `20_nested_block` |
-| `05_switch_fallthrough_nextcase.ivy` | a switch with a fall-through: the unlabelled nextcase jumps to the next case block | phase-1 fixture `43_nextcase` |
-| `05_switch_with_default.ivy` | a switch with a default: the switch instruction itself prints nothing | phase-3 probe `s10_switch_int` |
-| `05_while.ivy` | a while loop: the condition block, the body block and the exit block | phase-3 probe `s05_while` |
-| `06_lt_call_unknown.ivy` | every call has the unknown lifetime | phase-3 probe `r08_lt_call_unknown` |
-| `06_lt_deref_propagates.ivy` | the dereference of a pointer inherits its lifetime | phase-3 probe `p07_lt_deref` |
-| `06_lt_legacy_attributes.ivy` | the legacy lifetime attributes: the lifetimes line and the parameter lifetime suffixes | phase-3 probe `d08_lifetime_legacy` |
-| `06_lt_local_address.ivy` | the address of a local has the local lifetime | phase-3 probe `p05_lt_local_addr` |
-| `06_lt_move_argument.ivy` | move borrows the lifetime of its argument | phase-3 probe `r09_lt_move` |
-| `06_lt_native_syntax.ivy` | the native lifetime syntax: the lifetime parameter and the named lifetime of the parameter | phase-3 probe `d07_lifetime_native` |
-| `06_lt_static_string.ivy` | a string literal has the static lifetime | phase-3 probe `r06_lt_static_string` |
-| `06_lt_store_updates.ivy` | a store into a local updates the lifetime of the local | phase-3 probe `r07_lt_store_updates` |
-| `06_lt_ternary_merge.ivy` | the lifetime of a ternary is the merge of the branches | phase-3 probe `r10_lt_ternary` |
-| `07_deep_nesting.ivy` | a deeply nested control flow: the blocks are numbered in the creation order | phase-3 probe `x02_deep_nesting` |
-| `07_long_function.ivy` | a long function with many statements and calls | phase-3 probe `r32_many_stmts_with_calls` |
-| `07_many_locals_and_calls.ivy` | many locals and many calls: the block order of a long straight-line function | phase-3 probe `r28_many_locals_calls` |
-| `07_many_parameters.ivy` | a function with many parameters | phase-3 probe `d15_many_params` |
-| `07_many_switch_cases.ivy` | a switch with many cases: one block per case clause | phase-3 probe `x03_many_cases` |
-| `07_nested_switches.ivy` | three levels of nested switches | phase-3 probe `q18_deep_switch_nesting` |
+| `01_bodyless_declaration.vyn` | a declaration without a body: the function has no block at all | phase-3 probe `d14_decl_only` |
+| `01_constant_return.vyn` | a constant return value | phase-1 fixture `03_return_const` |
+| `01_constexpr_function.vyn` | a constexpr function: it is folded, but it is still in the dump | phase-1 fixture `25_constexpr` |
+| `01_empty_function.vyn` | an empty body: the entry block is created and stays empty | phase-1 fixture `01_empty` |
+| `01_extern_c_declaration.vyn` | an extern C declaration: the extern C marker after the function name | phase-1 fixture `33_extern_c` |
+| `01_multi_function_order.vyn` | several functions in one unit: the order of the dump is the HIR order | phase-3 probe `x08_multi_function` |
+| `01_return_call.vyn` | the return of a call: the call keeps the unknown lifetime | phase-1 fixture `11_call` |
+| `01_return_local.vyn` | the return of a local: the ident of the local in the ret | phase-1 fixture `04_local_init` |
+| `01_return_struct_by_value.vyn` | returning a struct by value: no NRVO temporary without a destructor | phase-1 fixture `60_return_struct` |
+| `01_void_return.vyn` | a bare return: a ret instruction with no value | phase-1 fixture `02_return_void` |
+| `02_decl_multiple_names.vyn` | a declaration with several names: one alloca per name | phase-1 fixture `46_multi_decl` |
+| `02_local_auto.vyn` | an auto local: the alloca carries the deduced type | phase-1 fixture `52_auto` |
+| `02_local_bool.vyn` | a local of type bool | phase-3 probe `e22_bool_local` |
+| `02_local_char.vyn` | a local of type char | phase-3 probe `e24_char_local` |
+| `02_local_enum.vyn` | a local of an enum type, initialised with an enum constant | phase-1 fixture `56_enum_const` |
+| `02_local_float.vyn` | a local of a floating-point type: the C-style double under the cnumber pragma | phase-3 probe `e17_float_literal` |
+| `02_local_shadowed.vyn` | a shadowed local: the inner scope declares its own binding | phase-1 fixture `73_scope_shadow` |
+| `02_locals_several.vyn` | several locals: one alloca per local, in the declaration order | phase-1 fixture `06_two_locals` |
+| `02_param_by_reference.vyn` | a by-reference parameter: the reference marks the parameter type | phase-1 fixture `08_param_ref` |
+| `02_param_by_value.vyn` | a by-value parameter | phase-1 fixture `07_param` |
+| `02_param_const.vyn` | a const parameter | phase-3 probe `d04_param_const` |
+| `02_param_pointer.vyn` | a raw pointer parameter: only a declaration is allowed, a definition needs an unsafe block | phase-3 probe `p29_const_ptr_param_decl` |
+| `03_arith_mixed_widths.vyn` | arithmetic on the mixed integer widths: the int64 and the uint64 operands | phase-3 probe `p23_wide_ints` |
+| `03_bool_logic_short_circuit.vyn` | the boolean operators and the short circuit | phase-3 probe `e04_bool_logic` |
+| `03_cast_const.vyn` | a const_cast | phase-3 probe `e11_cast_const` |
+| `03_cast_reinterpret.vyn` | a reinterpret_cast inside an unsafe block | phase-3 probe `e10_cast_reinterpret` |
+| `03_cast_static.vyn` | a static_cast to another integer width | phase-1 fixture `41_cast` |
+| `03_comparisons.vyn` | the comparison operators | phase-3 probe `e07_compare_chain` |
+| `03_literal_nullptr.vyn` | the nullptr literal | phase-3 probe `e18_nullptr` |
+| `03_literal_string_escapes.vyn` | a string literal with the escapes: the raw text is kept in the dump | phase-3 probe `r22_string_escapes` |
+| `03_sizeof_alignof_types.vyn` | sizeof and alignof of the types: they are folded to integer literals at the HIR stage | phase-1 fixture `76_sizeof` |
+| `03_ternary_nested.vyn` | a ternary with nested branches | phase-3 probe `e08_ternary_nested` |
+| `03_unary_incdec.vyn` | the prefix and the postfix increment and decrement | phase-3 probe `e06_unary_incdec` |
+| `03_unary_operators.vyn` | the unary operators: the minus, the bitwise not and the logical not | phase-3 probe `e05_unary_ops` |
+| `04_call_as_argument.vyn` | a call as a call argument: the nested call is the **first** argument (the only position where the argument run stayed contiguous before the phase-5 fix) | phase-1 fixture `91_nested_call_arg` |
+| `04_call_builtin.vyn` | a call to the io builtin | phase-3 probe `c13_call_builtin_io` |
+| `04_call_in_condition.vyn` | a call in a condition | phase-3 probe `c06_call_in_condition` |
+| `04_call_many_args.vyn` | a call with many arguments | phase-3 probe `c03_call_many` |
+| `04_call_method_local_struct.vyn` | a method called on a local struct | phase-3 probe `c11_call_method_local` |
+| `04_call_method_this.vyn` | a method called on a local: the this parameter is the first one | phase-3 probe `c10_call_method_this` |
+| `04_call_nested_arg_last.vyn` | a call with a nested call at the **last** position of a three-argument call (the phase-5 regression) | phase-5 probe `f02_nested_arg_last` |
+| `04_call_nested_arg_pos1.vyn` | a call with a nested call at argument position **1** (the phase-5 regression) | phase-5 probe `f01_nested_arg_pos1` |
+| `04_call_nested_arg_two_levels.vyn` | a nested call nested **two levels deep** in a non-first position (the phase-5 regression) | phase-5 probe `f03_nested_arg_two_levels` |
+| `04_call_no_args.vyn` | a call without arguments | phase-3 probe `c01_call_zero` |
+| `04_call_one_arg.vyn` | a call with one argument | phase-3 probe `c02_call_one` |
+| `04_call_recursive.vyn` | a recursive call | phase-3 probe `c15_call_recursive` |
+| `04_call_template.vyn` | a call to an instantiated template function | phase-3 probe `c14_call_template` |
+| `05_assign_array_element.vyn` | an assignment to an array element | phase-3 probe `s26_assign_array_elem` |
+| `05_assign_compound.vyn` | the compound assignments: the store and the expanded binary | phase-3 probe `s22_assign_compound` |
+| `05_assign_field.vyn` | an assignment to a struct field | phase-3 probe `s24_assign_field` |
+| `05_assign_through_pointer.vyn` | an assignment through a pointer | phase-3 probe `s25_assign_through_ptr` |
+| `05_break_continue.vyn` | break and continue inside a loop | phase-3 probe `s15_break_continue` |
+| `05_do_while.vyn` | a do-while loop: the body block comes before the condition block | phase-3 probe `s06_dowhile` |
+| `05_else_if_chain.vyn` | a chain of else-if branches | phase-3 probe `s03_else_if_chain` |
+| `05_for_full.vyn` | a for loop with an initializer, a condition and an increment: the increment is an eval in its own block | phase-3 probe `s07_for_full` |
+| `05_if_else.vyn` | an if with an else: the cont block comes first, then the two branches | phase-3 probe `s02_if_else` |
+| `05_nested_blocks.vyn` | a nested block: the compound pushes and pops a scope | phase-1 fixture `20_nested_block` |
+| `05_switch_fallthrough_nextcase.vyn` | a switch with a fall-through: the unlabelled nextcase jumps to the next case block | phase-1 fixture `43_nextcase` |
+| `05_switch_with_default.vyn` | a switch with a default: the switch instruction itself prints nothing | phase-3 probe `s10_switch_int` |
+| `05_while.vyn` | a while loop: the condition block, the body block and the exit block | phase-3 probe `s05_while` |
+| `06_lt_call_unknown.vyn` | every call has the unknown lifetime | phase-3 probe `r08_lt_call_unknown` |
+| `06_lt_deref_propagates.vyn` | the dereference of a pointer inherits its lifetime | phase-3 probe `p07_lt_deref` |
+| `06_lt_legacy_attributes.vyn` | the legacy lifetime attributes: the lifetimes line and the parameter lifetime suffixes | phase-3 probe `d08_lifetime_legacy` |
+| `06_lt_local_address.vyn` | the address of a local has the local lifetime | phase-3 probe `p05_lt_local_addr` |
+| `06_lt_move_argument.vyn` | move borrows the lifetime of its argument | phase-3 probe `r09_lt_move` |
+| `06_lt_native_syntax.vyn` | the native lifetime syntax: the lifetime parameter and the named lifetime of the parameter | phase-3 probe `d07_lifetime_native` |
+| `06_lt_static_string.vyn` | a string literal has the static lifetime | phase-3 probe `r06_lt_static_string` |
+| `06_lt_store_updates.vyn` | a store into a local updates the lifetime of the local | phase-3 probe `r07_lt_store_updates` |
+| `06_lt_ternary_merge.vyn` | the lifetime of a ternary is the merge of the branches | phase-3 probe `r10_lt_ternary` |
+| `07_deep_nesting.vyn` | a deeply nested control flow: the blocks are numbered in the creation order | phase-3 probe `x02_deep_nesting` |
+| `07_long_function.vyn` | a long function with many statements and calls | phase-3 probe `r32_many_stmts_with_calls` |
+| `07_many_locals_and_calls.vyn` | many locals and many calls: the block order of a long straight-line function | phase-3 probe `r28_many_locals_calls` |
+| `07_many_parameters.vyn` | a function with many parameters | phase-3 probe `d15_many_params` |
+| `07_many_switch_cases.vyn` | a switch with many cases: one block per case clause | phase-3 probe `x03_many_cases` |
+| `07_nested_switches.vyn` | three levels of nested switches | phase-3 probe `q18_deep_switch_nesting` |
 
 ### 12.3 The per-file verification (raw bytes)
 
 Every file was verified **individually** with a **raw byte capture**
 (`cmd /c "... > f.bin 2> f.bin"`, never a PowerShell text capture): the
-oracle's `ivy --mir <file>` stdout / stderr against the port's `mirdrive`
+oracle's `vyn --mir <file>` stdout / stderr against the port's `mirdrive`
 output for the same file.  The comparison is byte for byte (the CRLF line
 endings included).
 
@@ -2610,7 +2610,7 @@ cannot express the construct.
 | `t01_compound_lhs_call` | exit `-1073741819` (`0xC0000005`), 0 byte of output | `error: struct 'S' has no matching operator '&'` |
 
 The trigger is the **address of a struct-typed local** (`&s` with `s` a
-struct) - see 11.7.  The minimal reproducer is `h51f3\crash\a1.ivy`.  The
+struct) - see 11.7.  The minimal reproducer is `h51f3\crash\a1.vyn`.  The
 port's behaviour is the documented one; the crash is an oracle bug and must
 **not** be reproduced.  The corpus therefore contains **no** `&<struct
 local>`.
@@ -2627,7 +2627,7 @@ excluded from the corpus because the H5.1 corpus must be **MIR-clean**
 |---|---|---|
 | an **uninitialized** local | `05_local_noinit`, `s19_decl_noinit`, `s20_decl_multi` | `variable 'x' must be initialized (uninitialized variables are not allowed)` |
 | a **raw pointer** parameter / return in a definition | `09_param_ptr`, `63_variadic_body`, `64_string_literal`, `c17_call_ptr_arg`, `d03_param_ptr`, `d09_lifetime_ptr_param` | `raw pointer parameter type requires an unsafe block` / `raw pointer return type requires an unsafe block` |
-| a **C-style type** without `#pragma ivy cnumber` | `c12_call_builtin_printf`, `d01_param_byvalue`, `d11_extern_c`, `e23_float_local`, `r19_variadic_decl` | `C-style type 'double' requires #pragma ivy cnumber; use float64` (and the same for `char`) |
+| a **C-style type** without `#pragma vyn cnumber` | `c12_call_builtin_printf`, `d01_param_byvalue`, `d11_extern_c`, `e23_float_local`, `r19_variadic_decl` | `C-style type 'double' requires #pragma vyn cnumber; use float64` (and the same for `char`) |
 | a **removed `_t` suffix** | `e02_arith_mixed_widths`, `e03_arith_unsigned`, `e09_cast_static`, `e12_sizeof_types` | `_t-suffixed type 'int8_t' is removed - use 'int8' instead` |
 | `sizeof` / `alignof` of an **expression** / of a non-type | `79_sizeof_expr`, `e13_sizeof_expr`, `e14_alignof` | `expected type after 'sizeof(' (sizeof(expression) is not supported)` |
 | a **switch over an enum** | `18_switch_enum`, `e20_enum_local`, `s11_switch_enum` | `switch condition must be an integral type` |
@@ -2638,7 +2638,7 @@ excluded from the corpus because the H5.1 corpus must be **MIR-clean**
 | the **comma operator** / an assignment in a condition | `p40_seq_expr`, `r37_conditional_assign` | `expected ')' to close parenthesized expression` |
 | a **parenthesised** expression | `r30_deep_expr_nesting` | `expected ';' after return statement` |
 | a **lifetime annotation on a local** | `p03_lt_named_local`, `r05_lt_named_param` | `expected variable name` |
-| the **address of a member** | `r13_addr_of_member` | `'&' is only supported on variables in the Ivy subset` |
+| the **address of a member** | `r13_addr_of_member` | `'&' is only supported on variables in the Vyn subset` |
 | an **array-to-pointer decay** | `e29_ptr_arith` | `cannot initialize variable 'p' of type 'int32_t*' with a value of type 'int32_t'` |
 | a **hexadecimal float literal** | `r03_float_hex` | `expected ';' after declaration` |
 | a **template comparison** | `r15_template_recursive` | `'<=' expects numeric operands` |
@@ -2665,7 +2665,7 @@ powershell -File selfhost/difftest.ps1 -Dir selfhost/corpus/mir/cfg -Kinds all -
 [1/4] building selfhost modules ...
 [2/4] collecting corpus ...
       files: 72
-[3/4] running C++ oracle + Ivy port ...
+[3/4] running C++ oracle + Vyn port ...
 [4/4] comparing (kinds: all) ...
 PASS: identical (filtered) output on 72 files
 ```
@@ -2726,8 +2726,8 @@ temp directory, the seven pp suites share another one, as the brief notes).
   H5.1/H5.2), and this section.
 * **Unchanged**: `src/**` (the oracle was **not** rebuilt - it keeps its
   mtime `2026-10-21 16:41:44` and its size 27031552),
-  `selfhost/mir/mir.ivy`, `selfhost/mir/mir_builder.ivy`,
-  `selfhost/mir/mirdrive.ivy`, `selfhost/parsing/**`, `selfhost/hir/**`
+  `selfhost/mir/mir.vyn`, `selfhost/mir/mir_builder.vyn`,
+  `selfhost/mir/mirdrive.vyn`, `selfhost/parsing/**`, `selfhost/hir/**`
   (the phase-3 changes are still in the tree), the other corpora, the
   `.gitignore`.
 * **No port defect was found in this phase**: every one of the 72 corpus
@@ -2737,7 +2737,7 @@ temp directory, the seven pp suites share another one, as the brief notes).
   phase-3 files plus the two untracked directories `selfhost/mir/` and
   `selfhost/corpus/mir/`.
 * **The build products** (`selfhost/{parsing,hir,mir}/*.obj`,
-  `*.ivm`, `*.exe`) are the ones the harness itself writes (they are covered
+  `*.vym`, `*.exe`) are the ones the harness itself writes (they are covered
   by `.gitignore`).
 * **The opencode session store was never touched**: no file under
   `C:\Users\ASUS\.local\share\opencode\` was read, grepped, listed or
@@ -2778,10 +2778,10 @@ suite is re-run.
 
 | item | value |
 |---|---|
-| repo | `D:\project\Ivy\ivyc` (drive `D:`) |
+| repo | `D:\project\Vyn\ivyc` (drive `D:`) |
 | HEAD | `0cbcd31` (unchanged - **no commit was made**) |
-| working tree | the 8 modified files of the H5.1 work (`PLAN.md`, `selfhost/difftest.ps1`, `selfhost/hir/hir.ivy`, `selfhost/hir/hir_builder.ivy`, `selfhost/hir/hirdrive.ivy`, `selfhost/parsing/ast.ivy`, `selfhost/parsing/astdrive.ivy`, `selfhost/parsing/parser.ivy`) plus the two untracked directories `selfhost/mir/` and `selfhost/corpus/mir/` |
-| oracle | `build\Release\ivy.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
+| working tree | the 8 modified files of the H5.1 work (`PLAN.md`, `selfhost/difftest.ps1`, `selfhost/hir/hir.vyn`, `selfhost/hir/hir_builder.vyn`, `selfhost/hir/hirdrive.vyn`, `selfhost/parsing/ast.vyn`, `selfhost/parsing/astdrive.vyn`, `selfhost/parsing/parser.vyn`) plus the two untracked directories `selfhost/mir/` and `selfhost/corpus/mir/` |
+| oracle | `build\Release\vyn.exe`, 27031552 bytes, mtime **2026-10-21 16:41:44** (NOT rebuilt) |
 | `src/**` | **unchanged** |
 | scratch | `C:\Users\ASUS\AppData\Local\Temp\opencode\h51fix\` |
 
@@ -2820,9 +2820,9 @@ instead of the nested call.  The old comment stated the assumption that only
 holds for position 0.
 
 **The fix - reserve the run BEFORE building the arguments.**  Two helpers
-were added to `MirBuilder` (`selfhost/mir/mir_builder.ivy`):
+were added to `MirBuilder` (`selfhost/mir/mir_builder.vyn`):
 
-```ivy
+```vyn
     // Reserve `n` slots in the args pool and return the index of the first
     // one.  The slots are placeholders (-1) until the caller fills them in
     // with `set_arg`.
@@ -2852,15 +2852,15 @@ were added to `MirBuilder` (`selfhost/mir/mir_builder.ivy`):
     }
 ```
 
-`reserve_args` (`mir_builder.ivy:369`) pushes `n` **placeholder** slots
+`reserve_args` (`mir_builder.vyn:369`) pushes `n` **placeholder** slots
 (`-1`) and returns the index of the first one; `set_arg`
-(`mir_builder.ivy:380`) fills a reserved slot.  The nested call's own run is
+(`mir_builder.vyn:380`) fills a reserved slot.  The nested call's own run is
 reserved **after** the enclosing run (the pool grows at the end), so the
 enclosing run stays contiguous and the nested run lands behind it.
 
-**The change in `ex_call` (`mir_builder.ivy:1334`).**
+**The change in `ex_call` (`mir_builder.vyn:1334`).**
 
-```ivy
+```vyn
         // before (the defect): the arguments are pushed into the shared
         // pool as they are built -> the run breaks at the first nested call
         long argstart = -1;
@@ -2899,7 +2899,7 @@ enclosing run stays contiguous and the nested run lands behind it.
 ```
 
 The `move()` builtin, which reads its argument back from the pool
-(`this.mu.args[argstart]`, `mir_builder.ivy:1372`), keeps working: the slot
+(`this.mu.args[argstart]`, `mir_builder.vyn:1372`), keeps working: the slot
 holds the **built** expression (`set_arg` stores the built index, not the
 HIR index).
 
@@ -2910,8 +2910,8 @@ fixed the same way, so that the defect cannot survive there:
 
 | site | before | after |
 |---|---|---|
-| `ex_initlist` (`mir_builder.ivy:1505`) - the elements of a braced init list | the elements were pushed as they were built | `long elstart = this.reserve_args(an);` (`:1514`) + `this.set_arg(elstart + j, mi);` (`:1525`) |
-| `clone_expr` (`mir_builder.ivy:959`) - the cloned arguments of a compound assignment | the cloned arguments were pushed as they were cloned | `long start = this.reserve_args(an);` (`:1022`) + `this.set_arg(start + j, ci);` (`:1033`) |
+| `ex_initlist` (`mir_builder.vyn:1505`) - the elements of a braced init list | the elements were pushed as they were built | `long elstart = this.reserve_args(an);` (`:1514`) + `this.set_arg(elstart + j, mi);` (`:1525`) |
+| `clone_expr` (`mir_builder.vyn:959`) - the cloned arguments of a compound assignment | the cloned arguments were pushed as they were cloned | `long start = this.reserve_args(an);` (`:1022`) + `this.set_arg(start + j, ci);` (`:1033`) |
 
 `ex_initlist` is currently **unreachable** (the parser rejects the braced
 init lists - gap **G5**) and the compound-assignment LHS clone never carries
@@ -2924,7 +2924,7 @@ branch becomes reachable.
 
 15 probe shapes were written (9 that expose the defect + 6 that must **not**
 regress).  The comparison is **byte for byte** against the oracle's
-`ivy --mir` (a raw byte capture through `cmd /c` redirection, never a
+`vyn --mir` (a raw byte capture through `cmd /c` redirection, never a
 PowerShell text capture) and against the port's `mirdrive`.
 
 | # | the shape | pre-fix | post-fix |
@@ -2953,15 +2953,15 @@ position **0** (shape 1) and the 6 shapes without a nested call (shapes
 invisible at position 0 and that the fix does not change the other shapes.
 
 The pre-fix port used for this measurement was **rebuilt from a copy** of the
-pre-fix `selfhost/mir/mir_builder.ivy` in the scratch directory
+pre-fix `selfhost/mir/mir_builder.vyn` in the scratch directory
 (`h51fix\prefix\`): the three hunks of 13.2 / 13.3 were reverted (the
-push-as-you-build form) and the copy was compiled with `ivy.exe` into a
+push-as-you-build form) and the copy was compiled with `vyn.exe` into a
 separate `mirdrive_prefix.exe`.  The repository's own builder was **not**
 touched to produce it.
 
 ### 13.5 D2 - the `MParam` pool stride was 88, the struct is 80
 
-`selfhost/mir/mir.ivy` documented `sizeof(MParam)` as **88** ("four 8-byte
+`selfhost/mir/mir.vyn` documented `sizeof(MParam)` as **88** ("four 8-byte
 fields plus the 48-byte AType") and the two allocations used `* 88`.  The
 sentence was already self-contradictory: four 8-byte fields plus the
 48-byte `AType` is 32 + 48 = **80**.  The over-allocation was harmless at
@@ -3002,9 +3002,9 @@ real size everywhere.
 
 | what | before | after |
 |---|---|---|
-| `selfhost/mir/mir.ivy:97` | `sizeof(MParam) is 88 bytes` | `sizeof(MParam) is 80 bytes` |
-| `selfhost/mir/mir_builder.ivy:308` (`grow_mparams`) | `__ivy_alloc(ncap * 88)` | `__ivy_alloc(ncap * 80)` |
-| `selfhost/mir/mir_builder.ivy:564` (`setup`) | `__ivy_alloc(npa * 88)` | `__ivy_alloc(npa * 80)` |
+| `selfhost/mir/mir.vyn:97` | `sizeof(MParam) is 88 bytes` | `sizeof(MParam) is 80 bytes` |
+| `selfhost/mir/mir_builder.vyn:308` (`grow_mparams`) | `__vyn_alloc(ncap * 88)` | `__vyn_alloc(ncap * 80)` |
+| `selfhost/mir/mir_builder.vyn:564` (`setup`) | `__vyn_alloc(npa * 88)` | `__vyn_alloc(npa * 80)` |
 | `selfhost/mir/MIR_NOTES.md` (10.2, the sizes) | `sizeof(MParam)` = 88 | `sizeof(MParam)` = 80 + a note with the measurement |
 | `PLAN.md` (the H5.1 note) | "88" | "80" |
 
@@ -3022,16 +3022,16 @@ statement**.
 
 **The fix: one allocation, registered in `strs_`.**  `substr1` was folded
 into `keep_string`, which now allocates the copy itself, NUL-terminates it
-and registers **that** pointer in `strs_` (`mir_builder.ivy:464`):
+and registers **that** pointer in `strs_` (`mir_builder.vyn:464`):
 
-```ivy
+```vyn
     // Copy the first `n` characters of a string into a fresh allocation and
     // remember it, so that it stays valid until `release`.  The copy is
     // NUL-terminated.  The allocation is the one that is registered in
     // `strs_`: there is no second copy and no leak.
     const char* keep_string(const char* s, long n) {
         unsafe {
-            char* p = (char*) __ivy_alloc(n + 1);
+            char* p = (char*) __vyn_alloc(n + 1);
             long i = 0;
             while (i < n) {
                 p[i] = s[i];
@@ -3049,7 +3049,7 @@ and registers **that** pointer in `strs_` (`mir_builder.ivy:464`):
 
 **The lifetime stays correct:** the string that the dump prints is the one
 that `strs_` owns; `release()` frees every entry of `strs_`
-(`mir_builder.ivy:678`), so the strings stay valid from the copy until the
+(`mir_builder.vyn:678`), so the strings stay valid from the copy until the
 dump is finished and are then released - exactly once, and with no second
 allocation.  The two callers (`keep_string` for a diagnostic message and the
 compound-assignment operator) are unchanged.
@@ -3057,14 +3057,14 @@ compound-assignment operator) are unchanged.
 ### 13.7 D4 - the corpus coverage hole (three new fixtures)
 
 The corpus covered the nested call at argument position **0** only
-(`04_call_as_argument.ivy`) - the single position where D1 was invisible.
+(`04_call_as_argument.vyn`) - the single position where D1 was invisible.
 Three fixtures were added to `selfhost/corpus/mir/cfg/`:
 
 | file | the rule it pins |
 |---|---|
-| `04_call_nested_arg_pos1.ivy` | a call with a nested call at argument position **1** (`return add(1, add(2, 3));`) |
-| `04_call_nested_arg_last.ivy` | a call with a nested call at the **last** position of a three-argument call (`return add3(1, 2, add(3, 4));`) |
-| `04_call_nested_arg_two_levels.ivy` | a nested call nested **two levels deep** in a non-first position (`return add(add(1, add(2, 3)), add(4, 5));`) |
+| `04_call_nested_arg_pos1.vyn` | a call with a nested call at argument position **1** (`return add(1, add(2, 3));`) |
+| `04_call_nested_arg_last.vyn` | a call with a nested call at the **last** position of a three-argument call (`return add3(1, 2, add(3, 4));`) |
+| `04_call_nested_arg_two_levels.vyn` | a nested call nested **two levels deep** in a non-first position (`return add(add(1, add(2, 3)), add(4, 5));`) |
 
 **The "bites" evidence.**  The pre-fix port (13.4) was run against the whole
 corpus: the **3 new fixtures FAIL** (they are the only failures) and the 72
@@ -3081,7 +3081,7 @@ inventory of 12.2 and the counts of 12.3 were updated.
 
 ### 13.8 D5 - a drifted citation
 
-`MIR_NOTES.md` cited `selfhost/mir/mir_builder.ivy:1957` for the
+`MIR_NOTES.md` cited `selfhost/mir/mir_builder.vyn:1957` for the
 `this.diag(0, 0, ...)` call of the `nextcase` diagnostic (in 11.5 and in the
 G7 table).  The call was at `:1988` when phase 5 ended; H5.2 (G7) reads the
 statement location at **`:2710-2715`** and calls `diag` at **`:2723`** in the
@@ -3090,8 +3090,8 @@ in the file as it was when the note was written (the file has shifted since -
 the phase-5 edits moved the line).  All citations were corrected.
 
 While the phase-5 edits were made, **9 further drifted citations** into the
-files that this phase touched (`mir_builder.ivy`, `parser.ivy`,
-`hir_builder.ivy`, `hirdrive.ivy`) were found and corrected as well (the
+files that this phase touched (`mir_builder.vyn`, `parser.vyn`,
+`hir_builder.vyn`, `hirdrive.vyn`) were found and corrected as well (the
 phase-3 / phase-4 notes were written against the line numbers of an earlier
 state of the files):
 
@@ -3104,12 +3104,12 @@ state of the files):
 | 11.4 - `push_loop_sw` | `:2277` | `:2288` |
 | 11.4 - `st_nextcase` | `:1918-1963` | `:1944-1989` |
 | 11.4 - the label map of the switch | `:2062-2110` | `:2099-2121` |
-| 11.4 - `push_case` / `set_case_next` | `parser.ivy:2119` / `:2134` | `parser.ivy:2123` / `:2139` |
-| 11.4 - `hc.label = ac.label;` | `hir_builder.ivy:3483` | `hir_builder.ivy:3489` |
-| 11.4 - `build_switch` walks the list | `hir_builder.ivy:3437-3492` | `hir_builder.ivy:3447-3503` |
-| 11.6 - the `nextcase` location | `parser.ivy:2833-2834` | `parser.ivy:2838-2839` |
-| 11.8 - the marker of the driver | `hirdrive.ivy:446` | `hirdrive.ivy:451` |
-| 11.8 - `fmt_double` | `hir_builder.ivy:5135-5138` | `hir_builder.ivy:5142-5146` |
+| 11.4 - `push_case` / `set_case_next` | `parser.vyn:2119` / `:2134` | `parser.vyn:2123` / `:2139` |
+| 11.4 - `hc.label = ac.label;` | `hir_builder.vyn:3483` | `hir_builder.vyn:3489` |
+| 11.4 - `build_switch` walks the list | `hir_builder.vyn:3437-3492` | `hir_builder.vyn:3447-3503` |
+| 11.6 - the `nextcase` location | `parser.vyn:2833-2834` | `parser.vyn:2838-2839` |
+| 11.8 - the marker of the driver | `hirdrive.vyn:446` | `hirdrive.vyn:451` |
+| 11.8 - `fmt_double` | `hir_builder.vyn:5135-5138` | `hir_builder.vyn:5142-5146` |
 
 ### 13.9 D6 - a stale count
 
@@ -3120,8 +3120,8 @@ the two return diagnostics and the three `nextcase` ones).  The number in
 
 ### 13.10 D7 - the latent pool-overflow assumption
 
-`selfhost/parsing/parser.ivy` (`push_case`) and
-`selfhost/hir/hir_builder.ivy` (`push_hcase`) returned the index of a slot
+`selfhost/parsing/parser.vyn` (`push_case`) and
+`selfhost/hir/hir_builder.vyn` (`push_hcase`) returned the index of a slot
 that was **never pushed** when the pool was full, so the `next` link of the
 list could point past the end of the pool.  The capacity bounds are
 provably sufficient (the parser's case pool is `token count + 16` and every
@@ -3129,11 +3129,11 @@ clause needs at least three tokens; the HIR's case pool is the same), so the
 branch is unreachable - but the fix is small and provably safe, so it was
 made:
 
-* `push_case` (`parser.ivy:2123`) and `push_hcase`
-  (`hir_builder.ivy:2105`) return **-1** when the pool is full and do **not**
+* `push_case` (`parser.vyn:2123`) and `push_hcase`
+  (`hir_builder.vyn:2105`) return **-1** when the pool is full and do **not**
   record the clause;
 * the two callers skip the link in that case:
-  `if (ci >= 0) { ... }` (`parser.ivy:3117`, `hir_builder.ivy:3491`).
+  `if (ci >= 0) { ... }` (`parser.vyn:3117`, `hir_builder.vyn:3491`).
 
 ### 13.11 The suite results
 
@@ -3188,14 +3188,14 @@ as before (no regression).
 ### 13.12 The bookkeeping record (phase 5)
 
 * **Changed**:
-  * `selfhost/mir/mir_builder.ivy` - the D1 fix (the three sites of 13.2 /
+  * `selfhost/mir/mir_builder.vyn` - the D1 fix (the three sites of 13.2 /
     13.3 + the two helpers `reserve_args` / `set_arg`), the D2 fix (the two
     allocations `* 88` -> `* 80` + the comment of `grow_mparams`) and the D3
     fix (`substr1` folded into `keep_string`).
-  * `selfhost/mir/mir.ivy` - the D2 size claim (88 -> 80).
-  * `selfhost/parsing/parser.ivy` - the D7 fix (`push_case` returns -1, the
+  * `selfhost/mir/mir.vyn` - the D2 size claim (88 -> 80).
+  * `selfhost/parsing/parser.vyn` - the D7 fix (`push_case` returns -1, the
     caller skips the link).
-  * `selfhost/hir/hir_builder.ivy` - the D7 fix (`push_hcase` returns -1, the
+  * `selfhost/hir/hir_builder.vyn` - the D7 fix (`push_hcase` returns -1, the
     caller skips the link).
   * `selfhost/corpus/mir/cfg/` - the three D4 fixtures.
   * `selfhost/mir/MIR_NOTES.md` - the D2 size claim + the note, the D5
@@ -3206,11 +3206,11 @@ as before (no regression).
 * **Unchanged**: `src/**` (the oracle was **not** rebuilt - it keeps its
   mtime `2026-10-21 16:41:44` and its size 27031552), `selfhost/difftest.ps1`
   (**no** change was needed - the H5.1 invocation was already there),
-  `selfhost/mir/mirdrive.ivy`, the other corpora, the `.gitignore`.
+  `selfhost/mir/mirdrive.vyn`, the other corpora, the `.gitignore`.
 * **No commit** was made.  `git status --porcelain` shows the 8 modified
   files plus the two untracked directories `selfhost/mir/` and
   `selfhost/corpus/mir/`.
-* **The build products** (`selfhost/{parsing,hir,mir}/*.obj`, `*.ivm`) are
+* **The build products** (`selfhost/{parsing,hir,mir}/*.obj`, `*.vym`) are
   the ones the harness itself writes (they are covered by `.gitignore`).
 * **The opencode session store was never touched**: no file under
   `C:\Users\ASUS\.local\share\opencode\` was read, grepped, listed or
@@ -3227,7 +3227,7 @@ as before (no regression).
 `:228-291`; `checkStore` `:298-307`; the move tracker `:190-220`)
 and the G7 location plumbing.  The state is per function:
 
-* `BorrowState` (`mir_builder.ivy:44`, 24 B): `name`, `shared_count`,
+* `BorrowState` (`mir_builder.vyn:44`, 24 B): `name`, `shared_count`,
   `has_mutable`; appended on first use, so the scan of `check_borrow`
   (`:1091`) goes innermost -> outermost and the permanent `&x` entries from
   `ex_unary` end up outermost.
@@ -3258,7 +3258,7 @@ expression's for `ex_ident` (`:1782`) and `ex_unary` (`:1824`).
 (`in_assign_lhs_` around the LHS; `reinitialize` on `=` to a bare ident).
 
 The two `nextcase` fixtures derived from the legacy `q02` / `q15` sources
-use the §7 names `61b_nextcase_in_loop.ivy` / `61c_nextcase_to_default.ivy`.
+use the §7 names `61b_nextcase_in_loop.vyn` / `61c_nextcase_to_default.vyn`.
 The other six legacy fixtures keep their original names.
 
 **Unreachable at MIR.**  `check_store` (message 8) and messages 9-10 cannot
@@ -3266,9 +3266,9 @@ be reached through `--mir`: the HIR builder rejects the same programs first
 (H52_NOTES 9.1).  They are ported for fidelity but have no fixture; the
 corpus pins messages 1-7 and 11 only.
 
-**G7.**  `HStmt` gained `long line; long col;` (`hir.ivy:47-48`); the
-statement pool stride went 120 -> 136 (`hir_builder.ivy:281`), `new_stmt`
-(`:2135-2150`) stores them, and `st_nextcase` (`mir_builder.ivy:2710-2723`)
+**G7.**  `HStmt` gained `long line; long col;` (`hir.vyn:47-48`); the
+statement pool stride went 120 -> 136 (`hir_builder.vyn:281`), `new_stmt`
+(`:2135-2150`) stores them, and `st_nextcase` (`mir_builder.vyn:2710-2723`)
 reports them.  Measured: `sizeof(HStmt) == 136`; the three nextcase
 fixtures report `5:13`, `6:17`, `6:13` (oracle-identical).
 

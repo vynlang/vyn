@@ -1,4 +1,0 @@
-lifetime<$a, $b>
-fn f(const int32& $a x [[ivy::lt(b)]]) -> int32 {
-    return 1;
-}

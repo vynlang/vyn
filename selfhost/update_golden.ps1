@@ -2,7 +2,7 @@
 # a self-hosted compiler, after the C++ oracle was retired (H9.9).
 #
 # This is the post-oracle replacement for freeze_golden.ps1.  Instead of
-# copying oracle behaviour, it runs a built `ivy_selfhost.exe` over an explicit
+# copying oracle behaviour, it runs a built `vyn_selfhost.exe` over an explicit
 # fixture selection and rewrites only those records.  Every other byte in the
 # golden tree is left untouched, so the diff is exactly the behaviour change
 # under review.
@@ -28,9 +28,9 @@
 # update, otherwise check_golden.ps1 would lack records for the other modes.
 #
 # Usage (from the repository root):
-#   powershell -NoProfile -File selfhost/update_golden.ps1 -Driver <stage1>\ivy_selfhost.exe `
-#       -Reason H10.4 -Fixture "h10_C1_*" -IvmDir <std-ivm>
-#   ... -Fixture 245_move_pointer.ivy -Modes llvm,link
+#   powershell -NoProfile -File selfhost/update_golden.ps1 -Driver <stage1>\vyn_selfhost.exe `
+#       -Reason H10.4 -Fixture "h10_C1_*" -VymDir <std-vym>
+#   ... -Fixture 245_move_pointer.vyn -Modes llvm,link
 #   ... -Fixture "*" -Modes c            # re-baseline one section everywhere
 #   ... -DryRun                          # print the diff, write nothing
 #
@@ -44,15 +44,15 @@ param(
     [Alias("Filter")][Parameter(Mandatory=$true)][string]$Fixture,
     [string]$Golden = "selfhost/golden",
     [string]$TempRoot = "",
-    # Runtime object the driver links with.  Defaults to $env:IVYRT_LIB_PATH,
+    # Runtime object the driver links with.  Defaults to $env:VYNRT_LIB_PATH,
     # then `build\rt.obj` (the path the oracle baseline was frozen with).
     [string]$Runtime = "",
-    # Linker whose path is folded to <CLANG>.  Defaults to $env:IVY_LINKER,
+    # Linker whose path is folded to <CLANG>.  Defaults to $env:VYN_LINKER,
     # then the first `clang++` on PATH.
     [string]$Linker = "",
-    # Directory holding the prebuilt `.ivm` interfaces the corpus imports
+    # Directory holding the prebuilt `.vym` interfaces the corpus imports
     # (`math`, `unique_ptr`, `vector`); appended to the fixture's own `-I`.
-    [string]$IvmDir = "",
+    [string]$VymDir = "",
     [int]$TimeoutSec = 120,
     [string]$Modes = "lex,tokens,ast,hir,mir,llvm,c,o,run,link",
     # How many added/changed keys to list per file.
@@ -106,7 +106,7 @@ $corpusSet = @{}
 foreach ($rel in $corpus) { $corpusSet[$rel] = $true }
 
 $corpusRoot = Join-Path $repo "selfhost\corpus"
-$onDisk = @(Get-ChildItem -LiteralPath $corpusRoot -Recurse -Filter *.ivy -File |
+$onDisk = @(Get-ChildItem -LiteralPath $corpusRoot -Recurse -Filter *.vyn -File |
             ForEach-Object { $_.FullName.Substring($repo.Length + 1).Replace('\', '/') })
 $onDiskSet = @{}
 foreach ($rel in $onDisk) { $onDiskSet[$rel] = $true }
@@ -138,13 +138,13 @@ $script:Latin1 = [System.Text.Encoding]::GetEncoding(28591)
 
 $defaultRt = Join-Path $repo "build\rt.obj"
 $rtUsed = $Runtime
-if (-not $rtUsed) { $rtUsed = $env:IVYRT_LIB_PATH }
+if (-not $rtUsed) { $rtUsed = $env:VYNRT_LIB_PATH }
 if (-not $rtUsed -and (Test-Path -LiteralPath $defaultRt)) { $rtUsed = $defaultRt }
-if ($rtUsed) { $env:IVYRT_LIB_PATH = $rtUsed }
+if ($rtUsed) { $env:VYNRT_LIB_PATH = $rtUsed }
 
 $script:RtPaths = @(
-    (Join-Path $repo "build\Release\ivyrt.lib"),
-    ((Join-Path $repo "build\Release\ivyrt.lib") -replace '\\', '/'),
+    (Join-Path $repo "build\Release\vynrt.lib"),
+    ((Join-Path $repo "build\Release\vynrt.lib") -replace '\\', '/'),
     (Join-Path $repo "build\rt.obj"),
     ((Join-Path $repo "build\rt.obj") -replace '\\', '/')
 )
@@ -154,7 +154,7 @@ if ($rtUsed) {
 }
 
 $linkerPath = $Linker
-if (-not $linkerPath) { $linkerPath = $env:IVY_LINKER }
+if (-not $linkerPath) { $linkerPath = $env:VYN_LINKER }
 if (-not $linkerPath) {
     $cmd = Get-Command "clang++" -CommandType Application -ErrorAction SilentlyContinue |
            Select-Object -First 1
@@ -260,7 +260,7 @@ function Get-FixtureDir([string]$rel) {
 function Get-ModeArgs([string]$mode, [string]$rel, [string]$objPath, [string]$outFile) {
     $dir = Get-FixtureDir $rel
     $inc = @("-I", $dir)
-    if ($IvmDir -ne "") { $inc += @("-I", $IvmDir) }
+    if ($VymDir -ne "") { $inc += @("-I", $VymDir) }
     switch ($mode) {
         "lex"    { return @("--lex", $rel) + $inc }
         "tokens" { return @("--tokens", $rel) + $inc }
@@ -288,7 +288,7 @@ $env:TMP = $work
 Write-Output ("run directory: " + $work)
 $capture = Join-Path $work "capture.txt"
 $objPath = Join-Path $work "out.obj"
-$ivmPath = Join-Path $work "out.ivm"
+$vymPath = Join-Path $work "out.vym"
 $preprocPath = Join-Path $work "out.i"
 
 # --- record bookkeeping --------------------------------------------------------
@@ -498,18 +498,18 @@ foreach ($mode in $dumpModes) {
     }
 }
 
-# --- 2. -c: merged output + object/.ivm hashes ---------------------------------
+# --- 2. -c: merged output + object/.vym hashes ---------------------------------
 if ($modeSet.ContainsKey("c")) {
     Write-Output ("[c] -c over " + $selected.Count + " fixtures ...")
     $n = 0
     foreach ($rel in $selected) {
-        Remove-Item -LiteralPath $objPath, $ivmPath -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $objPath, $vymPath -ErrorAction SilentlyContinue
         $code = Invoke-Merged $driverPath (Get-ModeArgs "c" $rel $objPath "") $capture
         if ($code -lt 0) { Fail ("driver crashed (" + $code + ") on " + $rel + " -c") }
         $data = Normalize-Paths (Read-Bytes $capture) $work
         Set-Record "compile/c.txt" $rel $code $data
         Set-Tsv "compile/objects.tsv" $rel ($rel + "`t" + (Get-Sha $objPath) + "`t" + (Get-Size $objPath) +
-            "`t" + (Get-Sha $ivmPath) + "`t" + (Get-Size $ivmPath))
+            "`t" + (Get-Sha $vymPath) + "`t" + (Get-Size $vymPath))
         $n++
         if (($n % 200) -eq 0) { Write-Output ("       " + $n + " / " + $selected.Count) }
     }

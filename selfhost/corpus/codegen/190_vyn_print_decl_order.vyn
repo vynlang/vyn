@@ -1,0 +1,9 @@
+// The eight vyn_print_* declares are emitted alongside extern "C"
+// declarations when any vyn:: builtin is used.
+#pragma vyn cnumber
+extern "C" int puts(const char* s);
+int32 main() {
+    puts("x");
+    vyn::print_int(1);
+    return 0;
+}

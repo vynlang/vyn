@@ -1,0 +1,24 @@
+// E2 test: [[vyn::unsafe]] attribute is removed
+// This test verifies that [[vyn::unsafe]] now reports an error
+// directing the user to use `unsafe { }` keyword instead.
+//
+// EXPECT: compile failure with error message containing "removed"
+// and "unsafe { }"
+
+#pragma vyn cnumber
+
+extern "C" {
+    int printf(const char* fmt, ...);
+}
+
+int main() {
+    int x = 42;
+
+    // E2: This should fail to compile
+    [[vyn::unsafe]] {
+        int* p = &x;
+        printf("should not reach here: %d\n", *p);
+    }
+
+    return 0;
+}

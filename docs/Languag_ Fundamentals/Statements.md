@@ -1,6 +1,6 @@
 # 🔄 Statements
 
-Statements in Ivy control the flow of execution, create bindings, and manage scopes. Ivy supports selection statements, iteration loops, jump statements, structured bindings, and safety blocks.
+Statements in Vyn control the flow of execution, create bindings, and manage scopes. Vyn supports selection statements, iteration loops, jump statements, structured bindings, and safety blocks.
 
 ---
 
@@ -9,7 +9,7 @@ Statements in Ivy control the flow of execution, create bindings, and manage sco
 #### `if` / `else if` / `else`
 Executes code blocks based on boolean conditions.
 
-```ivy
+```vyn
 if (condition) {
     // Statement
 } else if (anotherCondition) {
@@ -22,7 +22,7 @@ if (condition) {
 #### `if constexpr`
 Evaluates condition at compile-time and discards unselected branches.
 
-```ivy
+```vyn
 if constexpr (sizeof(int32) == 4) {
     // Evaluated and compiled only if true
 }
@@ -32,11 +32,11 @@ if constexpr (sizeof(int32) == 4) {
 Branches execution based on integral/enum constant values.
 
 > **Strict Fallthrough Rule:**  
-> Ivy **disallows implicit fallthrough**. The compiler emits an error if a non-empty `case` branch does not explicitly terminate with `break`, `return`, `continue`, or `nextcase`.
+> Vyn **disallows implicit fallthrough**. The compiler emits an error if a non-empty `case` branch does not explicitly terminate with `break`, `return`, `continue`, or `nextcase`.
 
 ##### Standard `switch` Example:
 
-```ivy
+```vyn
 switch (value) {
     case 1: {
         io::print("One");
@@ -55,12 +55,12 @@ switch (value) {
 
 ##### Explicit Fallthrough with `nextcase`
 
-Ivy supports `nextcase` for explicit, safe case jumping:
+Vyn supports `nextcase` for explicit, safe case jumping:
 
 1. **Unlabeled `nextcase;`**: Jumps directly to the next case branch.
 2. **Labeled `nextcase <label>;`**: Jumps to a specific target case branch.
 
-```ivy
+```vyn
 // Unlabeled nextcase: jumps to the next case
 switch (i) {
     case 1:
@@ -109,7 +109,7 @@ To guarantee memory safety and zero resource leaks, `nextcase` adheres to strict
 #### `for` Loop
 Standard 3-clause loop for counted iteration.
 
-```ivy
+```vyn
 for (int32 i = 0; i < 10; ++i) {
     io::print(i);
 }
@@ -118,7 +118,7 @@ for (int32 i = 0; i < 10; ++i) {
 #### Range-based `for` Loop
 Iterates over arrays or iterable collections.
 
-```ivy
+```vyn
 int32 numbers[5] = {1, 2, 3, 4, 5};
 
 for (int32 x : numbers) {
@@ -134,7 +134,7 @@ for (int32& x : numbers) {
 #### `while` Loop
 Repeats as long as condition evaluates to `true`.
 
-```ivy
+```vyn
 int32 count = 5;
 while (count > 0) {
     --count;
@@ -144,7 +144,7 @@ while (count > 0) {
 #### `do-while` Loop
 Executes body once before testing condition.
 
-```ivy
+```vyn
 int32 count = 0;
 do {
     ++count;
@@ -163,7 +163,7 @@ do {
 | `nextcase;` / `nextcase <target>;` | Jumps to the next case branch or labeled case in a `switch` statement. |
 
 
-```ivy
+```vyn
 for (int32 i = 0; i < 10; ++i) {
     if (i == 3) continue;
     if (i == 8) break;
@@ -177,7 +177,7 @@ for (int32 i = 0; i < 10; ++i) {
 
 Deconstructs tuples, arrays, or structs into individual local variables.
 
-```ivy
+```vyn
 auto [x, y] = getPoint();
 ```
 

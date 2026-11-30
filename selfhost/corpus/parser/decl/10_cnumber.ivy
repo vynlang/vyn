@@ -1,2 +1,0 @@
-#pragma ivy cnumber
-int f(int x);

@@ -1,0 +1,11 @@
+// An enum argument to vyn::println uses the int suffix and the underlying
+// integer type.
+enum Color { Red, Green, Blue };
+enum Small : uint8 { A, B };
+int32 main() {
+    Color c = Blue;
+    Small s = B;
+    vyn::println(c);
+    vyn::print(s);
+    return 0;
+}

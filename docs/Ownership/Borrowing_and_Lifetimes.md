@@ -1,6 +1,6 @@
 # 🔍 Borrowing & Lifetimes
 
-Borrowing allows referencing data without transferring ownership. Ivy enforces the **Aliasing XOR Mutability** rule at compile-time to eliminate data races and dangling pointer bugs.
+Borrowing allows referencing data without transferring ownership. Vyn enforces the **Aliasing XOR Mutability** rule at compile-time to eliminate data races and dangling pointer bugs.
 
 ---
 
@@ -9,7 +9,7 @@ Borrowing allows referencing data without transferring ownership. Ivy enforces t
 #### Immutable Borrow (`const T&`)
 Multiple immutable references can coexist simultaneously for read-only access:
 
-```ivy
+```vyn
 int32 a = 42;
 const int32& r1 = a; // Immutable borrow
 const int32& r2 = a; // Multiple immutable borrows allowed
@@ -20,7 +20,7 @@ const int32& r2 = a; // Multiple immutable borrows allowed
 #### Mutable Borrow (`T&`)
 Only **one** active mutable reference is permitted at any given time:
 
-```ivy
+```vyn
 int32 a = 42;
 int32& r = a;        // Mutable borrow
 
@@ -40,13 +40,13 @@ int32& r = a;        // Mutable borrow
 └─────────────────────────────────────────────────────────┘
 ```
 
-The Ivy Borrow Checker analyzes reference usage to ensure references never outlive the data they point to and that mutable references maintain exclusive access.
+The Vyn Borrow Checker analyzes reference usage to ensure references never outlive the data they point to and that mutable references maintain exclusive access.
 
 ---
 
 ### 3. Lifetime Syntax (`lifetime<...>`)
 
-Ivy uses native generic lifetime parameters declared with `lifetime<$...>` to express reference lifetimes across function boundaries.
+Vyn uses native generic lifetime parameters declared with `lifetime<$...>` to express reference lifetimes across function boundaries.
 
 #### Syntax Rules:
 1. **Lifetime Variables:** Prefixed with `$` (e.g., `$a`, `$b`).
@@ -57,7 +57,7 @@ Ivy uses native generic lifetime parameters declared with `lifetime<$...>` to ex
 
 #### Function Lifetimes Example:
 
-```ivy
+```vyn
 lifetime<$a, $b>
 const int32& $a foo(
     const int32& $a x,
@@ -70,7 +70,7 @@ const int32& $a foo(
 
 #### Lifetime with Templates:
 
-```ivy
+```vyn
 lifetime<$a>
 template<typename T>
 const T& $a selectValue(const T& $a x, const T& $a y) {

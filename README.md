@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🌿 Ivy Programming Language
+# 🌿 Vyn Programming Language
 
 **A C++ successor with Rust-style memory safety — familiar syntax, native ABI compatibility, and zero-cost performance.**
 
@@ -8,22 +8,22 @@
 
 ---
 
-## What is Ivy?
+## What is Vyn?
 
-Ivy is a modern systems programming language built on the syntax, features, ABI
+Vyn is a modern systems programming language built on the syntax, features, ABI
 and libraries of C++. It is a successor to C++ in the spirit of Carbon: it keeps
 the language developers already know instead of asking them to start over.
-Around 80–90% of Ivy syntax is taken directly from C++.
+Around 80–90% of Vyn syntax is taken directly from C++.
 
-If C3 is a modern C, Ivy is a modern C++.
+If C3 is a modern C, Vyn is a modern C++.
 
-**Why Ivy?**
+**Why Vyn?**
 
-- **Memory safety on a C++ foundation.** Ivy applies Rust-style ownership,
+- **Memory safety on a C++ foundation.** Vyn applies Rust-style ownership,
   borrowing and lifetime checking to C++ semantics — no garbage collector and no
   runtime overhead.
-- **Zero-FFI C++ interoperability.** Unlike Rust or Zig, Ivy shares the native
-  C++ ABI (Itanium C++ ABI on Unix-like systems, MSVC ABI on Windows), so Ivy
+- **Zero-FFI C++ interoperability.** Unlike Rust or Zig, Vyn shares the native
+  C++ ABI (Itanium C++ ABI on Unix-like systems, MSVC ABI on Windows), so Vyn
   and C++ code call each other directly, without bindings or glue layers.
 - **A familiar language.** Declarations, expressions, operators and much of the
   standard vocabulary come straight from C++, so existing C++ developers are
@@ -33,15 +33,23 @@ If C3 is a modern C, Ivy is a modern C++.
 
 ## History
 
-Ivy began as a safe subset of C++. Strict C++ backwards compatibility soon
+Vyn began as a safe subset of C++. Strict C++ backwards compatibility soon
 became the limiting factor: ISO/IEEE standardization constraints blocked syntax
-modernizations and deeper compile-time safety guarantees. Ivy therefore grew
+modernizations and deeper compile-time safety guarantees. Vyn therefore grew
 into an independent language, keeping C++'s ergonomics, ABI and library model
 while defining its own specification.
 
 The compiler became fully self-hosted on 22 November 2026: the C++
-implementation was retired and `ivy` now builds itself (see
+implementation was retired and `vyn` now builds itself (see
 [Self-Hosted Compiler](#self-hosted-compiler-22-november-2026)).
+
+On 29 November 2026 the language was renamed **Vyn** and the project moved to
+[vynlang/vyn](https://github.com/vynlang/vyn).  The rename also unified the
+toolchain: one `vyn` binary is both the package manager and the compiler (the
+package/build commands are subcommands of `vyn`, not a second executable), and
+the file extensions became `.vyn` for sources and `.vym` for module interfaces.
+Pre-rename `.ivy` sources and `.ivm` interfaces are still accepted while old
+trees are in circulation.
 
 ---
 
@@ -49,7 +57,7 @@ implementation was retired and `ivy` now builds itself (see
 
 - **Native Lifetime Annotations:** Express reference validity cleanly without awkward attribute wrappers.
 
-```ivy
+```vyn
 lifetime<$a, $b>
 const int32& $a foo(
     const int32& $a x,
@@ -67,10 +75,10 @@ const int32& $a foo(
 
 ## Modern Compiler Pipeline
 
-The `ivy` compiler architecture draws strong architectural inspiration from modern compilers (such as rustc):
+The `vyn` compiler architecture draws strong architectural inspiration from modern compilers (such as rustc):
 
 ```
-Source (.ivy) ──► Lexer ──► Preprocessor ──► Parser ──► AST ──► HIR ──► MIR ──► LLVM IR ──► Native Binary
+Source (.vyn) ──► Lexer ──► Preprocessor ──► Parser ──► AST ──► HIR ──► MIR ──► LLVM IR ──► Native Binary
 ```
 
 - **HIR (High-level IR):** Performs rigorous type inference, template instantiation, and semantic validation.
@@ -79,11 +87,11 @@ Source (.ivy) ──► Lexer ──► Preprocessor ──► Parser ──► 
 
 ---
 
-## IvyInterpret
+## VynInterpret
 
-Unlike the restricted `constexpr` mechanisms in standard C++, Ivy features **IvyInterpret**—a built-in, MIR-level tree-walking interpreter embedded directly within `ivy`.
+Unlike the restricted `constexpr` mechanisms in standard C++, Vyn features **VynInterpret**—a built-in, MIR-level tree-walking interpreter embedded directly within `vyn`.
 
-- Executes MIR in memory with zero backend compilation overhead (`ivy --run <file.ivy>`).
+- Executes MIR in memory with zero backend compilation overhead (`vyn --run <file.vyn>`).
 - Enables advanced compile-time evaluation: pure code paths and side-effect-free calculations can run during compilation to embed direct values into output binaries.
 - Guarantees full memory safety validation before execution.
 
@@ -91,12 +99,12 @@ Unlike the restricted `constexpr` mechanisms in standard C++, Ivy features **Ivy
 
 ## Self-Hosted Compiler (22 November 2026)
 
-On **22 November 2026** Ivy reached full self-hosting: the `ivy` compiler is
-written in Ivy and builds itself. The C++ implementation that hosted the
+On **22 November 2026** Vyn reached full self-hosting: the `vyn` compiler is
+written in Vyn and builds itself. The C++ implementation that hosted the
 language until then has been retired from the repository; it remains in git
 history at tag `0.5-baseline` together with its parity harnesses.
 
-- **Bootstrap chain:** checked-in seed (`selfhost/bootstrap/ivy-stage0.exe`) →
+- **Bootstrap chain:** checked-in seed (`selfhost/bootstrap/vyn-stage0.exe`) →
   stage 1 → stage 2, with byte-identical objects, module interfaces and
   executables (`selfhost/build.ps1`).
 - **Gates:** `selfhost/build.ps1 -SelfLink -Golden` (F2 + self-link + 1114-fixture
@@ -110,7 +118,7 @@ history at tag `0.5-baseline` together with its parity harnesses.
 
 Requirements: Windows x64, PowerShell, and LLVM 21.1.6 (`clang++` on `PATH`, or
 `LLVM_ROOT` pointing at the toolchain). The runtime object is built from
-`std/rt.ivy` by the build script.
+`std/rt.vyn` by the build script.
 
 ```powershell
 # Build and verify the compiler with itself (no oracle, no CMake).
@@ -121,7 +129,7 @@ pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden
 
 ## Status & Documentation
 
-Ivy is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
+Vyn is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
 
 - **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`).
 - **Official Documentation:** Explore language fundamentals, syntax, and memory safety rules in [`docs/`](docs/).
@@ -131,4 +139,4 @@ Ivy is actively establishing its independent language specifications and foundat
 
 ## License
 
-Ivy is distributed under the [Apache License 2.0](LICENSE).
+Vyn is distributed under the [Apache License 2.0](LICENSE).

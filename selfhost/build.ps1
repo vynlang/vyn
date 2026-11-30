@@ -1,14 +1,14 @@
 # selfhost/build.ps1 - H9.5: bootstrap and F2 without the C++ oracle.
 #
 # Same chain as `selfhost/app/bootstrap_smoke.ps1`, but stage 0 is the
-# self-hosted seed `selfhost/bootstrap/ivy-stage0.exe`.  Nothing here needs a
+# self-hosted seed `selfhost/bootstrap/vyn-stage0.exe`.  Nothing here needs a
 # C++ compiler, CMake or the retired oracle:
 #
 #   stage 0 (seed)  ->  stage 1  (F2: stage 1 and stage 2 agree)
 #                   ->  stage 2
 #
-# F2 holds when every stage 2 object and `.ivm` is byte-identical to stage 1's,
-# the runtime object stage 1 builds from `std/rt.ivy` is byte-identical to the
+# F2 holds when every stage 2 object and `.vym` is byte-identical to stage 1's,
+# the runtime object stage 1 builds from `std/rt.vyn` is byte-identical to the
 # one stage 0 built, and the stage 2 executable is byte-identical to stage 1's.
 # The two stages are linked by the harness (clang + the LLVM libraries +
 # `rt.obj`) with `-Wl,/Brepro`, exactly like `bootstrap_smoke.ps1`; `-SelfLink`
@@ -16,22 +16,22 @@
 #
 # `-Golden` then prebuilds the three std module interfaces the corpus imports
 # (`math`, `unique_ptr`, `vector`) with stage 1, and runs
-# `selfhost/check_golden.ps1 -Driver <stage 1> -IvmDir <that dir>`, the
+# `selfhost/check_golden.ps1 -Driver <stage 1> -VymDir <that dir>`, the
 # oracle-free parity gate over the frozen baseline in `selfhost/golden/`.
 #
 # H9.7: the driver gets a generated `buildinfo` module before compilation, so
-# `ivy --version` reports `0.5.0 (<short git hash>)`.  Pass -GitHash when the
+# `vyn --version` reports `0.5.0 (<short git hash>)`.  Pass -GitHash when the
 # sources are not in a git checkout (e.g. a source archive); -Version overrides
 # the semantic version.  `selfhost/check_repro.ps1` relies on both.
 #
-# Nothing is written into the repository: every object, `.ivm`, executable and
+# Nothing is written into the repository: every object, `.vym`, executable and
 # scratch file lives in a per-run directory under -TempRoot (or the platform
 # temp dir), which is also the children's TEMP/TMP.
 #
 # Usage (from the repository root, with LLVM installed):
 #   powershell -NoProfile -File selfhost/build.ps1 -Golden
 #   powershell -NoProfile -File selfhost/build.ps1 -TempRoot C:\scratch\h95 -SelfLink -Golden
-#   powershell -NoProfile -File selfhost/build.ps1 -Stage0 C:\elsewhere\ivy.exe
+#   powershell -NoProfile -File selfhost/build.ps1 -Stage0 C:\elsewhere\vyn.exe
 #
 # -LlvmRoot selects the LLVM installation; without it the script uses
 # $env:LLVM_ROOT, then D:\Cpp\Clang, then `llvm-config` on PATH.
@@ -46,8 +46,8 @@ param(
     [string]$LlvmRoot = "",
     [string]$Stage0 = "",
     [string]$Stage1File = "",
-    # Version stamp baked into the driver by `ivy --version` (H9.7).  The git
-    # hash defaults to the checkout's HEAD; the generated `buildinfo.ivy` only
+    # Version stamp baked into the driver by `vyn --version` (H9.7).  The git
+    # hash defaults to the checkout's HEAD; the generated `buildinfo.vyn` only
     # accepts a hex hash, anything else falls back to `unknown`.
     [string]$Version = "0.5.0",
     [string]$GitHash = "",
@@ -65,11 +65,11 @@ function Fail([string]$msg) {
 
 $repo = Split-Path $PSScriptRoot -Parent
 
-# --- stage 0: the pinned Ivy-built seed ---------------------------------------
+# --- stage 0: the pinned Vyn-built seed ---------------------------------------
 # The seed was produced by `bootstrap_smoke.ps1 -SelfLink` (see
 # `bootstrap/README.md`); the hash makes a corrupted or swapped binary obvious
 # before it gets a chance to emit objects.
-$defaultSeed = Join-Path $PSScriptRoot "bootstrap\ivy-stage0.exe"
+$defaultSeed = Join-Path $PSScriptRoot "bootstrap\vyn-stage0.exe"
 $seedFile = $defaultSeed
 if ($Stage0 -ne "") { $seedFile = $Stage0 }
 if (-not (Test-Path -LiteralPath $seedFile)) { Fail ("stage 0 not found: " + $seedFile) }
@@ -79,7 +79,7 @@ if ($SkipHashCheck) {
 } elseif ($Stage0 -ne "") {
     Write-Output "      seed hash: not checked (custom -Stage0)"
 } else {
-    $shaLine = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "bootstrap\ivy-stage0.sha256") -Raw).Trim()
+    $shaLine = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "bootstrap\vyn-stage0.sha256") -Raw).Trim()
     $want = ($shaLine -split '\s+')[0]
     $have = (Get-FileHash -LiteralPath $seedFile -Algorithm SHA256).Hash
     if ($want -ne $have) {
@@ -118,10 +118,10 @@ if (-not (Test-LlvmRoot $LlvmRoot)) {
 }
 # Export it: the driver's `find_linker()` (`where clang++`) and the `--self-link`
 # library collection both run in child processes, and CI relies on this being
-# the authoritative installation.  `IVY_LINKER` (when set) pins the driver to
+# the authoritative installation.  `VYN_LINKER` (when set) pins the driver to
 # the same clang++ the harness links with.
 $env:LLVM_ROOT = $LlvmRoot
-if (-not $env:IVY_LINKER) { $env:IVY_LINKER = $clang }
+if (-not $env:VYN_LINKER) { $env:VYN_LINKER = $clang }
 
 $clang = Join-Path $LlvmRoot "bin\clang.exe"
 $llvmConfig = Join-Path $LlvmRoot "bin\llvm-config.exe"
@@ -141,7 +141,7 @@ Write-Output ("run directory: " + $runDir)
 
 # --- version stamp (H9.7) -----------------------------------------------------
 # Generate the `buildinfo` module here so the stages report the commit they
-# were built from.  It is written next to the sources' `.ivm` outputs and
+# were built from.  It is written next to the sources' `.vym` outputs and
 # compiled first; nothing is added to the repository.  A source archive (no
 # `.git`) gets `unknown` unless the caller passes -GitHash, which is what
 # `check_repro.ps1` does so both comparison trees carry the same stamp.
@@ -154,9 +154,9 @@ if ($GitHash -eq "") {
 }
 if ($GitHash -notmatch '^[0-9a-fA-F]{7,40}$') { $GitHash = "unknown" }
 if ($Version -notmatch '^[0-9A-Za-z.+-]+$') { Fail ("bad -Version: " + $Version) }
-$buildInfoSrc = Join-Path $runDir "buildinfo.ivy"
+$buildInfoSrc = Join-Path $runDir "buildinfo.vyn"
 $buildInfoText = @"
-#pragma ivy cnumber
+#pragma vyn cnumber
 export module buildinfo;
 
 export struct BuildInfo {
@@ -222,21 +222,21 @@ function Test-BytesEqual([string]$a, [string]$b) {
 
 # --- the compiler's own sources ------------------------------------------------
 
-# H9.1: the Ivy runtime (std/rt.ivy -> rt.obj) is built by stage 0 and linked
+# H9.1: the Vyn runtime (std/rt.vyn -> rt.obj) is built by stage 0 and linked
 # into both stages; the stage 1 driver also uses it for `-o` through
-# IVYRT_LIB_PATH, set right below.
-$ivyrt = Join-Path $runDir "rt.obj"
+# VYNRT_LIB_PATH, set right below.
+$vynrt = Join-Path $runDir "rt.obj"
 $rtOut = Join-Path $runDir "build_rt.out"
 $rtErr = Join-Path $runDir "build_rt.err"
-$rtArgs = @("-c", (Join-Path $repo "std\rt.ivy"),
-            "-I", (Join-Path $repo "std"), "-o", $ivyrt)
+$rtArgs = @("-c", (Join-Path $repo "std\rt.vyn"),
+            "-I", (Join-Path $repo "std"), "-o", $vynrt)
 $rtCode = Invoke-Separate $seedFile $rtArgs $rtOut $rtErr
-if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $ivyrt)) {
+if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $vynrt)) {
     Fail ("runtime build failed (exit " + $rtCode + "); see " + $rtErr)
 }
 # Forward slashes: this is the form the oracle baked in, so the linker command
-# line and the frozen `.ivm` hashes match verbatim.
-$env:IVYRT_LIB_PATH = ($ivyrt -replace '\\', '/')
+# line and the frozen `.vym` hashes match verbatim.
+$env:VYNRT_LIB_PATH = ($vynrt -replace '\\', '/')
 
 $moduleDirs = @("selfhost\common", "selfhost\parsing", "selfhost\hir", "selfhost\mir",
                 "selfhost\codegen", "selfhost\app", "std")
@@ -261,19 +261,19 @@ $modules = @(
     @("selfhost\codegen", "codegen"),
     @("selfhost\app", "pipeline")
 )
-$mainSrc = Join-Path $repo "selfhost\app\main.ivy"
+$mainSrc = Join-Path $repo "selfhost\app\main.vyn"
 
 # H9.4: the order in which the module objects are handed to the linker.  It
-# mirrors the `import` statements of `main.ivy` (which is also the order
+# mirrors the `import` statements of `main.vyn` (which is also the order
 # `--self-link` walks `cg.import_count()`), because the MSVC/lld layout of the
 # PE depends on the input order.  `$modules` stays the *build* order: `io` is
-# built first so every other module can read `io.ivm`.
+# built first so every other module can read `io.vym`.
 $linkOrder = @("diagnostic", "token", "lexer", "preprocessor", "ast", "parser",
                "module_io", "imports", "cli", "hir", "hir_builder", "mir",
                "mir_builder", "interpreter", "pipeline", "emitter", "codegen",
                "io", "buildinfo")
 
-# Include path: the run directory first (the `.ivm` files written there), then
+# Include path: the run directory first (the `.vym` files written there), then
 # the source directories.
 function Include-Args([string]$outDir) {
     $a = @("-I", $outDir)
@@ -317,12 +317,12 @@ foreach ($n in @((& $llvmConfig --system-libs) -split '\s+' | Where-Object { $_ 
     }
 }
 
-# Link `$outDir`'s objects into `$outDir\ivy_selfhost.exe`.
+# Link `$outDir`'s objects into `$outDir\vyn_selfhost.exe`.
 function Link-Stage([string]$outDir) {
     $objs = @((Join-Path $outDir "main.obj"))
     foreach ($name in $linkOrder) { $objs += (Join-Path $outDir ($name + ".obj")) }
-    $exe = Join-Path $outDir "ivy_selfhost.exe"
-    $largs = $objs + @($ivyrt) + $llvmLibs + $systemArgs + @("-Wl,/Brepro", "-o", $exe)
+    $exe = Join-Path $outDir "vyn_selfhost.exe"
+    $largs = $objs + @($vynrt) + $llvmLibs + $systemArgs + @("-Wl,/Brepro", "-o", $exe)
     $code = Invoke-Separate $clang $largs (Join-Path $outDir "link.out") (Join-Path $outDir "link.err")
     if ($code -ne 0) {
         # The linker reports unresolved symbols on stdout, so show both sides
@@ -341,15 +341,15 @@ function Link-Stage([string]$outDir) {
     return $exe
 }
 
-# Compile every module + main.ivy with `$compiler` into `$outDir`.
+# Compile every module + main.vyn with `$compiler` into `$outDir`.
 function Build-Stage([string]$compiler, [string]$outDir) {
     $inc = Include-Args $outDir
     foreach ($m in $modules) {
         $name = $m[1]
         if ([System.IO.Path]::IsPathRooted($m[0])) {
-            $src = Join-Path $m[0] ($name + ".ivy")
+            $src = Join-Path $m[0] ($name + ".vyn")
         } else {
-            $src = Join-Path $repo (Join-Path $m[0] ($name + ".ivy"))
+            $src = Join-Path $repo (Join-Path $m[0] ($name + ".vyn"))
         }
         $obj = Join-Path $outDir ($name + ".obj")
         $code = Invoke-Separate $compiler (@($src) + $inc + @("-c", "-o", $obj)) `
@@ -385,7 +385,7 @@ $stage1Exe = Link-Stage $stage1
 Write-Output ("      " + $stage1Exe)
 
 # H9.7: the rebuilt compiler must carry the stamp `build.ps1` generated.
-$verWant = "ivy " + $Version + " (" + $GitHash + ")"
+$verWant = "vyn " + $Version + " (" + $GitHash + ")"
 $verCode = Invoke-Separate $stage1Exe @("--version") `
            (Join-Path $stage1 "version.out") (Join-Path $stage1 "version.err")
 $verHave = ""
@@ -419,20 +419,20 @@ foreach ($name in $names) {
     $same = Test-BytesEqual $a $b
     Write-Output ("      OBJ " + $name.PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
     if (-not $same) { $fail++ }
-    $ai = Join-Path $stage1 ($name + ".ivm")
-    $bi = Join-Path $stage2 ($name + ".ivm")
+    $ai = Join-Path $stage1 ($name + ".vym")
+    $bi = Join-Path $stage2 ($name + ".vym")
     if ((Test-Path -LiteralPath $ai) -and (Test-Path -LiteralPath $bi)) {
         $same = Test-BytesEqual $ai $bi
-        Write-Output ("      IVM " + $name.PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
+        Write-Output ("      VYM " + $name.PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
         if (-not $same) { $fail++ }
     }
 }
 if ($fail -ne 0) { Fail "stage 1 and stage 2 disagree" }
 
-# --- 2b. the runtime object, rebuilt by the Ivy compiler ----------------------
+# --- 2b. the runtime object, rebuilt by the Vyn compiler ----------------------
 $rtSelf = Join-Path $stage2 "rt.obj"
 $rtCode = Invoke-Separate $stage1Exe `
-              (@((Join-Path $repo "std\rt.ivy"), "-I", (Join-Path $repo "std"),
+              (@((Join-Path $repo "std\rt.vyn"), "-I", (Join-Path $repo "std"),
                  "-c", "-o", $rtSelf)) `
               (Join-Path $stage2 "b_rt.out") (Join-Path $stage2 "b_rt.err")
 if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $rtSelf)) {
@@ -440,7 +440,7 @@ if ($rtCode -ne 0 -or -not (Test-Path -LiteralPath $rtSelf)) {
     Get-Content (Join-Path $stage2 "b_rt.err") | Select-Object -First 10
     exit 1
 }
-$same = Test-BytesEqual $rtSelf $ivyrt
+$same = Test-BytesEqual $rtSelf $vynrt
 Write-Output ("      RT  " + "rt.obj".PadRight(14) + $(if ($same) { "identical" } else { "DIFFERENT" }))
 if (-not $same) { Fail "stage 1 rt.obj differs from the stage 0 rt.obj" }
 
@@ -459,7 +459,7 @@ Write-Output ("      SIZE " + "stage1/2".PadRight(14) + (Get-Item -LiteralPath $
 if ($SelfLink) {
     $step++
     Write-Output ("[" + $step + "/" + $total + "] stage 1 links stage 2 by itself ...")
-    $selfExe = Join-Path $stage2 "ivy_selflink.exe"
+    $selfExe = Join-Path $stage2 "vyn_selflink.exe"
     $inc = Include-Args $stage2
     $code = Invoke-Separate $stage1Exe (@($mainSrc) + $inc + @("--self-link", "-o", $selfExe)) `
              (Join-Path $stage2 "selflink.out") (Join-Path $stage2 "selflink.err")
@@ -481,30 +481,30 @@ if ($Golden) {
     $check = Join-Path $PSScriptRoot "check_golden.ps1"
     if (-not (Test-Path -LiteralPath $check)) { Fail ("missing " + $check) }
     # The corpus imports three std module interfaces (`math`, `unique_ptr`,
-    # `vector`) instead of compiling `std/*.ivy`, exactly like the oracle's
-    # `<cwd>/std/<name>.ivm` lookup.  A fresh checkout does not contain any
-    # `std/*.ivm` (they are build products and ignored), so build them here with
+    # `vector`) instead of compiling `std/*.vyn`, exactly like the oracle's
+    # `<cwd>/std/<name>.vym` lookup.  A fresh checkout does not contain any
+    # `std/*.vym` (they are build products and ignored), so build them here with
     # stage 1 and hand the gate this directory.  Same source -> same interface
     # bytes, so the baseline stays valid.
     $stdSrc = Join-Path $repo "std"
-    $ivmDir = Join-Path $runDir "std-ivm"
-    New-Item -ItemType Directory -Force -Path $ivmDir | Out-Null
+    $vymDir = Join-Path $runDir "std-vym"
+    New-Item -ItemType Directory -Force -Path $vymDir | Out-Null
     foreach ($name in @("math", "unique_ptr", "vector")) {
-        $src = Join-Path $stdSrc ($name + ".ivy")
+        $src = Join-Path $stdSrc ($name + ".vyn")
         $code = Invoke-Separate $stage1Exe `
-                @($src, "-I", $ivmDir, "-I", $stdSrc, "-c", "-o", (Join-Path $ivmDir ($name + ".obj"))) `
-                (Join-Path $ivmDir ($name + ".out")) (Join-Path $ivmDir ($name + ".err"))
+                @($src, "-I", $vymDir, "-I", $stdSrc, "-c", "-o", (Join-Path $vymDir ($name + ".obj"))) `
+                (Join-Path $vymDir ($name + ".out")) (Join-Path $vymDir ($name + ".err"))
         if ($code -ne 0) {
-            Write-Output ("STD INTERFACE FAILED (std/" + $name + ".ivy, exit " + $code + ")")
-            Get-Content (Join-Path $ivmDir ($name + ".err")) | Select-Object -First 10
+            Write-Output ("STD INTERFACE FAILED (std/" + $name + ".vyn, exit " + $code + ")")
+            Get-Content (Join-Path $vymDir ($name + ".err")) | Select-Object -First 10
             exit 1
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $ivmDir ($name + ".ivm")))) {
-            Fail ("std/" + $name + ".ivy did not produce an .ivm interface")
+        if (-not (Test-Path -LiteralPath (Join-Path $vymDir ($name + ".vym")))) {
+            Fail ("std/" + $name + ".vyn did not produce an .vym interface")
         }
     }
     & powershell -NoProfile -File $check -Driver $stage1Exe `
-                 -Runtime $ivyrt -IvmDir $ivmDir -TempRoot (Join-Path $runDir "golden")
+                 -Runtime $vynrt -VymDir $vymDir -TempRoot (Join-Path $runDir "golden")
     if ($LASTEXITCODE -ne 0) { Fail ("golden check failed (exit " + $LASTEXITCODE + ")") }
 }
 

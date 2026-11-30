@@ -1,5 +1,5 @@
 // Test P4.1: enum support
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 // --- Unscoped enum with implicit values ---
 enum Color { Red, Green, Blue };

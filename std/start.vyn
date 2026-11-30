@@ -1,0 +1,23 @@
+// Vyn Standard Library — start.vyn (runtime entry point)
+// Zig-style: C runtime calls main() → vyn_main() (user code).
+//
+// User writes:
+//   void main() { ... }       // no return needed, exit 0
+//   int32 main() { return 42; }  // exit code 42
+//
+// This module provides the C entry point `main()` which forwards
+// to the user's `vyn_main()` and normalises the exit code.
+
+export module start;
+
+// Forward declaration of the user's entry point.
+// Return type is int32 (Vyn's default) or void — the codegen
+// wrapper handles both cases.
+extern "C" int32 vyn_main();
+
+// C entry point — called by CRT.
+// We define main() here so the linker finds a standard `main`
+// symbol.  The actual user function is `vyn_main()`.
+export extern "C" int32 main() {
+    return vyn_main();
+}

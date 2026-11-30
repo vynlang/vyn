@@ -1,30 +1,30 @@
-# ivy::expected\<T, E\>
+# vyn::expected\<T, E\>
 
 Kiểu dữ liệu đại diện cho kết quả **thành công (T) hoặc lỗi (E)** — thay thế an toàn cho `try/catch/throw` trong safe zone.
 
-```ivy
-import ivy.expected;
+```vyn
+import vyn.expected;
 ```
 
 ---
 
 ### 1. Tại sao cần `expected`?
 
-Ivy **cấm** `try/catch/throw` trong safe zone vì:
+Vyn **cấm** `try/catch/throw` trong safe zone vì:
 - Ẩn control flow (exception có thể bay qua nhiều tầng call stack)
 - Chi phí phân bổ bộ nhớ cho exception object
 - Khó reason về error path
 
-Thay vào đó, dùng `ivy::expected<T, E>` — error là **giá trị**, không phải **exception**:
+Thay vào đó, dùng `vyn::expected<T, E>` — error là **giá trị**, không phải **exception**:
 
-```ivy
+```vyn
 // ❌ KHÔNG được phép trong safe zone
 int32 readFile(string path) {
     throw FileError::NotFound; // Compile error!
 }
 
 // ✅ Cách đúng — trả expected
-ivy::expected<int32, FileError> readFile(ivy::string path) {
+vyn::expected<int32, FileError> readFile(vyn::string path) {
     if (path.empty()) {
         return FileError::NotFound;
     }
@@ -38,7 +38,7 @@ ivy::expected<int32, FileError> readFile(ivy::string path) {
 
 Error type `E` thường là `enum class`:
 
-```ivy
+```vyn
 enum class FileError {
     NotFound,
     PermissionDenied,
@@ -56,22 +56,22 @@ enum class ParseError {
 
 ### 3. Tạo giá trị
 
-```ivy
-import ivy.expected;
+```vyn
+import vyn.expected;
 
 // Thành công — trả giá trị T
-ivy::expected<int32, FileError> ok = 1024;
+vyn::expected<int32, FileError> ok = 1024;
 
 // Thất bại — trả lỗi E
-ivy::expected<int32, FileError> err = FileError::NotFound;
+vyn::expected<int32, FileError> err = FileError::NotFound;
 ```
 
 ---
 
 ### 4. Kiểm tra & truy cập
 
-```ivy
-ivy::expected<int32, FileError> result = readFile("data.txt");
+```vyn
+vyn::expected<int32, FileError> result = readFile("data.txt");
 
 if (result.hasValue) {
     io::println(result.value);  // Truy cập giá trị thành công
@@ -95,14 +95,14 @@ if (result.hasValue) {
 
 ### 5. Methods
 
-```ivy
-ivy::expected<int32, FileError> result = readFile("data.txt");
+```vyn
+vyn::expected<int32, FileError> result = readFile("data.txt");
 
 // valueOr — giá trị mặc định khi lỗi
 int32 size = result.valueOr(0);
 
 // transform — biến đổi giá trị thành công (giữ error type)
-// LƯU Ý: cần function value để truyền phép biến đổi. Ivy 0.7 chưa có lambda lẫn
+// LƯU Ý: cần function value để truyền phép biến đổi. Vyn 0.7 chưa có lambda lẫn
 // con trỏ hàm (xem spec/deferred.md §2.1), nên `transform` chỉ là API dự kiến;
 // muốn dùng ngay thì viết hàm có tên rồi tự rẽ nhánh:
 if (result.hasValue) {
@@ -113,7 +113,7 @@ if (result.hasValue) {
 }
 ```
 
-> **Trạng thái**: `std/expected.ivy` (23 dòng) hiện chỉ có `struct expected` với ba field
+> **Trạng thái**: `std/expected.vyn` (23 dòng) hiện chỉ có `struct expected` với ba field
 > `hasValue` / `value` / `error`. Toàn bộ method dưới đây là **API dự kiến**, chưa implement;
 > `transform` còn cần function value (chờ thiết kế — `spec/deferred.md` §2.1).
 
@@ -128,8 +128,8 @@ if (result.hasValue) {
 
 Pattern phổ biến: chuỗi nhiều hàm trả `expected`, dừng tại lỗi đầu tiên:
 
-```ivy
-ivy::expected<ivy::string, ParseError> readConfig(ivy::string path) {
+```vyn
+vyn::expected<vyn::string, ParseError> readConfig(vyn::string path) {
     auto fileResult = readFile(path);
     if (!fileResult.hasValue) {
         return ParseError::InvalidFormat; // Convert error type
@@ -150,12 +150,12 @@ ivy::expected<ivy::string, ParseError> readConfig(ivy::string path) {
 
 `expected<T, E>` tuân thủ ownership model:
 
-```ivy
-ivy::expected<ivy::string, FileError> result = readFile("data.txt");
+```vyn
+vyn::expected<vyn::string, FileError> result = readFile("data.txt");
 
 if (result.hasValue) {
     // Move giá trị ra
-    ivy::string content = move(result.value);
+    vyn::string content = move(result.value);
     // result.value giờ là moved-out
 }
 ```
@@ -185,9 +185,9 @@ Internally uses tagged union
 
 ### 9. So sánh với các ngôn ngữ khác
 
-| Ivy | Rust | C++ | Go | Swift |
+| Vyn | Rust | C++ | Go | Swift |
 |-----|------|-----|----|-------|
-| `ivy::expected<T, E>` | `Result<T, E>` | `std::expected<T, E>` (C++23) | `(T, error)` | `throws` / `Result<T, E>` |
+| `vyn::expected<T, E>` | `Result<T, E>` | `std::expected<T, E>` (C++23) | `(T, error)` | `throws` / `Result<T, E>` |
 | `result.hasValue` | `.is_ok()` | `.has_value()` | `err != nil` | — |
 | `result.value` | `.unwrap()` | `.value()` | `val` | `try` |
 | `result.error` | `.unwrap_err()` | `.error()` | `err` | `catch` |

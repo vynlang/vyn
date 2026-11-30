@@ -1,4 +1,4 @@
-# selfhost/codegen/cgdiff.ps1 — H6.2a differential harness for `ivy --llvm`.
+# selfhost/codegen/cgdiff.ps1 — H6.2a differential harness for `vyn --llvm`.
 #
 # Like interpdiff.ps1 this harness runs the oracle and the selfhost driver in
 # SEPARATE processes, one process per fixture, redirects stdout and stderr to
@@ -6,8 +6,8 @@
 # filtering, no empty-line drop, no CR/LF normalization). The process exit
 # status is compared too, and both sides must exit 0 for a PASS.
 #
-# Build: compiles every selfhost module and `selfhost/codegen/cgdrive.ivy`
-# into a fresh TEMP directory. No .obj/.ivm is written into the repository.
+# Build: compiles every selfhost module and `selfhost/codegen/cgdrive.vyn`
+# into a fresh TEMP directory. No .obj/.vym is written into the repository.
 #
 # Usage (from the repository root):
 #   powershell -NoProfile -File selfhost/codegen/cgdiff.ps1
@@ -28,15 +28,15 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set IVY_ORACLE)"
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set VYN_ORACLE)"
     exit 1
 }
-if (-not (Test-Path -LiteralPath $ivy)) {
-    Write-Output "BUILD FAILED (oracle not found: $ivy)"
+if (-not (Test-Path -LiteralPath $vyn)) {
+    Write-Output "BUILD FAILED (oracle not found: $vyn)"
     exit 1
 }
 
@@ -147,12 +147,12 @@ $modules = @(
 
 foreach ($m in $modules) {
     $name = $m[1]
-    $src = Join-Path $repo (Join-Path $m[0] ($name + ".ivy"))
+    $src = Join-Path $repo (Join-Path $m[0] ($name + ".vyn"))
     $obj = Join-Path $runDir ($name + ".obj")
     $bOut = Join-Path $runDir ("build_" + $name + ".out")
     $bErr = Join-Path $runDir ("build_" + $name + ".err")
     $bArgs = @($src) + $inc + @("-c", "-o", $obj)
-    $code = Invoke-Separate $ivy $bArgs "" $bOut $bErr
+    $code = Invoke-Separate $vyn $bArgs "" $bOut $bErr
     if ($code -ne 0) {
         Write-Output ("BUILD FAILED (" + $name + ", exit " + $code + ")")
         if (Test-Path -LiteralPath $bErr) { Write-Output ([System.IO.File]::ReadAllText($bErr)) }
@@ -163,8 +163,8 @@ foreach ($m in $modules) {
 $driverExe = Join-Path $runDir "cgdrive.exe"
 $dOut = Join-Path $runDir "build_cgdrive.out"
 $dErr = Join-Path $runDir "build_cgdrive.err"
-$dArgs = @((Join-Path $repo "selfhost\codegen\cgdrive.ivy")) + $inc + @("-o", $driverExe)
-$dCode = Invoke-Separate $ivy $dArgs "" $dOut $dErr
+$dArgs = @((Join-Path $repo "selfhost\codegen\cgdrive.vyn")) + $inc + @("-o", $driverExe)
+$dCode = Invoke-Separate $vyn $dArgs "" $dOut $dErr
 if ($dCode -ne 0) {
     Write-Output ("BUILD FAILED (cgdrive, exit " + $dCode + ")")
     if (Test-Path -LiteralPath $dErr) { Write-Output ([System.IO.File]::ReadAllText($dErr)) }
@@ -180,7 +180,7 @@ if (-not (Test-Path -LiteralPath $dirAbs)) {
     Write-Output ("no corpus directory: " + $dirAbs)
     exit 1
 }
-$files = @(Get-ChildItem -LiteralPath $dirAbs -Filter *.ivy -File | Sort-Object Name)
+$files = @(Get-ChildItem -LiteralPath $dirAbs -Filter *.vyn -File | Sort-Object Name)
 if ($files.Count -eq 0) {
     Write-Output ("no corpus files in " + $Dir)
     exit 1
@@ -212,7 +212,7 @@ foreach ($f in $files) {
     $driverIn = Join-Path $runDir ($safe + ".driver.in")
 
     $oArgs = @("--llvm", $arg)
-    $oracleCode = Invoke-Separate $ivy $oArgs "" $oracleOut $oracleErr
+    $oracleCode = Invoke-Separate $vyn $oArgs "" $oracleOut $oracleErr
 
     [System.IO.File]::WriteAllText($driverIn, ($arg + "`n"),
         (New-Object System.Text.UTF8Encoding($false)))

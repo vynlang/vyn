@@ -1,5 +1,5 @@
 // A7: C++ helper header for import cpp test
-// Defines a simple extern "C" function that Ivy can call directly.
+// Defines a simple extern "C" function that Vyn can call directly.
 #pragma once
 #include <cstdint>
 

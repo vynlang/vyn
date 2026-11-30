@@ -5,14 +5,14 @@
 H6.1 establishes the selfhost-side LLVM binding used by the later IR emitter
 (H6.2) and object emission (H6.3). The C++ oracle (`src/codegen/codegen.h`,
 `src/codegen/codegen.cpp`) builds IR with the LLVM C++ API; this port binds the
-LLVM **C** API instead, because the Ivy CLI can only link C symbols through
+LLVM **C** API instead, because the Vyn CLI can only link C symbols through
 `extern "C"`.
 
 Delivered:
 
-- `selfhost/codegen/codegen.ivy` - 132 `extern "C"` LLVM declarations plus the
+- `selfhost/codegen/codegen.vyn` - 132 `extern "C"` LLVM declarations plus the
   exported `LlvmC` pass-through facade (18 methods);
-- `selfhost/codegen/smoke.ivy` - end-to-end smoke driver;
+- `selfhost/codegen/smoke.vyn` - end-to-end smoke driver;
 - `selfhost/codegen/build_smoke.ps1` - isolated build/link/run harness;
 - `PLAN.md` H6.1 row.
 
@@ -36,7 +36,7 @@ identity rechecked after the work: 27,031,552 bytes, mtime 2026-10-21 16:41:44.
 ## 3. P0 feasibility probe
 
 Scratch: `C:\Users\ASUS\AppData\Local\Temp\opencode\h61\`. Every candidate was
-compiled with `build\Release\ivy.exe <file> -c -o <scratch>\<name>.obj` under a
+compiled with `build\Release\vyn.exe <file> -c -o <scratch>\<name>.obj` under a
 fresh `TEMP`/`TMP`. No probe file was written into the repository.
 
 ### 3.1 Frontend acceptance
@@ -60,13 +60,13 @@ fresh `TEMP`/`TMP`. No probe file was written into the repository.
 Rejected spellings:
 
 - array parameter syntax `void* params[]` - parse error;
-- `&ps[0]` - `'&' is only supported on variables in the Ivy subset`;
-- passing `void* ps[2]` where `void**` is expected - Ivy decays the array to
+- `&ps[0]` - `'&' is only supported on variables in the Vyn subset`;
+- passing `void* ps[2]` where `void**` is expected - Vyn decays the array to
   `void*`, not `void**`.
 
 ### 3.2 Keywords found during the probe
 
-`fn` and `size` are Ivy keywords, so they cannot be C parameter names
+`fn` and `size` are Vyn keywords, so they cannot be C parameter names
 (`LLVMCountParams(void* fn)` and `LLVMBuildMemCpy(..., void* size)` failed to
 parse). The binding uses `func` and `nbytes` instead. This is a spelling-only
 change; the ABI is unchanged.
@@ -105,8 +105,8 @@ because it matches the requested form.
 
 ## 4. Binding coverage
 
-`selfhost/codegen/codegen.ivy` declares 132 LLVM functions (plus the two Ivy
-runtime helpers `__ivy_alloc` / `__ivy_free`), grouped as:
+`selfhost/codegen/codegen.vyn` declares 132 LLVM functions (plus the two Vyn
+runtime helpers `__vyn_alloc` / `__vyn_free`), grouped as:
 
 | group | count | examples |
 |---|---:|---|
@@ -128,17 +128,17 @@ C API; `module_verify` additionally disposes the verifier error message.
 
 ## 5. Pointer arrays (`void**`) calling convention
 
-Ivy has no `T[] -> T**` decay and rejects `&array[0]`, so a C `LLVMTypeRef *`
+Vyn has no `T[] -> T**` decay and rejects `&array[0]`, so a C `LLVMTypeRef *`
 argument cannot be built from a local `void*` array directly. The supported
 idiom is:
 
-```ivy
-void* raw = __ivy_alloc(count * 8);
+```vyn
+void* raw = __vyn_alloc(count * 8);
 void** items = (void**) raw;
 items[0] = first;
 items[1] = second;
 // ... call the C function with `items` ...
-__ivy_free(raw);
+__vyn_free(raw);
 ```
 
 This was verified in probe J. The smoke driver avoids the allocation by passing
@@ -147,15 +147,15 @@ This was verified in probe J. The smoke driver avoids the allocation by passing
 
 ## 6. Build and link command
 
-The Ivy CLI has no `-l`/`-L` flags, so the two objects are linked manually.
+The Vyn CLI has no `-l`/`-L` flags, so the two objects are linked manually.
 This is the link form used by `build_smoke.ps1` (the script derives the archive
 list dynamically from `llvm-config`):
 
 ```powershell
-# compile (module interface codegen.ivm is written into the scratch -I dir)
-build\Release\ivy.exe selfhost\codegen\codegen.ivy -c `
+# compile (module interface codegen.vym is written into the scratch -I dir)
+build\Release\vyn.exe selfhost\codegen\codegen.vyn -c `
     -I <scratch> -I selfhost\codegen -o <scratch>\codegen.obj
-build\Release\ivy.exe selfhost\codegen\smoke.ivy -c `
+build\Release\vyn.exe selfhost\codegen\smoke.vyn -c `
     -I <scratch> -I selfhost\codegen -o <scratch>\smoke.obj
 
 # link
@@ -210,12 +210,12 @@ case-sensitive (`-cne`).
 
 ## 8. Known gaps
 
-1. **Extern declarations are module-private.** Ivy does not export `extern "C"`
+1. **Extern declarations are module-private.** Vyn does not export `extern "C"`
    declarations and rejects `export extern "C"`, so importers must use the
    `LlvmC` facade. New C functions needed by other modules require new facade
    methods.
 2. **No array-to-`T**` decay.** Pointer-array arguments need the
-   `__ivy_alloc`/cast idiom (section 5).
+   `__vyn_alloc`/cast idiom (section 5).
 3. **Raw pointer parameters/returns on free functions.** These are rejected
    outside `unsafe`, and there is no unsafe-function declaration form. The
    facade is therefore a struct (methods accept pointer parameters and return
@@ -235,11 +235,11 @@ case-sensitive (`-cne`).
 
 Files added/modified for H6.1:
 
-- `selfhost/codegen/codegen.ivy` (new);
-- `selfhost/codegen/smoke.ivy` (new);
+- `selfhost/codegen/codegen.vyn` (new);
+- `selfhost/codegen/smoke.vyn` (new);
 - `selfhost/codegen/build_smoke.ps1` (new);
 - `selfhost/codegen/H61_NOTES.md` (this file);
 - `PLAN.md` H6.1 row.
 
-Not committed; the working tree is left for the user. No `.obj`, `.ivm`, or
+Not committed; the working tree is left for the user. No `.obj`, `.vym`, or
 `.exe` was written into the repository.

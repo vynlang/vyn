@@ -1,4 +1,4 @@
-# Ownership & Borrow trong Ivy
+# Ownership & Borrow trong Vyn
 
 - **Trạng thái**: 0.5 draft
 - **Ngày**: 2026-09-15
@@ -10,9 +10,9 @@
 
 ## 1. Mục tiêu
 
-Ivy áp dụng mô hình **Ownership + Borrow** (giống Rust nhưng mượn qua C++).
-Ivy **không thay đổi ngữ nghĩa C++** — `T x = y;` vẫn là **copy** (ngữ nghĩa C++ gốc),
-RAII là của C++ tuân theo quy tắc an toàn của Ivy. Ivy chỉ **thêm lớp kiểm tra**
+Vyn áp dụng mô hình **Ownership + Borrow** (giống Rust nhưng mượn qua C++).
+Vyn **không thay đổi ngữ nghĩa C++** — `T x = y;` vẫn là **copy** (ngữ nghĩa C++ gốc),
+RAII là của C++ tuân theo quy tắc an toàn của Vyn. Vyn chỉ **thêm lớp kiểm tra**
 ngữ nghĩa move/copy.
 
 Mỗi giá trị có **một owner** tại một thời điểm. Khi gán (`T x = y;`), dữ liệu được
@@ -28,7 +28,7 @@ Mỗi giá trị có **một owner** tại một thời điểm. Khi gán (`T x 
 
 Mỗi vùng dữ liệu có **duy nhất một biến sở hữu**:
 
-```ivy
+```vyn
 int32 a = 5;           // a là owner của 5
 int32 b = a;           // b là owner của bản sao (copy)
 ```
@@ -37,7 +37,7 @@ int32 b = a;           // b là owner của bản sao (copy)
 
 Khi biến sở hữu ra khỏi phạm vi, hàm `~T()` tự động được gọi:
 
-```ivy
+```vyn
 fn foo() {
     // int32* p = malloc(4)  // p là owner — unsafe only
     // ...
@@ -50,7 +50,7 @@ fn foo() {
 
 Gán `T x = y;` → **copy** (ngữ nghĩa C++):
 
-```ivy
+```vyn
 int32 a = 5;
 int32 b = a;           // b là bản sao
 ```
@@ -64,7 +64,7 @@ int32 b = a;           // b là bản sao
 `move()` là **hàm builtin** (không phải keyword) — có thể dùng như câu lệnh
 hoặc trong biểu thức:
 
-```ivy
+```vyn
 // Dùng như hàm trong biểu thức:
 int32 b = move(a);
 
@@ -87,7 +87,7 @@ Move chỉ xảy ra trong **2 trường hợp**:
 
 **Ví dụ**:
 
-```ivy
+```vyn
 int32 a = 5;
 int32 b = move(a);   // a → moved-out
 // int32 c = a;       // lỗi — a đã moved-out
@@ -123,11 +123,11 @@ Khi gán `x = ...` (Assign lhs):
 ### 2.6. Move-state check và `unsafe`
 
 `unsafe {}` **không** bỏ qua use-after-move ở HIR. Kiểm tra vẫn chạy
-(`hir_builder.ivy:5369`, chỉ track bare identifier; `mark_moved_out` ở `:5984`), và ba fixture
-`corpus/hir/move/45_unsafe_no_bypass.ivy`, `46_unsafe_no_bypass_then_read.ivy`,
-`47_unsafe_assign_reinitializes.ivy` pin đúng hành vi đó.
+(`hir_builder.vyn:5369`, chỉ track bare identifier; `mark_moved_out` ở `:5984`), và ba fixture
+`corpus/hir/move/45_unsafe_no_bypass.vyn`, `46_unsafe_no_bypass_then_read.vyn`,
+`47_unsafe_assign_reinitializes.vyn` pin đúng hành vi đó.
 
-```ivy
+```vyn
 int32 p = 5;
 unsafe {
     int32 q = move(p);   // p → moved-out
@@ -136,7 +136,7 @@ unsafe {
 }
 ```
 
-MIR có guard tương ứng (`mir_builder.ivy:2149`, `:2411`) — không phải parity: nó bắt được use
+MIR có guard tương ứng (`mir_builder.vyn:2149`, `:2411`) — không phải parity: nó bắt được use
 ở increment của `for`, thứ HIR bỏ qua, và nó bị tắt **trong** `unsafe`; xem §7.4.
 
 ---
@@ -147,7 +147,7 @@ MIR có guard tương ứng (`mir_builder.ivy:2149`, `:2411`) — không phải 
 
 Nhiều `const T&` có thể tồn tại cùng lúc (read-only):
 
-```ivy
+```vyn
 int32 a = 5;
 const int32& r1 = a;   // borrow — không thể thay đổi a qua r1
 const int32& r2 = a;   // OK — nhiều immutable borrow
@@ -157,7 +157,7 @@ const int32& r2 = a;   // OK — nhiều immutable borrow
 
 Chỉ **một** `T&` tại một thời điểm:
 
-```ivy
+```vyn
 int32 a = 5;
 int32& r = a;           // mutable borrow — có thể thay đổi a
 // const int32& r2 = a; // lỗi — đã có mutable borrow
@@ -166,9 +166,9 @@ int32& r = a;           // mutable borrow — có thể thay đổi a
 ### 3.3. Aliasing XOR Mutability
 
 - Không thể có cả `T&` và `const T&` cùng lúc (nếu `T&` tồn tại).
-- Trong C++ gốc: được phép — nhưng Ivy không cho phép.
+- Trong C++ gốc: được phép — nhưng Vyn không cho phép.
 
-```ivy
+```vyn
 int32 a = 5;
 int32& r = a;
 // int32& r2 = a;        // lỗi — chỉ một mutable borrow
@@ -182,14 +182,14 @@ lâu hơn dữ liệu.
 
 `lifetime<$a>` — giúp theo dõi thời gian sống của borrow:
 
-```ivy
+```vyn
 lifetime<$a>
 fn get_ref(const int32& $a x) -> const int32& $a {
     return x;              // borrow → lifetime $a
 }
 ```
 
-Legacy attribute form (`[[ivy::lt_def]]` / `[[ivy::lt]]` / `[[ivy::lt_ret]]`)
+Legacy attribute form (`[[vyn::lt_def]]` / `[[vyn::lt]]` / `[[vyn::lt_ret]]`)
 đã xóa cùng đợt với E2 — chỉ giữ native syntax.
 
 ### 3.5. Dangling reference (B2)
@@ -197,7 +197,7 @@ Legacy attribute form (`[[ivy::lt_def]]` / `[[ivy::lt]]` / `[[ivy::lt_ret]]`)
 B2 Lifetime verification phát hiện dangling reference — trả về reference/pointer
 tới local variable:
 
-```ivy
+```vyn
 fn bad() -> int32& {
     int32 x = 42;
     return x;              // lỗi — returning a reference to a local variable
@@ -212,13 +212,13 @@ fn bad() -> int32& {
 
 **Không có `nullptr`** — `optional<T>` thay thế (B6):
 
-```ivy
+```vyn
 // Sai trong safe:
 // int32* p = nullptr;      // lỗi — null pointer
 
 // Đúng trong safe:
 int32 x = 5;
-ivy::optional<int32> maybe_x = x;  // B6 — thay nullable pointer
+vyn::optional<int32> maybe_x = x;  // B6 — thay nullable pointer
 ```
 
 **Kiểu `nullptr_t`**: chỉ dùng trong `unsafe {}`.
@@ -227,7 +227,7 @@ ivy::optional<int32> maybe_x = x;  // B6 — thay nullable pointer
 
 `nullptr` được phép (C++ style):
 
-```ivy
+```vyn
 unsafe {
     // int32* p = nullptr; // OK
 }
@@ -241,8 +241,8 @@ unsafe {
 
 Thay thế `std::expected` (C++23):
 
-```ivy
-// B5 — ivy::expected<T, E>: struct { T value; E error; bool hasValue; }
+```vyn
+// B5 — vyn::expected<T, E>: struct { T value; E error; bool hasValue; }
 // Pattern: if (result.hasValue) { ... } else { ... }
 ```
 
@@ -301,21 +301,21 @@ và chỉ nhóm A là lý do từ khóa này tồn tại.
 
 | Nhóm | Năng lực | Enforce | `safe` | `unsafe` (hôm nay) | `unsafe` (0.7) | `unverified` (0.7) |
 |---|---|---|---|---|---|---|
-| A | Quyền thao tác thô (con trỏ, `nullptr`, deref, `reinterpret_cast`) | `hir_builder.ivy:1185` `require_unsafe` (guard `:1186`), 15 call site | ✗ | ✓ | ✓ | ✗ |
+| A | Quyền thao tác thô (con trỏ, `nullptr`, deref, `reinterpret_cast`) | `hir_builder.vyn:1185` `require_unsafe` (guard `:1186`), 15 call site | ✗ | ✓ | ✓ | ✗ |
 | B1 | 4 diagnostic borrow/lifetime | `check_borrow:1272` (guard `:1273`), `check_assign_borrow:1368` (`:1369`), `check_return:1631` (`:1643`), `check_ref_binding:1754` (`:1755`) | ✓ | tắt (early return) | **chạy** | **suppress thông điệp** |
 | B2 | State borrow (`bsc_`, `ar_`) | `check_borrow:1300-1357`, `register_borrower:1429` (guard `:1431`), `release_borrows_in_scope:1467` | ✓ | tắt | **chạy** | **chạy** |
-| C1 | Guard move-state ở MIR | `mir_builder.ivy:2149`, `:2411`, `mark_moved_out` `:2436` (HIR có check riêng ở `hir_builder.ivy:5369`) | ✓ | tắt | tắt (`I3b` ghi nhận) | **chạy** |
-| C2 | Bỏ bounds check runtime của array tĩnh | `emitter.ivy:974`, gọi từ `:2515` (nhánh `array_size > 0` ở `:2513`) | ✓ | tắt | tắt (nợ có tên, `I10`) | không tắt |
+| C1 | Guard move-state ở MIR | `mir_builder.vyn:2149`, `:2411`, `mark_moved_out` `:2436` (HIR có check riêng ở `hir_builder.vyn:5369`) | ✓ | tắt | tắt (`I3b` ghi nhận) | **chạy** |
+| C2 | Bỏ bounds check runtime của array tĩnh | `emitter.vyn:974`, gọi từ `:2515` (nhánh `array_size > 0` ở `:2513`) | ✓ | tắt | tắt (nợ có tên, `I10`) | không tắt |
 
 `unsafe` 0.7 vẫn tắt `C1`: "`unsafe` = A + C2" đúng theo nghĩa năng lực được cấp, nhưng
 move guard vẫn là lỗ trong `unsafe` (xem §7.4); `unverified` mới chạy nó.
 
-`check_store` (`mir_builder.ivy:1804`, guard `:1805`) không tính vào B1: nó bị bypass **trong** `unsafe` có chủ
-đích, và hình dạng chạm tới nó là store `&<local>` của interpreter (`mir/interpreter.ivy`), một
+`check_store` (`mir_builder.vyn:1804`, guard `:1805`) không tính vào B1: nó bị bypass **trong** `unsafe` có chủ
+đích, và hình dạng chạm tới nó là store `&<local>` của interpreter (`mir/interpreter.vyn`), một
 món nợ `I3b` chứ không phải diagnostic borrow thứ năm. B1 là **4** diagnostic sống;
 `register_borrower:1429` là hook state, không phát `diag`.
 
-`st_unsafe` (`mir_builder.ivy:3017`) là nơi `unsafe_depth_` được tăng/giảm; nó chỉ có tác dụng
+`st_unsafe` (`mir_builder.vyn:3017`) là nơi `unsafe_depth_` được tăng/giảm; nó chỉ có tác dụng
 ở MIR — HIR đã chặn move-state độc lập với nó (§2.6).
 
 ### 7.2. Ngữ nghĩa của `unverified { }`
@@ -330,7 +330,7 @@ Cơ chế: **suppress tại `diag()`, không early-return.** Trên nhánh bị t
 - **không** tăng `shared_count`, **không** set `has_mutable = 1`, **không** ghi `ar_`;
 - `add_borrow_state` (`:1294`) chạy trước các check nên vẫn tạo một entry `BorrowState` rỗng (0/0)
   — vô hại cho các con số, nhưng phải kể để không ai đọc "không đổi state" thành "không tạo entry";
-- caller tại `mir_builder.ivy:2874` chỉ gọi `register_borrower` khi `allowed` → không đăng ký gì;
+- caller tại `mir_builder.vyn:2874` chỉ gọi `register_borrower` khi `allowed` → không đăng ký gì;
 - không có diagnostic ⇒ `mb.diag_count()` không tăng ⇒ MIR không fail, chương trình vẫn biên dịch.
 
 Trên nhánh chấp nhận, `unverified` chạy đầy đủ state + registration như safe code, nên
@@ -359,21 +359,21 @@ Ba entry point đều dừng trước MIR khi HIR có diagnostic (trừ `main` k
 
 | Cổng | Entry point | Bằng chứng |
 |---|---|---|
-| `app/main.ivy:627` | CLI hợp nhất (`ivy.exe`) | `if (cg.hir_stage() != 0) { ... return 1; }` trước `mir_stage()` ở `:642` |
-| `app/pipeline.ivy:1147` | `cgdrive` (driver cho IR) | `compile()` trả `1` tại `:1147` khi `hir_stage()` lỗi; `codegen/cgdrive.ivy:72` gọi nó |
-| `mir/mirdrive.ivy:133` | driver MIR dump | `if (hd == 0) { ... MirBuilder ... }` |
+| `app/main.vyn:627` | CLI hợp nhất (`vyn.exe`) | `if (cg.hir_stage() != 0) { ... return 1; }` trước `mir_stage()` ở `:642` |
+| `app/pipeline.vyn:1147` | `cgdrive` (driver cho IR) | `compile()` trả `1` tại `:1147` khi `hir_stage()` lỗi; `codegen/cgdrive.vyn:72` gọi nó |
+| `mir/mirdrive.vyn:133` | driver MIR dump | `if (hd == 0) { ... MirBuilder ... }` |
 
 HIR kiểm tra move **vô điều kiện**, kể cả trong `unsafe`:
 `int32 x = 1; unsafe { move(x); int32 y = x; }` bị HIR từ chối ở `5:19`. Nhưng HIR dựng phần
-increment của `for` **trước** thân (`hir_builder.ivy:5260` vs `:5267`), nên nó thấy `i` còn
-sống và không xét lại sau khi thân move: `hir/move/39_for_var_out_of_scope.ivy` sau khi thay dòng
+increment của `for` **trước** thân (`hir_builder.vyn:5260` vs `:5267`), nên nó thấy `i` còn
+sống và không xét lại sau khi thân move: `hir/move/39_for_var_out_of_scope.vyn` sau khi thay dòng
 cuối bằng `int32 y = 0;` vẫn in đủ cây HIR (`--hir` chạy tới `dump_hir`), rồi mới chết ở
 `3:34: use of moved-out variable 'i'` — guard MIR (`:2149`, `:2411`) là nơi duy nhất bắt được.
 
 Trong `unsafe`, MIR vừa không track vừa không báo: guard chỉ chạy khi `unsafe_depth_ == 0`, và
 `mark_moved_out` (`:2436`) nằm trong cùng nhánh, nên
 
-```ivy
+```vyn
 void f() {
     int32 i = 0;
     for (i = 0; i < 3; i = i + 1) { unsafe { move(i); } }
@@ -387,13 +387,13 @@ trong ghi chú migrate.
 
 Phép đo 29 lần của `--audit-mir-after-hir-error` (chạy MIR trên unit HIR **đã từ chối**) không
 kết luận được gì về unit HIR chấp nhận: 29 dòng `C1` trên **26** fixture (ba fixture 2 lần:
-`hir/move/09_move_twice.ivy`, `18_assign_rhs_is_checked.ivy`,
-`52_move_for_var_in_body.ivy`), và cả 26 đều đã có diagnostic HIR. Số C1 quan sát được
+`hir/move/09_move_twice.vyn`, `18_assign_rhs_is_checked.vyn`,
+`52_move_for_var_in_body.vyn`), và cả 26 đều đã có diagnostic HIR. Số C1 quan sát được
 **trong** `unsafe` trên corpus là 0; đó là "chưa có site", không phải "guard chết".
 
 ### 7.5. C2: nợ kỹ thuật có tên
 
-`unsafe` đang tắt bounds check runtime của **array tĩnh** (`emitter.ivy:974` khai báo, `:976` trả sớm khi
+`unsafe` đang tắt bounds check runtime của **array tĩnh** (`emitter.vyn:974` khai báo, `:976` trả sớm khi
 `cur_in_unsafe_ != 0`; call site duy nhất `:2515`, trong nhánh `base.type.array_size > 0`).
 Đây là hành vi hiện tại của codegen, **không** phải một phần định nghĩa của `unsafe`, và 0.7.0
 không sửa nó (`I10` mới sửa). Cần một fixture pin hành vi này để lần sửa sau không âm thầm đổi ngữ nghĩa, và
@@ -408,9 +408,9 @@ chưa có summary, cast, con trỏ: **bỏ note**, không đoán. Nhiều block:
 dataflow, không chọn block gần nhất.
 
 **Không thêm field vào `HExpr`/`HStmt`/`BorrowState`.** Các pool dùng stride viết cứng
-(`hir_builder.ivy:380` `HExpr*152`, `:383` `HStmt*136`, `parser.ivy:383` `AExpr*176`,
-`parser.ivy:384` `AStmt*136`, `mir_builder.ivy:722` `BorrowState*24`, `:727` `ActiveRef*32`),
-và `sizeof` không tin được trong bootstrap này (`mir/selfedgeprobe.ivy:49-54`). Golden gate
+(`hir_builder.vyn:380` `HExpr*152`, `:383` `HStmt*136`, `parser.vyn:383` `AExpr*176`,
+`parser.vyn:384` `AStmt*136`, `mir_builder.vyn:722` `BorrowState*24`, `:727` `ActiveRef*32`),
+và `sizeof` không tin được trong bootstrap này (`mir/selfedgeprobe.vyn:49-54`). Golden gate
 (`selfhost/check_golden.ps1`, `golden/manifest.txt`: 1114 fixture, byte-exact) **không** bắt
 được stride lệch: field mới không in ra dump thì golden vẫn xanh trong khi pool ghi lẫn record
 (lớp lỗi ở `MIR_NOTES.md:1635`). Vì vậy provenance dùng side-table theo `(inst, var)` + arena
@@ -455,8 +455,8 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 ### 0.7.0 — I2: đo trước khi sửa
 
 - [x] `--audit-unsafe`: phân loại từng site theo **các lớp áp dụng** (một site có thể mang nhiều lớp: A, B1, B2, C1, C2) theo **entry point**, không theo caller; đo ở `I_NOTES.md`.
-- [x] `--audit-mir-after-hir-error`: chạy MIR trên unit HIR đã từ chối (qua `main.ivy`, `mirdrive` không nằm trong build): 29 hit trên 26 fixture, **tất cả** trên unit đã bị từ chối — đúng theo cấu trúc, nên chỉ là control; kết luận C1 dựa trên probe `for` increment (§7.4).
-- [x] Fixture pin C2: array tĩnh trong `unsafe` không phát bounds check (`emitter.ivy:974`), đo ở `I2`.
+- [x] `--audit-mir-after-hir-error`: chạy MIR trên unit HIR đã từ chối (qua `main.vyn`, `mirdrive` không nằm trong build): 29 hit trên 26 fixture, **tất cả** trên unit đã bị từ chối — đúng theo cấu trúc, nên chỉ là control; kết luận C1 dựa trên probe `for` increment (§7.4).
+- [x] Fixture pin C2: array tĩnh trong `unsafe` không phát bounds check (`emitter.vyn:974`), đo ở `I2`.
 
 ### 0.7.0 — I3 / I3b: `unverified { }`
 

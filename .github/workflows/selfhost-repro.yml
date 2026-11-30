@@ -1,7 +1,7 @@
 name: selfhost reproducible build
 
 # H9.7: two independent bootstraps of the same sources, in directories with
-# different depths, must produce byte-identical `.obj`, `.ivm` and `.exe`
+# different depths, must produce byte-identical `.obj`, `.vym` and `.exe`
 # files (`selfhost/check_repro.ps1`).  It only bootstraps twice (no golden
 # gate, ~1-3 min), but the push workflow already spends most of its time on
 # the golden fixtures, so this stays a separate job.  Run it weekly and on
@@ -86,7 +86,7 @@ jobs:
           }
           Add-Content -Path $env:GITHUB_PATH -Value "$prefix\bin"
           "LLVM_ROOT=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "IVY_LINKER=$prefix\bin\clang++.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VYN_LINKER=$prefix\bin\clang++.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
           & "$prefix\bin\llvm-config.exe" --version
 
       - name: Two trees, byte-identical artifacts

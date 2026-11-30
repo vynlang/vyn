@@ -1,9 +1,9 @@
-# H8.2 - CI dogfood: compiler Ivy-built khop ban C++-built
+# H8.2 - CI dogfood: compiler Vyn-built khop ban C++-built
 
 ## 1. Pham vi
 
 H8.1 chung minh F2 va driver khop oracle tren corpus codegen. H8.2 bien dieu
-do thanh **gate CI**: compiler do Ivy tu bien dich (`ivy_selfhost.exe`, stage 1)
+do thanh **gate CI**: compiler do Vyn tu bien dich (`vyn_selfhost.exe`, stage 1)
 phai cho ra **cung output** voi ban C++-built (oracle) tren **toan bo corpus**
 selfhost, khong chi 249 fixture codegen.
 
@@ -16,7 +16,7 @@ Hai deliverable:
 Gate gom 2 buoc:
 
 1. `selfhost/app/bootstrap_smoke.ps1`: oracle (stage 0) bien dich 17 module +
-   `main.ivy` thanh stage 1, stage 1 tu bien dich lai thanh stage 2 va so sanh
+   `main.vyn` thanh stage 1, stage 1 tu bien dich lai thanh stage 2 va so sanh
    byte (F2);
 2. `selfhost/app/driver_smoke.ps1 -SkipOwn -FullCorpus`: stage 1 chay tren moi
    thu muc fixture cua `selfhost/corpus` voi `--llvm` va `-c` (1052 fixture /
@@ -29,18 +29,18 @@ tang sau).
 ## 2. Cac mismatch tim ra va da sua
 
 Chay stage 1 tren toan corpus lo ra 6 nhom lech (12 fixture), tat ca deu nam
-trong `selfhost/codegen/emitter.ivy` tru hai cho:
+trong `selfhost/codegen/emitter.vyn` tru hai cho:
 
-- `pp/define_obj` (10/10): `parser.ivy` parse chain C-style type phai **mutually
+- `pp/define_obj` (10/10): `parser.vyn` parse chain C-style type phai **mutually
   exclusive** nhu oracle (`else if`), va chi vao chain khi `t.base` con rong.
   Ban port cu chay mot day `if` nen `int long` an ca hai keyword va in them mot
   loi cnumber ma oracle khong in.
 - `hir/constexpr` (70/70): oracle phan biet `consteval` voi `constexpr` - ham
   `consteval` khong co runtime representation nen bi bo qua o ca vong declare
   (`codegen.cpp:2674`) lan vong definition (`:2695`). Them field
-  `is_consteval` xuyen `hir.ivy` HFunction -> `hir_builder.ivy`
-  (`add_function`/`add_function_at` + 5 call site) -> `mir.ivy` MFunction ->
-  `mir_builder.ivy`; `emitter.ivy` skip declare bodyless non-extern va
+  `is_consteval` xuyen `hir.vyn` HFunction -> `hir_builder.vyn`
+  (`add_function`/`add_function_at` + 5 call site) -> `mir.vyn` MFunction ->
+  `mir_builder.vyn`; `emitter.vyn` skip declare bodyless non-extern va
   definition.
 - `hir/move` (60/60): `move(x)` chi la pass-through khi callee **khong co** MIR
   entry (`codegen.cpp:1539`), nen overload `move` do nguoi dung dinh nghia phai
@@ -65,10 +65,10 @@ trong `selfhost/codegen/emitter.ivy` tru hai cho:
 
 Hai fixture cuoi chi lo ra khi mo rong ra toan corpus:
 
-- `hir/template/01_deduce_array.ivy`: oracle `msvcMangleType` khong co nhanh
+- `hir/template/01_deduce_array.vyn`: oracle `msvcMangleType` khong co nhanh
   array nen `int32_t[4]` mangle theo element (`H`); **H10.6 (C10)** sua thanh
   `PAV` nen fixture nay doi symbol (`?arr_int32_t_@@YHPAV@Z`);
-- `hir/type/64_overload_resolution.ivy`: cung ly do `isFpType(a.base)` o tren -
+- `hir/type/64_overload_resolution.vyn`: cung ly do `isFpType(a.base)` o tren -
   `double` khong khop `float64_t`, fallback name-only chon overload dau tien.
 
 ## 3. Gate script
@@ -87,13 +87,13 @@ Hai fixture cuoi chi lo ra khi mo rong ra toan corpus:
 
 - `-Corpus` / `-LinkCorpus`: them thu muc fixture cho `--llvm` + `-c` va cho
   link+run;
-- `-FullCorpus`: moi thu muc co `.ivy` duoi `selfhost/corpus` (codegen luon co
+- `-FullCorpus`: moi thu muc co `.vyn` duoi `selfhost/corpus` (codegen luon co
   mat, link+run van chi tren codegen);
 - `-SkipOwn`: bo section 1 (driver tu build module cua chinh no) vi gate da
   phu bang F2;
 - moi thu muc la mot `-I` rieng, ten fixture in tuong doi so `selfhost/corpus`
-  (hai thu muc deu co `01_x.ivy` van phan biet duoc);
-- stderr cua `-c` duoc chuan hoa ca duong dan object **va** `.ivm` di kem
+  (hai thu muc deu co `01_x.vyn` van phan biet duoc);
+- stderr cua `-c` duoc chuan hoa ca duong dan object **va** `.vym` di kem
   (`-c` luon ghi module interface canh object), neu khong hai fixture
   `export module` bao DIFF gia.
 
@@ -123,7 +123,7 @@ Hai fixture cuoi chi lo ra khi mo rong ra toan corpus:
    nen job tro no ve DIA SDK cua runner (giong patch thu cong ma CMakeLists.txt
    ghi cho may dev);
 3. CMake (generator mac dinh cho VS cai san - runner da chuyen sang VS 2026)
-   `-A x64 -DLLVM_DIR=...` build oracle Release (`build/Release/ivy.exe` khong
+   `-A x64 -DLLVM_DIR=...` build oracle Release (`build/Release/vyn.exe` khong
    duoc commit);
 4. `selfhost/dogfood.ps1 -TempRoot $env:RUNNER_TEMP\h82`;
 5. khi fail: upload `${{ runner.temp }}/h82/**/*.err` **va** `*.out` lam artifact
@@ -164,7 +164,7 @@ Tat ca cac loi tren chi xay ra o moi truong CI: gate chay day du o local
 
 | Kiem tra | Ket qua |
 |---|---|
-| `selfhost/app/bootstrap_smoke.ps1` - stage0 -> stage1 -> stage2 | **F2 PASS**: 18/18 object, 17/17 `.ivm`, EXE byte-identical |
+| `selfhost/app/bootstrap_smoke.ps1` - stage0 -> stage1 -> stage2 | **F2 PASS**: 18/18 object, 17/17 `.vym`, EXE byte-identical |
 | `driver_smoke.ps1 -SkipOwn -FullCorpus` - `--llvm` | 1052 / 1052 match |
 | `driver_smoke.ps1 -SkipOwn -FullCorpus` - `-c` | 1052 / 1052 match |
 | `driver_smoke.ps1 -SkipOwn -FullCorpus` - link + run | 249 / 249 match (2 fixture UB chi so buoc link) |

@@ -1,5 +1,5 @@
 // Test constexpr/consteval parsing
-#pragma ivy cnumber
+#pragma vyn cnumber
 extern "C" int printf(const char* fmt, ...);
 
 // constexpr function

@@ -1,5 +1,5 @@
 // Test: struct aggregate initialization (P4.4 limit fix)
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 struct Point {
     int x;

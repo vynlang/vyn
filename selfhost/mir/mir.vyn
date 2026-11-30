@@ -1,0 +1,760 @@
+// selfhost/mir/mir.vyn - the MIR model for the self-host port (H5.1).
+//
+// Mirror of src/mir/mir.h: the CFG (the blocks, the instructions and the
+// terminators) and the lowered expression tree.  The port uses the same
+// flat-pool idiom as selfhost/hir/hir.vyn: every record lives in a pool and
+// the links are pool indices (-1 when absent).
+//
+// The expression kinds keep the ORDER of the oracle's `std::variant`
+// alternatives (mir::Expr::node in src/mir/mir.h), so that the two
+// implementations can be compared kind by kind:
+//
+//   oracle variant :  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
+//   port kind      :  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19
+//                     IntegerLit FloatLit StringLit CharLit BoolLit
+//                     NullptrLit IdentRef This Unary Binary Ternary Call
+//                     Index Member Assign New Delete InitList Lambda Cast
+//
+// The instruction kinds keep the order of mir::Inst::Kind:
+//
+//   0 Alloca  1 Store  2 Eval  3 Ret  4 CondBranch  5 Jump  6 Switch
+//
+// The lifetime kinds keep the order of mir::Lifetime::Kind:
+//
+//   0 None  1 Named  2 Static  3 Local  4 Unknown
+//
+// H5.2 elements: the borrow checker, the lifetime checker and the move
+// tracker are NOT modelled here - they are analyses, not data.  The
+// lifetime *annotation* of an expression IS modelled: it is pure data
+// derived from the HIR and it is printed as the ` [lt: X]` suffix, so it
+// belongs to H5.1.
+
+#pragma vyn cnumber
+export module mir;
+import ast;
+
+// A lowered expression.  `kind` selects the alternative (see the table
+// above); the fields that do not belong to the alternative keep their
+// default value.
+//
+// sizeof(MExpr) is 176 bytes: sixteen 8-byte fields plus the 48-byte AType.
+export struct MExpr {
+    long kind;           // the alternative (the oracle's variant index)
+    long ival;           // IntegerLit value / BoolLit value / Call vtableSlot
+    double fval;         // FloatLit value
+    const char* sval;    // StringLit raw / CharLit raw / IdentRef name /
+                         // Unary op / Binary op / Assign op / Member name /
+                         // Call callee / Call methodName / Lambda funcName
+    const char* sval2;   // Lambda closure type
+    long flag;           // Unary isPrefix / Member isArrow / Member isScope /
+                         // Delete isArray / Cast kind / Call isVirtual
+    AType type;          // the resolved type (mir::Expr::type)
+    long lt;             // the lifetime kind (mir::Lifetime::kind)
+    const char* ltname;  // the lifetime name (mir::Lifetime::name)
+    const char* retlt;   // Call returnLifetime (the callee's lt_ret)
+    long a;              // the operand / lhs / cond / base
+    long b;              // the rhs / then / index
+    long c;              // the else
+    long astart;         // the first index in the unit's `args` pool
+    long an;             // the number of arguments / elements
+    long line;           // the source line (H5.2: the diagnostics)
+    long col;            // the source column
+};
+
+// An instruction or a terminator.  The alternatives are selected by `kind`;
+// `a` / `b` / `c` hold the operand expressions and the target blocks.
+//
+// sizeof(MInst) is 136 bytes: eleven 8-byte fields plus the 48-byte AType.
+export struct MInst {
+    long kind;           // 0 alloca 1 store 2 eval 3 ret 4 condbranch 5 jump 6 switch
+    long in_unsafe;      // the instruction was built inside an unsafe block
+    long a;              // alloca: the init / store: the target / eval: the
+                         // value / ret: the value / condbranch: the cond /
+                         // switch: the cond
+    long b;              // store: the value / condbranch: the then block /
+                         // jump: the target block / switch: the default block
+    long c;              // condbranch: the else block
+    const char* var;     // the alloca's variable name
+    AType type;          // the alloca's type
+    long astart;         // the first switch arm in the unit's arm pool
+    long an;             // the number of switch arms
+    long next;           // the next instruction of the same block (-1 = end)
+    long line;           // the source line (H5.2: the diagnostics)
+    long col;            // the source column
+};
+
+// A basic block.  A block has no label: its identity is its index in the
+// function's block list, and the CFG edges live in the instructions.
+//
+// sizeof(MBlock) is 16 bytes.
+export struct MBlock {
+    long first;          // the first instruction (-1 when the block is empty)
+    long last;           // the last instruction (-1 when the block is empty)
+};
+
+// A parameter of a MIR function.
+//
+// sizeof(MParam) is 80 bytes: four 8-byte fields plus the 48-byte AType.
+export struct MParam {
+    AType type;
+    const char* name;    // empty when the parameter is unnamed
+    const char* lt;      // the lowered lifetime name (NULL when none)
+    long line;
+    long col;
+};
+
+// A lifetime declared by a function (the lowered `[[vyn::lt_def(a)]]`).
+//
+// sizeof(MLifetime) is 16 bytes.
+export struct MLifetime {
+    long kind;           // always 1 (Named)
+    const char* name;
+};
+
+// A MIR function.
+//
+// sizeof(MFunction) is 136 bytes: eleven 8-byte fields plus the 48-byte AType.
+export struct MFunction {
+    const char* name;    // the qualified name ("math::abs", "Counter::get")
+    AType ret;           // the return type
+    long is_extern_c;    // `extern "C"`
+    long pstart;         // the first parameter index
+    long pn;             // the number of parameters
+    long lt_start;       // the first declared lifetime index
+    long lt_n;           // the number of declared lifetimes
+    const char* return_lifetime;  // the lowered lt_ret (NULL when none)
+    long block_start;    // the first block index
+    long block_n;        // the number of blocks
+    long has_body;       // 0 = declaration only
+    // H8.2: a `consteval` function has no runtime representation (the emitter
+    // skips its declaration and definition, codegen.cpp:2674/2695).
+    long is_consteval;
+    // H6.2p: the declaration's parameter list ends in `...`.
+    long is_variadic;
+    // H6.2y: virtual dispatch flags and the owning vtable's struct name.
+    long is_virtual;
+    long is_pure;
+    const char* vtable_of;
+};
+
+// H6.2e: a struct field in MIR.  The type is already alias/template resolved
+// by the HIR builder; the index in the struct's field run is the GEP index.
+export struct MField {
+    const char* name;
+    AType type;
+};
+
+// H6.2y: a vtable entry.  `method` is the bare method name (destructors are
+// normalized to `~dtor`), `func` the full name of the function and `is_pure`
+// the pure-virtual flag (the entry is a null pointer).
+export struct MVTable {
+    const char* method;
+    const char* func;
+    long is_pure;
+};
+
+// H6.2e: a struct/class definition in MIR.  `fields` points into the
+// contiguous `MUnit.fields` pool.  The order is the source order of the
+// accepted declarations (the emitter prints them in this order).
+// H6.2y: `fields` already includes the inherited (base) fields first; the
+// emitter prepends the synthetic `__vptr` field of a polymorphic struct.
+export struct MStruct {
+    const char* name;
+    MField* fields;
+    long nfields;
+    long line;
+    long col;
+    long is_poly;
+    long nbases;
+    long bstart;      // index into the `MUnit.bnames` pool
+    MVTable* vtable;
+    long vn;
+};
+
+// H6.2m: an enum definition in MIR.  Mirrors `mir::EnumInfo`: the name, the
+// `enum class` flag and the underlying integer type.  The enumerator values
+// do not survive the HIR stage (they are folded to integer literals).
+export struct MEnum {
+    const char* name;
+    long is_scoped;
+    AType underlying;
+};
+
+// A whole MIR translation unit.  The pools are owned by MirBuilder.
+export struct MUnit {
+    MFunction* fns;
+    long fn_n;
+    long fn_cap;
+    MExpr* exprs;
+    long ex_n;
+    long ex_cap;
+    MInst* insts;
+    long in_n;
+    long in_cap;
+    MBlock* blocks;
+    long bl_n;
+    long bl_cap;
+    MParam* params;
+    long pa_n;
+    long pa_cap;
+    MLifetime* lts;
+    long lt_n;
+    long lt_cap;
+    // The expression indices of the call arguments and of the init-list
+    // elements (a contiguous run the `astart` / `an` fields index into).
+    long* args;
+    long a_n;
+    long a_cap;
+    // The switch arms: the case value and the target block of every arm.
+    long* arm_val;
+    long* arm_blk;
+    long arm_n;
+    long arm_cap;
+    // H6.2e: the struct definitions and the contiguous field run.
+    MStruct* structs;
+    long st_n;
+    long st_cap;
+    MField* fields;
+    long fld_n;
+    long fld_cap;
+    // H6.2y: the base-class names (the `MStruct.bstart` / `nbases` fields
+    // index into this run) and the vtable entries (the `MStruct.vtable` /
+    // `vn` fields index into this run).
+    long* bnames;
+    long bn_n;
+    long bn_cap;
+    MVTable* vts;
+    long vt_n;
+    long vt_cap;
+    // H6.2m: the enum definitions (source order).
+    MEnum* enums;
+    long en_n;
+    long en_cap;
+
+    // H8.1: mirror of `mir::Unit::hasMain` (src/mir/mir.h): a user-defined
+    // `main` (with a body, not `extern "C"`) exists.  The qualified name of a
+    // namespaced function contains `::`, so an exact `main` match also implies
+    // an empty namespace prefix.
+    bool has_main() {
+        long i = 0;
+        unsafe {
+            const char* want = "main";
+            while (i < this.fn_n) {
+                MFunction f = this.fns[i];
+                if (f.is_extern_c == 0 && f.has_body != 0) {
+                    const char* n = f.name;
+                    long k = 0;
+                    while (n[k] != 0 && want[k] != 0 && n[k] == want[k]) {
+                        k = k + 1;
+                    }
+                    if (n[k] == 0 && want[k] == 0) {
+                        return true;
+                    }
+                }
+                i = i + 1;
+            }
+        }
+        return false;
+    }
+};
+
+// --- H9.2: the `--mir` printer -------------------------------------------
+//
+// Moved verbatim from mirdrive.vyn so the real driver (app/main.vyn) and the
+// differential driver share one implementation.  `mu` is the finished MIR
+// unit; `dump_unit` walks its functions in order.
+// The MIR dump printer.  Free functions cannot take raw-pointer parameters,
+// so the printer is a struct whose fields hold them.
+export struct MirDumper {
+    MUnit mu;
+
+    long slen(const char* s) {
+        long i = 0;
+        unsafe {
+            while (s[i] != 0) {
+                i = i + 1;
+            }
+        }
+        return i;
+    }
+
+    void pad(long depth) {
+        long i = 0;
+        while (i < depth) {
+            io::print("  ");
+            i = i + 1;
+        }
+    }
+
+    // dumpHirType in src/app/main.cpp (the MIR dump uses the same type
+    // printer as the HIR dump).
+    void dump_type(AType t) {
+        if (t.is_const != 0) {
+            io::print("const ");
+        }
+        if (t.is_unsigned != 0) {
+            io::print("unsigned ");
+        }
+        io::print(t.base);
+        long i = 0;
+        while (i < t.ptr_depth) {
+            io::print("*");
+            i = i + 1;
+        }
+        if (t.is_ref != 0) {
+            io::print("&");
+        }
+    }
+
+    // mirLifetimeSuffix in src/app/main.cpp: the ` [lt: X]` suffix of an
+    // expression (note the space after the colon - the parameter suffix
+    // has none).
+    void print_lt(long kind, const char* name) {
+        if (kind == 0) {
+            return;
+        }
+        io::print(" [lt: ");
+        if (kind == 1) {
+            io::print(name);
+        } else if (kind == 2) {
+            io::print("static");
+        } else if (kind == 3) {
+            io::print("local");
+        } else {
+            io::print("unknown");
+        }
+        io::print("]");
+    }
+
+    // dumpMirExpr in src/app/main.cpp.
+    void dump_expr(long idx, long depth) {
+        MExpr e;
+        unsafe {
+            e = this.mu.exprs[idx];
+        }
+        this.pad(depth);
+        if (e.kind == 0) {
+            io::print("int {}", e.ival);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 1) {
+            // The float literal is printed as the TEXT of the literal: the
+            // oracle prints the double with `operator<<`, and the runtime
+            // of the port formats a double differently (`_gcvt` keeps the
+            // trailing dot of "2.").  The HIR already carries the text
+            // that the oracle prints.
+            io::print("float {}", e.sval);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 2) {
+            io::print("string {}", e.sval);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 3) {
+            io::print("char {}", e.sval);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 4) {
+            if (e.ival != 0) {
+                io::print("bool true");
+            } else {
+                io::print("bool false");
+            }
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 5) {
+            io::print("nullptr");
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 6) {
+            io::print("ident {}", e.sval);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 7) {
+            io::print("this");
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            return;
+        }
+        if (e.kind == 8) {
+            // Unary
+            if (e.flag != 0) {
+                io::print("prefix '");
+            } else {
+                io::print("postfix '");
+            }
+            io::print(e.sval);
+            io::print("' : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            return;
+        }
+        if (e.kind == 9) {
+            // Binary
+            io::print("binary '");
+            io::print(e.sval);
+            io::print("' : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            this.dump_expr(e.b, depth + 1);
+            return;
+        }
+        if (e.kind == 10) {
+            // Ternary
+            io::print("ternary ?: : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            this.dump_expr(e.b, depth + 1);
+            this.dump_expr(e.c, depth + 1);
+            return;
+        }
+        if (e.kind == 11) {
+            // Call
+            if (e.flag != 0) {
+                io::print("virtual_call '");
+                io::print(e.sval2);
+                io::print("' slot={}", e.ival);
+            } else {
+                io::print("call");
+            }
+            io::print(" : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            long j = 0;
+            while (j < e.an) {
+                long ai = -1;
+                unsafe {
+                    ai = this.mu.args[e.astart + j];
+                }
+                if (ai >= 0) {
+                    this.dump_expr(ai, depth + 1);
+                }
+                j = j + 1;
+            }
+            return;
+        }
+        if (e.kind == 12) {
+            // Index
+            io::print("index : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            this.dump_expr(e.b, depth + 1);
+            return;
+        }
+        if (e.kind == 13) {
+            // Member
+            io::print("member ");
+            if (e.flag != 0) {
+                io::print("->");
+            } else {
+                io::print(".");
+            }
+            io::print(e.sval);
+            io::print(" : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            return;
+        }
+        if (e.kind == 14) {
+            // Assign
+            io::print("assign '");
+            io::print(e.sval);
+            io::print("' : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            this.dump_expr(e.b, depth + 1);
+            return;
+        }
+        if (e.kind == 15) {
+            // New
+            io::print("new : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            long j = 0;
+            while (j < e.an) {
+                long ai = -1;
+                unsafe {
+                    ai = this.mu.args[e.astart + j];
+                }
+                this.dump_expr(ai, depth + 1);
+                j = j + 1;
+            }
+            return;
+        }
+        if (e.kind == 16) {
+            // Delete
+            if (e.flag != 0) {
+                io::print("delete[]");
+            } else {
+                io::print("delete");
+            }
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            return;
+        }
+        if (e.kind == 17) {
+            // InitList
+            io::print("init-list : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::print(" ({})", e.an);
+            io::println("");
+            long j = 0;
+            while (j < e.an) {
+                long ai = -1;
+                unsafe {
+                    ai = this.mu.args[e.astart + j];
+                }
+                this.dump_expr(ai, depth + 1);
+                j = j + 1;
+            }
+            return;
+        }
+        if (e.kind == 18) {
+            // Lambda
+            io::print("lambda : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::print(" func={}", e.sval);
+            io::print(" closure={}", e.sval2);
+            io::print(" ({} captures)", e.an);
+            io::println("");
+            long j = 0;
+            while (j < e.an) {
+                long ai = -1;
+                unsafe {
+                    ai = this.mu.args[e.astart + j];
+                }
+                if (ai >= 0) {
+                    this.dump_expr(ai, depth + 1);
+                }
+                j = j + 1;
+            }
+            return;
+        }
+        if (e.kind == 19) {
+            // Cast
+            if (e.flag == 1) {
+                io::print("reinterpret_cast");
+            } else if (e.flag == 2) {
+                io::print("const_cast");
+            } else if (e.flag == 3) {
+                io::print("C-cast");
+            } else {
+                io::print("static_cast");
+            }
+            io::print(" : ");
+            this.dump_type(e.type);
+            this.print_lt(e.lt, e.ltname);
+            io::println("");
+            this.dump_expr(e.a, depth + 1);
+            return;
+        }
+    }
+
+    // dumpMirBlock in src/app/main.cpp.  The switch instruction prints
+    // nothing (the oracle has no `case Kind::Switch`).
+    void dump_block(long idx, long index) {
+        io::println("  block {}", index);
+        MBlock b;
+        unsafe {
+            b = this.mu.blocks[idx];
+        }
+        long i = b.first;
+        while (i >= 0) {
+            this.dump_inst(i);
+            MInst s;
+            unsafe {
+                s = this.mu.insts[i];
+            }
+            i = s.next;
+        }
+    }
+
+    // The [unsafe] marker of an instruction.
+    void print_mark(long in_unsafe) {
+        if (in_unsafe != 0) {
+            io::print(" [unsafe]");
+        }
+    }
+
+    void dump_inst(long idx) {
+        MInst s;
+        unsafe {
+            s = this.mu.insts[idx];
+        }
+
+        if (s.kind == 0) {
+            // Alloca
+            io::print("    alloca ");
+            this.dump_type(s.type);
+            io::print(" {}", s.var);
+            this.print_mark(s.in_unsafe);
+            io::println("");
+            if (s.a >= 0) {
+                this.dump_expr(s.a, 3);
+            }
+            return;
+        }
+        if (s.kind == 1) {
+            // Store
+            io::print("    store");
+            this.print_mark(s.in_unsafe);
+            io::println("");
+            if (s.a >= 0) {
+                this.dump_expr(s.a, 3);
+            }
+            if (s.b >= 0) {
+                this.dump_expr(s.b, 3);
+            }
+            return;
+        }
+        if (s.kind == 2) {
+            // Eval
+            io::print("    eval");
+            this.print_mark(s.in_unsafe);
+            io::println("");
+            if (s.a >= 0) {
+                this.dump_expr(s.a, 3);
+            }
+            return;
+        }
+        if (s.kind == 3) {
+            // Ret
+            io::print("    ret");
+            this.print_mark(s.in_unsafe);
+            io::println("");
+            if (s.a >= 0) {
+                this.dump_expr(s.a, 3);
+            }
+            return;
+        }
+        if (s.kind == 4) {
+            // CondBranch (the targets are not printed)
+            io::print("    condbranch");
+            this.print_mark(s.in_unsafe);
+            io::println("");
+            if (s.a >= 0) {
+                this.dump_expr(s.a, 3);
+            }
+            return;
+        }
+        if (s.kind == 5) {
+            // Jump (the target is not printed)
+            io::print("    jump");
+            this.print_mark(s.in_unsafe);
+            io::println("");
+            return;
+        }
+        // Switch: the oracle prints nothing for it.
+        return;
+    }
+
+    // dumpMir in src/app/main.cpp.
+    void dump_function(long idx) {
+        MFunction f;
+        unsafe {
+            f = this.mu.fns[idx];
+        }
+        io::print("function {}", f.name);
+        if (f.is_extern_c != 0) {
+            io::print(" [extern \"C\"]");
+        }
+        io::println("");
+        io::print("  return ");
+        this.dump_type(f.ret);
+        io::print("(");
+        long j = 0;
+        while (j < f.pn) {
+            if (j > 0) {
+                io::print(", ");
+            }
+            MParam p;
+            unsafe {
+                p = this.mu.params[f.pstart + j];
+            }
+            this.dump_type(p.type);
+            if (this.slen(p.name) > 0) {
+                io::print(" {}", p.name);
+            }
+            bool has_lt = false;
+            unsafe {
+                has_lt = p.lt != (char*)0;
+            }
+            if (has_lt && this.slen(p.lt) > 0) {
+                // The parameter suffix has NO space after the colon (an
+                // asymmetry of the oracle).
+                io::print(" [lt:{}]", p.lt);
+            }
+            j = j + 1;
+        }
+        io::println(")");
+        if (f.lt_n > 0) {
+            io::print("  lifetimes:");
+            long k = 0;
+            while (k < f.lt_n) {
+                MLifetime l;
+                unsafe {
+                    l = this.mu.lts[f.lt_start + k];
+                }
+                io::print(" {}", l.name);
+                k = k + 1;
+            }
+            io::println("");
+        }
+        bool has_ret_lt = false;
+        unsafe {
+            has_ret_lt = f.return_lifetime != (char*)0;
+        }
+        if (has_ret_lt && this.slen(f.return_lifetime) > 0) {
+            io::println("  return lifetime: {}", f.return_lifetime);
+        }
+        long b = 0;
+        while (b < f.block_n) {
+            long bi = 0;
+            unsafe {
+                bi = this.mu.blocks[f.block_start + b].first;
+            }
+            this.dump_block(f.block_start + b, b);
+            b = b + 1;
+        }
+        io::println("");
+    }
+
+    void dump_unit() {
+        long i = 0;
+        while (i < this.mu.fn_n) {
+            this.dump_function(i);
+            i = i + 1;
+        }
+    }
+};

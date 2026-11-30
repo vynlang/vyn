@@ -1,7 +1,7 @@
 # selfhost/app/build_import_smoke.ps1 - H7.2 import-resolution harness.
 #
-# Checks the H7.2 part of the selfhost driver (`selfhost/app/imports.ivy` plus
-# the open/lex/preprocess/scan flow in `selfhost/app/main.ivy`) against the
+# Checks the H7.2 part of the selfhost driver (`selfhost/app/imports.vyn` plus
+# the open/lex/preprocess/scan flow in `selfhost/app/main.vyn`) against the
 # oracle:
 #
 #   [1] missing-module cases - `import <name>` / `import "<name>"` that do not
@@ -10,12 +10,12 @@
 #       and `import c <...>` (skipped), `import c;` (not skipped), `#if 0`
 #       (import removed) vs `#if 1`, and several missing modules in one file.
 #
-#   [2] resolve/dump cases - `IVY_IMPORT_DUMP=1` makes the selfhost driver print
+#   [2] resolve/dump cases - `VYN_IMPORT_DUMP=1` makes the selfhost driver print
 #       the include search path and the resolved imports. The exact text is
 #       compared against the expected paths, and the oracle is run on the same
 #       command line with `-c`: it must exit 0, which proves the import really
-#       resolved on both sides. Covers `-I` order, `<cwd>/<name>.ivm`,
-#       `<cwd>/std/<name>.ivm`, the auto `<cwd>/lib` / `../lib` / `../../lib`
+#       resolved on both sides. Covers `-I` order, `<cwd>/<name>.vym`,
+#       `<cwd>/std/<name>.vym`, the auto `<cwd>/lib` / `../lib` / `../../lib`
 #       probe, the `-I ""` edge case and duplicate imports.
 #
 #   [3] cannot-open cases - a missing relative and a missing absolute path,
@@ -25,7 +25,7 @@
 #   [4] stub case - a source without imports, no dump env: exit 3 with the
 #       H7.2 "dispatch not ported" line.
 #
-#   [5] CLI dump integration - `IVY_CLI_DUMP=1` from a directory that has
+#   [5] CLI dump integration - `VYN_CLI_DUMP=1` from a directory that has
 #       `lib/` must show the auto include path (H7.1 dump + H7.2 auto path).
 #
 # Everything is built under a fresh per-run directory in TEMP; the repository
@@ -45,11 +45,11 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set IVY_ORACLE)"
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set VYN_ORACLE)"
     exit 1
 }
 $clang = Join-Path $LlvmRoot "bin\clang.exe"
@@ -62,10 +62,10 @@ function Fail([string]$message) {
     exit 1
 }
 
-if (-not (Test-Path -LiteralPath $ivy)) { Fail ("oracle not found: " + $ivy) }
+if (-not (Test-Path -LiteralPath $vyn)) { Fail ("oracle not found: " + $vyn) }
 if (-not (Test-Path -LiteralPath $clang)) { Fail ("clang not found: " + $clang) }
 
-# Guard: the build must not drop .ivm/.obj/.exe next to the sources.
+# Guard: the build must not drop .vym/.obj/.exe next to the sources.
 $before = @(Get-ChildItem -LiteralPath $appDir -File | ForEach-Object { $_.Name } |
             Sort-Object)
 
@@ -78,8 +78,8 @@ New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 
 $env:TEMP = $runDir
 $env:TMP = $runDir
-Remove-Item Env:\IVY_CLI_DUMP -ErrorAction SilentlyContinue
-Remove-Item Env:\IVY_IMPORT_DUMP -ErrorAction SilentlyContinue
+Remove-Item Env:\VYN_CLI_DUMP -ErrorAction SilentlyContinue
+Remove-Item Env:\VYN_IMPORT_DUMP -ErrorAction SilentlyContinue
 
 function Quote-Arg([string]$s) {
     if ($s -eq "" -or $s -match '[\s"]') {
@@ -185,7 +185,7 @@ function Write-Lines([string]$path, [string[]]$lines) {
 function Build-Mod([string]$source, [string]$obj, [string[]]$incs) {
     $name = [System.IO.Path]::GetFileNameWithoutExtension($obj)
     $argList = @($source) + $incs + @("-c", "-o", $obj)
-    $code = Invoke-Separate $ivy $argList "" `
+    $code = Invoke-Separate $vyn $argList "" `
                  (Join-Path $runDir ("build_" + $name + ".out")) `
                  (Join-Path $runDir ("build_" + $name + ".err"))
     if ($code -ne 0 -or -not (Test-Path -LiteralPath $obj)) {
@@ -204,17 +204,17 @@ $cliObj = Join-Path $runDir "cli.obj"
 $importsObj = Join-Path $runDir "imports.obj"
 $mainObj = Join-Path $runDir "main.obj"
 
-Build-Mod (Join-Path $repo "selfhost\common\diagnostic.ivy") $diagObj @()
-Build-Mod (Join-Path $repo "selfhost\parsing\token.ivy") $tokenObj @()
-Build-Mod (Join-Path $repo "selfhost\parsing\lexer.ivy") $lexerObj @("-I", $runDir)
-Build-Mod (Join-Path $repo "selfhost\parsing\preprocessor.ivy") $ppObj @("-I", $runDir)
-Build-Mod (Join-Path $appDir "cli.ivy") $cliObj @("-I", $runDir, "-I", $stdDir)
-Build-Mod (Join-Path $appDir "imports.ivy") $importsObj @("-I", $runDir, "-I", $stdDir)
-Build-Mod (Join-Path $appDir "main.ivy") $mainObj @("-I", $runDir, "-I", $stdDir)
+Build-Mod (Join-Path $repo "selfhost\common\diagnostic.vyn") $diagObj @()
+Build-Mod (Join-Path $repo "selfhost\parsing\token.vyn") $tokenObj @()
+Build-Mod (Join-Path $repo "selfhost\parsing\lexer.vyn") $lexerObj @("-I", $runDir)
+Build-Mod (Join-Path $repo "selfhost\parsing\preprocessor.vyn") $ppObj @("-I", $runDir)
+Build-Mod (Join-Path $appDir "cli.vyn") $cliObj @("-I", $runDir, "-I", $stdDir)
+Build-Mod (Join-Path $appDir "imports.vyn") $importsObj @("-I", $runDir, "-I", $stdDir)
+Build-Mod (Join-Path $appDir "main.vyn") $mainObj @("-I", $runDir, "-I", $stdDir)
 
 Write-Output "[2/6] building runtime ..."
 $rtObj = Join-Path $runDir "rt.obj"
-$code = Invoke-Separate $ivy @("-c", (Join-Path $repo "std\rt.ivy"),
+$code = Invoke-Separate $vyn @("-c", (Join-Path $repo "std\rt.vyn"),
                                "-I", (Join-Path $repo "std"), "-o", $rtObj) "" `
              (Join-Path $runDir "build_rt.out") (Join-Path $runDir "build_rt.err")
 if ($code -ne 0 -or -not (Test-Path -LiteralPath $rtObj)) {
@@ -238,7 +238,7 @@ Write-Output ("      scratch: " + $runDir)
 # ---------------------------------------------------------------------------
 # Fixture tree:  <w>/a  <w>/b  <w>/std  <w>/lib  plus module and consumer
 # sources. Module interfaces are produced by the oracle (`-c -o <dir>/<m>.obj`
-# writes `<dir>/<m>.ivm`).
+# writes `<dir>/<m>.vym`).
 # ---------------------------------------------------------------------------
 Write-Output "[4/6] building fixtures ..."
 $w = Join-Path $runDir "w"
@@ -247,19 +247,19 @@ foreach ($d in @("a", "b", "std", "lib", "a\x", "a\x\y\z")) {
 }
 
 $mods = @(
-    @{ Path = "a\aa.ivy";  Lines = @("export module aa;",  "export struct Foo { int32 x; };") },
-    @{ Path = "b\bb.ivy";  Lines = @("export module bb;",  "export struct Bar { int32 y; };") },
-    @{ Path = "cc.ivy";    Lines = @("export module cc;",  "export struct Baz { int32 z; };") },
-    @{ Path = "std\ss.ivy"; Lines = @("export module ss;", "export struct S { int32 s; };") },
-    @{ Path = "lib\kk.ivy"; Lines = @("export module kk;", "export struct K { int32 k; };") },
-    @{ Path = "a\dup.ivy"; Lines = @("export module dup;", "export struct A { int32 a; };") },
-    @{ Path = "b\dup.ivy"; Lines = @("export module dup;", "export struct B { int32 b; };") }
+    @{ Path = "a\aa.vyn";  Lines = @("export module aa;",  "export struct Foo { int32 x; };") },
+    @{ Path = "b\bb.vyn";  Lines = @("export module bb;",  "export struct Bar { int32 y; };") },
+    @{ Path = "cc.vyn";    Lines = @("export module cc;",  "export struct Baz { int32 z; };") },
+    @{ Path = "std\ss.vyn"; Lines = @("export module ss;", "export struct S { int32 s; };") },
+    @{ Path = "lib\kk.vyn"; Lines = @("export module kk;", "export struct K { int32 k; };") },
+    @{ Path = "a\dup.vyn"; Lines = @("export module dup;", "export struct A { int32 a; };") },
+    @{ Path = "b\dup.vyn"; Lines = @("export module dup;", "export struct B { int32 b; };") }
 )
 foreach ($m in $mods) {
     $p = Join-Path $w $m.Path
     Write-Lines $p $m.Lines
-    $obj = ($p -replace '\.ivy$', '.obj')
-    $r = Run-Capture $ivy @($p, "-c", "-o", $obj) $repo
+    $obj = ($p -replace '\.vyn$', '.obj')
+    $r = Run-Capture $vyn @($p, "-c", "-o", $obj) $repo
     if ($r.Code -ne 0) {
         Write-Output ("FIXTURE FAILED (" + $m.Path + ", exit " + $r.Code + ")")
         Write-Output (Show-Text $r.Err)
@@ -268,26 +268,26 @@ foreach ($m in $mods) {
 }
 
 $cons = @(
-    @{ Path = "c_aa.ivy";       Lines = @("import aa;", "int32 main() { return 0; }") },
-    @{ Path = "c_str.ivy";      Lines = @("import ""aa"";", "int32 main() { return 0; }") },
-    @{ Path = "c_nope.ivy";     Lines = @("import nope;", "int32 main() { return 0; }") },
-    @{ Path = "c_nope2.ivy";    Lines = @("import ""nope2"";", "int32 main() { return 0; }") },
-    @{ Path = "c_two.ivy";      Lines = @("import nope;", "import nope2;", "int32 main() { return 0; }") },
-    @{ Path = "c_cpp.ivy";      Lines = @("import cpp <vector>;", "import nope;", "int32 main() { return 0; }") },
-    @{ Path = "c_c.ivy";        Lines = @("import c <stdio.h>;", "import nope;", "int32 main() { return 0; }") },
-    @{ Path = "c_conly.ivy";    Lines = @("import c;", "int32 main() { return 0; }") },
-    @{ Path = "c_if0.ivy";      Lines = @("#if 0", "import nope;", "#endif", "int32 main() { return 0; }") },
-    @{ Path = "c_if1.ivy";      Lines = @("#if 1", "import nope;", "#endif", "int32 main() { return 0; }") },
-    @{ Path = "c_comment.ivy";  Lines = @("// import nope;", "int32 main() { return 0; }") },
-    @{ Path = "c_nosemi.ivy";   Lines = @("import nope", "int32 main() { return 0; }") },
-    @{ Path = "c_dup.ivy";      Lines = @("import dup;", "int32 main() { return 0; }") },
-    @{ Path = "c_cc.ivy";       Lines = @("import cc;", "int32 main() { return 0; }") },
-    @{ Path = "c_ss.ivy";       Lines = @("import ss;", "int32 main() { return 0; }") },
-    @{ Path = "c_kk.ivy";       Lines = @("import kk;", "int32 main() { return 0; }") },
-    @{ Path = "c_order.ivy";    Lines = @("import cc;", "import aa;", "int32 main() { return 0; }") },
-    @{ Path = "c_dupimp.ivy";   Lines = @("import aa;", "import aa;", "int32 main() { return 0; }") },
-    @{ Path = "c_mid.ivy";      Lines = @("import aa;", "import nope;", "int32 main() { return 0; }") },
-    @{ Path = "c_after.ivy";    Lines = @("struct Q { int32 q; };", "import aa;", "int32 main() { return 0; }") }
+    @{ Path = "c_aa.vyn";       Lines = @("import aa;", "int32 main() { return 0; }") },
+    @{ Path = "c_str.vyn";      Lines = @("import ""aa"";", "int32 main() { return 0; }") },
+    @{ Path = "c_nope.vyn";     Lines = @("import nope;", "int32 main() { return 0; }") },
+    @{ Path = "c_nope2.vyn";    Lines = @("import ""nope2"";", "int32 main() { return 0; }") },
+    @{ Path = "c_two.vyn";      Lines = @("import nope;", "import nope2;", "int32 main() { return 0; }") },
+    @{ Path = "c_cpp.vyn";      Lines = @("import cpp <vector>;", "import nope;", "int32 main() { return 0; }") },
+    @{ Path = "c_c.vyn";        Lines = @("import c <stdio.h>;", "import nope;", "int32 main() { return 0; }") },
+    @{ Path = "c_conly.vyn";    Lines = @("import c;", "int32 main() { return 0; }") },
+    @{ Path = "c_if0.vyn";      Lines = @("#if 0", "import nope;", "#endif", "int32 main() { return 0; }") },
+    @{ Path = "c_if1.vyn";      Lines = @("#if 1", "import nope;", "#endif", "int32 main() { return 0; }") },
+    @{ Path = "c_comment.vyn";  Lines = @("// import nope;", "int32 main() { return 0; }") },
+    @{ Path = "c_nosemi.vyn";   Lines = @("import nope", "int32 main() { return 0; }") },
+    @{ Path = "c_dup.vyn";      Lines = @("import dup;", "int32 main() { return 0; }") },
+    @{ Path = "c_cc.vyn";       Lines = @("import cc;", "int32 main() { return 0; }") },
+    @{ Path = "c_ss.vyn";       Lines = @("import ss;", "int32 main() { return 0; }") },
+    @{ Path = "c_kk.vyn";       Lines = @("import kk;", "int32 main() { return 0; }") },
+    @{ Path = "c_order.vyn";    Lines = @("import cc;", "import aa;", "int32 main() { return 0; }") },
+    @{ Path = "c_dupimp.vyn";   Lines = @("import aa;", "import aa;", "int32 main() { return 0; }") },
+    @{ Path = "c_mid.vyn";      Lines = @("import aa;", "import nope;", "int32 main() { return 0; }") },
+    @{ Path = "c_after.vyn";    Lines = @("struct Q { int32 q; };", "import aa;", "int32 main() { return 0; }") }
 )
 foreach ($c in $cons) { Write-Lines (Join-Path $w $c.Path) $c.Lines }
 
@@ -303,22 +303,22 @@ $failures = New-Object System.Collections.Generic.List[string]
 # (a) Missing modules: byte-exact against the oracle (both exit 1 after the
 # pre-scan, so stdout is empty and stderr is only the module diagnostics).
 $missingCases = @(
-    @{ Name = "missing-ident";   Wd = $w; Args = @("c_nope.ivy") },
-    @{ Name = "missing-string";  Wd = $w; Args = @("c_nope2.ivy") },
-    @{ Name = "missing-two";     Wd = $w; Args = @("c_two.ivy") },
-    @{ Name = "skip-cpp";        Wd = $w; Args = @("c_cpp.ivy") },
-    @{ Name = "skip-c-header";   Wd = $w; Args = @("c_c.ivy") },
-    @{ Name = "c-not-skipped";   Wd = $w; Args = @("c_conly.ivy") },
-    @{ Name = "if1-keeps";       Wd = $w; Args = @("c_if1.ivy") },
-    @{ Name = "no-semicolon";    Wd = $w; Args = @("c_nosemi.ivy") },
-    @{ Name = "resolved-then-missing"; Wd = $w; Args = @("-I", "a", "c_mid.ivy") },
-    @{ Name = "no-auto-lib";     Wd = (Join-Path $w "a\x\y\z"); Args = @("..\..\..\..\c_kk.ivy") }
+    @{ Name = "missing-ident";   Wd = $w; Args = @("c_nope.vyn") },
+    @{ Name = "missing-string";  Wd = $w; Args = @("c_nope2.vyn") },
+    @{ Name = "missing-two";     Wd = $w; Args = @("c_two.vyn") },
+    @{ Name = "skip-cpp";        Wd = $w; Args = @("c_cpp.vyn") },
+    @{ Name = "skip-c-header";   Wd = $w; Args = @("c_c.vyn") },
+    @{ Name = "c-not-skipped";   Wd = $w; Args = @("c_conly.vyn") },
+    @{ Name = "if1-keeps";       Wd = $w; Args = @("c_if1.vyn") },
+    @{ Name = "no-semicolon";    Wd = $w; Args = @("c_nosemi.vyn") },
+    @{ Name = "resolved-then-missing"; Wd = $w; Args = @("-I", "a", "c_mid.vyn") },
+    @{ Name = "no-auto-lib";     Wd = (Join-Path $w "a\x\y\z"); Args = @("..\..\..\..\c_kk.vyn") }
 )
 
 $mi = 0
 foreach ($case in $missingCases) {
     $mi = $mi + 1
-    $o = Run-Capture $ivy $case.Args $case.Wd
+    $o = Run-Capture $vyn $case.Args $case.Wd
     $s = Run-Capture $mainExe $case.Args $case.Wd
     $outOk = Test-BytesEqual $o.Out $s.Out
     $errOk = Test-BytesEqual $o.Err $s.Err
@@ -353,55 +353,55 @@ function New-ImportExpect([string[]]$includes, [string[]]$imports) {
 
 $libW = $w + "\lib"
 $dumpCases = @(
-    @{ Name = "include-dir"; Wd = $w; Args = @("-I", "a", "c_aa.ivy");
-       Includes = @("a", $libW); Imports = @("aa -> a\aa.ivm") },
-    @{ Name = "string-form"; Wd = $w; Args = @("-I", "a", "c_str.ivy");
-       Includes = @("a", $libW); Imports = @("aa -> a\aa.ivm") },
-    @{ Name = "precedence-a-b"; Wd = $w; Args = @("-I", "a", "-I", "b", "c_dup.ivy");
-       Includes = @("a", "b", $libW); Imports = @("dup -> a\dup.ivm") },
-    @{ Name = "precedence-b-a"; Wd = $w; Args = @("-I", "b", "-I", "a", "c_dup.ivy");
-       Includes = @("b", "a", $libW); Imports = @("dup -> b\dup.ivm") },
-    @{ Name = "cwd-fallback"; Wd = $w; Args = @("c_cc.ivy");
-       Includes = @($libW); Imports = @("cc -> " + $w + "\cc.ivm") },
-    @{ Name = "std-fallback"; Wd = $w; Args = @("c_ss.ivy");
-       Includes = @($libW); Imports = @("ss -> " + $w + "\std\ss.ivm") },
-    @{ Name = "lib-fallback"; Wd = $w; Args = @("c_kk.ivy");
-       Includes = @($libW); Imports = @("kk -> " + $libW + "\kk.ivm") },
-    @{ Name = "lib-parent"; Wd = (Join-Path $w "a"); Args = @("..\c_kk.ivy");
-       Includes = @($w + "\a\..\lib"); Imports = @("kk -> " + $w + "\a\..\lib\kk.ivm") },
-    @{ Name = "lib-grandparent"; Wd = (Join-Path $w "a\x"); Args = @("..\..\c_kk.ivy");
-       Includes = @($w + "\a\x\..\..\lib"); Imports = @("kk -> " + $w + "\a\x\..\..\lib\kk.ivm") },
-    @{ Name = "no-lib-deep"; Wd = (Join-Path $w "a\x\y\z"); Args = @("..\..\..\..\c_if0.ivy");
+    @{ Name = "include-dir"; Wd = $w; Args = @("-I", "a", "c_aa.vyn");
+       Includes = @("a", $libW); Imports = @("aa -> a\aa.vym") },
+    @{ Name = "string-form"; Wd = $w; Args = @("-I", "a", "c_str.vyn");
+       Includes = @("a", $libW); Imports = @("aa -> a\aa.vym") },
+    @{ Name = "precedence-a-b"; Wd = $w; Args = @("-I", "a", "-I", "b", "c_dup.vyn");
+       Includes = @("a", "b", $libW); Imports = @("dup -> a\dup.vym") },
+    @{ Name = "precedence-b-a"; Wd = $w; Args = @("-I", "b", "-I", "a", "c_dup.vyn");
+       Includes = @("b", "a", $libW); Imports = @("dup -> b\dup.vym") },
+    @{ Name = "cwd-fallback"; Wd = $w; Args = @("c_cc.vyn");
+       Includes = @($libW); Imports = @("cc -> " + $w + "\cc.vym") },
+    @{ Name = "std-fallback"; Wd = $w; Args = @("c_ss.vyn");
+       Includes = @($libW); Imports = @("ss -> " + $w + "\std\ss.vym") },
+    @{ Name = "lib-fallback"; Wd = $w; Args = @("c_kk.vyn");
+       Includes = @($libW); Imports = @("kk -> " + $libW + "\kk.vym") },
+    @{ Name = "lib-parent"; Wd = (Join-Path $w "a"); Args = @("..\c_kk.vyn");
+       Includes = @($w + "\a\..\lib"); Imports = @("kk -> " + $w + "\a\..\lib\kk.vym") },
+    @{ Name = "lib-grandparent"; Wd = (Join-Path $w "a\x"); Args = @("..\..\c_kk.vyn");
+       Includes = @($w + "\a\x\..\..\lib"); Imports = @("kk -> " + $w + "\a\x\..\..\lib\kk.vym") },
+    @{ Name = "no-lib-deep"; Wd = (Join-Path $w "a\x\y\z"); Args = @("..\..\..\..\c_if0.vyn");
        Includes = @(); Imports = @() },
-    @{ Name = "if0-removed"; Wd = $w; Args = @("c_if0.ivy");
+    @{ Name = "if0-removed"; Wd = $w; Args = @("c_if0.vyn");
        Includes = @($libW); Imports = @() },
-    @{ Name = "comment"; Wd = $w; Args = @("c_comment.ivy");
+    @{ Name = "comment"; Wd = $w; Args = @("c_comment.vyn");
        Includes = @($libW); Imports = @() },
-    @{ Name = "order"; Wd = $w; Args = @("-I", "a", "c_order.ivy");
-       Includes = @("a", $libW); Imports = @(("cc -> " + $w + "\cc.ivm"), "aa -> a\aa.ivm") },
-    @{ Name = "duplicate"; Wd = $w; Args = @("-I", "a", "c_dupimp.ivy");
-       Includes = @("a", $libW); Imports = @("aa -> a\aa.ivm", "aa -> a\aa.ivm") },
-    @{ Name = "missing-include-dir"; Wd = $w; Args = @("-I", "no_such", "-I", "a", "c_aa.ivy");
-       Includes = @("no_such", "a", $libW); Imports = @("aa -> a\aa.ivm") },
-    @{ Name = "empty-include"; Wd = $w; Args = @("-I", "", "c_cc.ivy");
-       Includes = @("", $libW); Imports = @("cc -> cc.ivm") },
-    @{ Name = "after-declaration"; Wd = $w; Args = @("-I", "a", "c_after.ivy");
-       Includes = @("a", $libW); Imports = @("aa -> a\aa.ivm") }
+    @{ Name = "order"; Wd = $w; Args = @("-I", "a", "c_order.vyn");
+       Includes = @("a", $libW); Imports = @(("cc -> " + $w + "\cc.vym"), "aa -> a\aa.vym") },
+    @{ Name = "duplicate"; Wd = $w; Args = @("-I", "a", "c_dupimp.vyn");
+       Includes = @("a", $libW); Imports = @("aa -> a\aa.vym", "aa -> a\aa.vym") },
+    @{ Name = "missing-include-dir"; Wd = $w; Args = @("-I", "no_such", "-I", "a", "c_aa.vyn");
+       Includes = @("no_such", "a", $libW); Imports = @("aa -> a\aa.vym") },
+    @{ Name = "empty-include"; Wd = $w; Args = @("-I", "", "c_cc.vyn");
+       Includes = @("", $libW); Imports = @("cc -> cc.vym") },
+    @{ Name = "after-declaration"; Wd = $w; Args = @("-I", "a", "c_after.vyn");
+       Includes = @("a", $libW); Imports = @("aa -> a\aa.vym") }
 )
 
 $di = 0
 foreach ($case in $dumpCases) {
     $di = $di + 1
-    $env:IVY_IMPORT_DUMP = "1"
+    $env:VYN_IMPORT_DUMP = "1"
     $s = Run-Capture $mainExe $case.Args $case.Wd
-    Remove-Item Env:\IVY_IMPORT_DUMP -ErrorAction SilentlyContinue
+    Remove-Item Env:\VYN_IMPORT_DUMP -ErrorAction SilentlyContinue
 
     $expB = $utf8NoBom.GetBytes((New-ImportExpect $case.Includes $case.Imports))
     $dumpOk = Test-BytesEqual $expB $s.Out
     $quietOk = ($s.Err.Length -eq 0)
 
     $obj = Join-Path $runDir ("xo" + $di + ".obj")
-    $o = Run-Capture $ivy (@($case.Args) + @("-c", "-o", $obj)) $case.Wd
+    $o = Run-Capture $vyn (@($case.Args) + @("-c", "-o", $obj)) $case.Wd
     $oracleOk = ($o.Code -eq 0)
 
     if ($s.Code -eq 0 -and $dumpOk -and $quietOk -and $oracleOk) {
@@ -428,13 +428,13 @@ foreach ($case in $dumpCases) {
 
 # (c) cannot-open: the path is streamed through `std::filesystem::path`
 # `operator<<` (quoted, backslashes escaped).
-$missingAbs = Join-Path $runDir "no\such\file.ivy"
+$missingAbs = Join-Path $runDir "no\such\file.vyn"
 $openCases = @(
-    @{ Name = "cannot-open-relative"; Args = @("missing.ivy") },
+    @{ Name = "cannot-open-relative"; Args = @("missing.vyn") },
     @{ Name = "cannot-open-absolute"; Args = @($missingAbs) }
 )
 foreach ($case in $openCases) {
-    $o = Run-Capture $ivy $case.Args $w
+    $o = Run-Capture $vyn $case.Args $w
     $s = Run-Capture $mainExe $case.Args $w
     if ($o.Code -eq $s.Code -and (Test-BytesEqual $o.Out $s.Out) -and
         (Test-BytesEqual $o.Err $s.Err)) {
@@ -450,9 +450,9 @@ foreach ($case in $openCases) {
 }
 
 # (d) Stub: a source without imports and without a dump env must not compile.
-$stub = Run-Capture $mainExe @("c_if0.ivy") $w
+$stub = Run-Capture $mainExe @("c_if0.vyn") $w
 $stubExpected = $utf8NoBom.GetBytes(
-    "ivy: error: selfhost driver dispatch is not ported yet (H7.2: import resolution only)`r`n")
+    "vyn: error: selfhost driver dispatch is not ported yet (H7.2: import resolution only)`r`n")
 if ($stub.Code -eq 3 -and $stub.Out.Length -eq 0 -and
     (Test-BytesEqual $stubExpected $stub.Err)) {
     Write-Output "PASS dispatch-stub (exit 3, one stderr line, no stdout)"
@@ -468,9 +468,9 @@ if ($stub.Code -eq 3 -and $stub.Out.Length -eq 0 -and
 # (e) CLI dump integration: from <w> (which has lib/) the auto include path is
 # appended to the H7.1 dump; from the deep no-lib directory it is absent.
 function Test-CliDump([string]$name, [string]$wd, [string]$file, [bool]$expectLib) {
-    $env:IVY_CLI_DUMP = "1"
+    $env:VYN_CLI_DUMP = "1"
     $r = Run-Capture $mainExe @($file) $wd
-    Remove-Item Env:\IVY_CLI_DUMP -ErrorAction SilentlyContinue
+    Remove-Item Env:\VYN_CLI_DUMP -ErrorAction SilentlyContinue
     $text = [System.Text.Encoding]::UTF8.GetString($r.Out)
     $lines = @($text -split "`r`n" | Where-Object { $_ -ne "" })
     $incLines = @($lines | Where-Object { $_ -like "include=*" })
@@ -491,8 +491,8 @@ function Test-CliDump([string]$name, [string]$wd, [string]$file, [bool]$expectLi
     }
 }
 
-Test-CliDump "cli-dump-auto-lib" $w "c_aa.ivy" $true
-Test-CliDump "cli-dump-no-lib" (Join-Path $w "a\x\y\z") "..\..\..\..\c_aa.ivy" $false
+Test-CliDump "cli-dump-auto-lib" $w "c_aa.vyn" $true
+Test-CliDump "cli-dump-no-lib" (Join-Path $w "a\x\y\z") "..\..\..\..\c_aa.vyn" $false
 
 # ---------------------------------------------------------------------------
 # Guard: nothing new next to the sources.

@@ -1,0 +1,4 @@
+void f() {
+  int32 x = 0;
+  [[vyn::unsafe]] { x = 1; }
+}

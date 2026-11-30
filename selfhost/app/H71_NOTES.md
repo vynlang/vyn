@@ -1,4 +1,4 @@
-# H7.1 - CLI argument parsing (`cli.ivy`, `main.ivy`)
+# H7.1 - CLI argument parsing (`cli.vyn`, `main.vyn`)
 
 ## 1. Phạm vi
 
@@ -10,7 +10,7 @@ selfhost:
    `-Idir`, `-h`/`--help`, unknown option, positional);
 2. `printUsage()` byte-identical (29 dòng, 1384 byte);
 3. toàn bộ chẩn đoán CLI và exit code của oracle;
-4. validate extension `.ivy` (missing / legacy C-C++ / unrecognized);
+4. validate extension `.vyn` (missing / legacy C-C++ / unrecognized);
 5. các mode suy ra sau vòng lặp: `-o *.o|*.obj` ⇒ `-c`, `-o *.ll` ⇒ `--llvm`,
    `linkMode` mặc định.
 
@@ -19,8 +19,8 @@ codegen → link). Dispatch đó là H7.2+; xem mục 6 và 9.
 
 Deliverables:
 
-- `selfhost/app/cli.ivy`: `CliPath` + `CliArgs` (parse, usage, dump);
-- `selfhost/app/main.ivy`: entry point lấy argv từ UCRT rồi gọi `CliArgs`;
+- `selfhost/app/cli.vyn`: `CliPath` + `CliArgs` (parse, usage, dump);
+- `selfhost/app/main.vyn`: entry point lấy argv từ UCRT rồi gọi `CliArgs`;
 - `selfhost/app/build_cli_smoke.ps1`: harness CLI smoke;
 - `selfhost/app/H71_NOTES.md` (file này);
 - `PLAN.md` dòng H7.1.
@@ -28,21 +28,21 @@ Deliverables:
 Không sửa `src/**`, không rebuild oracle (27,031,552 byte, mtime
 `2026-10-21 16:41:44`, SHA-256 `FFB376CF...313E`).
 
-## 2. argv trong Ivy
+## 2. argv trong Vyn
 
-`main()` của chương trình Ivy do oracle sinh trong `CodeGen::emitEntryPoint`
+`main()` của chương trình Vyn do oracle sinh trong `CodeGen::emitEntryPoint`
 (`src/codegen/codegen.cpp:671-697`):
 
 ```llvm
 define i32 @main() {
-  %r = call i32 @ivy_main()
+  %r = call i32 @vyn_main()
   ret i32 %r
 }
 ```
 
-Tức là chương trình Ivy **không nhận** `argc`/`argv`. H7.1 lấy chúng từ UCRT:
+Tức là chương trình Vyn **không nhận** `argc`/`argv`. H7.1 lấy chúng từ UCRT:
 
-```ivy
+```vyn
 extern "C" int*    __p___argc();
 extern "C" char*** __p___argv();
 ```
@@ -51,7 +51,7 @@ extern "C" char*** __p___argv();
 `argc`/`argv` (kể cả argument có dấu cách) đến nguyên vẹn; `char***` khai báo
 được, `*__p___argv()` trả `char**`, và mọi thao tác con trỏ nằm trong `unsafe`.
 
-## 3. `cli.ivy`
+## 3. `cli.vyn`
 
 `CliArgs` giữ đúng các biến local của oracle:
 
@@ -71,7 +71,7 @@ extern "C" char*** __p___argv();
 `parse(argc, argv)` trả `-1` khi parse xong (caller tiếp tục), `0` cho
 `-h`/`--help`, `2` cho mọi chẩn đoán CLI — khớp `main()` oracle.
 
-Danh sách `-I` là linked list cấp phát bằng `__ivy_alloc` (16 byte/node:
+Danh sách `-I` là linked list cấp phát bằng `__vyn_alloc` (16 byte/node:
 `char*` + `CliPath*`), không free vì process thoát ngay sau khi parse; chuỗi
 trỏ thẳng vào argv.
 
@@ -98,9 +98,9 @@ null (lỗi này bị harness dump bắt được trong lúc phát triển).
 - `printUsage()` ghi ra **stdout**; nhánh unknown option in chẩn đoán ra
   **stderr** rồi gọi lại `printUsage()` nên usage vẫn ra **stdout** (đính chính
   giả định ban đầu là usage ra stderr — byte-compare mới thấy).
-- Usage in qua `__ivy_write_str(fd, ...)` với `fd` tường minh, nên chỉ có **một**
-  bản copy 29 dòng trong `cli.ivy` dùng cho cả hai luồng.
-- `__ivy_write_str` gọi CRT `_write` ở text mode ⇒ `\n` thành CRLF, giống
+- Usage in qua `__vyn_write_str(fd, ...)` với `fd` tường minh, nên chỉ có **một**
+  bản copy 29 dòng trong `cli.vyn` dùng cho cả hai luồng.
+- `__vyn_write_str` gọi CRT `_write` ở text mode ⇒ `\n` thành CRLF, giống
   `std::cout`/`std::cerr` (oracle `--help`: 1384 byte, 29 CRLF).
 - Chẩn đoán extension in **extension đã lowercase** (`foo.CPP` → `'.cpp'`),
   nên `ext_lower_diag` copy lowercase trước khi in.
@@ -114,47 +114,47 @@ null (lỗi này bị harness dump bắt được trong lúc phát triển).
 Chẩn đoán (tất cả exit 2, byte khớp oracle):
 
 ```text
-ivy: error: option '--target' requires an ABI name
-ivy: error: unknown target ABI '<t>' (expected 'itanium' or 'msvc')
-ivy: error: option '-o' requires a file name
-ivy: error: option '-I' requires a directory
-ivy: error: unknown option '<arg>'                       (+ usage ra stdout)
-ivy: error: missing file extension — use the .ivy extension
-ivy: error: legacy '.<ext>' files are no longer accepted — use the .ivy extension (rename to .ivy; C++ interop via 'import cpp ...')
-ivy: error: unrecognized file extension '.<ext>' — expected .ivy
+vyn: error: option '--target' requires an ABI name
+vyn: error: unknown target ABI '<t>' (expected 'itanium' or 'msvc')
+vyn: error: option '-o' requires a file name
+vyn: error: option '-I' requires a directory
+vyn: error: unknown option '<arg>'                       (+ usage ra stdout)
+vyn: error: missing file extension — use the .vyn extension
+vyn: error: legacy '.<ext>' files are no longer accepted — use the .vyn extension (rename to .vyn; C++ interop via 'import cpp ...')
+vyn: error: unrecognized file extension '.<ext>' — expected .vyn
 ```
 
 ## 5. Mode suy ra
 
 | command line | kết quả |
 | --- | --- |
-| `f.ivy` | `link_mode=1` |
-| `-c f.ivy` | `compile_only=1` |
+| `f.vyn` | `link_mode=1` |
+| `-c f.vyn` | `compile_only=1` |
 | `-o out.o` / `-o out.OBJ` / `-o out.obj` | `compile_only=1` |
 | `-o out.ll` | `llvm=1` |
 | `-o out.LL` | `llvm=0`, `link_mode=1` (hasExtension case-sensitive) |
 | `-o out.i` / `-o out.ii` | mọi mode = 0 (preprocessed output) |
 | `-o out.exe` | `link_mode=1` |
 | `--run` / `--llvm` / `--tokens`... | mode tương ứng, `link_mode=0` |
-| `a.ivy b.ivy` | file = `b.ivy` (positional cuối thắng, không báo lỗi) |
+| `a.vyn b.vyn` | file = `b.vyn` (positional cuối thắng, không báo lỗi) |
 | `-o ""` | như không có `-o` |
 
 ## 6. Debug dump và stub dispatch
 
-- `IVY_CLI_DUMP=1`: `main.ivy` in kết quả parse (13 dòng cố định + mỗi `-I` một
+- `VYN_CLI_DUMP=1`: `main.vyn` in kết quả parse (13 dòng cố định + mỗi `-I` một
   dòng `include=`), exit 0. Dùng cho harness; không ảnh hưởng oracle.
 - Không có env đó: parse thành công ⇒ in đúng một dòng
-  `ivy: error: selfhost driver dispatch is not ported yet (H7.1: argument parsing only)`
+  `vyn: error: selfhost driver dispatch is not ported yet (H7.1: argument parsing only)`
   ra stderr và exit 3. Đây là stub tạm thời, sẽ bị thay bởi `run(...)` ở H7.2+.
 
 ## 7. Harness (`build_cli_smoke.ps1`)
 
-Build (tất cả trong TEMP, không cần LLVM libs — driver chỉ link `ivyrt.obj`):
+Build (tất cả trong TEMP, không cần LLVM libs — driver chỉ link `vynrt.obj`):
 
-1. `cli.ivy -I std -c -o <run>/cli.obj` → sinh `cli.ivm` trong run dir;
-2. `main.ivy -I <run> -I std -c -o <run>/main.obj`;
-3. `clang -c lib/ivyrt.c -I lib -o <run>/ivyrt.obj`;
-4. `clang main.obj cli.obj ivyrt.obj -o <run>/main.exe`.
+1. `cli.vyn -I std -c -o <run>/cli.obj` → sinh `cli.vym` trong run dir;
+2. `main.vyn -I <run> -I std -c -o <run>/main.obj`;
+3. `clang -c lib/vynrt.c -I lib -o <run>/vynrt.obj`;
+4. `clang main.obj cli.obj vynrt.obj -o <run>/main.exe`.
 
 Ba nhóm test:
 
@@ -164,14 +164,14 @@ Ba nhóm test:
   So sánh stdout/stderr/exit **raw bytes**.
 - **26 dump cases**: parse thành công; so dump với text kỳ vọng, đồng thời chạy
   oracle với cùng command line và yêu cầu oracle đi qua parse rồi chết ở
-  `run()` với `ivy: error: cannot open file '"missing.ivy"'` (exit 2) — chứng
+  `run()` với `vyn: error: cannot open file '"missing.vyn"'` (exit 2) — chứng
   minh hai bên parse giống nhau. Lưu ý `std::filesystem::path` được
   `operator<<` in kèm dấu nháy kép.
 - **1 stub case**: không set env ⇒ exit 3, stderr đúng một dòng, stdout rỗng.
 
 `Quote-Arg` quote cả argument rỗng (`""`) để test `-o ""` và arg rỗng đi qua
 `CreateProcess` đúng. Cuối harness kiểm tra `selfhost/app` không sinh thêm file
-(`.ivm`/`.obj`/`.exe`).
+(`.vym`/`.obj`/`.exe`).
 
 ## 8. Kết quả (2026-11-15)
 
@@ -211,7 +211,7 @@ Ví dụ vài case oracle (exit, stdout, stderr):
 
 ## 10. Trạng thái
 
-- `selfhost/app/{cli.ivy,main.ivy,build_cli_smoke.ps1,H71_NOTES.md}` mới;
+- `selfhost/app/{cli.vyn,main.vyn,build_cli_smoke.ps1,H71_NOTES.md}` mới;
   `PLAN.md` H7.1 → ✅.
 - Working tree chỉ có `selfhost/app/` (untracked); commit/push chờ yêu cầu
   (gợi ý: `H7.1: CLI argument parsing in selfhost driver`).

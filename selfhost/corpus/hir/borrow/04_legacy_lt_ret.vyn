@@ -1,0 +1,5 @@
+[[vyn::lt_def(a)]]
+[[vyn::lt_ret(a)]]
+fn f() -> int32 {
+    return 1;
+}

@@ -1,28 +1,28 @@
-# H7.2 - `import` resolution + search paths (`imports.ivy`, `main.ivy`)
+# H7.2 - `import` resolution + search paths (`imports.vyn`, `main.vyn`)
 
 ## 1. Phạm vi
 
 H7.2 port phần đầu của `run(...)` trong `src/app/main.cpp` (dòng 825-1019)
-cùng `ivy::resolveModulePath` (`src/parsing/module_io.cpp:478-495`):
+cùng `vyn::resolveModulePath` (`src/parsing/module_io.cpp:478-495`):
 
 1. auto thêm `lib/` vào include search path (`main.cpp:1547-1565`);
-2. mở file nguồn — chẩn đoán `ivy: error: cannot open file '<path>'` (exit 2);
+2. mở file nguồn — chẩn đoán `vyn: error: cannot open file '<path>'` (exit 2);
 3. lexer → preprocessor, in chẩn đoán pp đúng format (`diagFile:line:col:
    error|warning: msg`);
-4. pre-scan token **sau pp** tìm `import`, resolve từng module thành `.ivm`,
-   báo module thiếu (`ivy: error: module '<name>' not found (searched .ivm
+4. pre-scan token **sau pp** tìm `import`, resolve từng module thành `.vym`,
+   báo module thiếu (`vyn: error: module '<name>' not found (searched .vym
    files in include paths)`, exit 1).
 
 **Không** port `readModuleInterface` (H7.3) và parser trở đi. Vì vậy scan
 thành công vẫn dừng ở stub "dispatch not ported" (exit 3), trừ khi bật
-`IVY_IMPORT_DUMP=1` (in include path + import đã resolve).
+`VYN_IMPORT_DUMP=1` (in include path + import đã resolve).
 
 Deliverables:
 
-- `selfhost/app/imports.ivy`: `ImportRec` + `Imports` (resolve, scan, dump,
+- `selfhost/app/imports.vyn`: `ImportRec` + `Imports` (resolve, scan, dump,
   auto `lib/`);
-- `selfhost/app/main.ivy`: nối parse → auto lib → open → lex → pp → scan;
-- `selfhost/app/cli.ivy`: thêm `out_preprocessed()` + `print_path_quoted()`;
+- `selfhost/app/main.vyn`: nối parse → auto lib → open → lex → pp → scan;
+- `selfhost/app/cli.vyn`: thêm `out_preprocessed()` + `print_path_quoted()`;
 - `selfhost/app/build_import_smoke.ps1`: harness H7.2;
 - `selfhost/app/build_cli_smoke.ps1`: cập nhật build module + cwd dump + stub;
 - `selfhost/app/H72_NOTES.md` (file này);
@@ -49,8 +49,8 @@ minh). `Imports.auto_lib_dir()` mirror đúng điều đó:
 - path **không** được normalize: `<cwd>/../lib` cho ra chuỗi literal
   `...\a\..\lib`, y như `std::filesystem::path` (oracle cũng in/giữ `..`).
 
-`main.ivy` gọi `im.auto_lib_dir()` ngay sau `parse()` rồi
-`args.push_include(libdir)`. Vì vậy dump H7.1 (`IVY_CLI_DUMP=1`) giờ có thêm
+`main.vyn` gọi `im.auto_lib_dir()` ngay sau `parse()` rồi
+`args.push_include(libdir)`. Vì vậy dump H7.1 (`VYN_CLI_DUMP=1`) giờ có thêm
 dòng `include=<...>\lib` khi thư mục đó tồn tại; `build_cli_smoke.ps1` chạy
 các dump case trong cwd không có `lib/` (kể cả `../lib`, `../../lib`) nên text
 kỳ vọng của H7.1 không đổi.
@@ -59,9 +59,9 @@ kỳ vọng của H7.1 không đổi.
 
 `Imports.resolve(name, dirs)` mirror `module_io.cpp:478-495`:
 
-1. từng `-I` theo thứ tự: `dir / (name + ".ivm")`;
-2. `<cwd>/<name>.ivm`;
-3. `<cwd>/std/<name>.ivm`.
+1. từng `-I` theo thứ tự: `dir / (name + ".vym")`;
+2. `<cwd>/<name>.vym`;
+3. `<cwd>/std/<name>.vym`.
 
 Candidate đầu tiên `exists` thắng; không có ⇒ trả null.
 
@@ -75,7 +75,7 @@ Candidate đầu tiên `exists` thắng; không có ⇒ trả null.
 | `dir` kết thúc `:` (bare drive) | `dir + name + ext` |
 | còn lại | `dir + "\" + name + ext` |
 
-Hệ quả đã test: `-I ""` resolve module `cc` thành `cc.ivm` (relative, không có
+Hệ quả đã test: `-I ""` resolve module `cc` thành `cc.vym` (relative, không có
 dấu `\`), khớp oracle.
 
 ## 4. Pre-scan `import`
@@ -107,8 +107,8 @@ sau pp còn token `eof` nên `i + 2 < n` vẫn đúng. Điều kiện chỉ bỏ
   (`std::quoted`), nên path được **bọc nháy kép** và escape `\` + `"`:
 
   ```text
-  ivy: error: cannot open file '"missing.ivy"'
-  ivy: error: cannot open file '"C:\\...\\x.ivy"'
+  vyn: error: cannot open file '"missing.vyn"'
+  vyn: error: cannot open file '"C:\\...\\x.vyn"'
   ```
 
   `CliArgs.print_path_quoted()` tạo buffer đã escape rồi in một lần.
@@ -120,20 +120,20 @@ sau pp còn token `eof` nên `i + 2 < n` vẫn đúng. Điều kiện chỉ bỏ
   `--lex`/`-o *.i|*.ii` → gate `--tokens` → pre-scan import.
 - `-I` trước, auto `lib/` sau; `cwd`/`std` fallback dùng path absolute.
 
-## 6. `main.ivy` và gating
+## 6. `main.vyn` và gating
 
 Luồng H7.2:
 
 ```text
-parse() -> auto lib -> IVY_CLI_DUMP? -> gate mode chưa port -> open file
-        -> lex_all -> pp.run + in diag -> im.scan -> IVY_IMPORT_DUMP? -> stub
+parse() -> auto lib -> VYN_CLI_DUMP? -> gate mode chưa port -> open file
+        -> lex_all -> pp.run + in diag -> im.scan -> VYN_IMPORT_DUMP? -> stub
 ```
 
 Gate (exit 3, chưa port): `--lex`, `-o *.i|*.ii` (`out_preprocessed()`),
 `--tokens`. Các mode này chạy **trước** pre-scan trong oracle, nên phải gate
 trước khi mở file để lỗi module không che mất chúng.
 
-`IVY_IMPORT_DUMP=1` in:
+`VYN_IMPORT_DUMP=1` in:
 
 ```text
 include=<path>          (mỗi include path, theo thứ tự)
@@ -144,18 +144,18 @@ import=<name> -> <path> (mỗi import đã resolve)
 Không có env đó và scan thành công ⇒ stub:
 
 ```text
-ivy: error: selfhost driver dispatch is not ported yet (H7.2: import resolution only)
+vyn: error: selfhost driver dispatch is not ported yet (H7.2: import resolution only)
 ```
 
 ## 7. Harness (`build_import_smoke.ps1`)
 
 Build trong TEMP (chỉ clang, không cần LLVM libs): token/lexer/preprocessor/
-cli/imports/main bằng oracle (`-c -o <run>/<m>.obj` sinh luôn `<m>.ivm`) rồi
-link với `ivyrt.obj`.
+cli/imports/main bằng oracle (`-c -o <run>/<m>.obj` sinh luôn `<m>.vym`) rồi
+link với `vynrt.obj`.
 
 Fixture trong `<run>/w`: module `aa` (`a/`), `bb` (`b/`), `cc` (cwd), `ss`
 (`std/`), `kk` (`lib/`), `dup` (`a/` + `b/`); các consumer tương ứng. Module
-`.ivm` do oracle sinh.
+`.vym` do oracle sinh.
 
 Nhóm test:
 
@@ -168,7 +168,7 @@ Nhóm test:
   so dump chính xác + chạy oracle `-c` phải exit 0.
 - **2 cannot-open**: relative + absolute, byte-identical.
 - **1 stub**: file không import, không env ⇒ exit 3, đúng 1 dòng stderr.
-- **2 cli-dump**: `IVY_CLI_DUMP=1` từ `<w>` thấy `include=<w>\lib`; từ thư mục
+- **2 cli-dump**: `VYN_CLI_DUMP=1` từ `<w>` thấy `include=<w>\lib`; từ thư mục
   sâu không có `lib/` thì không có dòng `include=`.
 
 Cuối harness kiểm tra `selfhost/app` không sinh file mới.
@@ -186,14 +186,14 @@ build_link_smoke.ps1:   run PASS 8 / 8, negative PASS 2 / 2, space PASS 1 / 1
 
 ## 9. Hạn chế (H7.3+)
 
-- **Đọc `.ivm`**: pre-scan mới resolve path; `readModuleInterface` và merge
+- **Đọc `.vym`**: pre-scan mới resolve path; `readModuleInterface` và merge
   declaration là H7.3.
 - **Lexer diagnostics**: `Lexer::err` của port in ra **stdout** và không escape
   path; oracle in ra stderr với path được quote/escape. Đây là gap của H7.4
-  nên harness tránh fixture lỗi lexer. `main.ivy` chỉ dùng `had_error()` rồi
+  nên harness tránh fixture lỗi lexer. `main.vyn` chỉ dùng `had_error()` rồi
   exit 1.
 - **`pp.hasError()`**: port dựa trên danh sách diagnostic (`diag_warn == 0`)
-  như `interpdrive.ivy`; oracle còn cờ `hasError()` cho vài lỗi không phát
+  như `interpdrive.vyn`; oracle còn cờ `hasError()` cho vài lỗi không phát
   diagnostic — thuộc H7.4.
 - **Mode chưa port**: `--tokens`, `--lex`, `-o *.i|*.ii`, `--ast/hir/mir`,
   `--run`, `--llvm`, `-c`, link — vẫn stub exit 3.
@@ -203,7 +203,7 @@ build_link_smoke.ps1:   run PASS 8 / 8, negative PASS 2 / 2, space PASS 1 / 1
 
 ## 10. Trạng thái
 
-- `selfhost/app/{imports.ivy,build_import_smoke.ps1,H72_NOTES.md}` mới;
-  `cli.ivy`, `main.ivy`, `build_cli_smoke.ps1` cập nhật; `PLAN.md` H7.2 → ✅.
+- `selfhost/app/{imports.vyn,build_import_smoke.ps1,H72_NOTES.md}` mới;
+  `cli.vyn`, `main.vyn`, `build_cli_smoke.ps1` cập nhật; `PLAN.md` H7.2 → ✅.
 - Working tree chỉ có `selfhost/app/` + `PLAN.md`; commit/push chờ yêu cầu
   (gợi ý: `H7.2: import resolution and search paths in selfhost driver`).

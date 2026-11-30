@@ -1,6 +1,6 @@
 # 🧬 Templates & Concepts
 
-Templates enable type-safe, zero-cost generic programming in Ivy. Concepts provide compile-time constraints with clear error diagnostics.
+Templates enable type-safe, zero-cost generic programming in Vyn. Concepts provide compile-time constraints with clear error diagnostics.
 
 ---
 
@@ -8,7 +8,7 @@ Templates enable type-safe, zero-cost generic programming in Ivy. Concepts provi
 
 Function templates generate specialized concrete functions on demand for specified data types.
 
-```ivy
+```vyn
 template<typename T>
 T add(T a, T b) {
     return a + b;
@@ -27,7 +27,7 @@ float32 res2 = add(1.5f, 2.5f);
 
 Templates can parameterize whole aggregate data structures:
 
-```ivy
+```vyn
 template<typename T>
 struct Box {
     T value;
@@ -49,9 +49,9 @@ int32 val = intBox.getValue();
 
 ### 3. Variadic Templates & Parameter Packs
 
-Ivy supports variadic templates (`typename... Args`) and parameter pack expansions:
+Vyn supports variadic templates (`typename... Args`) and parameter pack expansions:
 
-```ivy
+```vyn
 template<typename T>
 T sum(T val) {
     return val;
@@ -71,7 +71,7 @@ int32 total = sum(1, 2, 3, 4, 5); // 15
 
 Concepts constrain template arguments to types that satisfy specific structural or behavioral requirements, producing concise, easy-to-read error messages instead of deep template instantiations.
 
-```ivy
+```vyn
 concept Addable = requires(T a, T b) {
     a + b;
 };
@@ -82,7 +82,7 @@ T addValues(T x, T y) {
 }
 ```
 
-If a type without `operator+` is passed, Ivy outputs an immediate, informative error:
+If a type without `operator+` is passed, Vyn outputs an immediate, informative error:
 ```text
 error: concept 'Addable' not satisfied: type 'MyStruct' does not support operator '+'
 ```

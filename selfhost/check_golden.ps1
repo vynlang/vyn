@@ -1,6 +1,6 @@
 # selfhost/check_golden.ps1 - H9.3: the oracle-free parity gate.
 #
-# Compares a built `ivy_selfhost.exe` against the frozen baseline in
+# Compares a built `vyn_selfhost.exe` against the frozen baseline in
 # `selfhost/golden/` (see `selfhost/freeze_golden.ps1`).  No C++ compiler and
 # no oracle binary is run or required here: this is the gate that still works
 # after the C++ tree was deleted (H9.9).
@@ -8,7 +8,7 @@
 # Sections (all enabled by default, -Modes limits them):
 #
 #   lex, tokens, ast, hir, mir, llvm   dump text + exit status, every fixture
-#   c                                  -c object/.ivm SHA-256 + merged output + exit
+#   c                                  -c object/.vym SHA-256 + merged output + exit
 #   o                                  -o *.i file SHA-256 + merged output + exit
 #   run                                --run raw stdout/stderr + exit (interp corpus)
 #   link                               link stderr (<OUT>/<RT> normalized) + the
@@ -20,7 +20,7 @@
 # still fails if the port also crashes on them.
 #
 # Usage (from the repository root):
-#   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver <path>\ivy_selfhost.exe
+#   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver <path>\vyn_selfhost.exe
 #   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Modes lex,ast
 #   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Filter 01_*
 #   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Golden C:\scratch\golden
@@ -31,20 +31,20 @@ param(
     [Parameter(Mandatory=$true)][string]$Driver,
     [string]$Golden = "selfhost/golden",
     [string]$TempRoot = "",
-    # Runtime object the driver links with.  Defaults to $env:IVYRT_LIB_PATH,
+    # Runtime object the driver links with.  Defaults to $env:VYNRT_LIB_PATH,
     # then `build\rt.obj`.  Its path is normalised to `<RT>` in the `link`
     # diagnostics so the baseline does not depend on where the object lives.
     [string]$Runtime = "",
-    # Linker the driver uses.  Defaults to $env:IVY_LINKER, then the first
+    # Linker the driver uses.  Defaults to $env:VYN_LINKER, then the first
     # `clang++` on PATH; its path is normalised to `<CLANG>` (same rule as
     # freeze_golden.ps1).
     [string]$Linker = "",
-    # Directory holding the prebuilt `.ivm` module interfaces the corpus
+    # Directory holding the prebuilt `.vym` module interfaces the corpus
     # imports (`math`, `unique_ptr`, `vector`).  It is appended to the fixture's
-    # own `-I`, so the gate no longer depends on whatever `std/*.ivm` a working
+    # own `-I`, so the gate no longer depends on whatever `std/*.vym` a working
     # tree happens to contain (a fresh checkout has none) while the resolved
     # interface bytes stay the same as when the baseline was frozen.
-    [string]$IvmDir = "",
+    [string]$VymDir = "",
     [int]$TimeoutSec = 120,
     [string]$Modes = "lex,tokens,ast,hir,mir,llvm,c,o,run,link",
     [string]$Filter = "",
@@ -102,15 +102,15 @@ if (Test-Path -LiteralPath $exceptionsPath) {
 }
 
 # The link section needs the runtime object.  The oracle has its archive path
-# baked in; the self-host driver reads IVYRT_LIB_PATH (H9.1).  `-Runtime` wins,
+# baked in; the self-host driver reads VYNRT_LIB_PATH (H9.1).  `-Runtime` wins,
 # then the caller's environment, then the historical `build\rt.obj` (the path
 # the baseline was frozen with, and the only one that exists while `src/**` is
 # still around).
 $defaultRt = Join-Path $repo "build\rt.obj"
 $rtUsed = $Runtime
-if (-not $rtUsed) { $rtUsed = $env:IVYRT_LIB_PATH }
+if (-not $rtUsed) { $rtUsed = $env:VYNRT_LIB_PATH }
 if (-not $rtUsed -and (Test-Path -LiteralPath $defaultRt)) { $rtUsed = $defaultRt }
-if ($rtUsed) { $env:IVYRT_LIB_PATH = $rtUsed }
+if ($rtUsed) { $env:VYNRT_LIB_PATH = $rtUsed }
 if ($manifest["runtime_sha256"] -ne "-" -and $rtUsed -and
     (Test-Path -LiteralPath $rtUsed)) {
     $rtSha = (Get-FileHash -LiteralPath $rtUsed -Algorithm SHA256).Hash
@@ -132,12 +132,12 @@ function Normalize-Lines([byte[]]$bytes) {
 }
 
 $script:RtPaths = @(
-    (Join-Path $repo "build\Release\ivyrt.lib"),
-    ((Join-Path $repo "build\Release\ivyrt.lib") -replace '\\', '/'),
+    (Join-Path $repo "build\Release\vynrt.lib"),
+    ((Join-Path $repo "build\Release\vynrt.lib") -replace '\\', '/'),
     (Join-Path $repo "build\rt.obj"),
     ((Join-Path $repo "build\rt.obj") -replace '\\', '/')
 )
-# H9.5: an Ivy-only bootstrap links with `rt.obj` in a per-run temp directory,
+# H9.5: an Vyn-only bootstrap links with `rt.obj` in a per-run temp directory,
 # so normalise whatever runtime the driver actually uses to `<RT>` as well.
 if ($rtUsed) {
     $script:RtPaths += $rtUsed
@@ -147,9 +147,9 @@ if ($rtUsed) {
 # H9.6: the linker path appears in the `linker failed (exit code ...)`
 # diagnostics.  Fold both spellings to `<CLANG>` (same rule as
 # freeze_golden.ps1) so the baseline does not depend on where LLVM is
-# installed.  `-Linker` wins, then IVY_LINKER, then the first `clang++` on PATH.
+# installed.  `-Linker` wins, then VYN_LINKER, then the first `clang++` on PATH.
 $linkerPath = $Linker
-if (-not $linkerPath) { $linkerPath = $env:IVY_LINKER }
+if (-not $linkerPath) { $linkerPath = $env:VYN_LINKER }
 if (-not $linkerPath) {
     $cmd = Get-Command "clang++" -CommandType Application -ErrorAction SilentlyContinue |
            Select-Object -First 1
@@ -306,7 +306,7 @@ function Get-FixtureDir([string]$rel) {
 function Get-ModeArgs([string]$mode, [string]$rel, [string]$objPath, [string]$outFile) {
     $dir = Get-FixtureDir $rel
     $inc = @("-I", $dir)
-    if ($IvmDir -ne "") { $inc += @("-I", $IvmDir) }
+    if ($VymDir -ne "") { $inc += @("-I", $VymDir) }
     switch ($mode) {
         "lex"    { return @("--lex", $rel) + $inc }
         "tokens" { return @("--tokens", $rel) + $inc }
@@ -333,7 +333,7 @@ $env:TEMP = $work
 $env:TMP = $work
 $capture = Join-Path $work "capture.txt"
 $objPath = Join-Path $work "out.obj"
-$ivmPath = Join-Path $work "out.ivm"
+$vymPath = Join-Path $work "out.vym"
 $preprocPath = Join-Path $work "out.i"
 
 $script:Total = 0
@@ -429,7 +429,7 @@ foreach ($mode in $dumpModes) {
     }
 }
 
-# --- 2. -c: merged output + object/.ivm hash -----------------------------------
+# --- 2. -c: merged output + object/.vym hash -----------------------------------
 if ($modeSet.ContainsKey("c")) {
     $file = Join-Path $goldenDir "compile/c.txt"
     $tsvPath = Join-Path $goldenDir "compile/objects.tsv"
@@ -439,14 +439,14 @@ if ($modeSet.ContainsKey("c")) {
     $recs = Read-Records $file
     $tsv = Read-Tsv $tsvPath
     foreach ($rel in $all) {
-        Remove-Item -LiteralPath $objPath, $ivmPath -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $objPath, $vymPath -ErrorAction SilentlyContinue
         $code = Invoke-Merged $driverPath (Get-ModeArgs "c" $rel $objPath "") $capture
         $text = Normalize-Paths (Read-Bytes $capture) $work
         Check-Record $rel $recs[$rel] $code $text
         $row = $tsv[$rel]
         if ($row -eq $null) { Report-Fail $rel "no golden object row" "" ""; continue }
         Check-Hash $rel "object" $row[1] ([long]$row[2]) $objPath
-        Check-Hash $rel "module interface" $row[3] ([long]$row[4]) $ivmPath
+        Check-Hash $rel "module interface" $row[3] ([long]$row[4]) $vymPath
     }
 }
 

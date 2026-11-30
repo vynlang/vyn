@@ -1,4 +1,4 @@
-#pragma ivy cnumber
+#pragma vyn cnumber
 int main() {
     int8_t a = 5;
     int16_t b = 10;

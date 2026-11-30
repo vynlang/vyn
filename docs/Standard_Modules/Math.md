@@ -1,17 +1,17 @@
-# ivy::math
+# vyn::math
 
 Module toán học chuẩn — hàm số học, lượng giác, hằng số.
 
-```ivy
-import ivy.math;
+```vyn
+import vyn.math;
 ```
 
 ---
 
 ### 1. Hằng số
 
-```ivy
-import ivy.math;
+```vyn
+import vyn.math;
 
 float64 pi = math::PI;       // 3.14159265358979323846
 float64 e = math::E;         // 2.71828182845904523536
@@ -30,7 +30,7 @@ float64 nan = math::NAN;     // Not a Number
 
 ### 2. Hàm số học cơ bản
 
-```ivy
+```vyn
 int32 a = math::abs(-42);        // 42
 int32 mn = math::min(3, 7);      // 3
 int32 mx = math::max(3, 7);      // 7
@@ -51,7 +51,7 @@ int32 cl = math::clamp(15, 0, 10); // 10 (clamp vào [0, 10])
 
 ### 3. Lũy thừa & căn
 
-```ivy
+```vyn
 float64 s = math::sqrt(16.0);    // 4.0
 float64 c = math::cbrt(27.0);    // 3.0
 float64 p = math::pow(2.0, 10.0); // 1024.0
@@ -73,7 +73,7 @@ float64 l10 = math::log10(100.0); // 2.0
 
 ### 4. Lượng giác
 
-```ivy
+```vyn
 float64 s = math::sin(math::PI / 2.0);  // 1.0
 float64 c = math::cos(0.0);              // 1.0
 float64 t = math::tan(math::PI / 4.0);  // ≈ 1.0
@@ -98,7 +98,7 @@ float64 at2 = math::atan2(1.0, 1.0);    // π/4
 
 ### 5. Làm tròn
 
-```ivy
+```vyn
 float64 f = math::floor(3.7);   // 3.0
 float64 c = math::ceil(3.2);    // 4.0
 float64 r = math::round(3.5);   // 4.0
@@ -116,7 +116,7 @@ float64 t = math::trunc(3.9);   // 3.0 (cắt phần thập phân)
 
 ### 6. Kiểm tra đặc biệt
 
-```ivy
+```vyn
 bool inf = math::isInf(math::INF);   // true
 bool nan = math::isNaN(math::NAN);   // true
 bool fin = math::isFinite(3.14);     // true
@@ -134,7 +134,7 @@ bool fin = math::isFinite(3.14);     // true
 
 Hầu hết hàm math hỗ trợ **constexpr** — dùng tại compile-time:
 
-```ivy
+```vyn
 constexpr float64 HALF_PI = math::PI / 2.0;
 constexpr int32 MAX_VAL = math::max(100, 200);  // 200 tại compile-time
 ```
@@ -143,7 +143,7 @@ constexpr int32 MAX_VAL = math::max(100, 200);  // 200 tại compile-time
 
 ### 8. So sánh với các ngôn ngữ khác
 
-| Ivy | Rust | C++ | Go | Python |
+| Vyn | Rust | C++ | Go | Python |
 |-----|------|-----|----|--------|
 | `math::sqrt(x)` | `x.sqrt()` | `std::sqrt(x)` | `math.Sqrt(x)` | `math.sqrt(x)` |
 | `math::PI` | `std::f64::consts::PI` | `M_PI` | `math.Pi` | `math.pi` |

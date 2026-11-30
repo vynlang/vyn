@@ -2,7 +2,7 @@
 #
 # Copies the tree twice into directories with different depths, bootstraps the
 # compiler in each copy with `build.ps1 -SelfLink` (no oracle, no CMake, no
-# `build/`), and requires every produced `.obj`, `.ivm` and `.exe` to be
+# `build/`), and requires every produced `.obj`, `.vym` and `.exe` to be
 # byte-identical.  That proves two things at once:
 #
 #   * the object files carry no absolute source path (the two copies live at
@@ -64,7 +64,7 @@ Write-Output ("run directory: " + $base)
 Write-Output ("git hash:      " + $GitHash)
 
 # Different depths (and different name lengths) so a leaked absolute path in
-# a string table, a `.ivm`, or a PE debug entry cannot go unnoticed.
+# a string table, a `.vym`, or a PE debug entry cannot go unnoticed.
 $copyA = Join-Path $base "a\repo"
 $copyB = Join-Path $base "b\much\deeper\source\tree\repo"
 New-Item -ItemType Directory -Force -Path $copyA, $copyB | Out-Null
@@ -100,7 +100,7 @@ function Invoke-Build([string]$tree) {
 function Get-Artifacts([string]$runDir) {
     $map = @{}
     $files = @(Get-ChildItem -LiteralPath $runDir -Recurse -File |
-               Where-Object { $_.Extension -in @(".obj", ".ivm", ".exe") })
+               Where-Object { $_.Extension -in @(".obj", ".vym", ".exe") })
     foreach ($f in $files) {
         $rel = $f.FullName.Substring($runDir.Length + 1)
         $map[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
@@ -130,14 +130,14 @@ foreach ($rel in ($mapB.Keys | Sort-Object)) {
 }
 
 $obj = @($mapA.Keys | Where-Object { $_ -like "*.obj" }).Count
-$ivm = @($mapA.Keys | Where-Object { $_ -like "*.ivm" }).Count
+$vym = @($mapA.Keys | Where-Object { $_ -like "*.vym" }).Count
 $exe = @($mapA.Keys | Where-Object { $_ -like "*.exe" }).Count
-Write-Output ("      " + $mapA.Count + " artifacts: " + $obj + " object, " + $ivm +
-              " .ivm, " + $exe + " executable")
+Write-Output ("      " + $mapA.Count + " artifacts: " + $obj + " object, " + $vym +
+              " .vym, " + $exe + " executable")
 
 foreach ($d in $diffs) { Write-Output ("      DIFF " + $d) }
 
-$exeA = Join-Path $runA "stage1\ivy_selfhost.exe"
+$exeA = Join-Path $runA "stage1\vyn_selfhost.exe"
 if (Test-Path -LiteralPath $exeA) {
     Write-Output ("      stage 1 sha256: " + (Get-FileHash -LiteralPath $exeA -Algorithm SHA256).Hash)
 }

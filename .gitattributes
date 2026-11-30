@@ -4,7 +4,7 @@
 selfhost/golden/** -text
 
 # H9.5: the bootstrap seed is a binary artifact; never normalise its bytes.
-selfhost/bootstrap/ivy-stage0.exe -text
+selfhost/bootstrap/vyn-stage0.exe -text
 
 # H9.6: the golden baseline is frozen against LF fixture sources.  Some fixtures
 # print the bytes between two token positions (multi-line raw strings), so a

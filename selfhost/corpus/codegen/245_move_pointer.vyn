@@ -1,0 +1,18 @@
+#pragma vyn cnumber
+
+extern "C" {
+    int printf(const char* fmt, ...);
+    void* __vyn_alloc(unsigned long long n);
+    void __vyn_free(void* p);
+}
+
+int main() {
+    unsafe {
+        int* p = (int*)__vyn_alloc(4);
+        *p = 9;
+        int* q = move(p);
+        printf("%d\n", *q);
+        __vyn_free(q);
+    }
+    return 0;
+}

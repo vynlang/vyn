@@ -7,18 +7,18 @@ selfhost, nối tiếp `ObjEmit` của H6.3:
 
 1. tính object tạm cạnh file exe: `<dir>/<stem>__tmp.obj`;
 2. emit object bằng `ObjEmit` (mirror `emitObject`);
-3. tìm linker: `IVY_LINKER`, nếu không có thì dòng đầu của
+3. tìm linker: `VYN_LINKER`, nếu không có thì dòng đầu của
    `_popen("where clang++")`;
-4. chạy `"<linker>" "<obj>" -o "<exe>" "<ivyrt>"` (mọi path đều quote);
+4. chạy `"<linker>" "<obj>" -o "<exe>" "<vynrt>"` (mọi path đều quote);
 5. xoá object tạm khi thành công, giữ lại khi thất bại.
 
 Deliverables:
 
-- `selfhost/codegen/codegen.ivy`: 6 extern C runtime + `StrBuf` + struct
+- `selfhost/codegen/codegen.vyn`: 6 extern C runtime + `StrBuf` + struct
   export `Linker`;
-- `selfhost/codegen/linkdrive.ivy`: driver stdin 4 dòng;
+- `selfhost/codegen/linkdrive.vyn`: driver stdin 4 dòng;
 - `selfhost/codegen/build_link_smoke.ps1`: harness e2e + negative;
-- `selfhost/codegen/build_smoke.ps1`: link thêm `lib/ivyrt.c`;
+- `selfhost/codegen/build_smoke.ps1`: link thêm `lib/vynrt.c`;
 - `selfhost/codegen/H64_NOTES.md` (file này);
 - `PLAN.md` dòng H6.4.
 
@@ -28,12 +28,12 @@ Ngoài phạm vi: `--crt-static`, cross-compile.  (H9.8 đã nối object từ
 Không sửa `src/**`, không rebuild oracle (27,031,552 bytes,
 mtime `2026-10-21 16:41:44`, SHA-256 `FFB376CF...313E`).
 
-## 2. Binding additions (`codegen.ivy`)
+## 2. Binding additions (`codegen.vyn`)
 
-```ivy
-extern "C" unsigned long long __ivy_strlen(const char* s);
-extern "C" void  __ivy_memcpy(void* dst, const void* src, unsigned long long n);
-extern "C" char* __ivy_strdup(const char* s);
+```vyn
+extern "C" unsigned long long __vyn_strlen(const char* s);
+extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
+extern "C" char* __vyn_strdup(const char* s);
 
 extern "C" char* getenv(const char* name);
 extern "C" void* _popen(const char* command, const char* mode);
@@ -48,14 +48,14 @@ extern "C" int   remove(const char* path);
 
 ## 3. `StrBuf`
 
-Ivy CLI không có `std::string`, nên command line được ghép trong buffer tăng
+Vyn CLI không có `std::string`, nên command line được ghép trong buffer tăng
 trưởng nội bộ module:
 
 | method | việc |
 | --- | --- |
-| `setup(cap)` | cấp `__ivy_alloc`, đặt `len_ = 0`, `data_[0] = 0` |
+| `setup(cap)` | cấp `__vyn_alloc`, đặt `len_ = 0`, `data_[0] = 0` |
 | `ensure(extra)` | gấp đôi `cap_` tới khi đủ `len_ + extra + 1`, copy + free buffer cũ |
-| `add(s)` | `__ivy_memcpy` `strlen(s)` byte, NUL-terminate |
+| `add(s)` | `__vyn_memcpy` `strlen(s)` byte, NUL-terminate |
 | `add_char(c)` | thêm 1 byte |
 | `add_quoted(s)` | `"` + `s` + `"` (mã 34) |
 | `str()` | `const char*` NUL-terminated |
@@ -67,7 +67,7 @@ các ký tự dễ nhầm escape.
 
 ## 4. `Linker`
 
-```ivy
+```vyn
 export struct Linker {
     long tag;
     long code_;
@@ -79,7 +79,7 @@ export struct Linker {
     char* temp_obj_path(const char* exe_path);
     char* find_linker();
     int link_text(const char* ir, unsigned long long len, const char* exe_path,
-                  const char* ivyrt_lib);
+                  const char* vynrt_lib);
 
     long code();
     long emit_code();
@@ -117,23 +117,23 @@ chưa khởi tạo).
 ### 4.2 Tìm linker
 
 ```text
-IVY_LINKER (khác rỗng)  ->  dùng nguyên giá trị (strdup)
+VYN_LINKER (khác rỗng)  ->  dùng nguyên giá trị (strdup)
 ngược lại               ->  _popen("where clang++", "r") -> fgets 1024
                             -> cắt \r\n cuối -> strdup
 không có               ->  remove(obj) + code 2
 ```
 
 Giống oracle: chỉ lấy dòng đầu tiên; `_pclose` luôn được gọi; buffer 1024 byte
-cấp bằng `__ivy_alloc` (Ivy không decay `char[1024]` thành `char*`).
+cấp bằng `__vyn_alloc` (Vyn không decay `char[1024]` thành `char*`).
 
 ## 5. Command line
 
 ```text
-"<linker>" "<obj>" -o "<exe>" "<ivyrt>"
+"<linker>" "<obj>" -o "<exe>" "<vynrt>"
 ```
 
 - thứ tự và khoảng trắng y hệt `codegen.cpp:2998-3011`;
-- `"<ivyrt>"` chỉ thêm khi `IVYRT_LIB_PATH` khác rỗng (driver truyền dòng 4
+- `"<vynrt>"` chỉ thêm khi `VYNRT_LIB_PATH` khác rỗng (driver truyền dòng 4
   rỗng để bỏ);
 - `--crt-static` không có trong subset.  H9.8 nối object `import cpp`/
   `import c` (sau object chương trình, trước object module D1, đúng
@@ -147,7 +147,7 @@ struct). Trên Windows `system()` đi qua `cmd.exe /c`, và `cmd.exe` có quy t�
 nếu command line bắt đầu bằng `"` và có **nhiều hơn hai** dấu quote thì nó bỏ
 dấu quote đầu và dấu quote cuối cùng.
 
-Với 4 path được quote (linker, obj, exe, ivyrt) quy tắc đó phá command line:
+Với 4 path được quote (linker, obj, exe, vynrt) quy tắc đó phá command line:
 probe cho `rc = 1` và `cmd.exe` báo
 `The filename, directory name, or volume label syntax is incorrect.` trong khi
 oracle cho `rc = 2` + stderr của `where.exe`.
@@ -163,13 +163,13 @@ giữ spelling không bọc để chẩn đoán khớp byte oracle. Probe xác n
 path có space:
 
 ```text
-IVY_LINKER=C:\Windows\System32\where.exe
+VYN_LINKER=C:\Windows\System32\where.exe
 stderr: ERROR: Invalid pattern is specified in "path:pattern".
         <src>:0:0: error: linker failed (exit code 2): "C:\...\where.exe" ...
 exit:   1 (cả oracle và port)
 ```
 
-## 7. Driver (`linkdrive.ivy`)
+## 7. Driver (`linkdrive.vyn`)
 
 stdin 4 dòng:
 
@@ -177,38 +177,38 @@ stdin 4 dòng:
 <path IR text>
 <path executable>
 <source path - chỉ để tạo chẩn đoán>
-<path libivyrt - dòng rỗng/EOF = không nối runtime>
+<path libvynrt - dòng rỗng/EOF = không nối runtime>
 ```
 
 Chẩn đoán (stderr), khớp byte oracle:
 
 ```text
-<src>:0:0: error: LLVM IR parse error: ivy: <LLVM diagnostic>     (code 1, emit_code 3)
+<src>:0:0: error: LLVM IR parse error: vyn: <LLVM diagnostic>     (code 1, emit_code 3)
 <src>:0:0: error: LLVM target lookup failed: <msg>                 (code 1, emit_code 4)
 <src>:0:0: error: <err>                                            (code 1, emit_code khác)
-<src>:0:0: error: cannot locate a linker (clang++); set IVY_LINKER or add clang++ to PATH
+<src>:0:0: error: cannot locate a linker (clang++); set VYN_LINKER or add clang++ to PATH
 <src>:0:0: error: linker failed (exit code <rc>): <cmd>
 ```
 
-Không có source path (dòng 3 rỗng/EOF) thì tiền tố là `ivy: error: ` như các
+Không có source path (dòng 3 rỗng/EOF) thì tiền tố là `vyn: error: ` như các
 driver khác. Exit: 0 thành công, 1 thất bại, 2 input không hợp lệ.
 
 ## 8. Harness (`build_link_smoke.ps1`)
 
 1. build 11 module selfhost + `cgdrive` (như `cgdiff.ps1`);
-2. build `codegen.ivy` + `linkdrive.ivy` (`-c`), compile `lib/ivyrt.c`;
-3. link `linkdrive.exe` = linkdrive + codegen + ivyrt + `llvm-config --libs x86`
+2. build `codegen.vyn` + `linkdrive.vyn` (`-c`), compile `lib/vynrt.c`;
+3. link `linkdrive.exe` = linkdrive + codegen + vynrt + `llvm-config --libs x86`
    + system libs (bỏ `libxml2s.lib` không cài);
 4. mỗi fixture trong `-SmokeFiles`:
    - cgdrive → IR text;
    - linkdrive → exe (`out/<name>.self.exe`), kiểm
      `out/<name>.self__tmp.obj` **đã bị xoá**;
-   - oracle `ivy -o` → exe;
+   - oracle `vyn -o` → exe;
    - chạy cả hai, so stdout/stderr/exit **raw bytes**;
-5. negative (a): `IVY_LINKER=where.exe`, chạy oracle `ivy -o` rồi linkdrive với
-   **cùng** exe path / src arg / ivyrt path; yêu cầu cả hai exit 1, stderr
+5. negative (a): `VYN_LINKER=where.exe`, chạy oracle `vyn -o` rồi linkdrive với
+   **cùng** exe path / src arg / vynrt path; yêu cầu cả hai exit 1, stderr
    byte-identical, object tạm **còn lại** ở cả hai;
-6. negative (b): fixture `103_print_ref.ivy` (IR oracle tự sinh bị LLVM từ
+6. negative (b): fixture `103_print_ref.vyn` (IR oracle tự sinh bị LLVM từ
    chối); yêu cầu cả hai exit 1, stderr byte-identical, **không** tạo object
    tạm;
 7. edge: link fixture `-NegativeFile` vào thư mục có tên chứa space, chạy và
@@ -216,7 +216,7 @@ driver khác. Exit: 0 thành công, 1 thất bại, 2 input không hợp lệ.
 
 `-SmokeFiles` nhận danh sách phẩy; `-NegativeFile` / `-EmitFailFile` đổi
 fixture negative; `-IvyrtLib` mặc định
-`<repo>/build/Release/ivyrt.lib` với `/` (đúng giá trị `IVYRT_LIB_PATH` đã bake
+`<repo>/build/Release/vynrt.lib` với `/` (đúng giá trị `VYNRT_LIB_PATH` đã bake
 vào oracle, cần cho byte-parity của chẩn đoán).
 
 ## 9. Kết quả (2026-11-15)
@@ -247,26 +247,26 @@ Negative link failure (stderr, cả hai bên giống nhau từng byte):
 
 ```text
 ERROR: Invalid pattern is specified in "path:pattern".
-selfhost/corpus/codegen/01_return_const.ivy:0:0: error: linker failed (exit code 2): "C:\Windows\System32\where.exe" "<dir>\neg__link_fail__tmp.obj" -o "<dir>\neg__link_fail.exe" "D:/project/Ivy/ivyc/build/Release/ivyrt.lib"
+selfhost/corpus/codegen/01_return_const.vyn:0:0: error: linker failed (exit code 2): "C:\Windows\System32\where.exe" "<dir>\neg__link_fail__tmp.obj" -o "<dir>\neg__link_fail.exe" "D:/project/Vyn/ivyc/build/Release/vynrt.lib"
 ```
 
-Emission failure (`103_print_ref.ivy`): cả hai bên in
-`<src>:0:0: error: LLVM IR parse error: ivy: ivy-module:9:19: ...` và không tạo
+Emission failure (`103_print_ref.vyn`): cả hai bên in
+`<src>:0:0: error: LLVM IR parse error: vyn: vyn-module:9:19: ...` và không tạo
 object.
 
 ## 10. Thay đổi `build_smoke.ps1` (H6.1)
 
-`codegen.obj` giờ tham chiếu `__ivy_strlen`, `__ivy_strdup`, `__ivy_memcpy`,
+`codegen.obj` giờ tham chiếu `__vyn_strlen`, `__vyn_strdup`, `__vyn_memcpy`,
 `getenv`, `_popen`, `_pclose`, `fgets`, `system`, `remove`. Harness H6.1 trước
 đây chỉ link `smoke.obj + codegen.obj + LLVM libs`, nên thêm bước compile
-`lib/ivyrt.c` → `ivyrt.obj` và nối `ivyrt.obj` vào link set. Smoke vẫn PASS.
+`lib/vynrt.c` → `vynrt.obj` và nối `vynrt.obj` vào link set. Smoke vẫn PASS.
 
 ## 11. Hạn chế
 
 1. **`system()` thay `CreateProcessA`.** Khác biệt chỉ ở các nhánh không có
    trong corpus:
    - linker không tồn tại: oracle in
-     `ivy: CreateProcessA failed (error N)` và `rc = 1`; `cmd.exe` in
+     `vyn: CreateProcessA failed (error N)` và `rc = 1`; `cmd.exe` in
      `'...' is not recognized ...` và trả mã khác;
    - path chứa ký tự `cmd.exe` đặc biệt (`&`, `^`, `|`, `%`): `system()` diễn
      giải, `CreateProcessA` thì không;
@@ -280,7 +280,7 @@ object.
 4. **Windows-only.** `_popen`/`_pclose` và cách quote của `cmd.exe` là hành vi
    MSVC; oracle cũng chỉ chạy nhánh này trên `_WIN32`.
 5. **Byte-parity của chẩn đoán phụ thuộc đường dẫn truyền vào.** Oracle in
-   đúng chuỗi argv (source, exe) và `IVYRT_LIB_PATH` đã bake; harness truyền
+   đúng chuỗi argv (source, exe) và `VYNRT_LIB_PATH` đã bake; harness truyền
    cùng chuỗi cho cả hai bên.
 6. **Leak có chủ đích.** `cmd_own_` không được free giữa các lần gọi; driver
    gọi `link_text` một lần rồi thoát. `err_` trỏ vào message của LLVM (H6.3).
@@ -289,14 +289,14 @@ object.
 
 Files thêm/sửa cho H6.4:
 
-- `selfhost/codegen/codegen.ivy` (extern + `StrBuf` + `Linker`);
-- `selfhost/codegen/linkdrive.ivy` (mới);
+- `selfhost/codegen/codegen.vyn` (extern + `StrBuf` + `Linker`);
+- `selfhost/codegen/linkdrive.vyn` (mới);
 - `selfhost/codegen/build_link_smoke.ps1` (mới);
-- `selfhost/codegen/build_smoke.ps1` (link thêm `ivyrt.obj`);
+- `selfhost/codegen/build_smoke.ps1` (link thêm `vynrt.obj`);
 - `selfhost/codegen/H64_NOTES.md` (file này);
 - `PLAN.md` dòng H6.4.
 
 Không sửa `src/**`, không rebuild oracle (27,031,552 bytes,
 mtime `2026-10-21 16:41:44`, SHA-256 `FFB376CF...313E`). Không có
-`.obj`, `.ivm`, `.exe` mới trong cây làm việc; mọi scratch nằm dưới
+`.obj`, `.vym`, `.exe` mới trong cây làm việc; mọi scratch nằm dưới
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h64\`.

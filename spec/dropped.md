@@ -1,4 +1,4 @@
-# Cấu trúc C++ bị Ivy từ bỏ
+# Cấu trúc C++ bị Vyn từ bỏ
 
 - **Trạng thái**: Draft — cần review
 - **Ngày**: 2026-08-20
@@ -7,16 +7,16 @@
 
 ## 1. Tổng quan
 
-Ivy là subset của C++: chỉ giữ những gì tinh hoa nhất, cấu trúc nào không thể
+Vyn là subset của C++: chỉ giữ những gì tinh hoa nhất, cấu trúc nào không thể
 đảm bảo an toàn — hoặc bị thay thế hoàn toàn bởi cú pháp khác — đều bị loại khỏi
 ngôn ngữ. Tài liệu này ghi lại từng quyết định loại bỏ, lý do, và cách thay thế.
 
-Mỗi mục loại bỏ đều an toàn nhờ **one-way source compatibility**: Ivy ⊂ C++,
+Mỗi mục loại bỏ đều an toàn nhờ **one-way source compatibility**: Vyn ⊂ C++,
 nên ai thực sự cần cấu trúc đã loại thì compile file đó bằng clang/g++ — không
 mất khả năng nào, chỉ mất sự tiện.
 
 Tính năng **chưa thiết kế** — chưa từng bị loại, chỉ là self-host không cần nên bị bỏ qua —
-ghi ở [spec/deferred.md](file:///d:/project/Ivy/ivyc/spec/deferred.md), không ghi ở đây.
+ghi ở [spec/deferred.md](file:///d:/project/Vyn/ivyc/spec/deferred.md), không ghi ở đây.
 
 ---
 
@@ -24,14 +24,14 @@ ghi ở [spec/deferred.md](file:///d:/project/Ivy/ivyc/spec/deferred.md), không
 
 ### 2.1. `T a(x)` — Direct-initialization bằng ngoặc tròn
 
-**Loại bỏ hoàn toàn — kể cả trong `[[ivy::unsafe]]`.** Dạng khởi tạo biến bằng
+**Loại bỏ hoàn toàn — kể cả trong `[[vyn::unsafe]]`.** Dạng khởi tạo biến bằng
 ngoặc tròn không được phép ở bất kỳ đâu. Không giống con trỏ thô hay C-style
 cast (chỉ cấm ngoài unsafe), cấu trúc này không có ngoại lệ nào cả:
 
 ```cpp
 int a(0);              // ❌ error
 int b(a);              // ❌ error
-std::vector<int> v(10, 5);  // ❌ error (khi nào Ivy có template)
+std::vector<int> v(10, 5);  // ❌ error (khi nào Vyn có template)
 ```
 
 **Thay thế:**
@@ -60,11 +60,11 @@ std::vector<int> v = make_filled(10, 5);  // ✅ builder/factory
 
 4. **Ambiguity với container (tương lai).** `std::vector<int> v(10, 5)` (10 phần
    tử giá trị 5) vs `v{10, 5}` (2 phần tử 10 và 5) chọn constructor khác nhau.
-   Khi Ivy có template, hai cách thay thế, không cần paren-init:
+   Khi Vyn có template, hai cách thay thế, không cần paren-init:
 
    ```cpp
    std::vector<int> v{};   // tạo rỗng rồi gán
-   v.assign(10, 5);        // assign() — tiện ích kế thừa, Ivy không cần giữ
+   v.assign(10, 5);        // assign() — tiện ích kế thừa, Vyn không cần giữ
    ```
 
    ```cpp
@@ -76,11 +76,11 @@ std::vector<int> v = make_filled(10, 5);  // ✅ builder/factory
    Cả hai pattern đều không yêu cầu thêm cú pháp nào vào grammar.
 
 5. **Escape hatch luôn tồn tại.** Ai cần đúng ngữ nghĩa paren-init thì compile
-   bằng C++ compiler thật. Ivy không cần giữ lại cú pháp chỉ để vừa một thiểu số.
+   bằng C++ compiler thật. Vyn không cần giữ lại cú pháp chỉ để vừa một thiểu số.
 
 #### Vì sao không có ngoại lệ `unsafe`?
 
-`[[ivy::unsafe]]` tồn tại để cấp **năng lực** mà Ivy không thể kiểm chứng nhưng
+`[[vyn::unsafe]]` tồn tại để cấp **năng lực** mà Vyn không thể kiểm chứng nhưng
 đôi khi người dùng cần mua bằng trách nhiệm của họ:
 
 - C-style cast — bỏ qua kiểm tra, tăng hiệu năng khi người dùng biết chắc không lỗi
@@ -103,18 +103,18 @@ Cấu trúc thừa → loại **vô điều kiện**; unsafe không hồi sinh n
 - Chỉ áp dụng cho **declaration**: `T name(args)`.
 - **Không** áp dụng cho functional cast trong expression: `int(x)`, `double(y)`
   — đây là cấu trúc khác, quyết định riêng (xem [cast.md](cast.md), tạm thời
-  chỉ trong `[[ivy::unsafe]]`).
+  chỉ trong `[[vyn::unsafe]]`).
 
 #### Triển khai
 
-- Parser hiện tại chỉ nhận `=` làm initializer ([parseDeclarator](file:///d:/project/Ivy/ivyc/src/parser.cpp#L585-L598));
+- Parser hiện tại chỉ nhận `=` làm initializer ([parseDeclarator](file:///d:/project/Vyn/ivyc/src/parser.cpp#L585-L598));
   `T a(0)` lẫn `T a{0}` đều chưa được hỗ trợ. Quyết định này chốt: **không thêm
-  dạng ngoặc tròn, kể cả bên trong `[[ivy::unsafe]]`** — unsafe chỉ thay đổi
+  dạng ngoặc tròn, kể cả bên trong `[[vyn::unsafe]]`** — unsafe chỉ thay đổi
   *năng lực* được phép, không thay đổi *cú pháp* được phép.
 - Cải thiện error message khi gặp `(` sau declarator name:
 
   ```
-  error: direct-initialization `T a(x)` is not supported in Ivy;
+  error: direct-initialization `T a(x)` is not supported in Vyn;
          use `=` or `{ }` instead
   ```
 
@@ -124,7 +124,7 @@ Cấu trúc thừa → loại **vô điều kiện**; unsafe không hồi sinh n
 
 Danh sách sẽ mở rộng. Ứng viên tiếp theo:
 
-- [ ] `new` / `delete` ngoài `[[ivy::unsafe]]` (đã cấm — README)
-- [ ] C-style cast ngoài `[[ivy::unsafe]]` (đã cấm — [cast.md](cast.md))
+- [ ] `new` / `delete` ngoài `[[vyn::unsafe]]` (đã cấm — README)
+- [ ] C-style cast ngoài `[[vyn::unsafe]]` (đã cấm — [cast.md](cast.md))
 - [ ] Templates / exceptions (decide per feature)
-- [ ] C++ compatibility types (`int`, `float`, `double`) — chỉ khi `#pragma ivy cnumber` ([types.md](types.md))
+- [ ] C++ compatibility types (`int`, `float`, `double`) — chỉ khi `#pragma vyn cnumber` ([types.md](types.md))

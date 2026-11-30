@@ -1,45 +1,45 @@
-# ivy::vector\<T\>
+# vyn::vector\<T\>
 
 Mảng động (dynamic array), generic, an toàn bộ nhớ — thay thế `T*` + `malloc`/`realloc`.
 
-```ivy
-import ivy.vector;
+```vyn
+import vyn.vector;
 ```
 
 ---
 
 ### 1. Tạo vector
 
-```ivy
-import ivy.vector;
+```vyn
+import vyn.vector;
 
-ivy::vector<int32> v1;                    // Empty vector
-ivy::vector<int32> v2 = {1, 2, 3, 4, 5}; // Initializer list
-ivy::vector<int32> v3 = v2;              // Copy
-ivy::vector<int32> v4 = move(v2);        // Move (v2 giờ moved-out)
+vyn::vector<int32> v1;                    // Empty vector
+vyn::vector<int32> v2 = {1, 2, 3, 4, 5}; // Initializer list
+vyn::vector<int32> v3 = v2;              // Copy
+vyn::vector<int32> v4 = move(v2);        // Move (v2 giờ moved-out)
 ```
 
 ---
 
 ### 2. Thêm / xóa phần tử
 
-```ivy
-ivy::vector<int32> v;
+```vyn
+vyn::vector<int32> v;
 
 v.push(10);       // [10]
 v.push(20);       // [10, 20]
 v.push(30);       // [10, 20, 30]
 
 int32 last = v.pop();  // last = 30, v = [10, 20]
-// pop() trả ivy::optional<T> nếu vector có thể rỗng (xem §5)
+// pop() trả vyn::optional<T> nếu vector có thể rỗng (xem §5)
 ```
 
 ---
 
 ### 3. Truy cập phần tử
 
-```ivy
-ivy::vector<int32> v = {10, 20, 30};
+```vyn
+vyn::vector<int32> v = {10, 20, 30};
 
 int32 a = v[0];        // 10 — bounds-checked, panic nếu out-of-range
 int32 b = v[2];        // 30
@@ -52,14 +52,14 @@ unsafe {
 }
 ```
 
-> Bounds check trong safe zone: truy cập `v[i]` với `i >= v.len()` gọi `__ivy_panic` — chương trình dừng ngay với error message rõ ràng.
+> Bounds check trong safe zone: truy cập `v[i]` với `i >= v.len()` gọi `__vyn_panic` — chương trình dừng ngay với error message rõ ràng.
 
 ---
 
 ### 4. Properties
 
-```ivy
-ivy::vector<int32> v = {1, 2, 3};
+```vyn
+vyn::vector<int32> v = {1, 2, 3};
 
 size length = v.len();       // 3
 size cap = v.capacity();     // >= 3 (có thể lớn hơn do pre-allocation)
@@ -89,15 +89,15 @@ v.clear();                   // Xóa tất cả, len = 0, capacity giữ nguyên
 | `reserve(n)` | `void reserve(size n)` | Cấp phát trước |
 | `contains(val)` | `bool contains(const T& val) const` | Có chứa giá trị? (cần `operator==`) |
 | `iter()` | `Iterator<T> iter() const` | Iterator dùng cho `for` loop |
-| `slice()` | `ivy::slice<T> slice() const` | View vào toàn bộ vector |
-| `slice(from, to)` | `ivy::slice<T> slice(size from, size to) const` | View vào phạm vi |
+| `slice()` | `vyn::slice<T> slice() const` | View vào toàn bộ vector |
+| `slice(from, to)` | `vyn::slice<T> slice(size from, size to) const` | View vào phạm vi |
 
 ---
 
 ### 6. Iteration
 
-```ivy
-ivy::vector<int32> nums = {10, 20, 30};
+```vyn
+vyn::vector<int32> nums = {10, 20, 30};
 
 // Range-based for (immutable borrow)
 for (const int32& n : nums) {
@@ -119,16 +119,16 @@ for (size i = 0; i < nums.len(); i += 1) {
 
 ### 7. Ownership & RAII
 
-```ivy
+```vyn
 void example() {
-    ivy::vector<ivy::string> names = {"Alice", "Bob"};
+    vyn::vector<vyn::string> names = {"Alice", "Bob"};
     // names sở hữu buffer heap + mỗi string sở hữu buffer riêng
 
     names.push("Charlie");
     // Grow: realloc nếu cần, move existing elements
 
-    ivy::vector<ivy::string> copy = names;      // Deep copy — copy tất cả strings
-    ivy::vector<ivy::string> moved = move(names); // Move — transfer buffer ownership
+    vyn::vector<vyn::string> copy = names;      // Deep copy — copy tất cả strings
+    vyn::vector<vyn::string> moved = move(names); // Move — transfer buffer ownership
     // names giờ moved-out
 
     // moved ra scope → ~vector() gọi ~string() cho mỗi element, rồi free buffer
@@ -144,13 +144,13 @@ void example() {
 
 ### 8. Vector + Slice
 
-`ivy::vector<T>` có thể tạo `ivy::slice<T>` (view, không copy):
+`vyn::vector<T>` có thể tạo `vyn::slice<T>` (view, không copy):
 
-```ivy
-ivy::vector<int32> v = {1, 2, 3, 4, 5};
+```vyn
+vyn::vector<int32> v = {1, 2, 3, 4, 5};
 
-ivy::slice<int32> all = v.slice();        // View toàn bộ [1..5]
-ivy::slice<int32> mid = v.slice(1, 4);    // View [2, 3, 4]
+vyn::slice<int32> all = v.slice();        // View toàn bộ [1..5]
+vyn::slice<int32> mid = v.slice(1, 4);    // View [2, 3, 4]
 
 // Slice borrow từ vector — vector không được thay đổi khi slice còn sống
 // v.push(6); // ❌ Error: cannot mutate while immutably borrowed by slice
@@ -160,9 +160,9 @@ ivy::slice<int32> mid = v.slice(1, 4);    // View [2, 3, 4]
 
 ### 9. So sánh với các ngôn ngữ khác
 
-| Ivy | Rust | C++ | Go |
+| Vyn | Rust | C++ | Go |
 |-----|------|-----|----|
-| `ivy::vector<T>` | `Vec<T>` | `std::vector<T>` | `[]T` slice |
+| `vyn::vector<T>` | `Vec<T>` | `std::vector<T>` | `[]T` slice |
 | `push(val)` | `.push(val)` | `.push_back(val)` | `append(s, val)` |
 | `pop()` | `.pop()` | `.pop_back()` | `s[:len-1]` |
 | `v[i]` (bounds-checked) | `v[i]` (panic) | `v[i]` (UB) / `v.at(i)` | `v[i]` (panic) |

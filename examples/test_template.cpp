@@ -1,4 +1,4 @@
-#pragma ivy cnumber
+#pragma vyn cnumber
 extern "C" int printf(const char* fmt, ...);
 
 // Template function: type parameter

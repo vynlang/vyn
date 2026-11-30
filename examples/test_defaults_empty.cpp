@@ -1,5 +1,5 @@
 // Test: empty init list with defaults
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 struct Defaults {
     int a = 111;

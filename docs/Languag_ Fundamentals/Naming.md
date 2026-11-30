@@ -1,6 +1,6 @@
 # 🏷️ Naming Rules & Identifiers
 
-Identifiers in Ivy are names assigned to variables, functions, structs, classes, modules, and namespaces. Ivy enforces clear lexical rules for all identifiers.
+Identifiers in Vyn are names assigned to variables, functions, structs, classes, modules, and namespaces. Vyn enforces clear lexical rules for all identifiers.
 
 ---
 
@@ -9,7 +9,7 @@ Identifiers in Ivy are names assigned to variables, functions, structs, classes,
 - **Allowed Characters:** Must contain only letters (`A-Z`, `a-z`), digits (`0-9`), and underscores (`_`).
 - **First Character:** Must begin with a letter or an underscore (`_`). **Cannot** begin with a digit.
 - **Case Sensitivity:** Identifiers are strictly case-sensitive (`myVariable`, `MyVariable`, and `MYVARIABLE` are distinct identifiers).
-- **Reserved Keywords:** Cannot use reserved Ivy keywords (such as `int`, `int32`, `double`, `class`, `const`, `return`, `fn`, etc.).
+- **Reserved Keywords:** Cannot use reserved Vyn keywords (such as `int`, `int32`, `double`, `class`, `const`, `return`, `fn`, etc.).
 - **No Whitespace or Special Symbols:** Whitespaces and special characters (like `@`, `$`, `%`, `-`, `#`) are prohibited.
 
 ---
@@ -34,15 +34,15 @@ Identifiers in Ivy are names assigned to variables, functions, structs, classes,
 #### Modules (`.`)
 Module import paths and definitions allow the dot (`.`) delimiter to represent module hierarchy:
 
-```ivy
-import ivy.io;
+```vyn
+import vyn.io;
 import math.matrix.transform;
 ```
 
 #### Namespaces & Scope Resolution (`::`)
 Namespaces and member scoping use the double colon (`::`) operator to access symbols across scopes:
 
-```ivy
+```vyn
 io::print("Hello");
 math::geometry::calculateArea();
 ```

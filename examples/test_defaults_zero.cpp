@@ -1,5 +1,5 @@
 // Test: struct default member initializers with zero-init field
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 struct Defaults {
     int a = 111;

@@ -1,9 +1,9 @@
-# Kế hoạch Ivy 0.7 — Hoàn thành ngôn ngữ
+# Kế hoạch Vyn 0.7 — Hoàn thành ngôn ngữ
 
 - **Trạng thái**: 🚧 Sẵn sàng chạy — chưa sửa dòng code nào
 - **Cập nhật**: 2026-11-29 (rev 2 — sau review: cắt provenance, thêm điều khoản breaking, thêm I3b)
 - **Người tạo**: User + AI
-- **Tiền đề**: [OLD_PLAN2.md](file:///d:/project/Ivy/ivyc/OLD_PLAN2.md) (0.5 = `H0`–`H9`, **0.6 = toàn bộ H10**, ✅), [OLD_PLAN1.md](file:///d:/project/Ivy/ivyc/OLD_PLAN1.md) (0.1, ✅)
+- **Tiền đề**: [OLD_PLAN2.md](file:///d:/project/Vyn/ivyc/OLD_PLAN2.md) (0.5 = `H0`–`H9`, **0.6 = toàn bộ H10**, ✅), [OLD_PLAN1.md](file:///d:/project/Vyn/ivyc/OLD_PLAN1.md) (0.1, ✅)
 - **Mã bước**: `I0`–`I6` + `I3b` cho 0.7.0; dòng 7.x tiếp nối bằng `I7`, `I8`, … (§8). `H0`–`H9` là 0.5, `H10` là 0.6 — ba dải mã tách rời để grep lịch sử không lẫn.
 
 ---
@@ -12,13 +12,13 @@
 
 | Version | Phạm vi | Trạng thái |
 |---|---|---|
-| **0.5** | Self-host: port compiler sang Ivy, xoá `src/**` (`H0`–`H9`) | ✅ 2026-11-22 |
+| **0.5** | Self-host: port compiler sang Vyn, xoá `src/**` (`H0`–`H9`) | ✅ 2026-11-22 |
 | **0.6** | **Toàn bộ H10** — bug-compat, 57 mục loại A `fixed`/`accepted` | ✅ 2026-11-28, **chưa đóng dấu, chưa tag** |
 | **0.7** | **Toàn bộ kế hoạch này** — hoàn thành ngôn ngữ, cho phép breaking có kiểm soát | 🚧 |
 | **0.7.1** … **0.7.n** | Từng gói `I7`, `I8`, … của dòng 7.x (§8) | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không thiết kế ngôn ngữ | 🔒 sau khi 7.x đóng |
 
-Version trong code vẫn `0.5.0` (`selfhost/app/buildinfo.ivy:19`, default `-Version` ở
+Version trong code vẫn `0.5.0` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
 `selfhost/build.ps1:52`): dòng 0.6 đã xong về kỹ thuật nhưng **chưa có mốc phát hành**.
 I0 đóng dấu `0.6.0`; I6 đóng dấu `0.7.0`.
 
@@ -90,20 +90,20 @@ Không mục nào dưới đây chuyển sang 0.8: **0.8 chỉ có thư viện.*
 
 | Số liệu | Giá trị | Nguồn |
 |---|---|---|
-| Fixture corpus | **1116** `.ivy` — codegen 291, hir 440, interp 24, lexer 46, mir 98, parser 112, pp 105 | `selfhost/corpus/**` |
+| Fixture corpus | **1116** `.vyn` — codegen 291, hir 440, interp 24, lexer 46, mir 98, parser 112, pp 105 | `selfhost/corpus/**` |
 | Golden | **1114** fixture × **10** mode (`lex,tokens,ast,hir,mir,llvm,c,o,run,link`), format 1 | `selfhost/golden/manifest.txt:2-3` |
 | Cổng oracle-free | `check_golden.ps1`, gọi từ `build.ps1:477-508` | `selfhost/build.ps1` |
 | Cổng tái lập | `check_repro.ps1` | `selfhost/check_repro.ps1:1-10` |
-| Version trong code | `0.5.0` — dòng 0.6 chưa đóng dấu | `selfhost/app/buildinfo.ivy:19`, `build.ps1:52` |
-| `unverified` trong compiler | **0 hit** | grep `selfhost/**/*.ivy` |
+| Version trong code | `0.5.0` — dòng 0.6 chưa đóng dấu | `selfhost/app/buildinfo.vyn:19`, `build.ps1:52` |
+| `unverified` trong compiler | **0 hit** | grep `selfhost/**/*.vyn` |
 | Khối `unsafe {` trong selfhost+std (không corpus) | **1707** trong **37** file (`selfhost` 1646/30 + `std` 61/7) | đo 2026-11-29, khối lượng migrate của I3b; corpus riêng: 104 khối/101 file, chỉ re-bless |
-| `require_unsafe` (năng lực A) | **15** call site, định nghĩa `hir_builder.ivy:1185` | |
+| `require_unsafe` (năng lực A) | **15** call site, định nghĩa `hir_builder.vyn:1185` | |
 
 ### 3.1. Đã có spec, chưa có code
 
-- [spec/ownership.md](file:///d:/project/Ivy/ivyc/spec/ownership.md) §7 (năm năng lực, ngữ nghĩa `unverified`,
+- [spec/ownership.md](file:///d:/project/Vyn/ivyc/spec/ownership.md) §7 (năm năng lực, ngữ nghĩa `unverified`,
   vì sao không early-return, C1 là guard thật, C2 nợ kỹ thuật) và §8 (Phase 0/1/2) — thiết kế xong.
-- [docs/Ownership/Unsafe_vs_Unverified.md](file:///d:/project/Ivy/ivyc/docs/Ownership/Unsafe_vs_Unverified.md) — 241 dòng,
+- [docs/Ownership/Unsafe_vs_Unverified.md](file:///d:/project/Vyn/ivyc/docs/Ownership/Unsafe_vs_Unverified.md) — 241 dòng,
   trạng thái *accepted design, not shipped*.
 - 0.7 **không tranh luận lại thiết kế**. Việc còn lại là implement + dọn hành vi cũ.
 
@@ -111,11 +111,11 @@ Không mục nào dưới đây chuyển sang 0.8: **0.8 chỉ có thư viện.*
 
 | Nhóm | Nội dung | Chỗ chặn |
 |---|---|---|
-| **A** | quyền thao tác thô | `hir_builder.ivy:1185` `require_unsafe`, 15 call site |
+| **A** | quyền thao tác thô | `hir_builder.vyn:1185` `require_unsafe`, 15 call site |
 | **B1** | 4 diagnostic borrow/lifetime | guard `1273` (`check_borrow`, khai báo `1272`, trả `bool`), `1369` (`check_assign_borrow`, `1368`, `void`), `1643` (`check_return`, `1631`, `void`), `1755` (`check_ref_binding`, `1754`, `void`) |
 | **B2** | state borrow | guard `1431` (`register_borrower`, `1429`); release `1467-1526` |
 | **C1** | move-state ở MIR | `2149`, `2411`, `mark_moved_out` `2436` — **guard thật**, `unverified` giữ; xem §7.4 |
-| **C2** | bỏ bounds check array tĩnh | `emitter.ivy:974` ← `:2515`; cờ đặt ở `mir_builder.ivy:1852` — **giữ** |
+| **C2** | bỏ bounds check array tĩnh | `emitter.vyn:974` ← `:2515`; cờ đặt ở `mir_builder.vyn:1852` — **giữ** |
 
 `check_store` (`1804`, guard `1805`) là guard thứ 8 trên `unsafe_depth_`: **không tới được ngoài `unsafe`**,
 còn trong `unsafe` interpreter dùng nó có chủ đích (comment `1797-1803`); thuộc I4, không I3b.
@@ -128,12 +128,12 @@ nó đặt cờ `in_unsafe` cho codegen (C2), vẫn giữ nguyên.
 
 | Record | Stride | Site |
 |---|---|---|
-| `HExpr` / `HStmt` | 152 / 136 | `hir_builder.ivy:380` / `:383` |
-| `AExpr` / `AStmt` | 176 / 136 | `parser.ivy:383` / `:384` |
-| `AFunction` | 248 | `parser.ivy:372`, `:399` |
-| `BorrowState` / `ActiveRef` | 24 / 32 | `mir_builder.ivy:722` / `:727` |
+| `HExpr` / `HStmt` | 152 / 136 | `hir_builder.vyn:380` / `:383` |
+| `AExpr` / `AStmt` | 176 / 136 | `parser.vyn:383` / `:384` |
+| `AFunction` | 248 | `parser.vyn:372`, `:399` |
+| `BorrowState` / `ActiveRef` | 24 / 32 | `mir_builder.vyn:722` / `:727` |
 
-`sizeof` không tin được ở đây: `selfedgeprobe.ivy:49-54` ghi rõ nó báo thiếu với struct
+`sizeof` không tin được ở đây: `selfedgeprobe.vyn:49-54` ghi rõ nó báo thiếu với struct
 lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, **golden không bắt được**.
 
 ---
@@ -142,8 +142,8 @@ lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, *
 
 | Mã | Tên | Sản phẩm | Breaking? | Không làm |
 |---|---|---|---|---|
-| **I0** | Đóng dấu 0.6 + baseline | bump `0.6.0` (`buildinfo.ivy:19` + `build.ps1:52`), tag `0.6.0`, mở `I_NOTES.md` | — | không sửa code |
-| **I1** | Hợp đồng ngôn ngữ 0.7 | `spec/ivy07.md` (link) + `spec/dropped.md` nâng *Accepted* (nguồn duy nhất) | có (bind mới) | không implement cả 8 cấu trúc |
+| **I0** | Đóng dấu 0.6 + baseline | bump `0.6.0` (`buildinfo.vyn:19` + `build.ps1:52`), tag `0.6.0`, mở `I_NOTES.md` | — | không sửa code |
+| **I1** | Hợp đồng ngôn ngữ 0.7 | `spec/vyn07.md` (link) + `spec/dropped.md` nâng *Accepted* (nguồn duy nhất) | có (bind mới) | không implement cả 8 cấu trúc |
 | **I2** | Đo trước khi sửa | `--audit-unsafe`, `--audit-mir-after-hir-error`, `audit_unsafe.ps1`, 3 số trong `I_NOTES.md` | — | không đổi ngôn ngữ, không sửa guard |
 | **I3** | `unverified { }` | keyword + block + suppress tại 5 site B | — (thêm mới) | không đổi codegen, không đụng C1/C2 |
 | **I3b** | Tước B1/B2 khỏi `unsafe` | gỡ 5 guard + migrate selfhost/std | **có, lớn** | không đụng C1/C2, không đổi `unverified` |
@@ -161,7 +161,7 @@ I3 **phải** trước I3b: tước B1/B2 khỏi `unsafe` chỉ an toàn khi đ�
 
 ### I0 — Đóng dấu 0.6 và chụp baseline
 
-1. Đóng dấu dòng 0.6 (**của H10**): `buildinfo.ivy:19` và `build.ps1:52` → `0.6.0`,
+1. Đóng dấu dòng 0.6 (**của H10**): `buildinfo.vyn:19` và `build.ps1:52` → `0.6.0`,
    kèm comment `build.ps1:23`/`:40` và ví dụ ở `bootstrap/README.md:46`; tag `0.6.0`
    (chỉ khi user đồng ý).
 2. `build.ps1 -SelfLink -Golden` → ghi số check, số fixture, SHA self-link, stage1 == stage2.
@@ -172,20 +172,20 @@ I3 **phải** trước I3b: tước B1/B2 khỏi `unsafe` chỉ an toàn khi đ�
 
 ### I1 — Hợp đồng ngôn ngữ 0.7
 
-**Một nguồn sự thật**: [spec/dropped.md](file:///d:/project/Ivy/ivyc/spec/dropped.md) giữ **danh sách drop**
-(nâng *Draft* → *Accepted*, mỗi mục có lý do + thay thế + fixture). `spec/ivy07.md`
+**Một nguồn sự thật**: [spec/dropped.md](file:///d:/project/Vyn/ivyc/spec/dropped.md) giữ **danh sách drop**
+(nâng *Draft* → *Accepted*, mỗi mục có lý do + thay thế + fixture). `spec/vyn07.md`
 **chỉ link** sang, không chép lại nội dung — tránh hai nguồn lệch nhau.
 
 | Cấu trúc | Site | Quyết định | Ghi chú |
 |---|---|---|---|
-| `static_assert` | `parser.ivy:3405` | **implement** | kiểm tra biểu thức hằng ở HIR; không đụng MIR/codegen |
-| trừ con trỏ | `hir_builder.ivy:6907` | **implement** | năng lực **A**: chỉ trong `unsafe`, kết quả theo phần tử |
-| `union` | `parser.ivy:3381` | **drop** | tag-union + `switch`; mở lại sau 1.0 nếu cần ABI |
-| `constinit` | `parser.ivy:3389` (còn chữ `yet`) | **drop** | `const` + khởi tạo bằng hằng |
-| `try`/`catch`/`throw` | `parser.ivy:3414`, `:3539` | **drop** | `expected<T,E>` (`std/expected.ivy`), `optional<T>` |
-| `goto` / label | `parser.ivy:3422`, `:3531` | **drop** | vòng lặp có nhãn; `break`/`continue` đã đủ |
-| `final` | `parser.ivy:4527` | **drop** | chưa từng tồn tại trong ngôn ngữ ⇒ không có gì để đo; không có devirtualize tường minh ở 0.7 |
-| `using namespace` | `parser.ivy:4653` | **drop** | `import` tường minh; `using X = ...` vẫn giữ |
+| `static_assert` | `parser.vyn:3405` | **implement** | kiểm tra biểu thức hằng ở HIR; không đụng MIR/codegen |
+| trừ con trỏ | `hir_builder.vyn:6907` | **implement** | năng lực **A**: chỉ trong `unsafe`, kết quả theo phần tử |
+| `union` | `parser.vyn:3381` | **drop** | tag-union + `switch`; mở lại sau 1.0 nếu cần ABI |
+| `constinit` | `parser.vyn:3389` (còn chữ `yet`) | **drop** | `const` + khởi tạo bằng hằng |
+| `try`/`catch`/`throw` | `parser.vyn:3414`, `:3539` | **drop** | `expected<T,E>` (`std/expected.vyn`), `optional<T>` |
+| `goto` / label | `parser.vyn:3422`, `:3531` | **drop** | vòng lặp có nhãn; `break`/`continue` đã đủ |
+| `final` | `parser.vyn:4527` | **drop** | chưa từng tồn tại trong ngôn ngữ ⇒ không có gì để đo; không có devirtualize tường minh ở 0.7 |
+| `using namespace` | `parser.vyn:4653` | **drop** | `import` tường minh; `using X = ...` vẫn giữ |
 
 `final` và `constinit` **không** còn dòng *đo trước khi quyết*: chúng bị parser từ chối,
 nên "đo" là vô nghĩa — chỉ có drop hoặc implement, và cả hai đã chốt ở trên.
@@ -197,30 +197,30 @@ dương (chạy đúng) + fixture âm (giá trị không phải hằng → lỗi
 **Ngoài bảng 10 site**: hai cấu trúc bị parser từ chối bằng lỗi chung chứ không có thông điệp
 `not supported` — **lambda/closure** và **function pointer** (đo bằng `--hir`: `auto f = []...`
 và `int32 (*fp)(int32)` đều dừng ở parse). Cả hai **không phải bị loại**: self-host không cần
-nên bị bỏ qua, chưa ai thiết kế. Chúng ghi ở [spec/deferred.md](file:///d:/project/Ivy/ivyc/spec/deferred.md),
+nên bị bỏ qua, chưa ai thiết kế. Chúng ghi ở [spec/deferred.md](file:///d:/project/Vyn/ivyc/spec/deferred.md),
 tài liệu là *chờ thiết kế*, và quyết định implement thuộc 7.x (§8) — không thêm vào bảng 8 cấu trúc.
 
-**Gate**: 10 site `not supported in the Ivy subset` (9 trong `parser.ivy`, 1 ở
-`hir_builder.ivy:6907`) đều có dòng trong bảng **và** fixture; `dropped.md` là nguồn
+**Gate**: 10 site `not supported in the Vyn subset` (9 trong `parser.vyn`, 1 ở
+`hir_builder.vyn:6907`) đều có dòng trong bảng **và** fixture; `dropped.md` là nguồn
 duy nhất (grep tên tính năng chỉ ra một chỗ); không còn câu nào chứa `yet`.
 **Không làm**: không implement cả 8; không đổi cú pháp đang chạy.
 
 ### I2 — Đo trước khi sửa
 
-Theo [spec/ownership.md](file:///d:/project/Ivy/ivyc/spec/ownership.md) §8 mục *0.7.0 — I2*.
+Theo [spec/ownership.md](file:///d:/project/Vyn/ivyc/spec/ownership.md) §8 mục *0.7.0 — I2*.
 
 1. `--audit-unsafe`: mỗi dòng 4 cột `file:dòng | nhóm (một hoặc nhiều trong A/B1/B2/C1/C2) |
    entry point | ghi chú`, gộp theo site — một site có thể mang nhiều nhóm. Entry point hôm nay
-   là `main` (flag chỉ có trên CLI của `main.ivy`; `cgdrive`/`mirdrive` chưa arm), **không** phải
+   là `main` (flag chỉ có trên CLI của `main.vyn`; `cgdrive`/`mirdrive` chưa arm), **không** phải
    caller nội bộ. Chạy hàng loạt bằng `selfhost/audit_unsafe.ps1`. Đây là bản đồ wave migrate
    cho I3b.
-2. `--audit-mir-after-hir-error`: dưới flag, `main.ivy` không dừng khi HIR lỗi mà vẫn chạy
-   `mb_` trên unit đã bị từ chối (`mirdrive.ivy:133` giữ nguyên `if (hd == 0)`; driver đó không
+2. `--audit-mir-after-hir-error`: dưới flag, `main.vyn` không dừng khi HIR lỗi mà vẫn chạy
+   `mb_` trên unit đã bị từ chối (`mirdrive.vyn:133` giữ nguyên `if (hd == 0)`; driver đó không
    nằm trong build.ps1 nên đo qua `main`), đếm số lần C1 chạm trên toàn 1116 fixture. Mọi hit
    **bắt buộc** nằm trên unit HIR đã từ chối (tautology): dùng làm control, không dùng để kết luận
    về unit HIR chấp nhận. Kết luận C1 dựa trên probe `for` increment trong §7.4/I_NOTES.
-3. Fixture pin C2: `codegen/26_array_unsafe.ivy` đã có record `llvm` trong golden (index trong
-   `unsafe` → IR **không** có `icmp`/`__ivy_panic`); bản sao bỏ `unsafe` cho ra check. Không
+3. Fixture pin C2: `codegen/26_array_unsafe.vyn` đã có record `llvm` trong golden (index trong
+   `unsafe` → IR **không** có `icmp`/`__vyn_panic`); bản sao bỏ `unsafe` cho ra check. Không
    thêm fixture mới, chỉ ghi lại phép đo.
 
 **Gate**: 3 số trong `I_NOTES.md`; `build.ps1 -SelfLink -Golden` xanh khi flag tắt.
@@ -231,7 +231,7 @@ Theo [spec/ownership.md](file:///d:/project/Ivy/ivyc/spec/ownership.md) §8 mụ
 1. **Lexer/parser**: `unverified` là keyword, chỉ dạng block. `unverified fn` → lỗi sạch,
    gợi ý 7.1 (`I7`).
 2. **HIR**: block là **stmt kind mới**, không thêm field vào `HStmt` (stride 136,
-   `hir_builder.ivy:383`). Không cấp năng lực A: bên trong vẫn `require_unsafe` như thường.
+   `hir_builder.vyn:383`). Không cấp năng lực A: bên trong vẫn `require_unsafe` như thường.
 3. **MIR — đây là chỗ dễ code nhầm nhất.** Suppression nằm ở **đúng 4 site B1** (mỗi site gọi
    `diag()` tại chỗ), cộng **1 hook B2** không in gì; không sửa `diag()` dùng chung (sửa `diag()`
    là tắt sạch mọi diagnostic MIR, vi phạm danh sách đóng 4 mục):
@@ -252,7 +252,7 @@ Theo [spec/ownership.md](file:///d:/project/Ivy/ivyc/spec/ownership.md) §8 mụ
    `unverified` **vẫn** lỗi — HIR chặn use thường, C1 chặn use ở increment `for`
    (`docs/Ownership/Unsafe_vs_Unverified.md` §3, probe `3:28`).
 5. **Slot effect trên `AFn`**: nếu chưa có field trống, thêm 1 slot phải sửa **cả hai**
-   literal 248 (`parser.ivy:372`, `:399`) trong cùng commit + chạy lại `selfedgeprobe`.
+   literal 248 (`parser.vyn:372`, `:399`) trong cùng commit + chạy lại `selfedgeprobe`.
 6. Cập nhật `spec/ownership.md` §7.2/§7.3 nếu câu chữ lệch với 5 site ở trên.
 
 **Gate**: 6 fixture + golden `expected:I3`; cặp âm/dương chứng minh keyword đổi hành vi.
@@ -272,7 +272,7 @@ Mục tiêu: sau I3b, `unsafe { }` = **A + C2**, hết. Nó không còn quyền 
    `unsafe`; `selfhost` (không corpus) 30 file / 1646 khối; `std` 7 file / 61 khối — vậy
    **37 file compiler / 1707 khối** phải migrate, corpus chỉ re-bless. Bảng site của runner
    (`selfhost/I_NOTES.md`): 102 B1, 30 C2, 0 B2, 5617 A, 5737 site trên **42** file dựng được
-   (44 trừ `std/alloc.ivy`, `std/start.ivy` không parse).
+   (44 trừ `std/alloc.vyn`, `std/start.vyn` không parse).
    Mỗi chỗ selfhost/std vỡ sau khi gỡ guard là một site phải migrate sang `unverified { }`
    (hoặc `unsafe { unverified { } }` nếu cần cả hai năng lực).
 3. **Migrate theo thư mục**, mỗi thư mục một commit (`hir/`, `mir/`, `codegen/`, `app/`,
@@ -302,7 +302,7 @@ báo **0** site còn tắt B1/B2 qua `unsafe`; selfhost + std biên dịch sạc
 3. **C2 thành nợ có tên**: `spec/ownership.md` §7.5 + fixture từ I2; ghi rõ *sửa ở `I10`* (§8).
 
 **Gate**: 2 fixture mới (nested mutable, C2) + 1 dòng spec cho mỗi mục.
-**Không làm**: không đổi counter, không sửa `emitter.ivy:953`, không thêm kiểm tra mới.
+**Không làm**: không đổi counter, không sửa `emitter.vyn:953`, không thêm kiểm tra mới.
 
 ### I5 — Std ↔ tài liệu khớp
 
@@ -311,7 +311,7 @@ báo **0** site còn tắt B1/B2 qua `unsafe`; selfhost + std biên dịch sạc
 
 1. Bảng 13 ↔ 9; `alloc`, `start`, `rt` quyết định *API người dùng* (thêm trang) hay
    *nội bộ runtime* (ghi rõ trong `std/README` nếu có, hoặc đầu file).
-2. [docs/Ownership/Unsafe_and_Casts.md](file:///d:/project/Ivy/ivyc/docs/Ownership/Unsafe_and_Casts.md) trỏ sang
+2. [docs/Ownership/Unsafe_and_Casts.md](file:///d:/project/Vyn/ivyc/docs/Ownership/Unsafe_and_Casts.md) trỏ sang
    `Unsafe_vs_Unverified.md` (một câu + link).
 3. `Unsafe_vs_Unverified.md`: §4 (provenance) đánh dấu **sau 0.7.0 (`I8`)**, §9 tách hàng 0.7
    (blocks + `unsafe` mất B1/B2) và 7.x (note + `unverified fn`); trạng thái → *shipped*
@@ -323,7 +323,7 @@ ownership link hai chiều; không trang nào còn hứa provenance trong 0.7.
 
 ### I6 — Phát hành 0.7.0
 
-1. `buildinfo.ivy:19` → `0.7.0`, `build.ps1:52` → `0.7.0`, comment `:23`/`:40`,
+1. `buildinfo.vyn:19` → `0.7.0`, `build.ps1:52` → `0.7.0`, comment `:23`/`:40`,
    ví dụ ở `bootstrap/README.md:46`.
 2. `CHANGELOG.md` mục `0.7.0`: mọi breaking (I1 drops, I3b) theo dạng *cũ → mới*, kèm
    hướng migrate; mọi tính năng mới (`static_assert`, trừ con trỏ trong `unsafe`,
@@ -341,9 +341,9 @@ ownership link hai chiều; không trang nào còn hứa provenance trong 0.7.
 | # | Cổng | Lệnh | Điều kiện xanh |
 |---|---|---|---|
 | G1 | Self-link | `powershell -File selfhost/build.ps1 -SelfLink -Golden` | stage1 == stage2, 1114 fixture × 10 mode, 0 failure |
-| G2 | Tái lập | `powershell -File selfhost/check_repro.ps1` | `.obj`/`.ivm`/`.exe` byte-identical giữa hai cây |
+| G2 | Tái lập | `powershell -File selfhost/check_repro.ps1` | `.obj`/`.vym`/`.exe` byte-identical giữa hai cây |
 | G3 | CI dogfood | CI trên `main` | xanh trên checkout **không** có `src/` |
-| G4 | Layout | `grep -n '__ivy_alloc(.* \* [0-9]' selfhost` | mọi thay đổi stride nằm trong commit có nêu lý do |
+| G4 | Layout | `grep -n '__vyn_alloc(.* \* [0-9]' selfhost` | mọi thay đổi stride nằm trong commit có nêu lý do |
 | G5 | Dẫn chứng | review tay | mọi khẳng định có `file:dòng`; ghi rõ *guard* hay *khai báo hàm* |
 | G6 | Fixture âm | `check_golden.ps1` | mỗi tính năng mới có ≥ 1 fixture phải **fail** |
 | G7 | Breaking | `CHANGELOG.md` + review | mỗi thay đổi hành vi có mục changelog, diagnostic đúng chỗ, selfhost+std migrate sạch |
@@ -353,7 +353,7 @@ ownership link hai chiều; không trang nào còn hứa provenance trong 0.7.
 ## 7. Quyết định cần user chốt
 
 1. **I0** — đóng dấu `0.6.0` cho dòng H10 rồi tag luôn? H10 xong 2026-11-28 nhưng
-   `buildinfo.ivy:19` / `build.ps1:52` vẫn `0.5.0`, nên 0.6 hiện chỉ là tên gọi.
+   `buildinfo.vyn:19` / `build.ps1:52` vẫn `0.5.0`, nên 0.6 hiện chỉ là tên gọi.
 2. **I3b** — chấp nhận đây là mục có thể phình to nhất (1707 khối `unsafe` trong 37 file
    là trần trên của wave migrate)? Không đổi scope, chỉ chia commit.
 
@@ -376,19 +376,19 @@ nghĩa ownership. Mỗi bản 7.x mở **đúng một gói** `I<n>` với cùng 
 | 0.7.2 | **I8** | provenance side-table + note dataflow + `--warn-unverified-escape` | sau I7 (cần summary callee) |
 | 0.7.3 | **I9** | `has_mutable` → counter, borrow lồng nhau đúng nghĩa | I3b đã ổn định ít nhất một bản |
 | 0.7.4 | **I10** | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời) | chốt ngữ nghĩa `unsafe` cho array |
-| 0.7.n | **I<n>** | lambda/closure + function pointer — **chờ thiết kế**, không phải bị loại (self-host không cần; câu hỏi mở ở [spec/deferred.md](file:///d:/project/Ivy/ivyc/spec/deferred.md)) | thiết kế xong mới mở gói |
+| 0.7.n | **I<n>** | lambda/closure + function pointer — **chờ thiết kế**, không phải bị loại (self-host không cần; câu hỏi mở ở [spec/deferred.md](file:///d:/project/Vyn/ivyc/spec/deferred.md)) | thiết kế xong mới mở gói |
 | 0.7.n | **I<n>** | mọi thứ ngôn ngữ phát sinh trong lúc làm | ghi vào bảng này, **không** nhét vào bản đang chạy |
 
 Luật của dòng 7.x:
 
 1. 7.x chỉ nhận **ngôn ngữ, ngữ nghĩa, chẩn đoán, tài liệu ngôn ngữ**. Việc thư viện → 0.8.
 2. Nếu một việc buộc phải đổi cú pháp/ngữ nghĩa thì nó **thuộc 7.x**, không được đẩy sang 0.8.
-3. Mỗi bản 7.x tự đóng: bump `buildinfo.ivy:19` + `build.ps1:52`, mục `CHANGELOG.md`, tag.
+3. Mỗi bản 7.x tự đóng: bump `buildinfo.vyn:19` + `build.ps1:52`, mục `CHANGELOG.md`, tag.
 4. Số `I` chạy liên tục qua các bản — không đánh lại từ `I0`.
 5. Một gói chỉ mở khi bản trước đã xanh đủ cổng §6; không làm song song hai gói ngôn ngữ.
 
 **Điều kiện đóng 7.x (mở 0.8)**: §1.1 đủ ba mục, bảng trên hết dòng `chờ`, và không còn
-cấu trúc nào bị từ chối bằng `not supported in the Ivy subset` mà chưa có quyết định.
+cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà chưa có quyết định.
 
 Việc nhỏ, biết trước là không đáng một bản riêng (`union` mở lại như năng lực A nếu cần ABI;
 `check_store` reachability nếu I4 chọn giữ) ghi ở đây, gộp vào bản 7.x gần nhất có liên quan —
@@ -398,11 +398,11 @@ không tạo bản chỉ để làm một dòng.
 
 ## 9. Liên kết
 
-- [OLD_PLAN2.md](file:///d:/project/Ivy/ivyc/OLD_PLAN2.md) — 0.5 (`H0`–`H9`) + 0.6 (H10)
-- [spec/ivy05.md](file:///d:/project/Ivy/ivyc/spec/ivy05.md) — spec 0.5, gốc của `ivy07.md`
-- [spec/ownership.md](file:///d:/project/Ivy/ivyc/spec/ownership.md) — §7/§8 thiết kế `unsafe`/`unverified`
-- [spec/dropped.md](file:///d:/project/Ivy/ivyc/spec/dropped.md) — **nguồn duy nhất** danh sách drop
-- [spec/deferred.md](file:///d:/project/Ivy/ivyc/spec/deferred.md) — tính năng **chờ thiết kế** (không phải bị loại)
-- [docs/Ownership/Unsafe_vs_Unverified.md](file:///d:/project/Ivy/ivyc/docs/Ownership/Unsafe_vs_Unverified.md)
-- [selfhost/app/H10_NOTES.md](file:///d:/project/Ivy/ivyc/selfhost/app/H10_NOTES.md) — format cho `I_NOTES.md`
+- [OLD_PLAN2.md](file:///d:/project/Vyn/ivyc/OLD_PLAN2.md) — 0.5 (`H0`–`H9`) + 0.6 (H10)
+- [spec/vyn05.md](file:///d:/project/Vyn/ivyc/spec/vyn05.md) — spec 0.5, gốc của `vyn07.md`
+- [spec/ownership.md](file:///d:/project/Vyn/ivyc/spec/ownership.md) — §7/§8 thiết kế `unsafe`/`unverified`
+- [spec/dropped.md](file:///d:/project/Vyn/ivyc/spec/dropped.md) — **nguồn duy nhất** danh sách drop
+- [spec/deferred.md](file:///d:/project/Vyn/ivyc/spec/deferred.md) — tính năng **chờ thiết kế** (không phải bị loại)
+- [docs/Ownership/Unsafe_vs_Unverified.md](file:///d:/project/Vyn/ivyc/docs/Ownership/Unsafe_vs_Unverified.md)
+- [selfhost/app/H10_NOTES.md](file:///d:/project/Vyn/ivyc/selfhost/app/H10_NOTES.md) — format cho `I_NOTES.md`
 

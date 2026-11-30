@@ -1,5 +1,5 @@
 // Test P4.1: additional enum edge cases
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 // --- enum struct (equivalent to enum class) ---
 enum struct Shape { Circle, Square = 5, Triangle };

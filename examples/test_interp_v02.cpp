@@ -1,5 +1,5 @@
-// Comprehensive IvyInterpret v0.2 test — MIR-based interpreter
-#pragma ivy cnumber
+// Comprehensive VynInterpret v0.2 test — MIR-based interpreter
+#pragma vyn cnumber
 extern "C" int printf(const char* fmt, ...);
 
 int32_t add(int32_t a, int32_t b) { return a + b; }

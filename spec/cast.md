@@ -1,4 +1,4 @@
-# C-style Cast trong Ivy
+# C-style Cast trong Vyn
 
 - **Trạng thái**: Draft — cần review
 - **Ngày**: 2026-08-17
@@ -7,12 +7,12 @@
 
 ## 1. Tổng quan
 
-Ivy **cấm** C-style cast `(T)expr` trong safe zone (không có `[[ivy::unsafe]]`).
-C-style cast chỉ hợp lệ bên trong `[[ivy::unsafe]] { ... }`.
+Vyn **cấm** C-style cast `(T)expr` trong safe zone (không có `[[vyn::unsafe]]`).
+C-style cast chỉ hợp lệ bên trong `[[vyn::unsafe]] { ... }`.
 
 > Lý do: C-style cast có thể thực hiện nhiều thao tác nguy hiểm mà parser/compiler
 > không kiểm soát được — đọc địa chỉ tùy ý, bỏ const, ép số học mất precision,
-> hoặc reinterpret con trỏ. Trong safe zone, Ivy chỉ cho phép implicit conversion
+> hoặc reinterpret con trỏ. Trong safe zone, Vyn chỉ cho phép implicit conversion
 > (promotion số học, `T* → const T*`).
 
 ---
@@ -32,7 +32,7 @@ C-style cast chỉ hợp lệ bên trong `[[ivy::unsafe]] { ... }`.
 | `T*` | `void*` | Implicit `T* → void*` (an toàn, pointer chuyển đổi) |
 | `nullptr` | `T*` | `nullptr` → con trỏ |
 
-### 2.2. Explicit cast (chỉ trong `[[ivy::unsafe]]`)
+### 2.2. Explicit cast (chỉ trong `[[vyn::unsafe]]`)
 
 | Dạng | Mô tả | Ví dụ |
 |------|-------|-------|
@@ -57,7 +57,7 @@ C-style cast chỉ hợp lệ bên trong `[[ivy::unsafe]] { ... }`.
 
 ### 3.1. Safe zone (không `unsafe`)
 
-- **Cấm** mọi dạng `(T)expr` — parser báo lỗi "C-style cast requires [[ivy::unsafe]]"
+- **Cấm** mọi dạng `(T)expr` — parser báo lỗi "C-style cast requires [[vyn::unsafe]]"
 - Chỉ implicit conversion hoạt động:
   - Promotion số học (theo usual arithmetic conversions)
   - `T* → const T*`
@@ -70,7 +70,7 @@ C-style cast chỉ hợp lệ bên trong `[[ivy::unsafe]] { ... }`.
   - `(void*)&i` (con trỏ → integer)
   - `(char*)p` (alias, đọc địa chỉ khác)
 
-### 3.2. Unsafe zone (`[[ivy::unsafe]] { ... }`)
+### 3.2. Unsafe zone (`[[vyn::unsafe]] { ... }`)
 
 - **Cho phép** mọi C-style cast (trong C++):
   - `(int)3.14` → `3` (truncate)
@@ -102,7 +102,7 @@ Trong parser hiện tại (`parser.cpp`), `(T)expr` được phân tích theo th
 
 ```cpp
 int x = (int)3.14;        // C-style cast → error (safe)
-[[ivy::unsafe]] {
+[[vyn::unsafe]] {
     int x = (int)3.14;   // OK
 }
 ```
@@ -147,7 +147,7 @@ int x = (int)3.14;        // C-style cast → error (safe)
 ```cpp
 int main() {
     double d = 3.14;
-    int x = (int)d;      // error: C-style cast requires [[ivy::unsafe]]
+    int x = (int)d;      // error: C-style cast requires [[vyn::unsafe]]
     return 0;
 }
 ```
@@ -156,7 +156,7 @@ int main() {
 
 ```cpp
 int main() {
-    [[ivy::unsafe]] {
+    [[vyn::unsafe]] {
         double d = 3.14;
         int x = (int)d;  // OK
     }
@@ -170,7 +170,7 @@ int main() {
 extern "C" void free(void* p);
 
 int main() {
-    [[ivy::unsafe]] {
+    [[vyn::unsafe]] {
         int a = 65;
         char c = (char)a;        // OK: unsafe cast
         void* p = (void*)0x1234; // OK

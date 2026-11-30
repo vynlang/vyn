@@ -1,18 +1,18 @@
 # selfhost/dogfood.ps1 - H8.2: CI dogfood gate.
 #
 # H9.9: this harness is historical.  The C++ oracle left the tree, so it runs
-# only against a `0.5-baseline` build (set IVY_ORACLE), and the differential
+# only against a `0.5-baseline` build (set VYN_ORACLE), and the differential
 # helpers it shells out to (`difftest.ps1`, `interpdiff.ps1`) live in that tag
 # as well.  CI no longer calls it: `.github/workflows/selfhost-dogfood.yml`
 # runs `build.ps1 -SelfLink -Golden` instead (noted by the H10.18 audit).
 #
-# The compiler that Ivy built itself (`ivy_selfhost.exe`, stage 1) must behave
+# The compiler that Vyn built itself (`vyn_selfhost.exe`, stage 1) must behave
 # exactly like the C++-built oracle on every corpus fixture.  The gate runs two
 # harnesses:
 #
 #   1. `selfhost/app/bootstrap_smoke.ps1` compiles the selfhost sources with the
 #      oracle (stage 0) into stage 1 and proves F2 (stage 1 and stage 2 produce
-#      byte-identical objects, `.ivm` files and executable);
+#      byte-identical objects, `.vym` files and executable);
 #   2. `selfhost/app/driver_smoke.ps1` drives that stage 1 binary over the whole
 #      corpus: `--llvm` and `-c` on every fixture (1114 today) and link+run on
 #      the codegen corpus.
@@ -22,19 +22,19 @@
 # run the real driver against the oracle through `difftest.ps1` and
 # `interpdiff.ps1` (`-DriverExe`).
 #
-# Nothing is written into the repository: every object, `.ivm`, executable and
+# Nothing is written into the repository: every object, `.vym`, executable and
 # scratch file lives in a per-run directory under -TempRoot (or the platform
 # temp dir).
 #
 # Usage (from the repository root):
 #   powershell -NoProfile -File selfhost/dogfood.ps1
 #   powershell -NoProfile -File selfhost/dogfood.ps1 -TempRoot C:\scratch\h82
-#   powershell -NoProfile -File selfhost/dogfood.ps1 -SkipBootstrap -Stage1 <path>\ivy_selfhost.exe
+#   powershell -NoProfile -File selfhost/dogfood.ps1 -SkipBootstrap -Stage1 <path>\vyn_selfhost.exe
 #
 # -SkipBootstrap reuses an already built stage 1 binary (the bootstrap is by far
 # the slowest step while iterating on a mismatch).
 #
-# Exit 0 iff F2 holds and the Ivy-built compiler matches the oracle.
+# Exit 0 iff F2 holds and the Vyn-built compiler matches the oracle.
 
 param(
     [string]$TempRoot = "",
@@ -55,11 +55,11 @@ function Fail([string]$msg) {
 
 $repo = Split-Path $PSScriptRoot -Parent
 $appDir = Join-Path $PSScriptRoot "app"
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$oracle = $env:IVY_ORACLE
+$oracle = $env:VYN_ORACLE
 if (-not $oracle) {
-    Fail "this parity harness needs the C++ oracle from tag 0.5-baseline: set IVY_ORACLE"
+    Fail "this parity harness needs the C++ oracle from tag 0.5-baseline: set VYN_ORACLE"
 }
 
 $tempBase = $TempRoot
@@ -82,7 +82,7 @@ $total = 3
 
 # --- 1. stage 0 builds stage 1 and F2 holds -----------------------------------
 if ($SkipBootstrap) {
-    if ($Stage1 -eq "") { Fail "-SkipBootstrap needs -Stage1 <ivy_selfhost.exe>" }
+    if ($Stage1 -eq "") { Fail "-SkipBootstrap needs -Stage1 <vyn_selfhost.exe>" }
     if (-not (Test-Path -LiteralPath $Stage1)) { Fail ("stage 1 not found: " + $Stage1) }
     $stage1 = (Resolve-Path -LiteralPath $Stage1).Path
     Write-Output "[1/$total] bootstrap: skipped (-SkipBootstrap)"
@@ -99,8 +99,8 @@ if ($SkipBootstrap) {
     if (-not (Test-Path -LiteralPath $stage1)) { Fail ("stage 1 not found: " + $stage1) }
 }
 
-# --- 2. the Ivy-built compiler over the whole corpus --------------------------
-Write-Output "[2/$total] the Ivy-built compiler vs the oracle over the corpus ..."
+# --- 2. the Vyn-built compiler over the whole corpus --------------------------
+Write-Output "[2/$total] the Vyn-built compiler vs the oracle over the corpus ..."
 $dsArgs = @("-NoProfile", "-File", $driverSmoke, "-Driver", $stage1,
             "-TempRoot", $runDir, "-SkipOwn", "-FullCorpus",
             "-TimeoutSec", "$TimeoutSec")

@@ -1,6 +1,6 @@
 # 📦 Modules
 
-Ivy includes a first-class, modern module system designed for fast compilation, clean namespace encapsulation, and zero header file overhead.
+Vyn includes a first-class, modern module system designed for fast compilation, clean namespace encapsulation, and zero header file overhead.
 
 ---
 
@@ -8,8 +8,8 @@ Ivy includes a first-class, modern module system designed for fast compilation, 
 
 A module is declared using `export module <module_name>;` at the top of the file:
 
-```ivy
-// math.ivy
+```vyn
+// math.vyn
 export module math;
 
 // Exported function (public interface)
@@ -38,10 +38,10 @@ export using Scalar = int32;
 
 Modules are consumed using the `import <module_name>;` statement:
 
-```ivy
-// main.ivy
+```vyn
+// main.vyn
 import math;
-import ivy.io;
+import vyn.io;
 
 int32 main() {
     Vec2 v;
@@ -57,14 +57,14 @@ int32 main() {
 
 ---
 
-### 3. Module Compilation & Interface Files (`.ivm`)
+### 3. Module Compilation & Interface Files (`.vym`)
 
-Ivy uses binary/text module interface files (`.ivm` — *Ivy Module Interface*), similar to Clang's `.pcm` files:
+Vyn uses binary/text module interface files (`.vym` — *Vyn Module Interface*), similar to Clang's `.pcm` files:
 
 1. **Compilation Phase:**
-   When compiling a module unit, `ivy` generates an `.ivm` interface file containing only public `export` declarations (functions, structs, enums, aliases, concepts).
+   When compiling a module unit, `vyn` generates an `.vym` interface file containing only public `export` declarations (functions, structs, enums, aliases, concepts).
 2. **Import Phase:**
-   When consuming an `import`, `ivy` parses the precompiled `.ivm` file directly instead of re-parsing source files or header files.
+   When consuming an `import`, `vyn` parses the precompiled `.vym` file directly instead of re-parsing source files or header files.
 3. **Link Phase:**
    Function bodies are compiled into object files (`.obj` / `.o`) and linked at link-time.
 

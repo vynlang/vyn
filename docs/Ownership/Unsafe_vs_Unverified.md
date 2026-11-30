@@ -30,7 +30,7 @@ different questions, and neither implies the other.
 | The question you are actually asking | Keyword |
 | :--- | :--- |
 | "I need a raw pointer / `nullptr` / deref / `reinterpret_cast` here." | `unsafe` |
-| "I have an ownership contract I believe is valid, but Ivy cannot express or check it here." | `unverified` |
+| "I have an ownership contract I believe is valid, but Vyn cannot express or check it here." | `unverified` |
 | "Both." | Nest them explicitly, one per job. |
 
 ### Decision tree
@@ -41,7 +41,7 @@ Do you need to touch memory the type system does not describe?
   ├─ yes → unsafe { ... }
   │        (and if you ALSO need borrow-check relief, wrap that part
   │         in unverified { ... } inside it, explicitly)
-  └─ no  → Do you have a valid ownership contract Ivy cannot check?
+  └─ no  → Do you have a valid ownership contract Vyn cannot check?
             (arena, FFI handle, refcounted storage, C callback)
             ├─ yes → unverified { ... }
             └─ no  → stay in safe code; do not use either keyword
@@ -67,7 +67,7 @@ one that reads better:
 
 ## 2. `unverified` is a promise, not immunity
 
-```ivy
+```vyn
 unverified {
     // code
 }
@@ -125,18 +125,18 @@ emitted, code generation is unchanged, bounds checks are still emitted, and the 
 check still fires.
 
 The table row for use-after-move names the first of the two checks, because that is the one you
-normally see: `selfhost/hir/hir_builder.ivy:5369`, which runs on the tree before any lowering
-(`app/main.ivy:627`, `app/pipeline.ivy:1147` — the `compile()` entry that
-`codegen/cgdrive.ivy:72` calls — and `mir/mirdrive.ivy:133`) and rejects the program there.
+normally see: `selfhost/hir/hir_builder.vyn:5369`, which runs on the tree before any lowering
+(`app/main.vyn:627`, `app/pipeline.vyn:1147` — the `compile()` entry that
+`codegen/cgdrive.vyn:72` calls — and `mir/mirdrive.vyn:133`) and rejects the program there.
 The audit label `C1` names a second check that runs later; it is not redundant, and it is not
 only parity — see below.
 
 ### What the audit calls `C1`
 
-The second move check lives in the lowering stage (`selfhost/mir/mir_builder.ivy:2149`, `:2411`).
-The first check builds the increment before the body (`hir_builder.ivy:5260` vs `:5267`), so a
+The second move check lives in the lowering stage (`selfhost/mir/mir_builder.vyn:2149`, `:2411`).
+The first check builds the increment before the body (`hir_builder.vyn:5260` vs `:5267`), so a
 move in the body is invisible to it. So
-`selfhost/corpus/hir/move/39_for_var_out_of_scope.ivy` with the trailing
+`selfhost/corpus/hir/move/39_for_var_out_of_scope.vyn` with the trailing
 `int32 y = i;` replaced by `int32 y = 0;` still builds a complete tree (the `--hir` run prints
 the whole thing) and then fails at `3:34: use of moved-out variable 'i'` — the second check is
 the only one that rejects it.
@@ -145,7 +145,7 @@ Inside `unsafe` that check is off, together with its bookkeeping (`:2149`, `:241
 `mark_moved_out` at `:2436` are all inside the `unsafe_depth_ == 0` test), so this compiles
 today:
 
-```ivy
+```vyn
 void f() {
     int32 i = 0;
     for (i = 0; i < 3; i = i + 1) {
@@ -190,7 +190,7 @@ compiler attaches a **note** to it — never a warning of its own, never an erro
 
 ```text
 error: cannot borrow `buf` as mutable — it is already immutably borrowed
-note: this value passed through an `unverified` block at src/arena.ivy:42
+note: this value passed through an `unverified` block at src/arena.vyn:42
 note: the ownership assumptions made there are the programmer's responsibility
 ```
 
@@ -246,7 +246,7 @@ Two of the old behaviours are worth knowing as a user (both still true **before*
   can silently disarm a later check.
 - **`unsafe` disables the runtime bounds check on fixed-size array indexing.** This is a named
   technical debt, not part of the definition of `unsafe`
-  (`codegen/emitter.ivy:974`, reached from `:2515`; only fixed-size arrays are affected).
+  (`codegen/emitter.vyn:974`, reached from `:2515`; only fixed-size arrays are affected).
   **Do not use `unsafe` to obtain faster array indexing.** That behaviour is an implementation
   accident, not a language guarantee, and it may change independently of your code (`I10`
   exists to change it).
@@ -279,7 +279,7 @@ that the borrow outlives the block: when the reference's own scope ends, the bor
 as usual. That is the benefit and the warning at once — a previously silent escape can now
 report at a later line. That report is the compiler working, not `unverified` failing.
 
-```ivy
+```vyn
 // today: the borrow is taken inside unsafe, so it is never recorded
 int32 x = 1;
 unsafe {
@@ -288,7 +288,7 @@ unsafe {
 x = 2;                    // silent — measured: compiles clean today
 ```
 
-```ivy
+```vyn
 // after 0.7: the same code with the contract stated instead
 int32 x = 1;
 unverified {
@@ -327,10 +327,10 @@ get.)
 > Everything except the `unverified { }` wrapper — including the input checks below — compiles
 > on the current compiler and was checked against it.
 
-```ivy
-#pragma ivy cnumber
+```vyn
+#pragma vyn cnumber
 
-extern "C" void __ivy_panic(const char* msg, int line);
+extern "C" void __vyn_panic(const char* msg, int line);
 
 struct Arena {
     char* base;   // points at `cap` bytes of live storage, owned elsewhere
@@ -344,25 +344,25 @@ struct Arena {
     //   2. `base` is not freed while any returned reference is alive.
     //   3. Nothing else writes the reserved bytes while the reference is alive.
     //   4. The arena itself outlives every reference it handed out.
-    //   5. `__ivy_panic` does not return.
+    //   5. `__vyn_panic` does not return.
     const char& alloc(long n) {
         // Reject what can be rejected. With n > 0 and used in [0, cap], the
         // bounds test below cannot overflow: it is `n > cap - used`.
         if (n <= 0) {
-            unsafe { __ivy_panic("arena: n must be positive", 0); }
+            unsafe { __vyn_panic("arena: n must be positive", 0); }
         }
         if (this.used < 0 || this.used > this.cap) {
-            unsafe { __ivy_panic("arena: used out of range", 0); }
+            unsafe { __vyn_panic("arena: used out of range", 0); }
         }
         if (n > this.cap - this.used) {
-            unsafe { __ivy_panic("arena overflow", 0); }
+            unsafe { __vyn_panic("arena overflow", 0); }
         }
         unverified {
             // SAFETY: (1)-(5) above. The pointer work below is `unsafe`; the
             // borrow contract is what `unverified` covers. One keyword per job.
             unsafe {
                 if (this.base == nullptr) {
-                    __ivy_panic("arena: base is null", 0);
+                    __vyn_panic("arena: base is null", 0);
                 }
                 const char& r = this.base[this.used];
                 this.used = this.used + n;
@@ -390,7 +390,7 @@ Why this shape, and not a shorter one:
 - There is no `reserve` method here on purpose. A growing arena reallocates, and reallocating
   would invalidate every reference it already returned — an invariant this struct cannot
   enforce. If you add one, state that it may only be called while no reference is alive.
-- `#pragma ivy cnumber` is required: `char` and `long` are C number types in Ivy, and fields
+- `#pragma vyn cnumber` is required: `char` and `long` are C number types in Vyn, and fields
   using them do not parse without it.
 
 Two things to notice. First, the reference **escapes** the block, which §2 says is allowed. The
@@ -429,10 +429,10 @@ Two honest caveats:
 - Normative semantics, capability table and schedule: `spec/ownership.md` §7 (§7.1 capabilities,
   §7.2 `unverified` semantics, §7.6 provenance, §7.7 schedule).
 - Implementation anchors, with the guard line separated from the function that owns it:
-  `hir/hir_builder.ivy:1185` `require_unsafe` (guard `:1186`);
-  `mir/mir_builder.ivy:1272` `check_borrow` (guard `:1273`), `:1368` `check_assign_borrow`
+  `hir/hir_builder.vyn:1185` `require_unsafe` (guard `:1186`);
+  `mir/mir_builder.vyn:1272` `check_borrow` (guard `:1273`), `:1368` `check_assign_borrow`
   (`:1369`), `:1631` `check_return` (`:1643`), `:1754` `check_ref_binding` (`:1755`) — the four
   live `B1` diagnostics; `:1429` `register_borrower` (`:1431`), `:1467`
   `release_borrows_in_scope` — the bookkeeping; `:2149` and `:2411` — MIR move guards, with the
-  HIR check at `hir_builder.ivy:5369`; `codegen/emitter.ivy:974` (`C2`), single call `:2515`.
+  HIR check at `hir_builder.vyn:5369`; `codegen/emitter.vyn:974` (`C2`), single call `:2515`.
 - `docs/Ownership/Unsafe_and_Casts.md` — what counts as a raw operation (`A`).

@@ -15,7 +15,7 @@ out/
 *.dll
 *.so
 *.dylib
-*.ivm
+*.vym
 
 # IDE / Editor configs
 .vscode/
@@ -30,7 +30,7 @@ out/
 build_log*.txt
 
 # H9.5: the bootstrap seed is a checked-in artifact, not a build output.
-!selfhost/bootstrap/ivy-stage0.exe
+!selfhost/bootstrap/vyn-stage0.exe
 
 # opencode
 .opencode/

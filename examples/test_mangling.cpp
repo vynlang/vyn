@@ -1,6 +1,6 @@
 // Test: scoped enum type in function signature — should be mangled
 // as a nested type name, not collapsed to the underlying int.
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 enum class Color { Red, Green, Blue };
 

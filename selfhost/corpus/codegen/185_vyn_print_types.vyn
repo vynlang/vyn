@@ -1,0 +1,17 @@
+// vyn::print/println dispatch on the first argument type (int/float/str/char/
+// bool), plus the no-argument and multi-argument forms.
+#pragma vyn cnumber
+int32 main() {
+    bool b = true;
+    int32 x = 5;
+    vyn::println(b);
+    vyn::print(true);
+    vyn::println(3.14);
+    vyn::println('A');
+    vyn::println("s");
+    vyn::println(x);
+    vyn::println();
+    vyn::print();
+    vyn::println(1, 2, 3);
+    return 0;
+}

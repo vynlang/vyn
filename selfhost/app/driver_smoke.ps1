@@ -1,7 +1,7 @@
 # selfhost/app/driver_smoke.ps1 - H8.1: the self-host driver vs the oracle.
 #
 # `bootstrap_smoke.ps1` proves F2 (stage 1 -> stage 2 byte-identical).  This
-# harness proves that the unified driver (`selfhost/app/main.ivy`) is a drop-in
+# harness proves that the unified driver (`selfhost/app/main.vyn`) is a drop-in
 # replacement for the oracle on the three modes it ports:
 #
 #   * `--llvm`  - IR text on stdout: stdout bytes, stderr bytes, exit status;
@@ -13,7 +13,7 @@
 # the objects against the ones the oracle produced, so the driver is checked on
 # its own sources as well as on the corpus.
 #
-# The driver must be an already built `ivy_selfhost.exe` (see
+# The driver must be an already built `vyn_selfhost.exe` (see
 # `bootstrap_smoke.ps1`, which produces one).  `-Driver` is mandatory.
 #
 # Fixtures whose oracle executable is not reproducible (it reads uninitialised
@@ -23,7 +23,7 @@
 # under -TempRoot (or the platform temp dir), which is also TEMP/TMP.
 #
 # Usage (from the repository root):
-#   powershell -NoProfile -File selfhost/app/driver_smoke.ps1 -Driver <path>\ivy_selfhost.exe
+#   powershell -NoProfile -File selfhost/app/driver_smoke.ps1 -Driver <path>\vyn_selfhost.exe
 #   powershell -NoProfile -File selfhost/app/driver_smoke.ps1 -Driver ... -TempRoot C:\scratch\h81
 #   powershell -NoProfile -File selfhost/app/driver_smoke.ps1 -Driver ... -RefStage <dir>
 #   powershell -NoProfile -File selfhost/app/driver_smoke.ps1 -Driver ... -FullCorpus -SkipOwn
@@ -66,11 +66,11 @@ function Fail([string]$msg) {
 }
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$oracle = $env:IVY_ORACLE
+$oracle = $env:VYN_ORACLE
 if (-not $oracle) {
-    Fail "this parity harness needs the C++ oracle from tag 0.5-baseline: set IVY_ORACLE"
+    Fail "this parity harness needs the C++ oracle from tag 0.5-baseline: set VYN_ORACLE"
 }
 if (-not (Test-Path -LiteralPath $oracle)) { Fail ("oracle not found: " + $oracle) }
 if (-not (Test-Path -LiteralPath $Driver)) { Fail ("driver not found: " + $Driver) }
@@ -90,22 +90,22 @@ New-Item -ItemType Directory -Force -Path $modsDir, $oracleExeDir, $selfExeDir, 
 $env:TEMP = $runDir
 $env:TMP = $runDir
 # Forward slashes: the form the oracle bakes in at build time.  H9.1: the
-# runtime is the object built from std/rt.ivy (CMake's `ivyrt` target writes
+# runtime is the object built from std/rt.vyn (CMake's `vynrt` target writes
 # build/rt.obj).
-$ivyrt = Join-Path $repo "build\rt.obj"
-if (-not (Test-Path -LiteralPath $ivyrt)) {
-    Write-Output ("FAIL: runtime object not found: " + $ivyrt)
+$vynrt = Join-Path $repo "build\rt.obj"
+if (-not (Test-Path -LiteralPath $vynrt)) {
+    Write-Output ("FAIL: runtime object not found: " + $vynrt)
     exit 1
 }
-$env:IVYRT_LIB_PATH = ($ivyrt -replace '\\', '/')
+$env:VYNRT_LIB_PATH = ($vynrt -replace '\\', '/')
 
 # The oracle binary has the pre-H9.1 archive path baked in (CMake baked
-# `$<TARGET_FILE:ivyrt>`, i.e. `build/Release/ivyrt.lib`); the selfhost driver
-# quotes the H9.1 runtime object it reads from `IVYRT_LIB_PATH`.  The linker
+# `$<TARGET_FILE:vynrt>`, i.e. `build/Release/vynrt.lib`); the selfhost driver
+# quotes the H9.1 runtime object it reads from `VYNRT_LIB_PATH`.  The linker
 # command line is printed verbatim in link-failure diagnostics, so normalize
 # both spellings to `<RT>` before comparing (the exe paths get `<OUT>`).
-$rtSpellings = @(($repo.Replace('\', '/') + "/build/Release/ivyrt.lib"),
-                 ($ivyrt -replace '\\', '/'), $ivyrt)
+$rtSpellings = @(($repo.Replace('\', '/') + "/build/Release/vynrt.lib"),
+                 ($vynrt -replace '\\', '/'), $vynrt)
 function Normalize-Rt([string]$text) {
     foreach ($p in $rtSpellings) { $text = $text.Replace($p, "<RT>") }
     # H9.7: the port's links carry `-Wl,/Brepro`; the oracle's do not.  Drop it
@@ -122,7 +122,7 @@ function Quote-Arg([string]$s) {
 # stdin is closed immediately so a fixture that reads input cannot block.
 # `$WorkingDir` defaults to the repository root (the compilers need it for the
 # auto `lib/` include path); the linked fixtures run in a scratch directory so a
-# fixture that writes files (`188_io_write_file.ivy` writes `a.txt`/`b.txt`)
+# fixture that writes files (`188_io_write_file.vyn` writes `a.txt`/`b.txt`)
 # cannot pollute the checkout.
 function Invoke-Separate([string]$exe, [string[]]$argList, [string]$outPath,
                          [string]$errPath, [string]$WorkingDir = "") {
@@ -211,7 +211,7 @@ if ($SkipOwn) {
     $ownFail = 0
     foreach ($m in $modules) {
         $name = $m[1]
-        $src = Join-Path $repo (Join-Path $m[0] ($name + ".ivy"))
+        $src = Join-Path $repo (Join-Path $m[0] ($name + ".vyn"))
         $obj = Join-Path $modsDir ($name + ".obj")
         $code = Invoke-Separate $Driver (@($src) + $inc + @("-c", "-o", $obj)) `
                                  (Join-Path $modsDir ("b_" + $name + ".out")) `
@@ -248,7 +248,7 @@ $llvmDirs = @((Join-Path $corpusRoot "codegen"))
 if ($FullCorpus) {
     $codegenDir = Join-Path $corpusRoot "codegen"
     $allDirs = @(Get-ChildItem -LiteralPath $corpusRoot -Recurse -Directory |
-                 Where-Object { (Get-ChildItem -LiteralPath $_.FullName -Filter *.ivy -File).Count -gt 0 } |
+                 Where-Object { (Get-ChildItem -LiteralPath $_.FullName -Filter *.vyn -File).Count -gt 0 } |
                  Sort-Object FullName | ForEach-Object { $_.FullName })
     foreach ($d in $allDirs) {
         if ($d -ne $codegenDir) { $llvmDirs += $d }
@@ -261,13 +261,13 @@ foreach ($c in $LinkCorpus) { $linkDirs += (Resolve-Corpus $c) }
 
 function Get-Fixtures([string]$dir) {
     if (-not (Test-Path -LiteralPath $dir)) { Fail ("corpus not found: " + $dir) }
-    $fs = @(Get-ChildItem -LiteralPath $dir -Filter *.ivy -File | Sort-Object Name)
+    $fs = @(Get-ChildItem -LiteralPath $dir -Filter *.vyn -File | Sort-Object Name)
     if ($Filter -ne "") { $fs = @($fs | Where-Object { $_.Name -like $Filter }) }
     return $fs
 }
 
 # A fixture name relative to selfhost\corpus, so two directories that both have
-# a `01_x.ivy` are distinguishable in the output.
+# a `01_x.vyn` are distinguishable in the output.
 function Fixture-Name([string]$path) {
     if ($path.StartsWith($corpusRoot)) {
         return $path.Substring($corpusRoot.Length).TrimStart('\', '/')
@@ -321,13 +321,13 @@ foreach ($suite in $llvmSuites) {
         $ok = ($oc -eq $sc)
         if ($ok -and $oc -eq 0) { $ok = Test-BytesEqual $oObj $sObj }
         if ($ok) {
-            # stderr quotes the output path and the `.ivm` module interface
+            # stderr quotes the output path and the `.vym` module interface
             # derived from it (`-c` always writes one next to the object);
             # normalize both away.
             $a = (Read-Text $oErr).Replace($oObj, "<OUT>").Replace(
-                     [System.IO.Path]::ChangeExtension($oObj, ".ivm"), "<IVM>")
+                     [System.IO.Path]::ChangeExtension($oObj, ".vym"), "<VYM>")
             $b = (Read-Text $sErr).Replace($sObj, "<OUT>").Replace(
-                     [System.IO.Path]::ChangeExtension($sObj, ".ivm"), "<IVM>")
+                     [System.IO.Path]::ChangeExtension($sObj, ".vym"), "<VYM>")
             if ($a -ne $b) { $ok = $false }
         }
         if (-not $ok) {

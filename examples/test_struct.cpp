@@ -1,5 +1,5 @@
 // Test: struct & class (P4.4)
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 // Basic struct with member access
 struct Point {
@@ -14,7 +14,7 @@ struct Vec3 {
     int z;
 };
 
-// Class (treated same as struct in Ivy)
+// Class (treated same as struct in Vyn)
 class Color {
 public:
     int r;
@@ -69,9 +69,9 @@ int main() {
     Node n;
     int nextVal = 42;
     n.value = 100;
-    [[ivy::unsafe]] { n.next = &nextVal; }
+    [[vyn::unsafe]] { n.next = &nextVal; }
     int deref = 0;
-    [[ivy::unsafe]] { deref = *n.next; }
+    [[vyn::unsafe]] { deref = *n.next; }
     printf("node: %d %d\n", n.value, deref);
 
     // Pointer to struct + arrow access

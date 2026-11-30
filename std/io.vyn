@@ -1,0 +1,38 @@
+// std/io.vyn — Vyn I/O module (C3 + D6)
+//
+// Provides type-safe print/println/eprint/eprintln with {} format string
+// support. Uses CRT _write() for raw I/O (no printf).
+//
+// In interpreter mode (--run), these are handled as builtins.
+// In codegen mode, the compiler emits inline IR that calls __vyn_write_str
+// / __vyn_fmt_int / __vyn_fmt_float / __vyn_fmt_bool / __vyn_write_char.
+//
+// D6 additions:
+//   io::read_line()   — read a line from stdin, returns char* (caller frees).
+//   io::read_file()   — read entire file, returns char* (caller frees).
+//   io::write_file()  — write bytes to a file, returns int (0 = success).
+//
+// See docs/Standard_Modules/IO.md for full specification.
+
+export module io;
+
+// C3: io::print / println / eprint / eprintln are compiler builtins.
+// They are not declared here as extern "C" — the compiler recognizes
+// them by name and emits inline IR at each call site.
+//
+// Usage:
+//   io::print("Hello");                    // Hello
+//   io::println("Hello, Vyn!");            // Hello, Vyn!\n
+//   io::println("x = {}", 42);             // x = 42
+//   io::println("{} + {} = {}", 1, 2, 3);  // 1 + 2 = 3
+//   io::eprintln("Error: not found");      // → stderr
+
+// D6: io::read_line / io::read_file / io::write_file are also compiler
+// builtins. The compiler recognizes them by name and emits inline IR
+// at each call site that calls __vyn_read_line / __vyn_read_file /
+// __vyn_write_file.
+//
+// Usage:
+//   char* line = io::read_line();          // read a line from stdin
+//   char* data = io::read_file("in.txt");  // read entire file
+//   int rc = io::write_file("out.txt", data, len);  // write file

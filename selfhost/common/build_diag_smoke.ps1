@@ -1,10 +1,10 @@
 # selfhost/common/build_diag_smoke.ps1 - H7.4 diagnostic harness.
 #
-# Checks the H7.4 diagnostic port (`selfhost/common/diagnostic.ivy` plus the
+# Checks the H7.4 diagnostic port (`selfhost/common/diagnostic.vyn` plus the
 # printers wired into the lexer, the preprocessor, the parser and the drivers)
 # against the oracle:
 #
-#   [5/7] app-stderr  - `main.exe <file>` vs `ivy <file>`: the real driver must
+#   [5/7] app-stderr  - `main.exe <file>` vs `vyn <file>`: the real driver must
 #         write the lexer / preprocessor diagnostics to STDERR, byte-exactly
 #         (same text, same quoting, same order, same exit status). Covers the
 #         whole lexer error corpus, every preprocessor diagnostic (directives,
@@ -20,7 +20,7 @@
 #         corpus (`--ast`), plus a lex-error file fed to ppdrive / astdrive to
 #         exercise the "lexer failed, no later dump" path.
 #
-#   [7/7] summary + a guard that no `.obj`/`.ivm`/`.exe` appeared next to the
+#   [7/7] summary + a guard that no `.obj`/`.vym`/`.exe` appeared next to the
 #         sources.
 #
 # Everything is built under a fresh per-run directory in TEMP; the repository
@@ -40,11 +40,11 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set IVY_ORACLE)"
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set VYN_ORACLE)"
     exit 1
 }
 $clang = Join-Path $LlvmRoot "bin\clang.exe"
@@ -59,10 +59,10 @@ function Fail([string]$message) {
     exit 1
 }
 
-if (-not (Test-Path -LiteralPath $ivy)) { Fail ("oracle not found: " + $ivy) }
+if (-not (Test-Path -LiteralPath $vyn)) { Fail ("oracle not found: " + $vyn) }
 if (-not (Test-Path -LiteralPath $clang)) { Fail ("clang not found: " + $clang) }
 
-# Guard: the build must not drop .ivm/.obj/.exe next to the sources.
+# Guard: the build must not drop .vym/.obj/.exe next to the sources.
 function Get-SourceNames([string]$dir) {
     return @(Get-ChildItem -LiteralPath $dir -File | ForEach-Object { $_.Name } | Sort-Object)
 }
@@ -232,7 +232,7 @@ function Add-Fail([string]$name, [string[]]$detail) {
 function Build-Mod([string]$source, [string]$obj, [string[]]$incs) {
     $name = [System.IO.Path]::GetFileNameWithoutExtension($obj)
     $argList = @($source) + $incs + @("-c", "-o", $obj)
-    $code = Invoke-Separate $ivy $argList "" `
+    $code = Invoke-Separate $vyn $argList "" `
                  (Join-Path $runDir ("build_" + $name + ".out")) `
                  (Join-Path $runDir ("build_" + $name + ".err"))
     if ($code -ne 0 -or -not (Test-Path -LiteralPath $obj)) {
@@ -257,25 +257,25 @@ $lexDriveObj = Join-Path $runDir "lexdrive.obj"
 $ppDriveObj = Join-Path $runDir "ppdrive.obj"
 $astDriveObj = Join-Path $runDir "astdrive.obj"
 
-Build-Mod (Join-Path $commonDir "diagnostic.ivy") $diagObj $incs
-Build-Mod (Join-Path $parseDir "token.ivy") $tokenObj $incs
-Build-Mod (Join-Path $parseDir "lexer.ivy") $lexerObj $incs
-Build-Mod (Join-Path $parseDir "preprocessor.ivy") $ppObj $incs
-Build-Mod (Join-Path $parseDir "ast.ivy") $astObj $incs
-Build-Mod (Join-Path $parseDir "parser.ivy") $parserObj $incs
-Build-Mod (Join-Path $appDir "cli.ivy") $cliObj $incs
-Build-Mod (Join-Path $appDir "imports.ivy") $importsObj $incs
-Build-Mod (Join-Path $appDir "main.ivy") $mainObj $incs
-Build-Mod (Join-Path $parseDir "lexdrive.ivy") $lexDriveObj $incs
-Build-Mod (Join-Path $parseDir "ppdrive.ivy") $ppDriveObj $incs
-Build-Mod (Join-Path $parseDir "astdrive.ivy") $astDriveObj $incs
+Build-Mod (Join-Path $commonDir "diagnostic.vyn") $diagObj $incs
+Build-Mod (Join-Path $parseDir "token.vyn") $tokenObj $incs
+Build-Mod (Join-Path $parseDir "lexer.vyn") $lexerObj $incs
+Build-Mod (Join-Path $parseDir "preprocessor.vyn") $ppObj $incs
+Build-Mod (Join-Path $parseDir "ast.vyn") $astObj $incs
+Build-Mod (Join-Path $parseDir "parser.vyn") $parserObj $incs
+Build-Mod (Join-Path $appDir "cli.vyn") $cliObj $incs
+Build-Mod (Join-Path $appDir "imports.vyn") $importsObj $incs
+Build-Mod (Join-Path $appDir "main.vyn") $mainObj $incs
+Build-Mod (Join-Path $parseDir "lexdrive.vyn") $lexDriveObj $incs
+Build-Mod (Join-Path $parseDir "ppdrive.vyn") $ppDriveObj $incs
+Build-Mod (Join-Path $parseDir "astdrive.vyn") $astDriveObj $incs
 
 # ---------------------------------------------------------------------------
 # [2/7] Runtime.
 # ---------------------------------------------------------------------------
 Write-Output "[2/7] building runtime ..."
 $rtObj = Join-Path $runDir "rt.obj"
-$code = Invoke-Separate $ivy @("-c", (Join-Path $repo "std\rt.ivy"),
+$code = Invoke-Separate $vyn @("-c", (Join-Path $repo "std\rt.vyn"),
                                "-I", (Join-Path $repo "std"), "-o", $rtObj) "" `
              (Join-Path $runDir "build_rt.out") (Join-Path $runDir "build_rt.err")
 if ($code -ne 0 -or -not (Test-Path -LiteralPath $rtObj)) {
@@ -327,7 +327,7 @@ foreach ($d in @($fx, $qDir, $qDeep)) {
 # a successful preprocess).
 $ppFixtures = @(
     @{ Name = "error_directive";   Fail = $true;  Lines = @("#error stop here") },
-    @{ Name = "include_ivy";       Fail = $true;  Lines = @("#include <stdio.h>") },
+    @{ Name = "include_vyn";       Fail = $true;  Lines = @("#include <stdio.h>") },
     @{ Name = "pragma_unknown";    Fail = $true;  Lines = @("#pragma foo") },
     @{ Name = "endif_orphan";      Fail = $true;  Lines = @("#endif") },
     @{ Name = "else_orphan";       Fail = $true;  Lines = @("#else") },
@@ -336,8 +336,8 @@ $ppFixtures = @(
     @{ Name = "define_bad";        Fail = $true;  Lines = @("#define 123") },
     @{ Name = "macro_arity";       Fail = $true;  Lines = @("#define F(a,b) a", "F(1)") },
     @{ Name = "line_bad";          Fail = $true;  Lines = @("#line abc") },
-    @{ Name = "line_file_only";    Fail = $true;  Lines = @('#line "x y.ivy"', "#error e") },
-    @{ Name = "line_remap";        Fail = $true;  Lines = @('#line 100 "virt.ivy"', "#error boom") },
+    @{ Name = "line_file_only";    Fail = $true;  Lines = @('#line "x y.vyn"', "#error e") },
+    @{ Name = "line_remap";        Fail = $true;  Lines = @('#line 100 "virt.vyn"', "#error boom") },
     @{ Name = "if_unterm";         Fail = $true;  Lines = @("#if 1", "int32 x;") },
     @{ Name = "ifdef_unterm";      Fail = $true;  Lines = @("#ifdef FOO") },
     @{ Name = "nested_if";         Fail = $true;  Lines = @("#if 1", "#if 1", "#else", "#endif") },
@@ -362,29 +362,29 @@ $ppFixtures = @(
     @{ Name = "warning_directive"; Fail = $false; Lines = @("#warning hey", "int32 x;") },
     @{ Name = "undef_missing";     Fail = $false; Lines = @("#undef NOPE") }
 )
-foreach ($p in $ppFixtures) { Write-Lines (Join-Path $fx ($p.Name + ".ivy")) $p.Lines }
+foreach ($p in $ppFixtures) { Write-Lines (Join-Path $fx ($p.Name + ".vyn")) $p.Lines }
 
 # Quoting fixtures: a lexer error (path printed through
 # `std::filesystem::path` operator<< = `std::quoted`) at paths with a space,
 # non-ASCII bytes and deep nesting, plus a missing file.
-Write-Lines (Join-Path $qDir "loi thuong.ivy") @("@")
-Write-Lines (Join-Path $qDir "lỗi.ivy") @("@")
-Write-Lines (Join-Path $qDeep "err.ivy") @("@")
+Write-Lines (Join-Path $qDir "loi thuong.vyn") @("@")
+Write-Lines (Join-Path $qDir "lỗi.vyn") @("@")
+Write-Lines (Join-Path $qDeep "err.vyn") @("@")
 
 $lexErrDir = Join-Path $repo "selfhost\corpus\lexer\err"
-$lexErrFiles = @(Get-ChildItem -LiteralPath $lexErrDir -Filter *.ivy -File | Sort-Object Name)
+$lexErrFiles = @(Get-ChildItem -LiteralPath $lexErrDir -Filter *.vyn -File | Sort-Object Name)
 $astErrDir = Join-Path $repo "selfhost\corpus\parser\err"
-$astErrFiles = @(Get-ChildItem -LiteralPath $astErrDir -Filter *.ivy -File | Sort-Object Name)
+$astErrFiles = @(Get-ChildItem -LiteralPath $astErrDir -Filter *.vyn -File | Sort-Object Name)
 if ($lexErrFiles.Count -eq 0) { Fail ("no lexer error corpus in " + $lexErrDir) }
 if ($astErrFiles.Count -eq 0) { Fail ("no parser error corpus in " + $astErrDir) }
 
 # ---------------------------------------------------------------------------
-# [5/7] app-stderr: `main.exe <file>` vs `ivy <file>`, raw bytes.
+# [5/7] app-stderr: `main.exe <file>` vs `vyn <file>`, raw bytes.
 # ---------------------------------------------------------------------------
 Write-Output "[5/7] app driver (stderr) ..."
 
 function Compare-App([string]$name, [string]$file, [string]$wd) {
-    $o = Run-Capture $ivy @($file) $wd
+    $o = Run-Capture $vyn @($file) $wd
     $s = Run-Capture $mainExe @($file) $wd
     $outOk = Test-BytesEqual $o.Out $s.Out
     $errOk = Test-BytesEqual $o.Err $s.Err
@@ -411,12 +411,12 @@ foreach ($f in $lexErrFiles) {
 }
 Compare-App "lex-absolute" (Join-Path $lexErrDir $lexErrFiles[0].Name) $repo
 foreach ($p in $ppFixtures) {
-    if ($p.Fail) { Compare-App ("pp-" + $p.Name) ($p.Name + ".ivy") $fx }
+    if ($p.Fail) { Compare-App ("pp-" + $p.Name) ($p.Name + ".vyn") $fx }
 }
-Compare-App "quote-space" "dir with space\loi thuong.ivy" $fx
-Compare-App "quote-non-ascii" "dir with space\lỗi.ivy" $fx
-Compare-App "quote-deep" "dir with space\sub\deeper\err.ivy" $fx
-Compare-App "quote-missing" "dir with space\missing file.ivy" $fx
+Compare-App "quote-space" "dir with space\loi thuong.vyn" $fx
+Compare-App "quote-non-ascii" "dir with space\lỗi.vyn" $fx
+Compare-App "quote-deep" "dir with space\sub\deeper\err.vyn" $fx
+Compare-App "quote-missing" "dir with space\missing file.vyn" $fx
 
 # ---------------------------------------------------------------------------
 # [6/7] stage-stdout: differential drivers vs the merged oracle output.
@@ -438,7 +438,7 @@ function Compare-Stage([string]$name, [string]$driver, [string]$oracleArg,
         $marker = $utf8NoBom.GetBytes("=== " + $f + " ===`n")
         $ms.Write($marker, 0, $marker.Length)
         $one = Join-Path $runDir ("oracle_" + $name + "_" + $idx + ".txt")
-        [void](Run-Merged $ivy @($oracleArg, $f) $wd $one)
+        [void](Run-Merged $vyn @($oracleArg, $f) $wd $one)
         $bytes = Read-Bytes $one
         if ($bytes.Length -gt 0) { $ms.Write($bytes, 0, $bytes.Length) }
         if ($bytes.Length -eq 0 -or $bytes[$bytes.Length - 1] -ne 10) { $ms.WriteByte(10) }
@@ -471,7 +471,7 @@ function Compare-Stage([string]$name, [string]$driver, [string]$oracleArg,
 
 $lexAbs = @($lexErrFiles | ForEach-Object { $_.FullName })
 $astAbs = @($astErrFiles | ForEach-Object { $_.FullName })
-$ppAbs = @($ppFixtures | ForEach-Object { Join-Path $fx ($_.Name + ".ivy") })
+$ppAbs = @($ppFixtures | ForEach-Object { Join-Path $fx ($_.Name + ".vyn") })
 
 Compare-Stage "lex-err" $lexDrive "--lex" $lexAbs $repo
 Compare-Stage "pp-diag" $ppDrive "--tokens" $ppAbs $fx

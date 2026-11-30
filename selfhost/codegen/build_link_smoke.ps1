@@ -8,12 +8,12 @@
 #          -> native executable -> run             -> stdout/exit status
 #
 # For every file in -SmokeFiles the harness builds the executable twice - once
-# through `linkdrive` and once through the oracle (`ivy -o`) - runs both, and
+# through `linkdrive` and once through the oracle (`vyn -o`) - runs both, and
 # compares stdout, stderr and exit status as RAW BYTES. It also checks that the
 # `<stem>__tmp.obj` object is deleted after a successful link.
 #
 # Two negative checks, both compared byte-for-byte against the oracle:
-#   * link failure: `IVY_LINKER=where.exe` makes the linker exit non-zero; the
+#   * link failure: `VYN_LINKER=where.exe` makes the linker exit non-zero; the
 #     oracle-style `linker failed (exit code N): <command>` diagnostic must
 #     match, and the temporary object must be kept for debugging;
 #   * object-emission failure: a fixture whose IR the oracle itself rejects
@@ -31,7 +31,7 @@
 # `codegen.cpp:2869-2960`.  The comparison stays end-to-end: both executables
 # must print the same bytes and exit with the same status.
 #
-# Every artefact (.obj/.ivm/.exe) is written under a fresh per-run directory in
+# Every artefact (.obj/.vym/.exe) is written under a fresh per-run directory in
 # TEMP; nothing is written into the repository working tree.
 #
 # Usage (from the repository root):
@@ -45,54 +45,54 @@ param(
     [string]$Dir = "selfhost/corpus/codegen",
     [string]$TempRoot = "",
     [string]$LlvmRoot = "D:\Cpp\Clang",
-    [string]$IvyrtLib = "",
+    [string]$VynrtLib = "",
     [string[]]$SmokeFiles = @(
-        "01_return_const.ivy",
-        "02_int_ops.ivy",
-        "07_ops.ivy",
-        "101_struct_array_float.ivy",
-        "105_print_ref_char.ivy",
-        "164_printf_basic.ivy",
-        "235_inherit_virtual_dtor.ivy",
-        "242_move_struct.ivy",
-        "243_import_cpp.ivy",
-        "244_import_c.ivy"
+        "01_return_const.vyn",
+        "02_int_ops.vyn",
+        "07_ops.vyn",
+        "101_struct_array_float.vyn",
+        "105_print_ref_char.vyn",
+        "164_printf_basic.vyn",
+        "235_inherit_virtual_dtor.vyn",
+        "242_move_struct.vyn",
+        "243_import_cpp.vyn",
+        "244_import_c.vyn"
     ),
-    [string]$NegativeFile = "01_return_const.ivy",
-    [string]$EmitFailFile = "103_print_ref.ivy"
+    [string]$NegativeFile = "01_return_const.vyn",
+    [string]$EmitFailFile = "103_print_ref.vyn"
 )
 
 $ErrorActionPreference = "Stop"
 
-# `powershell -File ... -SmokeFiles a.ivy,b.ivy` arrives as one comma-joined
+# `powershell -File ... -SmokeFiles a.vyn,b.vyn` arrives as one comma-joined
 # string, so normalise it back to an array.
 $SmokeFiles = @($SmokeFiles | ForEach-Object { $_ -split ',' } |
                 Where-Object { $_ -ne "" })
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set IVY_ORACLE)"
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set VYN_ORACLE)"
     exit 1
 }
 $clang = Join-Path $LlvmRoot "bin\clang.exe"
 $llvmConfig = Join-Path $LlvmRoot "bin\llvm-config.exe"
 $llvmLib = Join-Path $LlvmRoot "lib"
 
-# The oracle bakes IVYRT_LIB_PATH at CMake configure time (the pre-H9.1
-# archive `build/Release/ivyrt.lib`); `linkdrive` receives the H9.1 runtime
-# object.  H9.1: the runtime is std/rt.ivy built to build/rt.obj.
-if ($IvyrtLib -eq "") {
-    $IvyrtLib = $repo.Replace('\', '/') + "/build/rt.obj"
+# The oracle bakes VYNRT_LIB_PATH at CMake configure time (the pre-H9.1
+# archive `build/Release/vynrt.lib`); `linkdrive` receives the H9.1 runtime
+# object.  H9.1: the runtime is std/rt.vyn built to build/rt.obj.
+if ($VynrtLib -eq "") {
+    $VynrtLib = $repo.Replace('\', '/') + "/build/rt.obj"
 }
 
 # Link-failure diagnostics print the linker command line verbatim, including
 # the runtime path.  The two binaries were built with different runtime
 # spellings, so normalize both to `<RT>` before comparing the bytes.
-$rtSpellings = @(($repo.Replace('\', '/') + "/build/Release/ivyrt.lib"),
-                 ($IvyrtLib -replace '\\', '/'), $IvyrtLib)
+$rtSpellings = @(($repo.Replace('\', '/') + "/build/Release/vynrt.lib"),
+                 ($VynrtLib -replace '\\', '/'), $VynrtLib)
 function Normalize-Rt([string]$text) {
     foreach ($p in $rtSpellings) { $text = $text.Replace($p, "<RT>") }
     # H9.7: the selfhost linker passes `-Wl,/Brepro` (reproducible PE) and the
@@ -107,10 +107,10 @@ function Fail([string]$message) {
     exit 1
 }
 
-if (-not (Test-Path -LiteralPath $ivy)) { Fail ("oracle not found: " + $ivy) }
+if (-not (Test-Path -LiteralPath $vyn)) { Fail ("oracle not found: " + $vyn) }
 if (-not (Test-Path -LiteralPath $clang)) { Fail ("clang not found: " + $clang) }
 if (-not (Test-Path -LiteralPath $llvmConfig)) { Fail ("llvm-config not found: " + $llvmConfig) }
-if (-not (Test-Path -LiteralPath $IvyrtLib)) { Fail ("runtime object not found: " + $IvyrtLib) }
+if (-not (Test-Path -LiteralPath $VynrtLib)) { Fail ("runtime object not found: " + $VynrtLib) }
 
 $tempBase = $TempRoot
 if ($tempBase -eq "") { $tempBase = [System.IO.Path]::GetTempPath() }
@@ -124,8 +124,8 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 # Every compiler/linker/run process inherits this isolated TEMP/TMP.
 $env:TEMP = $runDir
 $env:TMP = $runDir
-# Never let an inherited IVY_LINKER change the success path.
-Remove-Item Env:\IVY_LINKER -ErrorAction SilentlyContinue
+# Never let an inherited VYN_LINKER change the success path.
+Remove-Item Env:\VYN_LINKER -ErrorAction SilentlyContinue
 
 function Quote-Arg([string]$s) {
     if ($s -match '[\s"]') {
@@ -270,12 +270,12 @@ $modules = @(
 
 foreach ($m in $modules) {
     $name = $m[1]
-    $src = Join-Path $repo (Join-Path $m[0] ($name + ".ivy"))
+    $src = Join-Path $repo (Join-Path $m[0] ($name + ".vyn"))
     $obj = Join-Path $runDir ($name + ".obj")
     $bOut = Join-Path $runDir ("build_" + $name + ".out")
     $bErr = Join-Path $runDir ("build_" + $name + ".err")
     $bArgs = @($src) + $inc + @("-c", "-o", $obj)
-    $code = Invoke-Separate $ivy $bArgs "" $bOut $bErr
+    $code = Invoke-Separate $vyn $bArgs "" $bOut $bErr
     if ($code -ne 0) {
         Write-Output ("BUILD FAILED (" + $name + ", exit " + $code + ")")
         if (Test-Path -LiteralPath $bErr) { Write-Output ([System.IO.File]::ReadAllText($bErr)) }
@@ -286,8 +286,8 @@ foreach ($m in $modules) {
 $cgdrive = Join-Path $runDir "cgdrive.exe"
 $dOut = Join-Path $runDir "build_cgdrive.out"
 $dErr = Join-Path $runDir "build_cgdrive.err"
-$dArgs = @((Join-Path $repo "selfhost\codegen\cgdrive.ivy")) + $inc + @("-o", $cgdrive)
-$code = Invoke-Separate $ivy $dArgs "" $dOut $dErr
+$dArgs = @((Join-Path $repo "selfhost\codegen\cgdrive.vyn")) + $inc + @("-o", $cgdrive)
+$code = Invoke-Separate $vyn $dArgs "" $dOut $dErr
 if ($code -ne 0) {
     Write-Output ("BUILD FAILED (cgdrive, exit " + $code + ")")
     if (Test-Path -LiteralPath $dErr) { Write-Output ([System.IO.File]::ReadAllText($dErr)) }
@@ -295,27 +295,27 @@ if ($code -ne 0) {
 }
 
 # ---------------------------------------------------------------------------
-# [2/6] Build codegen.ivy (binding + ObjEmit + Linker) and linkdrive.ivy.
+# [2/6] Build codegen.vyn (binding + ObjEmit + Linker) and linkdrive.vyn.
 # ---------------------------------------------------------------------------
 Write-Output "[2/6] building linker driver ..."
 $codegenObj = Join-Path $runDir "codegen.obj"
 $cOut = Join-Path $runDir "build_codegen.out"
 $cErr = Join-Path $runDir "build_codegen.err"
-$cArgs = @((Join-Path $repo "selfhost\codegen\codegen.ivy")) + $inc + @("-c", "-o", $codegenObj)
-$code = Invoke-Separate $ivy $cArgs "" $cOut $cErr
+$cArgs = @((Join-Path $repo "selfhost\codegen\codegen.vyn")) + $inc + @("-c", "-o", $codegenObj)
+$code = Invoke-Separate $vyn $cArgs "" $cOut $cErr
 if ($code -ne 0 -or -not (Test-Path -LiteralPath $codegenObj)) {
     Write-Output ("BUILD FAILED (codegen, exit " + $code + ")")
     if (Test-Path -LiteralPath $cErr) { Write-Output ([System.IO.File]::ReadAllText($cErr)) }
     exit 1
 }
-$codegenIvm = Join-Path $runDir "codegen.ivm"
-if (-not (Test-Path -LiteralPath $codegenIvm)) { Fail ("module interface missing: " + $codegenIvm) }
+$codegenVym = Join-Path $runDir "codegen.vym"
+if (-not (Test-Path -LiteralPath $codegenVym)) { Fail ("module interface missing: " + $codegenVym) }
 
 $linkdriveObj = Join-Path $runDir "linkdrive.obj"
 $oOut = Join-Path $runDir "build_linkdrive.out"
 $oErr = Join-Path $runDir "build_linkdrive.err"
-$oArgs = @((Join-Path $repo "selfhost\codegen\linkdrive.ivy")) + $inc + @("-c", "-o", $linkdriveObj)
-$code = Invoke-Separate $ivy $oArgs "" $oOut $oErr
+$oArgs = @((Join-Path $repo "selfhost\codegen\linkdrive.vyn")) + $inc + @("-c", "-o", $linkdriveObj)
+$code = Invoke-Separate $vyn $oArgs "" $oOut $oErr
 if ($code -ne 0 -or -not (Test-Path -LiteralPath $linkdriveObj)) {
     Write-Output ("BUILD FAILED (linkdrive, exit " + $code + ")")
     if (Test-Path -LiteralPath $oErr) { Write-Output ([System.IO.File]::ReadAllText($oErr)) }
@@ -323,16 +323,16 @@ if ($code -ne 0 -or -not (Test-Path -LiteralPath $linkdriveObj)) {
 }
 
 # ---------------------------------------------------------------------------
-# [3/6] Build the Ivy runtime (std/rt.ivy -> rt.obj) and link linkdrive.exe.
+# [3/6] Build the Vyn runtime (std/rt.vyn -> rt.obj) and link linkdrive.exe.
 # ---------------------------------------------------------------------------
 Write-Output "[3/6] linking linker driver ..."
-$ivyrtObj = Join-Path $runDir "rt.obj"
+$vynrtObj = Join-Path $runDir "rt.obj"
 $rOut = Join-Path $runDir "build_rt.out"
 $rErr = Join-Path $runDir "build_rt.err"
-$rArgs = @("-c", (Join-Path $repo "std\rt.ivy"), "-I", (Join-Path $repo "std"),
-           "-o", $ivyrtObj)
-$code = Invoke-Separate $ivy $rArgs "" $rOut $rErr
-if ($code -ne 0 -or -not (Test-Path -LiteralPath $ivyrtObj)) {
+$rArgs = @("-c", (Join-Path $repo "std\rt.vyn"), "-I", (Join-Path $repo "std"),
+           "-o", $vynrtObj)
+$code = Invoke-Separate $vyn $rArgs "" $rOut $rErr
+if ($code -ne 0 -or -not (Test-Path -LiteralPath $vynrtObj)) {
     Write-Output ("BUILD FAILED (rt, exit " + $code + ")")
     if (Test-Path -LiteralPath $rErr) { Write-Output ([System.IO.File]::ReadAllText($rErr)) }
     exit 1
@@ -341,7 +341,7 @@ if ($code -ne 0 -or -not (Test-Path -LiteralPath $ivyrtObj)) {
 $linkdriveExe = Join-Path $runDir "linkdrive.exe"
 $lOut = Join-Path $runDir "link_linkdrive.out"
 $lErr = Join-Path $runDir "link_linkdrive.err"
-$lArgs = @($linkdriveObj, $codegenObj, $ivyrtObj) + $llvmLibs + $systemArgs +
+$lArgs = @($linkdriveObj, $codegenObj, $vynrtObj) + $llvmLibs + $systemArgs +
          @("-o", $linkdriveExe)
 $code = Invoke-Separate $clang $lArgs "" $lOut $lErr
 if ($code -ne 0 -or -not (Test-Path -LiteralPath $linkdriveExe)) {
@@ -391,7 +391,7 @@ function Get-ImportHeaders([string]$srcArg, [string]$fullSrc) {
 }
 
 # ---------------------------------------------------------------------------
-# [4/6] Link smoke: selfhost Linker vs `ivy -o`, then run both executables.
+# [4/6] Link smoke: selfhost Linker vs `vyn -o`, then run both executables.
 # ---------------------------------------------------------------------------
 Write-Output "[4/6] link smoke ..."
 $pass = 0
@@ -426,7 +426,7 @@ foreach ($name in $SmokeFiles) {
     $hdrLines += $hdr.C.Count.ToString() + "`n"
     foreach ($h in $hdr.C) { $hdrLines += $h + "`n" }
     [System.IO.File]::WriteAllText($ldIn,
-        ($irPath + "`n" + $selfExe + "`n" + $arg + "`n" + $IvyrtLib + "`n" + $hdrLines),
+        ($irPath + "`n" + $selfExe + "`n" + $arg + "`n" + $VynrtLib + "`n" + $hdrLines),
         (New-Object System.Text.UTF8Encoding($false)))
     $ldCode = Invoke-Separate $linkdriveExe @() $ldIn `
                   (Join-Path $runDir ($safe + ".link.out")) `
@@ -436,7 +436,7 @@ foreach ($name in $SmokeFiles) {
 
     # Oracle link.
     $oracleExe = Join-Path $outDir ($safe + ".oracle.exe")
-    $oBuildCode = Invoke-Separate $ivy @("-o", $oracleExe, $arg) "" `
+    $oBuildCode = Invoke-Separate $vyn @("-o", $oracleExe, $arg) "" `
                       (Join-Path $runDir ($safe + ".oracle.build.out")) `
                       (Join-Path $runDir ($safe + ".oracle.build.err"))
 
@@ -514,23 +514,23 @@ if (Test-Path -LiteralPath $negSrc) {
     $negObj = Join-Path $outDir "neg__link_fail__tmp.obj"
     Remove-Item -LiteralPath $negExe, $negObj -Force -ErrorAction SilentlyContinue
 
-    $env:IVY_LINKER = "C:\Windows\System32\where.exe"
+    $env:VYN_LINKER = "C:\Windows\System32\where.exe"
     $oNegOut = Join-Path $runDir "neg.oracle.out"
     $oNegErr = Join-Path $runDir "neg.oracle.err"
-    $oNegCode = Invoke-Separate $ivy @("-o", $negExe, $negArg) "" $oNegOut $oNegErr
+    $oNegCode = Invoke-Separate $vyn @("-o", $negExe, $negArg) "" $oNegOut $oNegErr
     $oNegTmp = Test-Path -LiteralPath $negObj
     # Start the selfhost run from the same state the oracle started from.
     Remove-Item -LiteralPath $negObj -Force -ErrorAction SilentlyContinue
 
     $negIn = Join-Path $runDir "neg.link.in"
     [System.IO.File]::WriteAllText($negIn,
-        ($negIr + "`n" + $negExe + "`n" + $negArg + "`n" + $IvyrtLib + "`n"),
+        ($negIr + "`n" + $negExe + "`n" + $negArg + "`n" + $VynrtLib + "`n"),
         (New-Object System.Text.UTF8Encoding($false)))
     $sNegOut = Join-Path $runDir "neg.self.out"
     $sNegErr = Join-Path $runDir "neg.self.err"
     $sNegCode = Invoke-Separate $linkdriveExe @() $negIn $sNegOut $sNegErr
     $sNegTmp = Test-Path -LiteralPath $negObj
-    Remove-Item Env:\IVY_LINKER -ErrorAction SilentlyContinue
+    Remove-Item Env:\VYN_LINKER -ErrorAction SilentlyContinue
 
     $oNegText = Normalize-Rt ([System.Text.Encoding]::GetEncoding(28591).GetString(
         [System.IO.File]::ReadAllBytes($oNegErr)))
@@ -572,14 +572,14 @@ if (Test-Path -LiteralPath $efSrc) {
     $efObj = Join-Path $outDir "ef__emit_fail__tmp.obj"
     Remove-Item -LiteralPath $efExe, $efObj -Force -ErrorAction SilentlyContinue
 
-    $oEfCode = Invoke-Separate $ivy @("-o", $efExe, $efArg) "" `
+    $oEfCode = Invoke-Separate $vyn @("-o", $efExe, $efArg) "" `
                    (Join-Path $runDir "ef.oracle.out") `
                    (Join-Path $runDir "ef.oracle.err")
     $oEfObj = Test-Path -LiteralPath $efObj
 
     $efIn = Join-Path $runDir "ef.link.in"
     [System.IO.File]::WriteAllText($efIn,
-        ($efIr + "`n" + $efExe + "`n" + $efArg + "`n" + $IvyrtLib + "`n"),
+        ($efIr + "`n" + $efExe + "`n" + $efArg + "`n" + $VynrtLib + "`n"),
         (New-Object System.Text.UTF8Encoding($false)))
     $sEfCode = Invoke-Separate $linkdriveExe @() $efIn `
                    (Join-Path $runDir "ef.self.out") `
@@ -629,14 +629,14 @@ if (Test-Path -LiteralPath $spSrc) {
 
     $spIn = Join-Path $runDir "space.link.in"
     [System.IO.File]::WriteAllText($spIn,
-        ($spIr + "`n" + $spSelfExe + "`n" + $spArg + "`n" + $IvyrtLib + "`n"),
+        ($spIr + "`n" + $spSelfExe + "`n" + $spArg + "`n" + $VynrtLib + "`n"),
         (New-Object System.Text.UTF8Encoding($false)))
     $spCode = Invoke-Separate $linkdriveExe @() $spIn `
                   (Join-Path $runDir "space.self.out") `
                   (Join-Path $runDir "space.self.err")
     $spTmpGone = -not (Test-Path -LiteralPath $spTmp)
 
-    $oSpCode = Invoke-Separate $ivy @("-o", $spOracleExe, $spArg) "" `
+    $oSpCode = Invoke-Separate $vyn @("-o", $spOracleExe, $spArg) "" `
                    (Join-Path $runDir "space.oracle.out") `
                    (Join-Path $runDir "space.oracle.err")
 

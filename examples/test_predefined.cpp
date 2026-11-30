@@ -1,6 +1,6 @@
 // Test preprocessor predefined macros (P1.7): __LINE__, __FILE__, __DATE__,
 // __TIME__, __cplusplus.
-#pragma ivy cnumber
+#pragma vyn cnumber
 //
 // Covers:
 //   - __LINE__ expands to current line number
@@ -16,15 +16,15 @@
 //   - __DATE__ / __TIME__ expand to string literals (we just check they
 //     are non-empty by using them in a trivial way)
 //
-// Note: Ivy's parser only accepts function definitions at top level (no
+// Note: Vyn's parser only accepts function definitions at top level (no
 // global variables yet), and has no string type, so we keep the string-
 // producing macros (__FILE__, __DATE__, __TIME__) out of executable code
 // and only test them via -o file.i (preprocessed text). The .ll test
 // focuses on __LINE__ and __cplusplus.
 //
 // Run:
-//   ivy -o examples\test_predefined.i examples\test_predefined.cpp
-//   ivy --llvm examples\test_predefined.cpp -o examples\test_predefined.ll
+//   vyn -o examples\test_predefined.i examples\test_predefined.cpp
+//   vyn --llvm examples\test_predefined.cpp -o examples\test_predefined.ll
 
 // --- __cplusplus is defined and usable in #if ---
 #if defined(__cplusplus)
@@ -60,7 +60,7 @@ int line_56() { return __LINE__; }
 int line_59() { return __LINE__; }
 
 // --- __FILE__, __DATE__, __TIME__ appear in the .i output but not in .ll
-//     (Ivy has no string type). We just reference them in comments so the
+//     (Vyn has no string type). We just reference them in comments so the
 //     preprocessor sees them and expands:
 // __FILE__ __DATE__ __TIME__
 

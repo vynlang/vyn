@@ -1,12 +1,12 @@
 # ⚙️ Operator Overloading
 
-Ivy supports operator overloading to allow user-defined types (such as structs and classes) to interact naturally with standard operators. The declaration syntax is directly inherited from C++, with explicit safety restrictions on dangerous operators.
+Vyn supports operator overloading to allow user-defined types (such as structs and classes) to interact naturally with standard operators. The declaration syntax is directly inherited from C++, with explicit safety restrictions on dangerous operators.
 
 ---
 
 ### 1. Allowed Operators
 
-Ivy permits overloading for the following operators:
+Vyn permits overloading for the following operators:
 
 #### Arithmetic & Modulo
 - `+`, `-`, `*`, `/`, `%`
@@ -28,7 +28,7 @@ Ivy permits overloading for the following operators:
 
 ### 2. 🚫 Forbidden and Unsupported Operators
 
-To preserve short-circuit evaluation semantics, memory safety, and predictable code flow, Ivy **strictly restricts operator overloading exclusively to the whitelist above**. Any operator not explicitly listed in the allowed section is either completely forbidden or unsupported for overloading:
+To preserve short-circuit evaluation semantics, memory safety, and predictable code flow, Vyn **strictly restricts operator overloading exclusively to the whitelist above**. Any operator not explicitly listed in the allowed section is either completely forbidden or unsupported for overloading:
 
 | Operator | Status / Reason |
 | :--- | :--- |
@@ -37,7 +37,7 @@ To preserve short-circuit evaluation semantics, memory safety, and predictable c
 | `||` (Logical OR) | **Forbidden:** Overloading breaks built-in boolean short-circuit evaluation guarantees. |
 | `&` (Unary Address-of) | **Forbidden:** Overloading breaks the compiler's ability to take real memory addresses safely. |
 | `::`, `.`, `.*`, `?:`, `sizeof` | **Unsupported:** Core language operators that cannot be customized by design. |
-| *Any other operator* | **Unsupported:** Ivy adheres strictly to a whitelist policy. If an operator is not in Section 1, it cannot be overloaded. |
+| *Any other operator* | **Unsupported:** Vyn adheres strictly to a whitelist policy. If an operator is not in Section 1, it cannot be overloaded. |
 
 
 ---
@@ -47,7 +47,7 @@ To preserve short-circuit evaluation semantics, memory safety, and predictable c
 Operator overloading syntax is directly inherited from C++:
 
 #### Member Function Overload
-```ivy
+```vyn
 struct Vector2 {
     float32 x;
     float32 y;
@@ -72,7 +72,7 @@ struct Vector2 {
 ```
 
 #### Non-Member (Free) Function Overload
-```ivy
+```vyn
 struct Point {
     int32 x;
     int32 y;

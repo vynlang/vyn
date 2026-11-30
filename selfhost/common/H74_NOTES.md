@@ -1,16 +1,16 @@
-# H7.4 - Diagnostics (`common/diagnostic.ivy`)
+# H7.4 - Diagnostics (`common/diagnostic.vyn`)
 
 ## 1. Phạm vi
 
 Port `src/common/diagnostic.h` (`Diagnostic`) + cách `src/app/main.cpp` in
-chẩn đoán ở từng tầng sang `selfhost/common/diagnostic.ivy`, rồi chuyển
+chẩn đoán ở từng tầng sang `selfhost/common/diagnostic.vyn`, rồi chuyển
 lexer / preprocessor / parser / các driver sang dùng chung một collection:
 
 - `Lexer::err` không còn `io::println` trực tiếp: chỉ ghi vào `Diags`;
 - `Preprocessor` bỏ pool `dtxt_/dline_/dcol_/dmsg_/dn_/dcap_`, dùng `Diags`,
   đồng thời bổ sung **toàn bộ** diagnostic của `preprocessor.cpp` còn thiếu;
 - `Parser` bỏ pool `dline_/dcol_/dmsg_/dn_/dcap_`, dùng `Diags`;
-- driver in đúng stream (stderr cho `ivy`, stdout cho driver differential),
+- driver in đúng stream (stderr cho `vyn`, stdout cho driver differential),
   đúng quoting (lexer dùng `std::quoted`, pp/parser dùng plain `diagFile`).
 
 Không sửa `src/**`, không rebuild oracle (27,031,552 byte, mtime
@@ -18,21 +18,21 @@ Không sửa `src/**`, không rebuild oracle (27,031,552 byte, mtime
 
 Deliverables:
 
-- `selfhost/common/diagnostic.ivy` - `Diag`, `Diags`, 4 printer;
+- `selfhost/common/diagnostic.vyn` - `Diag`, `Diags`, 4 printer;
 - `selfhost/common/build_diag_smoke.ps1` - harness H7.4 (52 case);
-- `selfhost/parsing/{lexer,preprocessor,parser}.ivy` - dùng `Diags`;
-- `selfhost/parsing/{lexdrive,ppdrive,astdrive,ivmdrive}.ivy`,
-  `selfhost/app/main.ivy` - in chẩn đoán;
+- `selfhost/parsing/{lexer,preprocessor,parser}.vyn` - dùng `Diags`;
+- `selfhost/parsing/{lexdrive,ppdrive,astdrive,ivmdrive}.vyn`,
+  `selfhost/app/main.vyn` - in chẩn đoán;
 - `selfhost/{difftest,interpdiff}.ps1`,
   `selfhost/app/build_{cli,import}_smoke.ps1`,
   `selfhost/parsing/build_ivm_smoke.ps1`,
   `selfhost/codegen/{cgdiff,build_object_smoke,build_link_smoke}.ps1` - build
   thêm module `diagnostic`;
-- các `*drive.ivy` - thêm `import diagnostic;` trực tiếp (xem §8);
+- các `*drive.vyn` - thêm `import diagnostic;` trực tiếp (xem §8);
 - `selfhost/common/H74_NOTES.md` (file này);
 - `PLAN.md` dòng H7.4.
 
-## 2. `common/diagnostic.ivy`
+## 2. `common/diagnostic.vyn`
 
 ```text
 Diag  { long line; long col; long warn; char* msg; }   // 32 bytes
@@ -65,10 +65,10 @@ Diags { Diag* items_; long n_; long cap_;
 ```
 
 `#line` remap: `main.cpp` đổi `diagFile` sang tên trong `#line` nhưng **không**
-đổi số dòng (số dòng là dòng vật lý), nên `virt.ivy:2:1` cho `#error` ở dòng
+đổi số dòng (số dòng là dòng vật lý), nên `virt.vyn:2:1` cho `#error` ở dòng
 vật lý 2.
 
-## 3. Lexer (`lexer.ivy`)
+## 3. Lexer (`lexer.vyn`)
 
 - thêm field `Diags diags_`, `import diagnostic;`;
 - `setup` gọi `diags_.init(16)`; `release` gọi `diags_.release()`;
@@ -80,7 +80,7 @@ Vì `init` chỉ được gọi một lần/instance, `lexdrive` dùng **hai `Le
 cho hai pass (pass quiet để lấy chẩn đoán + pass token để dump), thay vì
 `setup` hai lần trên cùng instance.
 
-## 4. Preprocessor (`preprocessor.ivy`)
+## 4. Preprocessor (`preprocessor.vyn`)
 
 ### 4.1. Chuyển sang `Diags`
 
@@ -145,7 +145,7 @@ Message mới, đúng vị trí + text oracle:
 lấy line/col của **tên macro**; các lỗi directive lấy line/col của token
 `#`.
 
-## 5. Parser (`parser.ivy`)
+## 5. Parser (`parser.vyn`)
 
 - `import diagnostic;`, field `Diags diags_` thay 5 field pool cũ;
 - `setup` gọi `diags_.init(in_count + 16)` (chỉ là capacity ban đầu, giờ
@@ -161,14 +161,14 @@ lấy line/col của **tên macro**; các lỗi directive lấy line/col của t
 
 | driver | in gì | stream |
 | --- | --- | --- |
-| `app/main.ivy` (giống `ivy`) | lexer + pp | stderr, lexer quoted |
+| `app/main.vyn` (giống `vyn`) | lexer + pp | stderr, lexer quoted |
 | `lexdrive` | lexer | stdout, quoted |
 | `ppdrive` | lexer (nếu lỗi) + pp | stdout, plain |
 | `astdrive` | lexer (nếu lỗi) + pp + parser | stdout, plain |
 | `ivmdrive` | lexer + pp + parser | stderr, plain |
 
 Quy tắc: **lỗi lexer chặn mọi tầng sau** - khi `had_error` thì driver in
-chẩn đoán lexer rồi dừng, không dump token/AST (giống oracle). `main.ivy`
+chẩn đoán lexer rồi dừng, không dump token/AST (giống oracle). `main.vyn`
 dùng `print_diags()` cho lexer (quoted) và `pp.print_diags(fname)` cho pp;
 `diag_failed()` thay `hasError()`.
 
@@ -176,14 +176,14 @@ dùng `print_diags()` cho lexer (quoted) và `pp.print_diags(fname)` cho pp;
 
 Build trong TEMP (chỉ clang): `diagnostic`, `token`, `lexer`, `preprocessor`,
 `ast`, `parser`, `cli`, `imports`, `main`, `lexdrive`, `ppdrive`, `astdrive`
-+ `ivyrt.obj`, rồi link 4 exe.
++ `vynrt.obj`, rồi link 4 exe.
 
-1. **[5/7] app-stderr** - `main.exe <file>` vs `ivy <file>`, so **raw bytes**
+1. **[5/7] app-stderr** - `main.exe <file>` vs `vyn <file>`, so **raw bytes**
    stdout/stderr/exit:
    - 9 file corpus `lexer/err` + 1 đường dẫn tuyệt đối;
    - 33 fixture pp (mỗi message ở §4.2 một fixture, kể cả `#line` remap,
      nhiều lỗi, warning + error);
-   - 4 case quoting: path có space, path non-ASCII (`lỗi.ivy`), path lồng
+   - 4 case quoting: path có space, path non-ASCII (`lỗi.vyn`), path lồng
      sâu, file không tồn tại (`exit 2`).
 2. **[6/7] stage-stdout** - driver differential vs oracle merge
    (`cmd /c "... > out 2>&1"`), 5 nhóm: `lex-err` (9 file), `pp-diag`
@@ -206,7 +206,7 @@ Build trong TEMP (chỉ clang): `diagnostic`, `token`, `lexer`, `preprocessor`,
 **Quan trọng:** oracle chỉ link object của các module mà **file chính**
 `import` trực tiếp (`src/app/main.cpp:929-1016`, `moduleObjPaths`). Vì
 `lexer.obj`/`preprocessor.obj`/`parser.obj` tham chiếu symbol của
-`diagnostic.obj`, mọi driver được build bằng `ivy <driver>.ivy -o <exe>` phải
+`diagnostic.obj`, mọi driver được build bằng `vyn <driver>.vyn -o <exe>` phải
 có `import diagnostic;` **trực tiếp**: `cgdrive`, `lexdrive`, `ppdrive`,
 `astdrive`, `ivmdrive`, `hirdrive`, `mirdrive`, `interpdrive`, `app/main`.
 (Harness nào link thủ công bằng clang thì không bắt buộc, nhưng thêm cho
@@ -221,7 +221,7 @@ build_diag_smoke.ps1:     PASS 52 / 52
 corpus regression (TEMP): 20 / 20 nhóm byte-identical
                           lexer x6, pp x7, parser x7
 difftest-style link:      6 / 6 (lexdrive/ppdrive/astdrive build bằng
-                          `ivy -o`, corpus lexer/pp/parser)
+                          `vyn -o`, corpus lexer/pp/parser)
 build_import_smoke.ps1:   PASS 32 / 32
 build_cli_smoke.ps1:      PASS 67 / 67
 build_ivm_smoke.ps1:      PASS 43 / 43
@@ -233,7 +233,7 @@ interpdiff.ps1:           PASS 23 / 23
 
 ## 10. Quy ước / bẫy đã gặp
 
-- **Không đặt tên biến local là `tmp`** trong file Ivy: oracle codegen sinh
+- **Không đặt tên biến local là `tmp`** trong file Vyn: oracle codegen sinh
   `%tmp.N` cho mọi giá trị tạm, trùng tên alloca -> LLVM báo
   `multiple definition of local value named 'tmp.4'`. Đã đổi buffer số trong
   `put_num` thành `num_buf`.
@@ -242,9 +242,9 @@ interpdiff.ps1:           PASS 23 / 23
   giữ `(int)` trong `unsafe`.
 - `char*` trả về từ method khác (arena của `Diags`) cần
   `unsafe { return this.diags_.msg(i); }`.
-- Ivy từ chối `(const char*)0`; so sánh null qua `char* p = (char*) s; if
+- Vyn từ chối `(const char*)0`; so sánh null qua `char* p = (char*) s; if
   (p == (char*) 0)`.
-- `common/diagnostic.ivy` **không** `import io;` - `io` là prelude của Ivy,
+- `common/diagnostic.vyn` **không** `import io;` - `io` là prelude của Vyn,
   và thêm import sẽ tạo phụ thuộc vòng khi `io` được build trước.
 - `#define F(a` + dòng sau `F(1)` **không** báo lỗi (tham số bị nuốt qua
   dòng, tìm thấy `)`); chỉ báo `unterminated macro parameter list` khi hết
@@ -264,8 +264,8 @@ interpdiff.ps1:           PASS 23 / 23
 
 ## 12. Trạng thái
 
-- `selfhost/common/{diagnostic.ivy,build_diag_smoke.ps1,H74_NOTES.md}` mới;
-  `lexer.ivy`, `preprocessor.ivy`, `parser.ivy`, các driver + harness cập
+- `selfhost/common/{diagnostic.vyn,build_diag_smoke.ps1,H74_NOTES.md}` mới;
+  `lexer.vyn`, `preprocessor.vyn`, `parser.vyn`, các driver + harness cập
   nhật; `PLAN.md` H7.4 -> ✅.
 - Working tree chỉ có `selfhost/**` + `PLAN.md`; commit/push chờ yêu cầu
   (gợi ý: `H7.4: shared diagnostics for lexer, preprocessor and parser`).

@@ -1,0 +1,27 @@
+// C5 test: libvynrt static library
+//
+// Verifies that the Vyn runtime (allocator, I/O, panic) is correctly
+// provided by libvynrt — the precompiled static library built from
+// lib/vynrt.c.  The codegen emits `declare` for the __vyn_* symbols
+// and linkExecutable() adds libvynrt.lib to the clang++ link line.
+//
+// Run: vyn test_c5_libvynrt.vyn -o test_c5.exe && ./test_c5.exe
+// Expected: exercises io::println (libvynrt I/O) and new/delete
+//           (libvynrt allocator).  All output must be correct.
+
+#pragma vyn cnumber
+
+int main() {
+    // Exercise libvynrt I/O (io::println -> __vyn_write_str)
+    io::println("C5 libvynrt: I/O works");
+
+    // Exercise libvynrt allocator (new -> __vyn_alloc, delete -> __vyn_free)
+    unsafe {
+        int* p = new int(123);
+        io::println("new int(123) = {}", *p);
+        delete p;
+    }
+
+    io::println("C5 libvynrt tests passed");
+    return 0;
+}

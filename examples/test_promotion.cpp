@@ -1,5 +1,5 @@
 // Test: type promotion — should all pass
-#pragma ivy cnumber
+#pragma vyn cnumber
 // extern "C" int printf(const char* format, ...);
 // ^ not supported (varargs)
 

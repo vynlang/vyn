@@ -1,13 +1,13 @@
-# H7.3 - `.ivm` read/write (`module_io.ivy`, `ivmdrive.ivy`)
+# H7.3 - `.vym` read/write (`module_io.vyn`, `ivmdrive.vyn`)
 
 ## 1. Phạm vi
 
-Port `src/parsing/module_io.cpp` sang `selfhost/parsing/module_io.ivy`:
+Port `src/parsing/module_io.cpp` sang `selfhost/parsing/module_io.vyn`:
 
-1. `writeModuleInterface` - serialize translation unit thành file `.ivm`
+1. `writeModuleInterface` - serialize translation unit thành file `.vym`
    (dòng 115-221);
 2. `serializeType` / `escape` / `unescape` (dòng 25-111);
-3. `readModuleInterface` - đọc `.ivm` thành `TranslationUnit` (dòng 223-476).
+3. `readModuleInterface` - đọc `.vym` thành `TranslationUnit` (dòng 223-476).
 
 Không sửa `src/**`, không rebuild oracle (27,031,552 byte, mtime
 `2026-10-21 16:41:44`, SHA-256 `FFB376CF...313E`).
@@ -24,15 +24,15 @@ Phần parser phải bổ sung để writer có dữ liệu như oracle:
 
 Deliverables:
 
-- `selfhost/parsing/module_io.ivy` - records, `IvmBuf`, writer, reader, dump;
-- `selfhost/parsing/ivmdrive.ivy` - driver `--write` / `--dump`;
+- `selfhost/parsing/module_io.vyn` - records, `IvmBuf`, writer, reader, dump;
+- `selfhost/parsing/ivmdrive.vyn` - driver `--write` / `--dump`;
 - `selfhost/parsing/build_ivm_smoke.ps1` - harness H7.3;
-- `selfhost/parsing/parser.ivy`, `selfhost/parsing/ast.ivy` - export flags +
+- `selfhost/parsing/parser.vyn`, `selfhost/parsing/ast.vyn` - export flags +
   `is_consteval` + enum `int`;
 - `selfhost/parsing/H73_NOTES.md` (file này);
 - `PLAN.md` dòng H7.3.
 
-## 2. Định dạng `.ivm`
+## 2. Định dạng `.vym`
 
 Header: `IVYMOD` + byte `1` + `\n`, sau đó `module <name>\n`, rồi mỗi
 declaration một dòng (chỉ LF, mở file binary):
@@ -96,11 +96,11 @@ sai khi field là struct:
 
 ## 4. Reader (`read_module`)
 
-Vì Ivy không có `std::getline`/`std::istringstream`, reader tự cắt dòng trên
+Vì Vyn không có `std::getline`/`std::istringstream`, reader tự cắt dòng trên
 buffer `io::read_file`:
 
 - magic phải đúng `IVYMOD\x01`; file rỗng hoặc magic sai -> in
-  `ivy: error: invalid module interface file '<path>' (bad magic)`, `ok = 0`;
+  `vyn: error: invalid module interface file '<path>' (bad magic)`, `ok = 0`;
 - **không có dòng thứ hai** (file chỉ có magic) -> fail **im lặng** như
   `std::getline` thất bại trong oracle (không in gì, `ok = 0`); đây là khác
   biệt đã sửa so với vòng lặp `pos <= n` ban đầu;
@@ -132,7 +132,7 @@ Từng reader:
 `dump()` in lại đúng các dòng `write()` sinh ra (không có header), nhờ dùng
 chung `IvmBuf`; đó là bề mặt kiểm tra reader trong harness.
 
-## 5. Quy ước Ivy đã gặp
+## 5. Quy ước Vyn đã gặp
 
 - **Struct truyền by value**: hàm nhận `ModParam`/`ModMethod`/`ModLine` mà
   sửa field thì caller không thấy. Vì vậy:
@@ -147,25 +147,25 @@ chung `IvmBuf`; đó là bề mặt kiểm tra reader trong harness.
 - Raw pointer/cast/index chỉ trong `unsafe { }`: toàn bộ thân method của
   `IvmBuf`/`ModuleUnit` bọc `unsafe`; `sizeof` không dùng được cho pool nên
   dùng literal (§3).
-- Ivy từ chối `char` nếu thiếu `#pragma ivy cnumber` (fixture dùng pragma).
+- Vyn từ chối `char` nếu thiếu `#pragma vyn cnumber` (fixture dùng pragma).
 
-## 6. Driver (`ivmdrive.ivy`)
+## 6. Driver (`ivmdrive.vyn`)
 
 `export struct IvmDrive` (helper phải là method vì free function có raw
 pointer param cần `unsafe`):
 
-- `--write <src.ivy> <out.ivm>`: `io::read_file` -> `Lexer` -> `Preprocessor`
+- `--write <src.vyn> <out.vym>`: `io::read_file` -> `Lexer` -> `Preprocessor`
   -> in diagnostic pp/parser đúng format oracle -> `Parser.parse` -> kiểm tra
   `is_module_export()` -> `ModuleUnit.from_parser` -> `write`;
-- `--dump <in.ivm>`: `read_module` -> `dump`;
+- `--dump <in.vym>`: `read_module` -> `dump`;
 - exit 0 thành công, 1 lỗi (kèm chẩn đoán), 2 sai cú pháp lệnh;
-- argv lấy qua UCRT `__p___argc` / `__p___argv` (giống `main.ivy` của H7.1).
+- argv lấy qua UCRT `__p___argc` / `__p___argv` (giống `main.vyn` của H7.1).
 
 ## 7. Harness (`build_ivm_smoke.ps1`)
 
 Build trong TEMP (chỉ clang, không cần LLVM libs): token/lexer/preprocessor/
 ast/parser/module_io/ivmdrive bằng oracle (`-c -o <run>/<m>.obj` sinh luôn
-`<m>.ivm`) rồi link với `ivyrt.obj`.
+`<m>.vym`) rồi link với `vynrt.obj`.
 
 8 fixture module: `f_empty`, `f_funcs` (extern "C" decl, variadic,
 constexpr, consteval, hàm không export), `f_structs` (base, ctor/dtor/operator,
@@ -173,13 +173,13 @@ field con trỏ), `f_enums` (scoped, underlying `uint8`/`uint64`/`int32`, value
 âm), `f_tpl` (template struct/function), `f_alias` (using + concept),
 `f_mixed`, `f_rich` (tổng hợp). Mỗi fixture 3 case:
 
-1. **write**: `ivmdrive --write` phải **byte-identical** với `.ivm` oracle;
-2. **dump**: `ivmdrive --dump` trên `.ivm` oracle phải khớp text kỳ vọng =
+1. **write**: `ivmdrive --write` phải **byte-identical** với `.vym` oracle;
+2. **dump**: `ivmdrive --dump` trên `.vym` oracle phải khớp text kỳ vọng =
    file với 2 chuẩn hoá của reader (qualify func, `=N` -> `=-1`);
-3. **consumer**: oracle compile một file `import <module>;` với `.ivm` do
+3. **consumer**: oracle compile một file `import <module>;` với `.vym` do
    selfhost ghi (exit 0) - chứng minh file dùng được, không chỉ trùng byte.
 
-Thêm 12 interface thật (`std/*.ivm`, `examples/**/*.ivm`) chạy cùng kiểm tra
+Thêm 12 interface thật (`std/*.vym`, `examples/**/*.vym`) chạy cùng kiểm tra
 dump (bao phủ `tpl{...}`, `ref`, `const`, `ptrN`, operator `==`/`!=`/`+`/
 `[]`/`*`, template copy-ctor).
 
@@ -221,11 +221,11 @@ build_smoke.ps1:        PASS (h61 smoke ok)
 - **Lexer diagnostics**: vẫn in ra stdout/không quote path (gap H7.4), nên
   harness chỉ dùng fixture hợp lệ về lexer.
 - **Reader arena**: input khổng lồ có thể rơi vào `heap_dup` (leak có chủ
-  đích); `.ivm` thật nhỏ hơn nhiều so với ngưỡng.
+  đích); `.vym` thật nhỏ hơn nhiều so với ngưỡng.
 
 ## 10. Trạng thái
 
-- `selfhost/parsing/{module_io.ivy,ivmdrive.ivy,build_ivm_smoke.ps1,
-  H73_NOTES.md}` mới; `parser.ivy`, `ast.ivy` cập nhật; `PLAN.md` H7.3 -> ✅.
+- `selfhost/parsing/{module_io.vyn,ivmdrive.vyn,build_ivm_smoke.ps1,
+  H73_NOTES.md}` mới; `parser.vyn`, `ast.vyn` cập nhật; `PLAN.md` H7.3 -> ✅.
 - Working tree chỉ có `selfhost/parsing/` + `PLAN.md`; commit/push chờ yêu
-  cầu (gợi ý: `H7.3: .ivm module interface read/write in selfhost`).
+  cầu (gợi ý: `H7.3: .vym module interface read/write in selfhost`).

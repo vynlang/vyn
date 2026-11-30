@@ -1,14 +1,14 @@
 # 📦 Structs & Classes
 
-Structs and classes in Ivy represent aggregate data structures with encapsulation, member functions, constructors, destructors (RAII), and memory layout guarantees conforming to standard C ABI.
+Structs and classes in Vyn represent aggregate data structures with encapsulation, member functions, constructors, destructors (RAII), and memory layout guarantees conforming to standard C ABI.
 
 ---
 
 ### 1. Defining Structs and Classes
 
-In Ivy, `struct` and `class` define compound types. All members are public by default in safe Ivy code.
+In Vyn, `struct` and `class` define compound types. All members are public by default in safe Vyn code.
 
-```ivy
+```vyn
 struct Point {
     int32 x;
     int32 y = 0; // Default member initializer
@@ -24,9 +24,9 @@ class Rectangle {
 
 ### 2. Initialization Styles
 
-Ivy supports **Positional Aggregate Initialization** and **Designated Initializers**:
+Vyn supports **Positional Aggregate Initialization** and **Designated Initializers**:
 
-```ivy
+```vyn
 // Positional Aggregate Initialization
 Point p1 = {10, 20};
 
@@ -43,7 +43,7 @@ Point p3 = {.x = 100, .y = 200};
 
 Structs can contain member functions. The compiler automatically passes an implicit `this` reference to member methods.
 
-```ivy
+```vyn
 struct Vector2D {
     int32 x;
     int32 y;
@@ -69,7 +69,7 @@ v.scale(2); // v.x = 6, v.y = 8
 
 Constructors initialize objects when instantiated. Member initializer lists directly construct fields before the constructor body runs.
 
-```ivy
+```vyn
 struct Logger {
     int32 id;
     bool active;
@@ -91,7 +91,7 @@ Logger log2 = {42};   // Direct ctor initialization
 
 Destructors (`~ClassName()`) execute deterministically in reverse order of declaration when variables exit lexical scope, break/continue loops, or early return.
 
-```ivy
+```vyn
 struct FileHandle {
     int32 descriptor;
 
@@ -118,9 +118,9 @@ void process() {
 
 ### 6. Inheritance & Virtual Dispatch
 
-Ivy supports single/multiple inheritance and virtual methods:
+Vyn supports single/multiple inheritance and virtual methods:
 
-```ivy
+```vyn
 struct Shape {
     virtual int32 area() const {
         return 0;
@@ -143,25 +143,25 @@ struct Square : public Shape {
 
 ### 7. OOP Direction: No `as` / `is` Keywords
 
-Ivy keeps object-oriented syntax aligned with C++ and **does not introduce `as` / `is` keywords** for polymorphism or casting. Those keywords are intentionally rejected because they push Ivy toward the style of other languages instead of preserving its C++-shaped mental model.
+Vyn keeps object-oriented syntax aligned with C++ and **does not introduce `as` / `is` keywords** for polymorphism or casting. Those keywords are intentionally rejected because they push Vyn toward the style of other languages instead of preserving its C++-shaped mental model.
 
 #### Design Rules
 
 1. **Upcasting stays implicit**, just like C++:
 
-```ivy
+```vyn
 Shape& shape = square;
 ```
 
 2. **Compile-time checked conversions use C++-style casts**:
 
-```ivy
+```vyn
 float32 x = static_cast<float32>(value);
 ```
 
 3. **Low-level reinterpretation remains explicit and unsafe-only**:
 
-```ivy
+```vyn
 unsafe {
     Foo* ptr = reinterpret_cast<Foo*>(raw);
 }
@@ -171,20 +171,20 @@ unsafe {
 
 #### Safe Polymorphism Without New Keywords
 
-For object-oriented code, Ivy prefers:
+For object-oriented code, Vyn prefers:
 
 - implicit upcast to base references/pointers,
 - `virtual` dispatch,
 - `override` for derived methods,
-- explicit helper APIs for checked downcasts if Ivy later adds them, using **C++-style library forms** rather than new language keywords.
+- explicit helper APIs for checked downcasts if Vyn later adds them, using **C++-style library forms** rather than new language keywords.
 
 Preferred direction:
 
-```ivy
+```vyn
 Shape& base = square;
 
 // Possible future library design, not new syntax
-auto derived = ivy::dyn_cast<Square>(base);
+auto derived = vyn::dyn_cast<Square>(base);
 ```
 
-This keeps the language surface small, preserves C++ familiarity, and avoids turning Ivy into a hybrid syntax that imitates unrelated languages.
+This keeps the language surface small, preserves C++ familiarity, and avoids turning Vyn into a hybrid syntax that imitates unrelated languages.

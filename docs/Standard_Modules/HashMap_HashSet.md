@@ -1,23 +1,23 @@
-# ivy::hash_map\<K, V\> & ivy::hash_set\<T\>
+# vyn::hash_map\<K, V\> & vyn::hash_set\<T\>
 
 Bảng băm (hash table) — ánh xạ key→value và tập hợp không trùng.
 
-```ivy
-import ivy.hash_map;
-import ivy.hash_set;
+```vyn
+import vyn.hash_map;
+import vyn.hash_set;
 ```
 
 ---
 
-## ivy::hash_map\<K, V\>
+## vyn::hash_map\<K, V\>
 
 ### 1. Tạo hash_map
 
-```ivy
-import ivy.hash_map;
+```vyn
+import vyn.hash_map;
 
-ivy::hash_map<ivy::string, int32> ages;                      // Empty
-ivy::hash_map<ivy::string, int32> ages2 = {
+vyn::hash_map<vyn::string, int32> ages;                      // Empty
+vyn::hash_map<vyn::string, int32> ages2 = {
     {"Alice", 30},
     {"Bob", 25}
 };
@@ -27,16 +27,16 @@ ivy::hash_map<ivy::string, int32> ages2 = {
 
 ### 2. Thêm / truy cập / xóa
 
-```ivy
-ivy::hash_map<ivy::string, int32> m;
+```vyn
+vyn::hash_map<vyn::string, int32> m;
 
 // Thêm
 m.insert("Alice", 30);
 m.insert("Bob", 25);
 
 // Truy cập
-ivy::optional<int32> age = m.get("Alice");  // optional{30}
-ivy::optional<int32> none = m.get("Carol"); // nullopt
+vyn::optional<int32> age = m.get("Alice");  // optional{30}
+vyn::optional<int32> none = m.get("Carol"); // nullopt
 
 // Truy cập với giá trị mặc định
 int32 a = m.getOr("Alice", 0);  // 30
@@ -55,7 +55,7 @@ bool r2 = m.remove("Nobody");   // false, không tồn tại
 
 ### 3. Kiểm tra & kích thước
 
-```ivy
+```vyn
 bool has = m.contains("Alice");  // true
 size len = m.len();               // Số cặp key-value
 bool e = m.empty();               // true nếu rỗng
@@ -66,8 +66,8 @@ m.clear();                        // Xóa tất cả
 
 ### 4. Iteration
 
-```ivy
-ivy::hash_map<ivy::string, int32> scores = {
+```vyn
+vyn::hash_map<vyn::string, int32> scores = {
     {"Alice", 95},
     {"Bob", 87}
 };
@@ -78,7 +78,7 @@ for (const auto& [key, value] : scores) {
 }
 
 // Iterate chỉ keys
-for (const ivy::string& k : scores.keys()) {
+for (const vyn::string& k : scores.keys()) {
     io::println(k);
 }
 
@@ -95,7 +95,7 @@ for (const int32& v : scores.values()) {
 | Method | Signature | Mô tả |
 |--------|-----------|-------|
 | `insert(key, val)` | `void insert(K key, V val)` | Thêm hoặc ghi đè |
-| `get(key)` | `ivy::optional<V> get(const K& key) const` | Lấy giá trị, nullopt nếu không có |
+| `get(key)` | `vyn::optional<V> get(const K& key) const` | Lấy giá trị, nullopt nếu không có |
 | `getOr(key, default)` | `V getOr(const K& key, V defaultVal) const` | Lấy giá trị hoặc default |
 | `operator[]` | `V& operator[](const K& key)` | Truy cập (insert default nếu chưa có) |
 | `contains(key)` | `bool contains(const K& key) const` | Có key? |
@@ -115,11 +115,11 @@ Kiểu `K` phải triển khai:
 - `operator==(const K&, const K&)` — so sánh bằng
 - `hash(const K&) -> size` — hàm băm
 
-Tất cả built-in types (`int32`, `ivy::string`,...) đã triển khai sẵn.
+Tất cả built-in types (`int32`, `vyn::string`,...) đã triển khai sẵn.
 
 Cho custom type:
 
-```ivy
+```vyn
 struct Point {
     int32 x;
     int32 y;
@@ -134,29 +134,29 @@ size hash(const Point& p) {
     return hash(p.x) ^ (hash(p.y) << 1);
 }
 
-ivy::hash_map<Point, ivy::string> labels;
+vyn::hash_map<Point, vyn::string> labels;
 labels.insert({1, 2}, "origin-ish");
 ```
 
 ---
 
-## ivy::hash_set\<T\>
+## vyn::hash_set\<T\>
 
 ### 7. Tạo hash_set
 
-```ivy
-import ivy.hash_set;
+```vyn
+import vyn.hash_set;
 
-ivy::hash_set<int32> s;
-ivy::hash_set<int32> s2 = {1, 2, 3, 4, 5};
+vyn::hash_set<int32> s;
+vyn::hash_set<int32> s2 = {1, 2, 3, 4, 5};
 ```
 
 ---
 
 ### 8. Thêm / xóa / kiểm tra
 
-```ivy
-ivy::hash_set<int32> s;
+```vyn
+vyn::hash_set<int32> s;
 
 s.insert(10);
 s.insert(20);
@@ -171,13 +171,13 @@ size len = s.len();          // 1
 
 ### 9. Set operations
 
-```ivy
-ivy::hash_set<int32> a = {1, 2, 3, 4};
-ivy::hash_set<int32> b = {3, 4, 5, 6};
+```vyn
+vyn::hash_set<int32> a = {1, 2, 3, 4};
+vyn::hash_set<int32> b = {3, 4, 5, 6};
 
-ivy::hash_set<int32> u = a.unionWith(b);        // {1, 2, 3, 4, 5, 6}
-ivy::hash_set<int32> i = a.intersection(b);     // {3, 4}
-ivy::hash_set<int32> d = a.difference(b);       // {1, 2}
+vyn::hash_set<int32> u = a.unionWith(b);        // {1, 2, 3, 4, 5, 6}
+vyn::hash_set<int32> i = a.intersection(b);     // {3, 4}
+vyn::hash_set<int32> d = a.difference(b);       // {1, 2}
 bool sub = a.isSubsetOf(b);                      // false
 ```
 
@@ -212,9 +212,9 @@ Cả `hash_map` và `hash_set`:
 
 ### 12. So sánh với các ngôn ngữ khác
 
-| Ivy | Rust | C++ | Go | Python |
+| Vyn | Rust | C++ | Go | Python |
 |-----|------|-----|----|--------|
-| `ivy::hash_map<K,V>` | `HashMap<K,V>` | `std::unordered_map<K,V>` | `map[K]V` | `dict` |
-| `ivy::hash_set<T>` | `HashSet<T>` | `std::unordered_set<T>` | — | `set` |
+| `vyn::hash_map<K,V>` | `HashMap<K,V>` | `std::unordered_map<K,V>` | `map[K]V` | `dict` |
+| `vyn::hash_set<T>` | `HashSet<T>` | `std::unordered_set<T>` | — | `set` |
 | `get(k)` → `optional` | `.get(&k)` → `Option` | `.find(k)` → `iterator` | `v, ok := m[k]` | `m.get(k)` |
 | `contains(k)` | `.contains(&k)` | `.contains(k)` (C++20) | `_, ok := m[k]` | `k in m` |

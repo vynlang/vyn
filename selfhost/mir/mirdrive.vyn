@@ -1,0 +1,181 @@
+// selfhost/mir/mirdrive.vyn - H5.1 differential-test driver for the MIR
+// builder port.
+//
+// Reads file paths from stdin (one per line), lexes + preprocesses + parses
+// each with the Vyn ports, runs the Vyn HIR builder and the Vyn MIR builder,
+// and prints `=== path ===` + the `vyn --mir` dump (or the diagnostics of
+// the stage that failed, in the oracle format).  Used by
+// selfhost/difftest.ps1
+//   (-Oracle --mir -Modules token,lexer,preprocessor,ast,parser,hir,
+//    hir_builder,mir,mir_builder -Driver mirdrive).
+//
+// The pipeline mirrors the `--mir` path of src/app/main.cpp:
+//
+//   lexer -> preprocessor -> parser -> HIR builder -> MIR builder -> dump
+//
+// A diagnostic of any stage replaces the dump (the oracle prints the
+// diagnostic on stderr and no dump at all) and the driver exits with 1.
+
+#pragma vyn cnumber
+// H7.4: direct import so the oracle's linker pulls in diagnostic.obj (the
+// linker only links the objects of modules this file imports).
+import diagnostic;
+import token;
+import lexer;
+import preprocessor;
+import ast;
+import parser;
+import hir;
+import hir_builder;
+import mir;
+import mir_builder;
+
+extern "C" void* __vyn_alloc(unsigned long long n);
+extern "C" void  __vyn_free(void* p);
+extern "C" unsigned long long __vyn_strlen(const char* s);
+
+// Run the pipeline over the files that are read from stdin.  Returns 1 when
+// a stage reported a diagnostic (the oracle exits with 1 in that case).
+long run() {
+    long failed = 0;
+    while (true) {
+        unsafe {
+            char* line = io::read_line();
+            if (line == (char*)0) {
+                break;
+            }
+            uint64 np = __vyn_strlen(line);
+            if (np > 0 && line[np - 1] == 13) {
+                line[np - 1] = 0;
+            }
+            io::println("=== {} ===", line);
+            char* content = io::read_file(line);
+            if (content == (char*)0) {
+                // The oracle cannot open the file either: it prints the
+                // message on stderr and exits with 2.
+                io::println("vyn: error: cannot open file '\"{}\"'", line);
+                if (failed == 0) {
+                    failed = 2;
+                }
+                __vyn_free(line);
+                continue;
+            }
+            {
+                uint64 len = __vyn_strlen(content);
+                long cap = (long)len + 16;
+
+                Lexer lx;
+                lx.setup(content, len, line);
+                lx.lex_all(cap);
+
+                if (!lx.had_error()) {
+                    long in_n = lx.token_count();
+                    long out_cap = in_n * 8 + 256;
+                    Preprocessor pp;
+                    pp.setup(lx.tokens(), in_n, content, (long)len, line, (long)np,
+                             out_cap, 1024);
+                    pp.run();
+                    long dc = pp.diag_count();
+                    long di = 0;
+                    bool pp_failed = false;
+                    char* fname = line;
+                    if (pp.has_line_file() != 0) {
+                        fname = pp.line_file();
+                    }
+                    while (di < dc) {
+                        long w = pp.diag_warn(di);
+                        if (w == 0) {
+                            pp_failed = true;
+                        }
+                        io::print(fname);
+                        io::print(":{}", pp.diag_line(di));
+                        io::print(":{}", pp.diag_col(di));
+                        if (w != 0) {
+                            io::print(": warning: ");
+                        } else {
+                            io::print(": error: ");
+                        }
+                        io::println("{}", pp.diag_msg(di));
+                        di = di + 1;
+                    }
+                    if (!pp_failed) {
+                        Parser pa;
+                        pa.setup(pp.output(), pp.output_count(), pp.arena(), (long)len);
+                        pa.set_cnumber(pp.cnumber_enabled());
+                        pa.parse();
+                        if (pa.failed() != 0) {
+                            failed = 1;
+                            long nd = pa.diag_count();
+                            long k = 0;
+                            while (k < nd) {
+                                io::print(fname);
+                                io::print(":{}", pa.diag_line(k));
+                                io::print(":{}", pa.diag_col(k));
+                                io::print(": error: ");
+                                io::println("{}", pa.diag_msg(k));
+                                k = k + 1;
+                            }
+                        } else {
+                            HirBuilder hb;
+                            hb.setup(pa, pp.output_count());
+                            hb.build();
+                            long hd = hb.diag_count();
+                            long k = 0;
+                            while (k < hd) {
+                                failed = 1;
+                                io::print(fname);
+                                io::print(":{}", hb.diag_line(k));
+                                io::print(":{}", hb.diag_col(k));
+                                io::print(": error: ");
+                                io::println("{}", hb.diag_msg(k));
+                                k = k + 1;
+                            }
+                            if (hd == 0) {
+                                // The MIR stage: a diagnostic replaces the
+                                // dump (the oracle prints no dump at all
+                                // when the MIR builder reports one).
+                                HUnit u = hb.unit();
+                                MirBuilder mb;
+                                mb.setup(u);
+                                mb.build();
+                                long md = mb.diag_count();
+                                k = 0;
+                                while (k < md) {
+                                    failed = 1;
+                                    io::print(fname);
+                                    io::print(":{}", mb.diag_line(k));
+                                    io::print(":{}", mb.diag_col(k));
+                                    io::print(": error: ");
+                                    io::println("{}", mb.diag_msg(k));
+                                    k = k + 1;
+                                }
+                                if (md == 0) {
+                                    MUnit mu = mb.unit();
+                                    MirDumper d;
+                                    d.mu = mu;
+                                    d.dump_unit();
+                                }
+                                mb.release();
+                            }
+                            hb.release();
+                        }
+                        pa.release();
+                    }
+                    pp.release();
+                }
+                lx.release();
+                __vyn_free(content);
+            }
+            __vyn_free(line);
+        }
+    }
+    return failed;
+}
+
+int32 main() {
+    long r = run();
+    unsafe {
+        return (int32) r;
+    }
+    return 0;
+}

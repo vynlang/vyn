@@ -1,6 +1,6 @@
 # selfhost/app/build_cli_smoke.ps1 - H7.1 CLI argument-parsing harness.
 #
-# Checks `selfhost/app/cli.ivy` (the port of the argument loop in
+# Checks `selfhost/app/cli.vyn` (the port of the argument loop in
 # src/app/main.cpp:1464-1611) against the oracle driver:
 #
 #   [1] oracle cases - every command line that makes the oracle exit *during
@@ -9,7 +9,7 @@
 #       (stdout), every CLI diagnostic (stderr), the help short-circuit, and
 #       the `-o ""` / empty-argument edge cases.
 #
-#   [2] dump cases - command lines that parse successfully. `IVY_CLI_DUMP=1`
+#   [2] dump cases - command lines that parse successfully. `VYN_CLI_DUMP=1`
 #       makes the selfhost driver print the parsed options (see CliArgs::dump)
 #       instead of dispatching; the exact dump text is compared against the
 #       expected flags/derived modes. As a cross-check the oracle is run with
@@ -17,7 +17,7 @@
 #       with `cannot open file '<missing>'`, which proves both sides parsed the
 #       arguments identically.
 #
-#   [3] stub case - without IVY_CLI_DUMP a successful parse must report that
+#   [3] stub case - without VYN_CLI_DUMP a successful parse must report that
 #       dispatch is not ported yet (exit 3, one stderr line, no stdout), i.e.
 #       H7.1 must not pretend to compile anything.
 #
@@ -39,11 +39,11 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set IVY_ORACLE)"
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set VYN_ORACLE)"
     exit 1
 }
 $clang = Join-Path $LlvmRoot "bin\clang.exe"
@@ -56,10 +56,10 @@ function Fail([string]$message) {
     exit 1
 }
 
-if (-not (Test-Path -LiteralPath $ivy)) { Fail ("oracle not found: " + $ivy) }
+if (-not (Test-Path -LiteralPath $vyn)) { Fail ("oracle not found: " + $vyn) }
 if (-not (Test-Path -LiteralPath $clang)) { Fail ("clang not found: " + $clang) }
 
-# Guard: the build must not drop .ivm/.obj/.exe next to the sources.
+# Guard: the build must not drop .vym/.obj/.exe next to the sources.
 $before = @(Get-ChildItem -LiteralPath $appDir -File | ForEach-Object { $_.Name } |
             Sort-Object)
 
@@ -72,7 +72,7 @@ New-Item -ItemType Directory -Force -Path $runDir | Out-Null
 
 $env:TEMP = $runDir
 $env:TMP = $runDir
-Remove-Item Env:\IVY_CLI_DUMP -ErrorAction SilentlyContinue
+Remove-Item Env:\VYN_CLI_DUMP -ErrorAction SilentlyContinue
 
 function Quote-Arg([string]$s) {
     if ($s -eq "" -or $s -match '[\s"]') {
@@ -163,12 +163,12 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 # ---------------------------------------------------------------------------
 # Build one selfhost module with the oracle. Each `-c -o <run>/<m>.obj` also
-# writes `<run>/<m>.ivm`, which the next module imports through `-I <run>`.
+# writes `<run>/<m>.vym`, which the next module imports through `-I <run>`.
 # ---------------------------------------------------------------------------
 function Build-Mod([string]$source, [string]$obj, [string[]]$incs) {
     $name = [System.IO.Path]::GetFileNameWithoutExtension($obj)
     $argList = @($source) + $incs + @("-c", "-o", $obj)
-    $code = Invoke-Separate $ivy $argList "" `
+    $code = Invoke-Separate $vyn $argList "" `
                  (Join-Path $runDir ("build_" + $name + ".out")) `
                  (Join-Path $runDir ("build_" + $name + ".err"))
     if ($code -ne 0 -or -not (Test-Path -LiteralPath $obj)) {
@@ -191,23 +191,23 @@ $cliObj = Join-Path $runDir "cli.obj"
 $importsObj = Join-Path $runDir "imports.obj"
 $mainObj = Join-Path $runDir "main.obj"
 
-Build-Mod (Join-Path $repo "selfhost\common\diagnostic.ivy") $diagObj @()
-Build-Mod (Join-Path $repo "selfhost\parsing\token.ivy") $tokenObj @()
-Build-Mod (Join-Path $repo "selfhost\parsing\lexer.ivy") $lexerObj @("-I", $runDir)
-Build-Mod (Join-Path $repo "selfhost\parsing\preprocessor.ivy") $ppObj @("-I", $runDir)
-Build-Mod (Join-Path $appDir "cli.ivy") $cliObj @("-I", $runDir, "-I", $stdDir)
-Build-Mod (Join-Path $appDir "imports.ivy") $importsObj @("-I", $runDir, "-I", $stdDir)
-Build-Mod (Join-Path $appDir "main.ivy") $mainObj @("-I", $runDir, "-I", $stdDir)
+Build-Mod (Join-Path $repo "selfhost\common\diagnostic.vyn") $diagObj @()
+Build-Mod (Join-Path $repo "selfhost\parsing\token.vyn") $tokenObj @()
+Build-Mod (Join-Path $repo "selfhost\parsing\lexer.vyn") $lexerObj @("-I", $runDir)
+Build-Mod (Join-Path $repo "selfhost\parsing\preprocessor.vyn") $ppObj @("-I", $runDir)
+Build-Mod (Join-Path $appDir "cli.vyn") $cliObj @("-I", $runDir, "-I", $stdDir)
+Build-Mod (Join-Path $appDir "imports.vyn") $importsObj @("-I", $runDir, "-I", $stdDir)
+Build-Mod (Join-Path $appDir "main.vyn") $mainObj @("-I", $runDir, "-I", $stdDir)
 
-$cliIvm = Join-Path $runDir "cli.ivm"
-if (-not (Test-Path -LiteralPath $cliIvm)) { Fail ("module interface missing: " + $cliIvm) }
+$cliVym = Join-Path $runDir "cli.vym"
+if (-not (Test-Path -LiteralPath $cliVym)) { Fail ("module interface missing: " + $cliVym) }
 
 # ---------------------------------------------------------------------------
-# [2/6] Build the Ivy runtime (std/rt.ivy -> rt.obj).
+# [2/6] Build the Vyn runtime (std/rt.vyn -> rt.obj).
 # ---------------------------------------------------------------------------
 Write-Output "[2/6] building runtime ..."
 $rtObj = Join-Path $runDir "rt.obj"
-$code = Invoke-Separate $ivy @("-c", (Join-Path $repo "std\rt.ivy"),
+$code = Invoke-Separate $vyn @("-c", (Join-Path $repo "std\rt.vyn"),
                                "-I", (Join-Path $repo "std"), "-o", $rtObj) "" `
              (Join-Path $runDir "build_rt.out") (Join-Path $runDir "build_rt.err")
 if ($code -ne 0 -or -not (Test-Path -LiteralPath $rtObj)) {
@@ -231,7 +231,7 @@ if ($code -ne 0 -or -not (Test-Path -LiteralPath $mainExe)) {
 }
 Write-Output ("      scratch: " + $runDir)
 
-# H7.2: `main.ivy` appends the auto `lib/` include path when it exists. To keep
+# H7.2: `main.vyn` appends the auto `lib/` include path when it exists. To keep
 # the H7.1 dump text unchanged, run the dump cases from a directory that has no
 # `lib/` in itself, its parent or its grandparent.
 $dumpCwd = Join-Path $runDir "cwd\deep\nest"
@@ -307,10 +307,10 @@ $oracleCases = @(
     @{ Name = "ext-legacy-cxx";     Args = @("foo.cxx") },
     @{ Name = "ext-legacy-c";       Args = @("foo.c") },
     @{ Name = "ext-legacy-c-up";    Args = @("foo.C") },
-    @{ Name = "file-then-unknown";  Args = @("foo.ivy", "--bogus") },
+    @{ Name = "file-then-unknown";  Args = @("foo.vyn", "--bogus") },
     @{ Name = "inc-then-unknown";   Args = @("-I", "x", "--bogus") },
     @{ Name = "out-then-unknown";   Args = @("-o", "x", "--bogus") },
-    @{ Name = "last-positional";    Args = @("a.ivy", "b.txt") },
+    @{ Name = "last-positional";    Args = @("a.vyn", "b.txt") },
     @{ Name = "inc-then-ext";       Args = @("-Ifoo", "bar") },
     @{ Name = "target-then-ext";    Args = @("--target", "msvc", "foo") },
     @{ Name = "out-ll-then-ext";    Args = @("-o", "a.ll", "foo") },
@@ -324,7 +324,7 @@ foreach ($case in $oracleCases) {
     $oErr = Join-Path $runDir ("oc" + $caseIndex + ".err")
     $sOut = Join-Path $runDir ("sc" + $caseIndex + ".out")
     $sErr = Join-Path $runDir ("sc" + $caseIndex + ".err")
-    $oCode = Invoke-Separate $ivy $case.Args "" $oOut $oErr
+    $oCode = Invoke-Separate $vyn $case.Args "" $oOut $oErr
     $sCode = Invoke-Separate $mainExe $case.Args "" $sOut $sErr
     $oOutB = Read-Bytes $oOut; $sOutB = Read-Bytes $sOut
     $oErrB = Read-Bytes $oErr; $sErrB = Read-Bytes $sErr
@@ -353,7 +353,7 @@ foreach ($case in $oracleCases) {
 
 # (b) Dump cases: the parse must succeed and yield the expected flags/modes.
 # The oracle cross-check must fail in run() with "cannot open file".
-$missing = "missing.ivy"
+$missing = "missing.vyn"
 
 $dumpCases = @(
     @{ Name = "default-link";       Args = @($missing);
@@ -398,10 +398,10 @@ $dumpCases = @(
        Expect = (New-Expect $missing "-" "none" @() -linkMode 1) },
     @{ Name = "out-dash-value";     Args = @("-o", "-c", $missing);
        Expect = (New-Expect $missing "-c" "none" @() -linkMode 1) },
-    @{ Name = "last-positional";    Args = @("a.ivy", $missing);
+    @{ Name = "last-positional";    Args = @("a.vyn", $missing);
        Expect = (New-Expect $missing "-" "none" @() -linkMode 1) },
-    @{ Name = "ivy-upper";          Args = @("missing.IVY");
-       Expect = (New-Expect "missing.IVY" "-" "none" @() -linkMode 1) },
+    @{ Name = "vyn-upper";          Args = @("missing.VYN");
+       Expect = (New-Expect "missing.VYN" "-" "none" @() -linkMode 1) },
     @{ Name = "explicit-c-and-out"; Args = @("-c", "-o", "out.obj", $missing);
        Expect = (New-Expect $missing "out.obj" "none" @() -compileOnly 1) },
     @{ Name = "llvm-and-out-ll";    Args = @("--llvm", "-o", "out.ll", $missing);
@@ -418,11 +418,11 @@ foreach ($case in $dumpCases) {
     $oOut = Join-Path $runDir ("do" + $dumpIndex + ".out")
     $oErr = Join-Path $runDir ("do" + $dumpIndex + ".err")
 
-    $env:IVY_CLI_DUMP = "1"
+    $env:VYN_CLI_DUMP = "1"
     $sCode = Invoke-Separate $mainExe $case.Args "" $sOut $sErr 0 $dumpCwd
-    Remove-Item Env:\IVY_CLI_DUMP -ErrorAction SilentlyContinue
+    Remove-Item Env:\VYN_CLI_DUMP -ErrorAction SilentlyContinue
 
-    $oCode = Invoke-Separate $ivy $case.Args "" $oOut $oErr
+    $oCode = Invoke-Separate $vyn $case.Args "" $oOut $oErr
 
     $sOutB = Read-Bytes $sOut; $sErrB = Read-Bytes $sErr
     $expB = $utf8NoBom.GetBytes($case.Expect)
@@ -433,7 +433,7 @@ foreach ($case in $dumpCases) {
     # `std::quoted`), hence the embedded double quotes.
     $oracleFile = $case.Args[$case.Args.Count - 1]
     $oracleMissingErr = $utf8NoBom.GetBytes(
-        "ivy: error: cannot open file '`"" + $oracleFile + "`"'`r`n")
+        "vyn: error: cannot open file '`"" + $oracleFile + "`"'`r`n")
     $oracleOk = ($oCode -eq 2) -and
                 (Test-BytesEqual $oracleMissingErr (Read-Bytes $oErr))
 
@@ -460,18 +460,18 @@ foreach ($case in $dumpCases) {
     }
 }
 
-# (c) Stub case: a successful scan without IVY_CLI_DUMP must not compile.
+# (c) Stub case: a successful scan without VYN_CLI_DUMP must not compile.
 # H7.2 opens/lexes/preprocesses the source first, so use a real (empty of
 # imports) file rather than a missing one.
-$stubFile = Join-Path $dumpCwd "ok.ivy"
+$stubFile = Join-Path $dumpCwd "ok.vyn"
 [System.IO.File]::WriteAllText($stubFile, "int32 main() { return 0; }`n")
 $stubOut = Join-Path $runDir "stub.out"
 $stubErr = Join-Path $runDir "stub.err"
-$stubCode = Invoke-Separate $mainExe @("ok.ivy") "" $stubOut $stubErr 0 $dumpCwd
+$stubCode = Invoke-Separate $mainExe @("ok.vyn") "" $stubOut $stubErr 0 $dumpCwd
 $stubOutB = Read-Bytes $stubOut
 $stubErrB = Read-Bytes $stubErr
 $stubExpected = $utf8NoBom.GetBytes(
-    "ivy: error: selfhost driver dispatch is not ported yet (H7.2: import resolution only)`r`n")
+    "vyn: error: selfhost driver dispatch is not ported yet (H7.2: import resolution only)`r`n")
 if ($stubCode -eq 3 -and $stubOutB.Length -eq 0 -and
     (Test-BytesEqual $stubExpected $stubErrB)) {
     Write-Output "PASS dispatch-stub (exit 3, one stderr line, no stdout)"

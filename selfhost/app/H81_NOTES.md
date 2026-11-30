@@ -1,32 +1,32 @@
-# H8.1 - `ivy` bien dich chinh no (F2)
+# H8.1 - `vyn` bien dich chinh no (F2)
 
 ## 1. Pham vi
 
 H8.1 hoan tat `run(...)` cua oracle (`src/app/main.cpp:825-1450`) va chung
-minh **F2**: compiler do Ivy-built bien dich chinh no, cho ra binary giong
+minh **F2**: compiler do Vyn-built bien dich chinh no, cho ra binary giong
 het compiler o stage truoc.
 
 Bon phan:
 
-1. **pipeline dung chung** - `selfhost/app/pipeline.ivy`: `struct Cg` (truoc
-   day nam trong `cgdrive.ivy`) gom lexer -> preprocessor -> import scan ->
-   parser -> `.ivm` -> HIR -> MIR. `compile()`, `unit()`, `diag_file()`,
+1. **pipeline dung chung** - `selfhost/app/pipeline.vyn`: `struct Cg` (truoc
+   day nam trong `cgdrive.vyn`) gom lexer -> preprocessor -> import scan ->
+   parser -> `.vym` -> HIR -> MIR. `compile()`, `unit()`, `diag_file()`,
    `release()`, `import_count()`, `module_object()`;
 2. **`-c`** - IR text -> `codegen::ObjEmit` -> object native;
 3. **link mode** - IR text -> `codegen::Linker` (+ D1 module objects +
-   `libivyrt`) -> executable; unit khong co `main` thi ha xuong object
+   `libvynrt`) -> executable; unit khong co `main` thi ha xuong object
    (main.cpp:1367-1397);
 4. **`--llvm`** - IR ra stdout hoac ra `-o`.
 
 Deliverables:
 
-- `selfhost/app/pipeline.ivy` (moi): `Cg` + helper dung chung;
-- `selfhost/app/main.ivy`: driver hop nhat (`struct Driver`);
-- `selfhost/codegen/cgdrive.ivy`: driver mong chi con doc stdin + goi `Cg`;
-- `selfhost/codegen/codegen.ivy`: `Linker` them `mods_/nmod_/capmod_` +
+- `selfhost/app/pipeline.vyn` (moi): `Cg` + helper dung chung;
+- `selfhost/app/main.vyn`: driver hop nhat (`struct Driver`);
+- `selfhost/codegen/cgdrive.vyn`: driver mong chi con doc stdin + goi `Cg`;
+- `selfhost/codegen/codegen.vyn`: `Linker` them `mods_/nmod_/capmod_` +
   `add_module_object()`, chen module objects truoc `-o`;
-- `selfhost/mir/mir.ivy`: `MUnit.has_main()`;
-- `selfhost/parsing/module_io.ivy`: `escape` ten type goc (xem 6);
+- `selfhost/mir/mir.vyn`: `MUnit.has_main()`;
+- `selfhost/parsing/module_io.vyn`: `escape` ten type goc (xem 6);
 - `selfhost/app/bootstrap_smoke.ps1`: harness F2 (stage0 -> stage1 -> stage2);
 - `selfhost/app/driver_smoke.ps1`: harness doi chieu driver voi oracle;
 - file nay + `PLAN.md` dong H8.1.
@@ -41,10 +41,10 @@ driver lam dung viec ma harness H6.3/H6.4 da lam: **chuyen huong fd 1** vao
 file tam bang `_open`/`_dup`/`_dup2`, goi `emitter`, roi khoi phuc fd 1 va
 doc lai file bang `io::read_file`.
 
-- file tam: `_tempnam(TEMP|TMP, "ivy")` + `.ll` (duy nhat moi lan chay, khong
+- file tam: `_tempnam(TEMP|TMP, "vyn")` + `.ll` (duy nhat moi lan chay, khong
   de lai file trong repo), xoa bang `remove()` sau khi dung;
 - fd 1 duoc khoi phuc **truoc** khi in bat ky chan doan nao, nen
-  `ivy: '<path>' generated` van ra stderr binh thuong;
+  `vyn: '<path>' generated` van ra stderr binh thuong;
 - IR text giu nguyen CRLF, da chung minh object bytes khop oracle.
 
 ## 3. `-c`, link, `--llvm`
@@ -52,8 +52,8 @@ doc lai file bang `io::read_file`.
 `-c` (`main.cpp:1340-1365`):
 
 - `obj_path = -o` neu co, nguoc lai `<dir>/<stem>.obj`;
-- IR -> `ObjEmit.emit_text()` -> `ivy: '<obj>' generated` (stderr);
-- loi: `<diagFile>:0:0: error: [LLVM IR parse error: ivy: |
+- IR -> `ObjEmit.emit_text()` -> `vyn: '<obj>' generated` (stderr);
+- loi: `<diagFile>:0:0: error: [LLVM IR parse error: vyn: |
   LLVM target lookup failed: ]<err>`.
 
 Link (`main.cpp:1367-1425`):
@@ -62,13 +62,13 @@ Link (`main.cpp:1367-1425`):
   link. `has_main` mirror `mir::Unit::hasMain`: `name == "main"`, co body,
   khong `extern "C"`;
 - nguoc lai: IR -> `Linker.link_text()` voi danh sach module object cua moi
-  import da resolve (`<dir>/<stem>.obj` neu ton tai) + `libivyrt`;
-- `libivyrt` cua selfhost: `IVYRT_LIB_PATH` (env), roi `<dir argv0>/ivyrt.lib`,
-  roi `<dir argv0>/libivyrt.a`, roi chuoi rong (link khong runtime);
+  import da resolve (`<dir>/<stem>.obj` neu ton tai) + `libvynrt`;
+- `libvynrt` cua selfhost: `VYNRT_LIB_PATH` (env), roi `<dir argv0>/vynrt.lib`,
+  roi `<dir argv0>/libvynrt.a`, roi chuoi rong (link khong runtime);
 - chan doan link mirror `CodeGen::linkExecutable` (code 1/2/3).
 
 `--llvm` (`main.cpp:1427-1448`): khong `-o` -> IR ra stdout; co `-o` ->
-`ivy: error: cannot open output file '<path>'` (exit 2) hoac ghi file.
+`vyn: error: cannot open output file '<path>'` (exit 2) hoac ghi file.
 
 ## 4. Vi sao driver la `struct Driver`
 
@@ -87,14 +87,14 @@ struct** thi duoc. Toan bo helper (`slen`, `dir_of`, `temp_ir_path`,
 
 ## 5. Stage0 -> stage1 -> stage2 (F2)
 
-`selfhost/app/bootstrap_smoke.ps1`: oracle bien dich 17 module + `main.ivy`
+`selfhost/app/bootstrap_smoke.ps1`: oracle bien dich 17 module + `main.vyn`
 (moi module 1 object), roi **clang + `llvm-config --libs x86` +
-`--system-libs`** link thanh `ivy_selfhost.exe` (selfhost compiler khong tu
+`--system-libs`** link thanh `vyn_selfhost.exe` (selfhost compiler khong tu
 link duoc vi can LLVM libs - giong `build_object_smoke.ps1`). Sau do stage1 tu
-bien dich lai 17 module + `main.ivy`, so sanh:
+bien dich lai 17 module + `main.vyn`, so sanh:
 
 - **18/18 object byte-identical** (stage1 vs stage2);
-- **17/17 `.ivm` byte-identical**;
+- **17/17 `.vym` byte-identical**;
 - **executable byte-identical** -> **F2 PASS**.
 
 Link duoc lam deterministic bang `-Wl,/Brepro` (chi trong harness): khong co
@@ -102,9 +102,9 @@ no, hai lan link cung input van khac nhau o 2 field timestamp trong PE header
 va debug directory (da kiem chung: chi 2 byte khac nhau, dung 32-bit
 `TimeDateStamp`).
 
-## 6. Bug tim ra o stage2: `escape` ten type goc trong `.ivm`
+## 6. Bug tim ra o stage2: `escape` ten type goc trong `.vym`
 
-Stage2 that bai o `main.ivy`: stage1 sinh `codegen.ivm` **3192** byte trong khi
+Stage2 that bai o `main.vyn`: stage1 sinh `codegen.vym` **3192** byte trong khi
 oracle sinh **3196**, va stage2 bao `struct 'ObjEmit' has no method 'code'`.
 
 Nguyen nhan: `module_io.cpp` viet `escape(serializeType(p.type))` - tuc la
@@ -117,12 +117,12 @@ Sua (H8.1): `type()` -> `type_x(t, 1)` (escape ten goc), them `type_raw()` ->
 `serializeType(f.returnType)` **khong** escape (`module_io.cpp:132`) - day la
 quirk phai giu de byte-identical.
 
-Bug nay chi lo ra o `codegen.ivy` (module duy nhat dung `long long`), nen cac
+Bug nay chi lo ra o `codegen.vyn` (module duy nhat dung `long long`), nen cac
 module khac van khop truoc do.
 
 **H10.15** bo quirk do: `type_raw()`/`type_x(t, esc_base)` bi xoa, `func()`
 dung `type(f.ret)`, nen return type cua free function cung duoc escape nhu
-moi type token. Escape ten goc tro thanh quy uoc format bat buoc (`.ivm` tach
+moi type token. Escape ten goc tro thanh quy uoc format bat buoc (`.vym` tach
 token bang space), khong con la bug-compat. Xem `H10_NOTES.md` H10.15 va
 `17_export_long_long`.
 
@@ -130,12 +130,12 @@ token bang space), khong con la bug-compat. Xem `H10_NOTES.md` H10.15 va
 
 | Kiem tra | Ket qua |
 |---|---|
-| `selfhost/app/bootstrap_smoke.ps1` - stage0 -> stage1 -> stage2 | **F2 PASS**: 18/18 object, 17/17 `.ivm`, EXE byte-identical |
+| `selfhost/app/bootstrap_smoke.ps1` - stage0 -> stage1 -> stage2 | **F2 PASS**: 18/18 object, 17/17 `.vym`, EXE byte-identical |
 | `selfhost/app/driver_smoke.ps1` - driver vs oracle | 17/17 object cua chinh compiler, `--llvm` 249/249, `-c` 249/249, link+run 249/249 |
 | `selfhost/codegen/cgdiff.ps1` - corpus codegen qua `cgdrive` | PASS 249/249 |
 
-Hai fixture `138_new_struct_noparen.ivy` (`p->y` chua khoi tao) va
-`226_structured_binding_mixed.ivy` (in gia tri khong xac dinh) **khong on
+Hai fixture `138_new_struct_noparen.vyn` (`p->y` chua khoi tao) va
+`226_structured_binding_mixed.vyn` (in gia tri khong xac dinh) **khong on
 dinh** ngay tren exe cua oracle (moi lan chay mot khac), nen `driver_smoke` chi
 so buoc link cho chung.
 

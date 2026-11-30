@@ -1,9 +1,9 @@
-# ivy::unique_ptr\<T\>
+# vyn::unique_ptr\<T\>
 
 Con trỏ thông minh sở hữu duy nhất (single-owner smart pointer) — RAII, move-only, an toàn bộ nhớ.
 
-```ivy
-import ivy.unique_ptr;
+```vyn
+import vyn.unique_ptr;
 ```
 
 ---
@@ -12,7 +12,7 @@ import ivy.unique_ptr;
 
 Khi cần **heap allocation** mà vẫn đảm bảo tự động free:
 
-```ivy
+```vyn
 // ❌ Raw pointer — unsafe, dễ leak/double-free
 unsafe {
     int32* p = alloc(sizeof(int32));
@@ -21,7 +21,7 @@ unsafe {
 }
 
 // ✅ unique_ptr — RAII, tự free khi ra scope
-ivy::unique_ptr<int32> p = ivy::make_unique<int32>(42);
+vyn::unique_ptr<int32> p = vyn::make_unique<int32>(42);
 // p ra scope → tự free, không cần gọi free()
 ```
 
@@ -29,25 +29,25 @@ ivy::unique_ptr<int32> p = ivy::make_unique<int32>(42);
 
 ### 2. Tạo unique_ptr
 
-```ivy
-import ivy.unique_ptr;
+```vyn
+import vyn.unique_ptr;
 
 // make_unique — cách tạo chính (an toàn)
-ivy::unique_ptr<int32> a = ivy::make_unique<int32>(42);
-ivy::unique_ptr<Point> b = ivy::make_unique<Point>(10, 20);
+vyn::unique_ptr<int32> a = vyn::make_unique<int32>(42);
+vyn::unique_ptr<Point> b = vyn::make_unique<Point>(10, 20);
 
 // Default — null unique_ptr (empty)
-ivy::unique_ptr<int32> c;  // Không sở hữu gì
+vyn::unique_ptr<int32> c;  // Không sở hữu gì
 ```
 
-> `ivy::make_unique<T>(args...)` allocate trên heap + construct `T` với `args`.
+> `vyn::make_unique<T>(args...)` allocate trên heap + construct `T` với `args`.
 
 ---
 
 ### 3. Truy cập giá trị
 
-```ivy
-ivy::unique_ptr<int32> p = ivy::make_unique<int32>(42);
+```vyn
+vyn::unique_ptr<int32> p = vyn::make_unique<int32>(42);
 
 // Deref — đọc giá trị bên trong
 int32 val = p.get();    // 42 (safe accessor)
@@ -58,7 +58,7 @@ unsafe {
 }
 
 // Member access cho struct/class
-ivy::unique_ptr<Point> pt = ivy::make_unique<Point>(3, 4);
+vyn::unique_ptr<Point> pt = vyn::make_unique<Point>(3, 4);
 int32 x = pt.get().x;  // 3
 ```
 
@@ -68,14 +68,14 @@ int32 x = pt.get().x;  // 3
 
 `unique_ptr` là **move-only** — chỉ có duy nhất một owner:
 
-```ivy
-ivy::unique_ptr<int32> a = ivy::make_unique<int32>(42);
+```vyn
+vyn::unique_ptr<int32> a = vyn::make_unique<int32>(42);
 
 // ❌ Copy bị cấm — chỉ có 1 owner
-// ivy::unique_ptr<int32> b = a; // Compile error!
+// vyn::unique_ptr<int32> b = a; // Compile error!
 
 // ✅ Move — transfer ownership
-ivy::unique_ptr<int32> b = move(a);
+vyn::unique_ptr<int32> b = move(a);
 // a giờ moved-out — truy cập a → compile error
 // b sở hữu giá trị 42
 ```
@@ -84,8 +84,8 @@ ivy::unique_ptr<int32> b = move(a);
 
 ### 5. Kiểm tra null
 
-```ivy
-ivy::unique_ptr<int32> p;  // Empty (null)
+```vyn
+vyn::unique_ptr<int32> p;  // Empty (null)
 
 if (p.hasValue) {
     io::println(p.get());
@@ -94,7 +94,7 @@ if (p.hasValue) {
 }
 
 // Sau khi gán
-p = ivy::make_unique<int32>(99);
+p = vyn::make_unique<int32>(99);
 // p.hasValue == true
 ```
 
@@ -114,9 +114,9 @@ p = ivy::make_unique<int32>(99);
 
 ### 7. RAII & scope
 
-```ivy
+```vyn
 void example() {
-    ivy::unique_ptr<FileHandle> f = ivy::make_unique<FileHandle>(openFile("data.txt"));
+    vyn::unique_ptr<FileHandle> f = vyn::make_unique<FileHandle>(openFile("data.txt"));
 
     if (error) {
         return; // ~unique_ptr() → ~FileHandle() → tự đóng file
@@ -134,9 +134,9 @@ Destructor `~unique_ptr()`:
 
 ### 8. Truyền vào hàm
 
-```ivy
+```vyn
 // Transfer ownership — nhận unique_ptr by value (move)
-void takeOwnership(ivy::unique_ptr<int32> p) {
+void takeOwnership(vyn::unique_ptr<int32> p) {
     io::println(p.get()); // 42
 } // p ra scope → free
 
@@ -145,7 +145,7 @@ void borrowValue(const int32& val) {
     io::println(val);
 }
 
-ivy::unique_ptr<int32> p = ivy::make_unique<int32>(42);
+vyn::unique_ptr<int32> p = vyn::make_unique<int32>(42);
 borrowValue(p.get());      // ✅ Borrow — p vẫn sống
 takeOwnership(move(p));    // ✅ Move — p moved-out
 ```
@@ -154,9 +154,9 @@ takeOwnership(move(p));    // ✅ Move — p moved-out
 
 ### 9. So sánh với các ngôn ngữ khác
 
-| Ivy | Rust | C++ | Swift |
+| Vyn | Rust | C++ | Swift |
 |-----|------|-----|-------|
-| `ivy::unique_ptr<T>` | `Box<T>` | `std::unique_ptr<T>` | — (ARC thay thế) |
-| `ivy::make_unique<T>(args)` | `Box::new(val)` | `std::make_unique<T>(args)` | — |
+| `vyn::unique_ptr<T>` | `Box<T>` | `std::unique_ptr<T>` | — (ARC thay thế) |
+| `vyn::make_unique<T>(args)` | `Box::new(val)` | `std::make_unique<T>(args)` | — |
 | Move-only | Move-only | Move-only | — |
 | `get()` | `*b` (deref) | `*p` / `p->` | — |

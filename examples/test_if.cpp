@@ -1,5 +1,5 @@
 // Test preprocessor #if / #elif constant-expression evaluation (P1.5).
-#pragma ivy cnumber
+#pragma vyn cnumber
 //
 // Covers:
 //   - #if with integer literal (true / false)
@@ -16,13 +16,13 @@
 //   - Undefined identifier → 0 (C++ rule)
 //   - true / false keywords in #if
 //
-// Note: Ivy's parser only accepts function definitions at top level (no
+// Note: Vyn's parser only accepts function definitions at top level (no
 // global variables yet), so the conditionally-compiled code is wrapped
 // in functions.
 //
 // Run:
-//   ivy -o examples\test_if.i examples\test_if.cpp
-//   ivy --llvm examples\test_if.cpp -o examples\test_if.ll
+//   vyn -o examples\test_if.i examples\test_if.cpp
+//   vyn --llvm examples\test_if.cpp -o examples\test_if.ll
 
 #define VERSION 3
 #define FEATURE_X 1

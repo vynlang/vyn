@@ -1,4 +1,4 @@
-# selfhost/interpdiff.ps1 — H5.4 differential harness for `ivy --run`.
+# selfhost/interpdiff.ps1 — H5.4 differential harness for `vyn --run`.
 #
 # Unlike difftest.ps1 this harness is built specifically for the interpreter:
 #   * oracle and selfhost run in SEPARATE processes, one process per fixture;
@@ -8,16 +8,16 @@
 #   * the process exit status is compared too (nonzero main return, exit(code),
 #     runtime diagnostics).
 #
-# Build: compiles every selfhost module and `selfhost/mir/interpdrive.ivy`
-# into a fresh TEMP directory. No .obj/.ivm is written into the repository.
+# Build: compiles every selfhost module and `selfhost/mir/interpdrive.vyn`
+# into a fresh TEMP directory. No .obj/.vym is written into the repository.
 #
 # Usage (from the repository root):
 #   powershell -NoProfile -File selfhost/interpdiff.ps1
 #   powershell -NoProfile -File selfhost/interpdiff.ps1 -Dir selfhost/corpus/interp
 #   powershell -NoProfile -File selfhost/interpdiff.ps1 -TempRoot C:\scratch\h54
-#   powershell -NoProfile -File selfhost/interpdiff.ps1 -DriverExe <path>\ivy_selfhost.exe
+#   powershell -NoProfile -File selfhost/interpdiff.ps1 -DriverExe <path>\vyn_selfhost.exe
 #
-# H9.2: -DriverExe runs the real CLI driver (`selfhost/app/main.ivy`) with
+# H9.2: -DriverExe runs the real CLI driver (`selfhost/app/main.vyn`) with
 # `--run <file>` per fixture instead of building interpdrive.
 #
 # -TempRoot is the PARENT directory for a per-run scratch directory; when it is
@@ -29,7 +29,7 @@
 param(
     [string]$Dir = "selfhost/corpus/interp",
     [string]$TempRoot = "",
-    # H9.2: run the real CLI driver (`selfhost/app/main.ivy`) per fixture with
+    # H9.2: run the real CLI driver (`selfhost/app/main.vyn`) per fixture with
     # `--run`; the modules and interpdrive are then NOT built.
     [string]$DriverExe = ""
 )
@@ -37,15 +37,15 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path $PSScriptRoot -Parent
-# H9.9: the C++ oracle no longer ships in the tree; set IVY_ORACLE to a
+# H9.9: the C++ oracle no longer ships in the tree; set VYN_ORACLE to a
 # compiler built from tag `0.5-baseline` to run this parity harness.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set IVY_ORACLE)"
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set VYN_ORACLE)"
     exit 1
 }
-if (-not (Test-Path -LiteralPath $ivy)) {
-    Write-Output "BUILD FAILED (oracle not found: $ivy)"
+if (-not (Test-Path -LiteralPath $vyn)) {
+    Write-Output "BUILD FAILED (oracle not found: $vyn)"
     exit 1
 }
 
@@ -156,12 +156,12 @@ if ($DriverExe -ne "") {
 
     foreach ($m in $modules) {
         $name = $m[1]
-        $src = Join-Path $repo (Join-Path $m[0] ($name + ".ivy"))
+        $src = Join-Path $repo (Join-Path $m[0] ($name + ".vyn"))
         $obj = Join-Path $runDir ($name + ".obj")
         $bOut = Join-Path $runDir ("build_" + $name + ".out")
         $bErr = Join-Path $runDir ("build_" + $name + ".err")
         $bArgs = @($src) + $inc + @("-c", "-o", $obj)
-        $code = Invoke-Separate $ivy $bArgs "" $bOut $bErr
+        $code = Invoke-Separate $vyn $bArgs "" $bOut $bErr
         if ($code -ne 0) {
             Write-Output ("BUILD FAILED (" + $name + ", exit " + $code + ")")
             if (Test-Path -LiteralPath $bErr) { Write-Output ([System.IO.File]::ReadAllText($bErr)) }
@@ -172,8 +172,8 @@ if ($DriverExe -ne "") {
     $port = Join-Path $runDir "interpdrive.exe"
     $dOut = Join-Path $runDir "build_interpdrive.out"
     $dErr = Join-Path $runDir "build_interpdrive.err"
-    $dArgs = @((Join-Path $repo "selfhost\mir\interpdrive.ivy")) + $inc + @("-o", $port)
-    $dCode = Invoke-Separate $ivy $dArgs "" $dOut $dErr
+    $dArgs = @((Join-Path $repo "selfhost\mir\interpdrive.vyn")) + $inc + @("-o", $port)
+    $dCode = Invoke-Separate $vyn $dArgs "" $dOut $dErr
     if ($dCode -ne 0) {
         Write-Output ("BUILD FAILED (interpdrive, exit " + $dCode + ")")
         if (Test-Path -LiteralPath $dErr) { Write-Output ([System.IO.File]::ReadAllText($dErr)) }
@@ -190,7 +190,7 @@ if (-not (Test-Path -LiteralPath $dirAbs)) {
     Write-Output ("no corpus directory: " + $dirAbs)
     exit 1
 }
-$files = @(Get-ChildItem -LiteralPath $dirAbs -Filter *.ivy -File | Sort-Object Name)
+$files = @(Get-ChildItem -LiteralPath $dirAbs -Filter *.vyn -File | Sort-Object Name)
 if ($files.Count -eq 0) {
     Write-Output ("no corpus files in " + $Dir)
     exit 1
@@ -222,7 +222,7 @@ foreach ($f in $files) {
     $driverIn = Join-Path $runDir ($safe + ".driver.in")
 
     $oArgs = @("--run", $arg)
-    $oracleCode = Invoke-Separate $ivy $oArgs "" $oracleOut $oracleErr
+    $oracleCode = Invoke-Separate $vyn $oArgs "" $oracleOut $oracleErr
 
     if ($DriverExe -ne "") {
         $drvArgs = @("--run", $arg)

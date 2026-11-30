@@ -1,5 +1,5 @@
 // Test: lambda expression — parsing only
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 extern "C" int printf(const char* fmt, ...);
 

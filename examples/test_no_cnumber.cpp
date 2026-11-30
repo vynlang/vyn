@@ -1,10 +1,10 @@
-// Test that WITHOUT #pragma ivy cnumber, C-style types are rejected.
+// Test that WITHOUT #pragma vyn cnumber, C-style types are rejected.
 //
 // This file should FAIL to compile with errors like:
-//   "C-style type 'int' requires #pragma ivy cnumber"
+//   "C-style type 'int' requires #pragma vyn cnumber"
 //
 // Run:
-//   ivy --llvm examples\test_no_cnumber.cpp -o examples\test_no_cnumber.ll
+//   vyn --llvm examples\test_no_cnumber.cpp -o examples\test_no_cnumber.ll
 //   (expect exit code 1)
 
 int bad_int() { return 42; }

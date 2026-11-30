@@ -52,7 +52,7 @@ are exactly the ones in `h46r1\classification.txt`.
 ## 6. The fixture corpus (140 files)
 
 The corpus was built in phase 1 out of the oracle's move semantics.  Every
-file is run through the oracle (`ivy --hir`) and through the port
+file is run through the oracle (`vyn --hir`) and through the port
 (`hirdrive`), and the two byte streams are compared.
 
 ### 6.1 The classes
@@ -68,146 +68,146 @@ file is run through the oracle (`ivy --hir`) and through the port
 
 | # | fixture | class | rule it covers |
 |---|---|---|---|
-| 1 | `e01_user_defined_move.ivy` | HIR | a user-defined `move` function does **not** shadow the builtin: the builtin still marks the operand (the use-after-move is reported) |
-| 2 | `e02_index_lhs_bypass.ivy` | HIR | the assignment-LHS bypass covers the identifiers of the index expression (`a[i] = 1`) |
-| 3 | `e03_deref_lhs_bypass.ivy` | OUT | the assignment-LHS bypass covers a `*p` left-hand side (a raw pointer needs `unsafe`) |
-| 4 | `e04_member_lhs_bypass.ivy` | HIR | the assignment-LHS bypass covers the base of a member left-hand side (`s.v = 1`) |
-| 5 | `e05_move_in_for_init.ivy` | HIR | `move(<literal>)` in a for-init is **not** the builtin (the operand is not an identifier) - the callee is resolved normally |
-| 6 | `e06_move_in_switch_case.ivy` | CTRL | a `move(x)` inside a switch case body marks the outer variable |
-| 7 | `e07_lambda_body_use.ivy` | OUT | a lambda body is a separate scope (the port's parser has no lambda support at all) |
-| 8 | `e08_user_move_non_ident.ivy` | CTRL | a user-defined `move` called with a literal goes to the user's function (the builtin needs an identifier operand) |
-| 9 | `e09_move_struct_with_dtor.ivy` | HIR | `move()` of a struct that has a destructor + the use-after-move on the field read (needs the struct constructor - not in the port) |
-| 10 | `e10_sibling_scopes_same_name.ivy` | CTRL | two sibling blocks declare the same name: the second binding starts `Initialized` |
-| 11 | `e11_move_in_while_body.ivy` | CTRL | a `move(x)` in a while body + a re-assignment in the same body |
-| 12 | `e12_move_then_use_in_condition.ivy` | HIR | the use-after-move in a `while` condition |
-| 13 | `e13_move_of_param_in_method.ivy` | HIR | a method parameter is moved and then read |
-| 14 | `e14_move_in_constexpr_call.ivy` | HIR | the argument of a `constexpr` call is checked |
-| 15 | `e15_move_of_array_var.ivy` | CTRL | `move()` of an array variable (the operand is an identifier - the builtin fires) |
-| 16 | `e16_move_lhs_reinit_then_move.ivy` | CTRL | a plain `=` re-initialises the variable, so the second `move()` is **not** "already moved-out" |
-| 17 | `e17_move_in_nested_block_shadow.ivy` | CTRL | the inner block's `move` does not touch the outer binding |
-| 18 | `e18_move_of_const_param.ivy` | HIR | a `const` parameter can be moved (the oracle has no const check in the move branch) |
-| 19 | `e19_move_call_result_move.ivy` | HIR | `move(g(x))` - the operand is a call, not an identifier - is **not** the builtin |
-| 20 | `e20_move_in_unsafe_then_use.ivy` | HIR | the `unsafe` block does **not** bypass the check (the spec would; the oracle does not) |
-| 21 | `f01_move_enum_const.ivy` | HIR | `move(Red)` - an unscoped enum constant folds to an integer literal, so the operand is not an identifier - the builtin does **not** fire |
-| 22 | `f02_move_function_name.ivy` | HIR | `move(g)` - a function name used as a value: "function 'g' cannot be used as a value" |
-| 23 | `f03_move_param_shadow_body.ivy` | HIR | a parameter shadowed by a body local: the two bindings have separate move states |
-| 24 | `f04_move_this_read.ivy` | CTRL | `this.v` - the receiver is not a variable use that is checked |
-| 25 | `f05_move_in_nested_template.ivy` | HIR | a template parameter is moved and then read |
-| 26 | `f06_move_in_if_branch.ivy` | HIR | the `move` in the if-branch is visible after the `if` |
-| 27 | `f07_move_in_else_branch.ivy` | HIR | the `move` in the else-branch is visible after the `if` |
-| 28 | `f08_move_of_var_in_unsafe_only.ivy` | HIR | the `unsafe` block does **not** bypass the check |
-| 29 | `f09_move_assign_lhs_in_unsafe.ivy` | CTRL | a re-assignment inside `unsafe` re-initialises the variable |
-| 30 | `f10_move_struct_ctor_then_use.ivy` | OUT | the struct constructor (`S s(1);`) is not supported by the port |
-| 31 | `m01_move_local_read.ivy` | HIR | the basic use-after-move (`move(x); int32 y = x;`) |
-| 32 | `m02_move_twice.ivy` | HIR | the second `move(x)`: the operand's use-after-move **and** "'x' is already moved-out", in that order |
-| 33 | `m03_move_reassign_then_read.ivy` | CTRL | a plain `=` re-initialises the variable, so the read is clean |
-| 34 | `m04_move_compound_assign.ivy` | HIR | a compound assignment bypasses the check but does **not** re-initialise |
-| 35 | `m05_move_param.ivy` | HIR | a parameter is moved and then read |
-| 36 | `m06_move_const.ivy` | HIR | a `const` local can be moved |
-| 37 | `m07_move_for_var.ivy` | HIR | the for-loop variable is moved in the body and read there |
-| 38 | `m08_move_nested_block.ivy` | HIR | the `move` in a nested block is visible in that block |
-| 39 | `m09_move_shadow_inner.ivy` | HIR | the inner shadowing binding has its own state (the outer one is untouched) |
-| 40 | `m10_move_before_decl.ivy` | HIR | `move(x)` before the declaration: `x` is not a variable yet - the operand is still an `IdentRef` |
-| 41 | `m100_move_qualified_ivy_move.ivy` | HIR | `ivy::move(x)` is a qualified name, not the bare `move` - the builtin does **not** fire |
-| 42 | `m101_move_after_nested_move_ok.ivy` | CTRL | the assignment re-initialises the variable after the nested `move` |
-| 43 | `m102_move_unsafe_bypass_spec.ivy` | CTRL | the spec's `unsafe` bypass - the oracle does **not** implement it |
-| 44 | `m11_move_zero_args.ivy` | HIR | `move()` with no argument is **not** the builtin |
-| 45 | `m12_move_two_args.ivy` | HIR | `move(x, y)` is **not** the builtin |
-| 46 | `m13_move_no_call.ivy` | HIR | `move` used as a value: "undeclared identifier 'move'" |
-| 47 | `m14_move_qualified.ivy` | HIR | `ivy::move(x)` is **not** the builtin |
-| 48 | `m15_move_literal.ivy` | HIR | `move(42)` is **not** the builtin |
-| 49 | `m16_move_call_result.ivy` | HIR | `move(g())` is **not** the builtin |
-| 50 | `m17_move_field.ivy` | HIR | `move(s.v)` is **not** the builtin (a member expression) |
-| 51 | `m18_move_index.ivy` | HIR | `move(a[0])` is **not** the builtin |
-| 52 | `m19_move_binary.ivy` | HIR | `move(x + 1)` is **not** the builtin |
-| 53 | `m20_move_global.ivy` | OUT | a global variable - the port's parser has no global variables |
-| 54 | `m21_move_after_block.ivy` | HIR | the `move` in a nested block is visible after the block |
-| 55 | `m22_move_sibling_block.ivy` | HIR | the `move` in a block is visible in the next sibling block |
-| 56 | `m23_move_read_expr.ivy` | HIR | the use-after-move inside a binary expression |
-| 57 | `m24_move_assign_lhs.ivy` | CTRL | the assignment left-hand side is bypassed (no use-after-move) |
-| 58 | `m25_move_addr_of.ivy` | HIR | the use-after-move inside the address-of expression (`&x`) |
-| 59 | `m26_move_call_arg.ivy` | HIR | a moved-out variable used as a call argument |
-| 60 | `m27_move_return.ivy` | HIR | `return x;` after the move |
-| 61 | `m28_move_sizeof_type.ivy` | CTRL | `sizeof(int32)` is unaffected by the move state |
-| 62 | `m29_move_in_while.ivy` | CTRL | a `move(x)` in a while body + a re-assignment |
-| 63 | `m30_move_in_switch.ivy` | HIR | a `move(x)` in a switch case + a read after the switch |
-| 64 | `m31_move_struct_value.ivy` | HIR | `move(s)` of a struct value + the field read |
-| 65 | `m32_move_template.ivy` | HIR | a template function parameter is moved and then read |
-| 66 | `m33_move_lifetime_param.ivy` | CTRL | a lifetime parameter is moved |
-| 67 | `m34_move_constexpr.ivy` | CTRL | a `constexpr` function body that moves a local |
-| 68 | `m35_move_struct_ctor.ivy` | HIR | the struct constructor (`S s(1);`) is not supported by the port |
-| 69 | `m36_move_in_unsafe.ivy` | HIR | the `unsafe` block does **not** bypass the check |
-| 70 | `m37_move_lambda_capture.ivy` | MIR | a lambda capture: the diagnostic is MIR-stage, and the port's parser has no lambdas |
-| 71 | `m38_move_this.ivy` | HIR | `move(this)` is **not** the builtin (`this` is not an `IdentRef`) |
-| 72 | `m39_move_in_for_body_after_loop.ivy` | HIR | the `move` in the for body is visible after the loop |
-| 73 | `m40_move_ternary.ivy` | HIR | the use-after-move in a ternary condition |
-| 74 | `m41_move_nested_move.ivy` | HIR | `move(move(x))` - the outer operand is a call - is **not** the builtin |
-| 75 | `m42_move_assign_from_move.ivy` | HIR | `int32 y = move(x);` + a read of `x` |
-| 76 | `m43_move_redeclare_same_scope.ivy` | OUT | a re-declaration in the same scope: "redefinition of variable 'x'" |
-| 77 | `m44_move_ref_param.ivy` | HIR | a reference parameter is moved and then read |
-| 78 | `m45_move_multi_decl.ivy` | OUT | a multi-declarator statement (`int32 x = 1, y = 2;`) - not supported by the port |
-| 79 | `m46_move_switch_case_block.ivy` | CTRL | a `move(x)` inside a case's own block |
-| 80 | `m47_move_ok_baseline.ivy` | CTRL | the clean baseline (`int32 y = move(x);`) - the dump shows `call 'move' : int32_t` |
-| 81 | `m48_move_dump_only.ivy` | CTRL | the dump-only case (`move(x); x = 2;`) |
-| 82 | `m49_move_in_unsafe_then_read.ivy` | HIR | the `unsafe` block does **not** bypass the check |
-| 83 | `m50_move_method_this_field.ivy` | HIR | `move(this)` in a method |
-| 84 | `m51_move_mir_only_ret_ref.ivy` | MIR | returning a reference to a local - a **MIR-stage** diagnostic |
-| 85 | `m52_move_mir_only_borrow.ivy` | CTRL | a reference bound to a borrowed value - MIR only |
-| 86 | `m53_move_in_do_while.ivy` | CTRL | a `move(x)` in a do-while body + a re-assignment |
-| 87 | `m54_move_initializer.ivy` | HIR | `int32 x = move(1);` is **not** the builtin |
-| 88 | `m55_move_conditional_arg.ivy` | HIR | `move(<conditional>)` is **not** the builtin |
-| 89 | `m56_move_in_exprstmt.ivy` | CTRL | an expression statement |
-| 90 | `m57_move_param_reassign.ivy` | CTRL | a parameter is re-assigned after the move - the re-assignment re-initialises it |
-| 91 | `m58_move_scope_after_loop.ivy` | CTRL | the for-loop scope ends with the loop |
-| 92 | `m59_move_struct_ptr.ivy` | CTRL | a struct value is moved + a field write |
-| 93 | `m60_move_array_elem_write.ivy` | HIR | `a[0] = 1; move(a[0]);` - the operand is not an identifier - the builtin does **not** fire |
-| 94 | `m61_move_lambda_capture_ok.ivy` | OUT | a lambda capture - the port's parser has no lambdas |
-| 95 | `m62_move_template_move_ok.ivy` | CTRL | a template that does not move anything |
-| 96 | `m63_move_lifetime_ok.ivy` | CTRL | a lifetime parameter that is not moved |
-| 97 | `m64_move_multidecl_only.ivy` | OUT | a multi-declarator statement - not supported by the port |
-| 98 | `m65_move_this_in_method.ivy` | HIR | `move(this)` in a method + a `return` |
-| 99 | `m66_move_in_unsafe_only.ivy` | CTRL | the `unsafe` block alone |
-| 100 | `m67_move_nested_block_only.ivy` | CTRL | the nested block alone |
-| 101 | `m68_move_exprstmt_only.ivy` | CTRL | the expression statement alone |
-| 102 | `m69_move_in_callarg_position.ivy` | HIR | `g(move(x))` - the `move` as a call argument |
-| 103 | `m70_move_assign_chain.ivy` | HIR | `y = x;` with `x` moved out: the right-hand side **is** checked |
-| 104 | `m71_move_ternary_assign.ivy` | HIR | the use-after-move in the right-hand side of an assignment |
-| 105 | `m72_move_in_if_cond.ivy` | HIR | the use-after-move in an `if` condition |
-| 106 | `m73_move_while_cond.ivy` | HIR | the use-after-move in a `while` condition |
-| 107 | `m74_move_in_switch_cond.ivy` | HIR | the use-after-move in a `switch` condition |
-| 108 | `m75_move_in_for_cond.ivy` | HIR | the use-after-move in a `for` condition |
-| 109 | `m76_move_prefix_inc.ivy` | HIR | `x++` after the move |
-| 110 | `m77_move_postfix_dec.ivy` | HIR | `x--` after the move |
-| 111 | `m78_move_deref.ivy` | HIR | `*p` where `p` points to a moved-out `x` |
-| 112 | `m79_move_struct_field_write.ivy` | HIR | `s.v = 1;` after `move(s)` - the member base is bypassed |
-| 113 | `m80_move_array_write.ivy` | CTRL | `a[0] = 1;` alone |
-| 114 | `m81_move_assign_from_moved_in_rhs.ivy` | HIR | the right-hand side of an assignment is always checked |
-| 115 | `m82_move_move_of_param_reexpr.ivy` | CTRL | a parameter is moved, re-assigned and read |
-| 116 | `m83_move_lambda_no_return.ivy` | MIR | a lambda without a `return` - MIR-stage + no lambdas in the port |
-| 117 | `m84_move_lambda_explicit_ret.ivy` | MIR | a lambda with an explicit `return` - MIR-stage + no lambdas in the port |
-| 118 | `m85_move_in_method.ivy` | OUT | a method that does not move anything |
-| 119 | `m86_move_local_in_method.ivy` | HIR | a method-local is moved and then read |
-| 120 | `m87_move_outer_scope_from_inner.ivy` | CTRL | the inner shadowing binding is moved; the outer one is not |
-| 121 | `m88_move_before_decl_outer.ivy` | HIR | `move(x)` before the declaration in an outer scope |
-| 122 | `m89_move_for_var_after_loop.ivy` | HIR | the for-loop variable is out of scope after the loop |
-| 123 | `m90_move_in_constexpr_body.ivy` | CTRL | a `constexpr` body that moves a local |
-| 124 | `m91_move_call_builtin.ivy` | OUT | a builtin call (`printf`) after a move |
-| 125 | `m92_move_assign_to_const.ivy` | OUT | an assignment to a `const` variable |
-| 126 | `m93_move_after_reassign_then_move.ivy` | CTRL | move -> `=` -> move again: no "already moved-out" |
-| 127 | `m94_move_ref_param_assign.ivy` | CTRL | a reference parameter is re-assigned after the move |
-| 128 | `m95_move_in_nested_fn_call.ivy` | HIR | a moved-out variable used as a call argument |
-| 129 | `m96_move_struct_ctor_param.ivy` | OUT | the struct constructor (`S s(1);`) is not supported by the port |
-| 130 | `m97_move_global_var_parse.ivy` | OUT | a global variable - the port's parser has no global variables |
-| 131 | `m98_move_method_this.ivy` | HIR | `move(this)` in a method |
-| 132 | `m99_move_this_field_read.ivy` | HIR | `move(this); return this.v;` |
-| 133 | `q01_qualified_global_move.ivy` | OUT | `::move(x)` - the global qualifier; the port has no namespace support |
-| 134 | `q02_local_named_move.ivy` | HIR | a local variable named `move`: the builtin still wins |
-| 135 | `q04_nested_call_in_lhs.ivy` | CTRL | the assignment-LHS bypass **leaks into a nested call** (`a[f(x)] = 1;`) |
-| 136 | `q05_move_param_then_read.ivy` | HIR | a parameter is moved and then read |
-| 137 | `q06_template_named_move.ivy` | CTRL | a template named `move` called with a literal: the template is used |
-| 138 | `q07_move_in_lhs_of_ternary.ivy` | HIR | `y = x > 0 ? 1 : 2;` with `x` moved out |
-| 139 | `q08_move_reinit_by_compound.ivy` | HIR | a compound assignment does **not** re-initialise |
-| 140 | `q09_move_again_after_reinit.ivy` | HIR | move -> `=` -> move again: no "already moved-out" |
+| 1 | `e01_user_defined_move.vyn` | HIR | a user-defined `move` function does **not** shadow the builtin: the builtin still marks the operand (the use-after-move is reported) |
+| 2 | `e02_index_lhs_bypass.vyn` | HIR | the assignment-LHS bypass covers the identifiers of the index expression (`a[i] = 1`) |
+| 3 | `e03_deref_lhs_bypass.vyn` | OUT | the assignment-LHS bypass covers a `*p` left-hand side (a raw pointer needs `unsafe`) |
+| 4 | `e04_member_lhs_bypass.vyn` | HIR | the assignment-LHS bypass covers the base of a member left-hand side (`s.v = 1`) |
+| 5 | `e05_move_in_for_init.vyn` | HIR | `move(<literal>)` in a for-init is **not** the builtin (the operand is not an identifier) - the callee is resolved normally |
+| 6 | `e06_move_in_switch_case.vyn` | CTRL | a `move(x)` inside a switch case body marks the outer variable |
+| 7 | `e07_lambda_body_use.vyn` | OUT | a lambda body is a separate scope (the port's parser has no lambda support at all) |
+| 8 | `e08_user_move_non_ident.vyn` | CTRL | a user-defined `move` called with a literal goes to the user's function (the builtin needs an identifier operand) |
+| 9 | `e09_move_struct_with_dtor.vyn` | HIR | `move()` of a struct that has a destructor + the use-after-move on the field read (needs the struct constructor - not in the port) |
+| 10 | `e10_sibling_scopes_same_name.vyn` | CTRL | two sibling blocks declare the same name: the second binding starts `Initialized` |
+| 11 | `e11_move_in_while_body.vyn` | CTRL | a `move(x)` in a while body + a re-assignment in the same body |
+| 12 | `e12_move_then_use_in_condition.vyn` | HIR | the use-after-move in a `while` condition |
+| 13 | `e13_move_of_param_in_method.vyn` | HIR | a method parameter is moved and then read |
+| 14 | `e14_move_in_constexpr_call.vyn` | HIR | the argument of a `constexpr` call is checked |
+| 15 | `e15_move_of_array_var.vyn` | CTRL | `move()` of an array variable (the operand is an identifier - the builtin fires) |
+| 16 | `e16_move_lhs_reinit_then_move.vyn` | CTRL | a plain `=` re-initialises the variable, so the second `move()` is **not** "already moved-out" |
+| 17 | `e17_move_in_nested_block_shadow.vyn` | CTRL | the inner block's `move` does not touch the outer binding |
+| 18 | `e18_move_of_const_param.vyn` | HIR | a `const` parameter can be moved (the oracle has no const check in the move branch) |
+| 19 | `e19_move_call_result_move.vyn` | HIR | `move(g(x))` - the operand is a call, not an identifier - is **not** the builtin |
+| 20 | `e20_move_in_unsafe_then_use.vyn` | HIR | the `unsafe` block does **not** bypass the check (the spec would; the oracle does not) |
+| 21 | `f01_move_enum_const.vyn` | HIR | `move(Red)` - an unscoped enum constant folds to an integer literal, so the operand is not an identifier - the builtin does **not** fire |
+| 22 | `f02_move_function_name.vyn` | HIR | `move(g)` - a function name used as a value: "function 'g' cannot be used as a value" |
+| 23 | `f03_move_param_shadow_body.vyn` | HIR | a parameter shadowed by a body local: the two bindings have separate move states |
+| 24 | `f04_move_this_read.vyn` | CTRL | `this.v` - the receiver is not a variable use that is checked |
+| 25 | `f05_move_in_nested_template.vyn` | HIR | a template parameter is moved and then read |
+| 26 | `f06_move_in_if_branch.vyn` | HIR | the `move` in the if-branch is visible after the `if` |
+| 27 | `f07_move_in_else_branch.vyn` | HIR | the `move` in the else-branch is visible after the `if` |
+| 28 | `f08_move_of_var_in_unsafe_only.vyn` | HIR | the `unsafe` block does **not** bypass the check |
+| 29 | `f09_move_assign_lhs_in_unsafe.vyn` | CTRL | a re-assignment inside `unsafe` re-initialises the variable |
+| 30 | `f10_move_struct_ctor_then_use.vyn` | OUT | the struct constructor (`S s(1);`) is not supported by the port |
+| 31 | `m01_move_local_read.vyn` | HIR | the basic use-after-move (`move(x); int32 y = x;`) |
+| 32 | `m02_move_twice.vyn` | HIR | the second `move(x)`: the operand's use-after-move **and** "'x' is already moved-out", in that order |
+| 33 | `m03_move_reassign_then_read.vyn` | CTRL | a plain `=` re-initialises the variable, so the read is clean |
+| 34 | `m04_move_compound_assign.vyn` | HIR | a compound assignment bypasses the check but does **not** re-initialise |
+| 35 | `m05_move_param.vyn` | HIR | a parameter is moved and then read |
+| 36 | `m06_move_const.vyn` | HIR | a `const` local can be moved |
+| 37 | `m07_move_for_var.vyn` | HIR | the for-loop variable is moved in the body and read there |
+| 38 | `m08_move_nested_block.vyn` | HIR | the `move` in a nested block is visible in that block |
+| 39 | `m09_move_shadow_inner.vyn` | HIR | the inner shadowing binding has its own state (the outer one is untouched) |
+| 40 | `m10_move_before_decl.vyn` | HIR | `move(x)` before the declaration: `x` is not a variable yet - the operand is still an `IdentRef` |
+| 41 | `m100_move_qualified_vyn_move.vyn` | HIR | `vyn::move(x)` is a qualified name, not the bare `move` - the builtin does **not** fire |
+| 42 | `m101_move_after_nested_move_ok.vyn` | CTRL | the assignment re-initialises the variable after the nested `move` |
+| 43 | `m102_move_unsafe_bypass_spec.vyn` | CTRL | the spec's `unsafe` bypass - the oracle does **not** implement it |
+| 44 | `m11_move_zero_args.vyn` | HIR | `move()` with no argument is **not** the builtin |
+| 45 | `m12_move_two_args.vyn` | HIR | `move(x, y)` is **not** the builtin |
+| 46 | `m13_move_no_call.vyn` | HIR | `move` used as a value: "undeclared identifier 'move'" |
+| 47 | `m14_move_qualified.vyn` | HIR | `vyn::move(x)` is **not** the builtin |
+| 48 | `m15_move_literal.vyn` | HIR | `move(42)` is **not** the builtin |
+| 49 | `m16_move_call_result.vyn` | HIR | `move(g())` is **not** the builtin |
+| 50 | `m17_move_field.vyn` | HIR | `move(s.v)` is **not** the builtin (a member expression) |
+| 51 | `m18_move_index.vyn` | HIR | `move(a[0])` is **not** the builtin |
+| 52 | `m19_move_binary.vyn` | HIR | `move(x + 1)` is **not** the builtin |
+| 53 | `m20_move_global.vyn` | OUT | a global variable - the port's parser has no global variables |
+| 54 | `m21_move_after_block.vyn` | HIR | the `move` in a nested block is visible after the block |
+| 55 | `m22_move_sibling_block.vyn` | HIR | the `move` in a block is visible in the next sibling block |
+| 56 | `m23_move_read_expr.vyn` | HIR | the use-after-move inside a binary expression |
+| 57 | `m24_move_assign_lhs.vyn` | CTRL | the assignment left-hand side is bypassed (no use-after-move) |
+| 58 | `m25_move_addr_of.vyn` | HIR | the use-after-move inside the address-of expression (`&x`) |
+| 59 | `m26_move_call_arg.vyn` | HIR | a moved-out variable used as a call argument |
+| 60 | `m27_move_return.vyn` | HIR | `return x;` after the move |
+| 61 | `m28_move_sizeof_type.vyn` | CTRL | `sizeof(int32)` is unaffected by the move state |
+| 62 | `m29_move_in_while.vyn` | CTRL | a `move(x)` in a while body + a re-assignment |
+| 63 | `m30_move_in_switch.vyn` | HIR | a `move(x)` in a switch case + a read after the switch |
+| 64 | `m31_move_struct_value.vyn` | HIR | `move(s)` of a struct value + the field read |
+| 65 | `m32_move_template.vyn` | HIR | a template function parameter is moved and then read |
+| 66 | `m33_move_lifetime_param.vyn` | CTRL | a lifetime parameter is moved |
+| 67 | `m34_move_constexpr.vyn` | CTRL | a `constexpr` function body that moves a local |
+| 68 | `m35_move_struct_ctor.vyn` | HIR | the struct constructor (`S s(1);`) is not supported by the port |
+| 69 | `m36_move_in_unsafe.vyn` | HIR | the `unsafe` block does **not** bypass the check |
+| 70 | `m37_move_lambda_capture.vyn` | MIR | a lambda capture: the diagnostic is MIR-stage, and the port's parser has no lambdas |
+| 71 | `m38_move_this.vyn` | HIR | `move(this)` is **not** the builtin (`this` is not an `IdentRef`) |
+| 72 | `m39_move_in_for_body_after_loop.vyn` | HIR | the `move` in the for body is visible after the loop |
+| 73 | `m40_move_ternary.vyn` | HIR | the use-after-move in a ternary condition |
+| 74 | `m41_move_nested_move.vyn` | HIR | `move(move(x))` - the outer operand is a call - is **not** the builtin |
+| 75 | `m42_move_assign_from_move.vyn` | HIR | `int32 y = move(x);` + a read of `x` |
+| 76 | `m43_move_redeclare_same_scope.vyn` | OUT | a re-declaration in the same scope: "redefinition of variable 'x'" |
+| 77 | `m44_move_ref_param.vyn` | HIR | a reference parameter is moved and then read |
+| 78 | `m45_move_multi_decl.vyn` | OUT | a multi-declarator statement (`int32 x = 1, y = 2;`) - not supported by the port |
+| 79 | `m46_move_switch_case_block.vyn` | CTRL | a `move(x)` inside a case's own block |
+| 80 | `m47_move_ok_baseline.vyn` | CTRL | the clean baseline (`int32 y = move(x);`) - the dump shows `call 'move' : int32_t` |
+| 81 | `m48_move_dump_only.vyn` | CTRL | the dump-only case (`move(x); x = 2;`) |
+| 82 | `m49_move_in_unsafe_then_read.vyn` | HIR | the `unsafe` block does **not** bypass the check |
+| 83 | `m50_move_method_this_field.vyn` | HIR | `move(this)` in a method |
+| 84 | `m51_move_mir_only_ret_ref.vyn` | MIR | returning a reference to a local - a **MIR-stage** diagnostic |
+| 85 | `m52_move_mir_only_borrow.vyn` | CTRL | a reference bound to a borrowed value - MIR only |
+| 86 | `m53_move_in_do_while.vyn` | CTRL | a `move(x)` in a do-while body + a re-assignment |
+| 87 | `m54_move_initializer.vyn` | HIR | `int32 x = move(1);` is **not** the builtin |
+| 88 | `m55_move_conditional_arg.vyn` | HIR | `move(<conditional>)` is **not** the builtin |
+| 89 | `m56_move_in_exprstmt.vyn` | CTRL | an expression statement |
+| 90 | `m57_move_param_reassign.vyn` | CTRL | a parameter is re-assigned after the move - the re-assignment re-initialises it |
+| 91 | `m58_move_scope_after_loop.vyn` | CTRL | the for-loop scope ends with the loop |
+| 92 | `m59_move_struct_ptr.vyn` | CTRL | a struct value is moved + a field write |
+| 93 | `m60_move_array_elem_write.vyn` | HIR | `a[0] = 1; move(a[0]);` - the operand is not an identifier - the builtin does **not** fire |
+| 94 | `m61_move_lambda_capture_ok.vyn` | OUT | a lambda capture - the port's parser has no lambdas |
+| 95 | `m62_move_template_move_ok.vyn` | CTRL | a template that does not move anything |
+| 96 | `m63_move_lifetime_ok.vyn` | CTRL | a lifetime parameter that is not moved |
+| 97 | `m64_move_multidecl_only.vyn` | OUT | a multi-declarator statement - not supported by the port |
+| 98 | `m65_move_this_in_method.vyn` | HIR | `move(this)` in a method + a `return` |
+| 99 | `m66_move_in_unsafe_only.vyn` | CTRL | the `unsafe` block alone |
+| 100 | `m67_move_nested_block_only.vyn` | CTRL | the nested block alone |
+| 101 | `m68_move_exprstmt_only.vyn` | CTRL | the expression statement alone |
+| 102 | `m69_move_in_callarg_position.vyn` | HIR | `g(move(x))` - the `move` as a call argument |
+| 103 | `m70_move_assign_chain.vyn` | HIR | `y = x;` with `x` moved out: the right-hand side **is** checked |
+| 104 | `m71_move_ternary_assign.vyn` | HIR | the use-after-move in the right-hand side of an assignment |
+| 105 | `m72_move_in_if_cond.vyn` | HIR | the use-after-move in an `if` condition |
+| 106 | `m73_move_while_cond.vyn` | HIR | the use-after-move in a `while` condition |
+| 107 | `m74_move_in_switch_cond.vyn` | HIR | the use-after-move in a `switch` condition |
+| 108 | `m75_move_in_for_cond.vyn` | HIR | the use-after-move in a `for` condition |
+| 109 | `m76_move_prefix_inc.vyn` | HIR | `x++` after the move |
+| 110 | `m77_move_postfix_dec.vyn` | HIR | `x--` after the move |
+| 111 | `m78_move_deref.vyn` | HIR | `*p` where `p` points to a moved-out `x` |
+| 112 | `m79_move_struct_field_write.vyn` | HIR | `s.v = 1;` after `move(s)` - the member base is bypassed |
+| 113 | `m80_move_array_write.vyn` | CTRL | `a[0] = 1;` alone |
+| 114 | `m81_move_assign_from_moved_in_rhs.vyn` | HIR | the right-hand side of an assignment is always checked |
+| 115 | `m82_move_move_of_param_reexpr.vyn` | CTRL | a parameter is moved, re-assigned and read |
+| 116 | `m83_move_lambda_no_return.vyn` | MIR | a lambda without a `return` - MIR-stage + no lambdas in the port |
+| 117 | `m84_move_lambda_explicit_ret.vyn` | MIR | a lambda with an explicit `return` - MIR-stage + no lambdas in the port |
+| 118 | `m85_move_in_method.vyn` | OUT | a method that does not move anything |
+| 119 | `m86_move_local_in_method.vyn` | HIR | a method-local is moved and then read |
+| 120 | `m87_move_outer_scope_from_inner.vyn` | CTRL | the inner shadowing binding is moved; the outer one is not |
+| 121 | `m88_move_before_decl_outer.vyn` | HIR | `move(x)` before the declaration in an outer scope |
+| 122 | `m89_move_for_var_after_loop.vyn` | HIR | the for-loop variable is out of scope after the loop |
+| 123 | `m90_move_in_constexpr_body.vyn` | CTRL | a `constexpr` body that moves a local |
+| 124 | `m91_move_call_builtin.vyn` | OUT | a builtin call (`printf`) after a move |
+| 125 | `m92_move_assign_to_const.vyn` | OUT | an assignment to a `const` variable |
+| 126 | `m93_move_after_reassign_then_move.vyn` | CTRL | move -> `=` -> move again: no "already moved-out" |
+| 127 | `m94_move_ref_param_assign.vyn` | CTRL | a reference parameter is re-assigned after the move |
+| 128 | `m95_move_in_nested_fn_call.vyn` | HIR | a moved-out variable used as a call argument |
+| 129 | `m96_move_struct_ctor_param.vyn` | OUT | the struct constructor (`S s(1);`) is not supported by the port |
+| 130 | `m97_move_global_var_parse.vyn` | OUT | a global variable - the port's parser has no global variables |
+| 131 | `m98_move_method_this.vyn` | HIR | `move(this)` in a method |
+| 132 | `m99_move_this_field_read.vyn` | HIR | `move(this); return this.v;` |
+| 133 | `q01_qualified_global_move.vyn` | OUT | `::move(x)` - the global qualifier; the port has no namespace support |
+| 134 | `q02_local_named_move.vyn` | HIR | a local variable named `move`: the builtin still wins |
+| 135 | `q04_nested_call_in_lhs.vyn` | CTRL | the assignment-LHS bypass **leaks into a nested call** (`a[f(x)] = 1;`) |
+| 136 | `q05_move_param_then_read.vyn` | HIR | a parameter is moved and then read |
+| 137 | `q06_template_named_move.vyn` | CTRL | a template named `move` called with a literal: the template is used |
+| 138 | `q07_move_in_lhs_of_ternary.vyn` | HIR | `y = x > 0 ? 1 : 2;` with `x` moved out |
+| 139 | `q08_move_reinit_by_compound.vyn` | HIR | a compound assignment does **not** re-initialise |
+| 140 | `q09_move_again_after_reinit.vyn` | HIR | move -> `=` -> move again: no "already moved-out" |
 
 ---
 
@@ -215,21 +215,21 @@ file is run through the oracle (`ivy --hir`) and through the port
 
 **Milestone:** H4.6, phase 2/4 (implementation).
 **HEAD at the time of writing:** `75332c9` (unchanged - no commit was made).
-**Production code changed by this phase:** `selfhost/hir/hir_builder.ivy` only.
+**Production code changed by this phase:** `selfhost/hir/hir_builder.vyn` only.
 **Scratch dir:** `C:\Users\ASUS\AppData\Local\Temp\opencode\h46f2\`.
 
 ### 11.1 The implemented change list
 
 Every line number below is the line number in the file **after** the change
-(the file is `selfhost/hir/hir_builder.ivy`; the oracle is
+(the file is `selfhost/hir/hir_builder.vyn`; the oracle is
 `src/hir/hir_builder.cpp` + `src/hir/hir_builder.h`).
 
 | # | Port | What | Oracle |
 |---|---|---|---|
 | 1 | `:33-41` (the struct fields) | `long* smv_` - the move state of every symbol, parallel to `snm_` / `sty_`; `long in_assign_lhs_` - the assignment-LHS bypass flag | `hir_builder.h:52-53` (`MoveState` + `moveStates_`), `hir_builder.h:74-77` (`inAssignLhs_`) |
-| 2 | `:296` (`setup`) | `this.smv_ = (long*) __ivy_alloc(this.s_cap_ * 8);` (a `long` is 8 bytes on x86-64) | - (the oracle uses a `std::vector`) |
+| 2 | `:296` (`setup`) | `this.smv_ = (long*) __vyn_alloc(this.s_cap_ * 8);` (a `long` is 8 bytes on x86-64) | - (the oracle uses a `std::vector`) |
 | 3 | `:374` (`setup`) | `this.in_assign_lhs_ = 0;` | `hir_builder.h:74` (the initial value) |
-| 4 | `:464` (`release`) | `__ivy_free(this.smv_);` | - |
+| 4 | `:464` (`release`) | `__vyn_free(this.smv_);` | - |
 | 5 | `:764-772` (`err_use_moved_out`) | `"use of moved-out variable '<name>'"` | `hir_builder.cpp:2657` |
 | 6 | `:774-782` (`err_already_moved_out`) | `"'<name>' is already moved-out"` | `hir_builder.cpp:2945` |
 | 7 | `:1971-1983` (`sym_moved` / `set_sym_moved`) | the per-symbol move-state accessors | - |
@@ -242,8 +242,8 @@ Every line number below is the line number in the file **after** the change
 | 14 | `:4904-4906` (`build_assign`) | `in_assign_lhs_ = 1` around the LHS build, `= 0` after it | `hir_builder.cpp:3603-3605` |
 | 15 | `:4947-4952` (`build_assign`) | the re-initialisation for `=` with an `IdentRef` LHS | `hir_builder.cpp:3684-3695` |
 
-No change was needed in `selfhost/hir/hir.ivy` (the HIR nodes carry no move
-state) nor in `selfhost/hir/hirdrive.ivy` (the dump has no move annotation)
+No change was needed in `selfhost/hir/hir.vyn` (the HIR nodes carry no move
+state) nor in `selfhost/hir/hirdrive.vyn` (the dump has no move annotation)
 - see 11.8 for the driver's exit code.
 
 ### 11.2 What the cancelled attempt had written, and what the second attempt did
@@ -360,10 +360,10 @@ symbol *and* a fresh `Initialized` state, so a shadowing declaration in an
 inner scope has its own state and leaves the outer binding untouched.
 The scope-shadowing fixtures are byte-identical:
 
-* `m09_move_shadow_inner.ivy` - the inner `x` is moved, the outer one is not;
-* `f03_move_param_shadow_body.ivy` - the body's `x` is moved, the
+* `m09_move_shadow_inner.vyn` - the inner `x` is moved, the outer one is not;
+* `f03_move_param_shadow_body.vyn` - the body's `x` is moved, the
   parameter's `x` is not;
-* `m87_move_outer_scope_from_inner.ivy` / `e17_...` / `n33_...` (controls)
+* `m87_move_outer_scope_from_inner.vyn` / `e17_...` / `n33_...` (controls)
   - unchanged.
 
 (The oracle's function scope and body scope are two different scopes -
@@ -405,27 +405,27 @@ the ordinary resolution is used when the argument is not an `IdentRef`
   saved/restored), set around the **whole** LHS expression
   (`build_assign` `:4904-4906`), so it covers every identifier of the LHS at
   any nesting depth - including the arguments of a call inside the LHS
-  (`q04_nested_call_in_lhs.ivy`, byte-identical) - and it is set for **all**
+  (`q04_nested_call_in_lhs.vyn`, byte-identical) - and it is set for **all**
   assignment operators, not only `=`.  The oracle's flag is set the same
   way (`hir_builder.cpp:3603-3605`), including the fact that it is *not*
   restored.
 * The RHS is built after the flag is cleared, so the RHS is always checked
-  (`m81_move_assign_from_moved_in_rhs.ivy`, `n05_...`, byte-identical).
+  (`m81_move_assign_from_moved_in_rhs.vyn`, `n05_...`, byte-identical).
 * **The re-initialisation** happens only for the plain `=` operator and only
   when the LHS is a plain `IdentRef` (`le.kind == 8`), and it happens
   *after* the type checks, exactly like the oracle.  A compound assignment
   bypasses the check but does **not** re-initialise
-  (`q08_move_reinit_by_compound.ivy`, `m04_move_compound_assign.ivy`,
-  `n28_compound_mul_assign.ivy`).
+  (`q08_move_reinit_by_compound.vyn`, `m04_move_compound_assign.vyn`,
+  `n28_compound_mul_assign.vyn`).
 * The diagnostic locations differ and are reproduced exactly: the
   use-after-move diagnostic is at the **identifier**'s location, the
   "already moved-out" diagnostic at the **call's** location (the `(` token -
-  `selfhost/parsing/parser.ivy:2413` + `:2434-2435` set the call's location
+  `selfhost/parsing/parser.vyn:2413` + `:2434-2435` set the call's location
   from the `(` token, exactly like the oracle's `parser.cpp:2751` + `:2777`).
 * The **order** of the two diagnostics in one file is the oracle's: the
   use-after-move is emitted while the *operand* is built (before the builtin
   branch runs), so "use of moved-out" always precedes "already moved-out"
-  (`m02_move_twice.ivy`: `4:10` then `4:9`).
+  (`m02_move_twice.vyn`: `4:10` then `4:9`).
 
 ### 11.7 The `unsafe` bypass - DECISION: NOT IMPLEMENTED
 
@@ -436,12 +436,12 @@ MIR builder, `src/mir/mir_builder.cpp:476,568`).  The spec
 the **code**, not the spec.  The port therefore does **not** implement an
 `unsafe` bypass: the port's `unsafe_depth_` field is not consulted by the
 move check or by the move marking.  The fixtures that would break if the
-bypass were (wrongly) added - `m36_move_in_unsafe.ivy`,
-`m49_move_in_unsafe_then_read.ivy`, `e20_move_in_unsafe_then_use.ivy`,
-`f08_move_of_var_in_unsafe_only.ivy`, `m102_move_unsafe_bypass_spec.ivy` -
+bypass were (wrongly) added - `m36_move_in_unsafe.vyn`,
+`m49_move_in_unsafe_then_read.vyn`, `e20_move_in_unsafe_then_use.vyn`,
+`f08_move_of_var_in_unsafe_only.vyn`, `m102_move_unsafe_bypass_spec.vyn` -
 are all byte-identical.  This decision is recorded here (this file) and was
-verified by the probe `p22_move_in_unsafe_move.ivy` and by
-`n17_move_in_unsafe_block.ivy`.
+verified by the probe `p22_move_in_unsafe_move.vyn` and by
+`n17_move_in_unsafe_block.vyn`.
 
 ### 11.8 The verification results
 
@@ -451,7 +451,7 @@ normalised - the same convention as `selfhost/difftest.ps1`; the port's
 
 | class | count | before (the HEAD build) | after (this phase) | remaining mismatches |
 |---|---|---|---|---|
-| **HIR (in scope)** | 83 | 29 | **81** | `m35_move_struct_ctor.ivy`, `e09_move_struct_with_dtor.ivy` (see below) |
+| **HIR (in scope)** | 83 | 29 | **81** | `m35_move_struct_ctor.vyn`, `e09_move_struct_with_dtor.vyn` (see below) |
 | **CTRL (controls)** | 39 | 39 | **39** | - |
 | **MIR (out of scope)** | 4 | 0 | 0 | `m37`, `m51`, `m83`, `m84` (expected - see 11.9) |
 | **OUT (pre-existing gaps)** | 14 | 9 | 9 | `e03`, `e07`, `f10`, `m61`, `m96` (unchanged from the baseline) |
@@ -479,7 +479,7 @@ destructor) - canh RAII/DTOR milestone (hoac H5)".)
 **The four MIR-only fixtures**: the port must not emit anything the oracle
 does not.  Verified:
 
-* `m51_move_mir_only_ret_ref.ivy` - the port emits exactly the oracle's HIR
+* `m51_move_mir_only_ret_ref.vyn` - the port emits exactly the oracle's HIR
   dump (124 bytes, byte-identical) and nothing more; the oracle
   additionally prints the MIR-stage diagnostic `returning a reference to a
   local variable (dangling reference)` after the dump.  The port has no
@@ -500,17 +500,17 @@ phase 1:
 
 | probe | question | result (oracle == port) |
 |---|---|---|
-| `p01_tpl_move_ident.ivy` | a **template** named `move` with an `IdentRef` argument | the **builtin wins**: `use of moved-out variable 'y'` - the template is *not* instantiated |
-| `p02_tplid_move.ivy` | a template-id call `move<int32>(x)` | the **builtin wins** (`use of moved-out variable 'x'`) - the oracle's move branch does not look at `tplArgs` |
-| `p03_struct_named_move.ivy` | a **struct** named `move` | moot: the oracle's parser rejects `move s;` ("expected variable name") |
-| `p04_method_named_move.ivy` | a **method call** `s.move(1)` | the move branch does **not** fire (the callee is a `Member`): the call is `call 'S::move' : void` |
-| `p05_self_assign_moved.ivy` | `x = x;` with a moved-out `x` | the RHS is checked: `use of moved-out variable 'x'` at the RHS |
-| `p06_compound_then_move.ivy` | `x += 1; move(x);` | a compound assignment does not re-initialise: "use of moved-out" then "already moved-out" |
-| `p07_move_in_for_init.ivy` | `move(i)` on a for-loop variable | **MIR-only**: the oracle's HIR stage is clean, the **MIR** stage reports `use of moved-out variable 'i'` at the loop increment (2:34) |
-| `n01_multi_diag_order.ivy` | three diagnostics in one file | the order is: "use of moved-out" (the operand), "already moved-out" (the call), "use of moved-out" (the next argument) |
-| `n14_move_of_var_named_move.ivy` | a **local variable** named `move` | the builtin wins: the dump shows `call 'move' : int32_t / ident move` |
-| `n21_struct_named_move_ctor.ivy` | a **struct** named `move` with a constructor | moot: the parser rejects `move` as a variable name |
-| `n28_compound_mul_assign.ivy` | `x *= 2;` after a move | the compound assignment bypasses the check but does not re-initialise (the later read reports) |
+| `p01_tpl_move_ident.vyn` | a **template** named `move` with an `IdentRef` argument | the **builtin wins**: `use of moved-out variable 'y'` - the template is *not* instantiated |
+| `p02_tplid_move.vyn` | a template-id call `move<int32>(x)` | the **builtin wins** (`use of moved-out variable 'x'`) - the oracle's move branch does not look at `tplArgs` |
+| `p03_struct_named_move.vyn` | a **struct** named `move` | moot: the oracle's parser rejects `move s;` ("expected variable name") |
+| `p04_method_named_move.vyn` | a **method call** `s.move(1)` | the move branch does **not** fire (the callee is a `Member`): the call is `call 'S::move' : void` |
+| `p05_self_assign_moved.vyn` | `x = x;` with a moved-out `x` | the RHS is checked: `use of moved-out variable 'x'` at the RHS |
+| `p06_compound_then_move.vyn` | `x += 1; move(x);` | a compound assignment does not re-initialise: "use of moved-out" then "already moved-out" |
+| `p07_move_in_for_init.vyn` | `move(i)` on a for-loop variable | **MIR-only**: the oracle's HIR stage is clean, the **MIR** stage reports `use of moved-out variable 'i'` at the loop increment (2:34) |
+| `n01_multi_diag_order.vyn` | three diagnostics in one file | the order is: "use of moved-out" (the operand), "already moved-out" (the call), "use of moved-out" (the next argument) |
+| `n14_move_of_var_named_move.vyn` | a **local variable** named `move` | the builtin wins: the dump shows `call 'move' : int32_t / ident move` |
+| `n21_struct_named_move_ctor.vyn` | a **struct** named `move` with a constructor | moot: the parser rejects `move` as a variable name |
+| `n28_compound_mul_assign.vyn` | `x *= 2;` after a move | the compound assignment bypasses the check but does not re-initialise (the later read reports) |
 | `p08` .. `p22`, `n02` .. `n33` | params, blocks, switch/while/do-while, shadowing, `unsafe`, pack expansions, `ns::move` | all byte-identical |
 
 **The 25 existing suites** (620 files) all stay PASS:
@@ -538,7 +538,7 @@ phase 1:
 because the lexer and pp suites share one temp dir.)
 
 **The exit code.**  The oracle exits 1 when the HIR build fails
-(`src/app/main.cpp:1311`); the port's driver (`selfhost/hir/hirdrive.ivy`)
+(`src/app/main.cpp:1311`); the port's driver (`selfhost/hir/hirdrive.vyn`)
 always exits 0 - the same behaviour as in H4.1-H4.5, and the reason why
 `selfhost/difftest.ps1` compares the output bytes only.  The driver was
 **not** changed in this phase: the move tracking does not change it, and the
@@ -546,17 +546,17 @@ HIR suites of the five previous milestones share it.
 
 ### 11.9 The stage boundary (why the port cannot match a MIR diagnostic)
 
-`ivy --hir` runs the whole pipeline (`src/app/main.cpp:1303-1321`): the HIR
+`vyn --hir` runs the whole pipeline (`src/app/main.cpp:1303-1321`): the HIR
 diagnostics are printed, **no** HIR dump is printed when the HIR build fails,
 and the HIR dump **is** printed before a MIR-stage diagnostic.  The port
-(`selfhost/hir/hirdrive.ivy:503-535`) stops after the HIR stage, so:
+(`selfhost/hir/hirdrive.vyn:503-535`) stops after the HIR stage, so:
 
 * an HIR-stage diagnostic is reproduced exactly (the port prints the
   diagnostics and no dump - the same bytes as the oracle);
 * a MIR-stage diagnostic can never be reproduced: the oracle prints
   `dump + diagnostic`, the port prints `dump` only.
 
-`p07_move_in_for_init.ivy` is a new instance of that class (a `move()` of a
+`p07_move_in_for_init.vyn` is a new instance of that class (a `move()` of a
 for-loop variable is legal in the HIR stage - the oracle builds the loop
 increment *before* the body, `hir_builder.cpp:2052-2058` - but the MIR
 stage re-checks the increment and reports the use-after-move).  The H4.6
@@ -564,22 +564,22 @@ corpus must therefore contain no MIR-stage diagnostic.
 
 ### 11.10 The cleanliness statement (phase 2)
 
-* Modified: `selfhost/hir/hir_builder.ivy` (the only production file).
+* Modified: `selfhost/hir/hir_builder.vyn` (the only production file).
 * This file: section 0 and section 6 were **reconstructed** (the cancelled
   attempt had overwritten the file, see section 0) and section 11 is the
   phase-2 report.
-* `src/**`: **unchanged**.  The oracle (`build\Release\ivy.exe`) was **not**
+* `src/**`: **unchanged**.  The oracle (`build\Release\vyn.exe`) was **not**
   rebuilt.
 * `selfhost/parsing/**`, `selfhost/difftest.ps1`, `PLAN.md`, the corpus:
-  **unchanged**.  The `.obj`/`.ivm` files that `selfhost/difftest.ps1`
-  writes into `selfhost/parsing` and `selfhost/hir` (and the two `.ivm`
-  files the oracle writes next to `selfhost/corpus/parser/module/h36_iface*.ivy`)
+  **unchanged**.  The `.obj`/`.vym` files that `selfhost/difftest.ps1`
+  writes into `selfhost/parsing` and `selfhost/hir` (and the two `.vym`
+  files the oracle writes next to `selfhost/corpus/parser/module/h36_iface*.vyn`)
   were removed again after the run, so the tree is byte-identical to
   `75332c9` apart from the two files above.  `git status --porcelain` shows
-  exactly ` M selfhost/hir/hir_builder.ivy` and `?? selfhost/hir/MOVE_NOTES.md`.
+  exactly ` M selfhost/hir/hir_builder.vyn` and `?? selfhost/hir/MOVE_NOTES.md`.
 * No commit was made.  The corpus was not touched (phase 3 owns it).
 * The scratch port was built in `C:\Users\ASUS\AppData\Local\Temp\opencode\h46f2\port\`
-  from *copies* of `selfhost/parsing/*.ivy` and `selfhost/hir/*.ivy`, so no
+  from *copies* of `selfhost/parsing/*.vyn` and `selfhost/hir/*.vyn`, so no
   build product was written into the tree by the fixture runs.
 
 ---
@@ -596,7 +596,7 @@ The intended reading order is §0 → §1 → §2 → §3 → §4 → §5 → §
 
 **H4.6** ports the oracle's **move / use-after-move** tracking - the "A4"
 feature of `src/hir/hir_builder.cpp` - to the self-host port
-(`selfhost/hir/hir_builder.ivy`).
+(`selfhost/hir/hir_builder.vyn`).
 
 ### 1.1 What H4.6 covers
 
@@ -740,10 +740,10 @@ file names are the ones of `selfhost/corpus/hir/move/`.
 that binding as `MovedOut`.  The call node survives, so the dump shows
 `call 'move' : <the operand's type>`.
 
-* corpus: `30_builtin_beats_user_function.ivy` (the user-defined `move` does
-  **not** shadow the builtin), `32_builtin_beats_local_named_move.ivy` (a
+* corpus: `30_builtin_beats_user_function.vyn` (the user-defined `move` does
+  **not** shadow the builtin), `32_builtin_beats_local_named_move.vyn` (a
   local variable named `move` does not shadow it either),
-  `59_move_dump_baseline.ivy` (the clean dump shape).
+  `59_move_dump_baseline.vyn` (the clean dump shape).
 * oracle: `hir_builder.cpp:2937-2950`.
 
 ### R2 - the use-after-move diagnostic
@@ -751,10 +751,10 @@ that binding as `MovedOut`.  The call node survives, so the dump shows
 A **read** of a `MovedOut` binding is an error:
 `use of moved-out variable '<name>'`, at the **identifier's** location.
 
-* corpus: `01_move_local_read.ivy` (the plain read), `02_move_in_call_arg.ivy`,
-  `03_move_in_return.ivy`, `04_move_in_ternary.ivy`, `05_move_in_while_cond.ivy`,
-  `06_move_in_prefix_inc.ivy`, `07_move_in_addr_of.ivy`,
-  `08_move_in_assign_rhs.ivy` (the right-hand side is checked).
+* corpus: `01_move_local_read.vyn` (the plain read), `02_move_in_call_arg.vyn`,
+  `03_move_in_return.vyn`, `04_move_in_ternary.vyn`, `05_move_in_while_cond.vyn`,
+  `06_move_in_prefix_inc.vyn`, `07_move_in_addr_of.vyn`,
+  `08_move_in_assign_rhs.vyn` (the right-hand side is checked).
 * oracle: `hir_builder.cpp:2653-2659`.
 
 ### R3 - the already-moved-out diagnostic
@@ -763,7 +763,7 @@ A `move()` of an already `MovedOut` binding is an error:
 `'<name>' is already moved-out`, at the **call's** location (the `(` token),
 and it comes **after** the operand's use-after-move.
 
-* corpus: `09_move_twice.ivy` (both diagnostics, in that order).
+* corpus: `09_move_twice.vyn` (both diagnostics, in that order).
 * oracle: `hir_builder.cpp:2944-2946`.
 
 ### R4 - the assignment-LHS bypass
@@ -772,10 +772,10 @@ The **left-hand side** of an assignment is not checked.  The bypass covers
 **every** identifier of the left-hand side expression, at any nesting depth,
 and it is set for **every** assignment operator.
 
-* corpus: `14_assign_lhs_bypass.ivy` (a plain identifier),
-  `15_assign_lhs_bypass_index.ivy` (`a[i] = 1`),
-  `16_assign_lhs_bypass_member.ivy` (`s.v = 1`),
-  `17_assign_lhs_bypass_nested_call.ivy` (`a[f(x)] = 1` - the bypass leaks
+* corpus: `14_assign_lhs_bypass.vyn` (a plain identifier),
+  `15_assign_lhs_bypass_index.vyn` (`a[i] = 1`),
+  `16_assign_lhs_bypass_member.vyn` (`s.v = 1`),
+  `17_assign_lhs_bypass_nested_call.vyn` (`a[f(x)] = 1` - the bypass leaks
   into a nested call).
 * oracle: `hir_builder.cpp:3603-3605`.
 
@@ -784,8 +784,8 @@ and it is set for **every** assignment operator.
 The right-hand side of an assignment is built **after** the flag is cleared,
 so it is always checked - even when the left-hand side is the same variable.
 
-* corpus: `08_move_in_assign_rhs.ivy` (the plain `y = x;` form),
-  `18_assign_rhs_is_checked.ivy` (a `move` in the right-hand side - the
+* corpus: `08_move_in_assign_rhs.vyn` (the plain `y = x;` form),
+  `18_assign_rhs_is_checked.vyn` (a `move` in the right-hand side - the
   use-after-move **and** the already-moved-out).
 * oracle: `hir_builder.cpp:3605-3612`.
 
@@ -794,9 +794,9 @@ so it is always checked - even when the left-hand side is the same variable.
 A **plain `=`** whose left-hand side is a **plain identifier** puts the
 binding back into `Initialized`.
 
-* corpus: `10_reassign_reinitializes.ivy`, `12_reinit_then_move_again.ivy`
+* corpus: `10_reassign_reinitializes.vyn`, `12_reinit_then_move_again.vyn`
   (move → `=` → move again: no already-moved-out),
-  `13_param_reassign_reinitializes.ivy` (a parameter).
+  `13_param_reassign_reinitializes.vyn` (a parameter).
 * oracle: `hir_builder.cpp:3684-3695`.
 
 ### R7 - a compound assignment does **not** re-initialise
@@ -804,16 +804,16 @@ binding back into `Initialized`.
 `x += 1` bypasses the check (the left-hand side) but leaves the binding
 `MovedOut`.
 
-* corpus: `11_compound_assign_no_reinit.ivy`.
+* corpus: `11_compound_assign_no_reinit.vyn`.
 * oracle: `hir_builder.cpp:3685` (the test is `as.op == "="`).
 
 ### R8 - the recognition of the builtin: the callee
 
 The callee must be the **bare** identifier `move`.  A qualified name
-(`ivy::move(x)`) is **not** the builtin, and neither is a **method** call
+(`vyn::move(x)`) is **not** the builtin, and neither is a **method** call
 (`s.move(1)` - the callee is a `Member`).
 
-* corpus: `21_move_qualified.ivy`.
+* corpus: `21_move_qualified.vyn`.
 * oracle: `hir_builder.cpp:2932-2933` (the callee must be an `A::IdentRef`).
 
 ### R9 - the recognition of the builtin: the arity
@@ -821,7 +821,7 @@ The callee must be the **bare** identifier `move`.  A qualified name
 The call must have **exactly one** argument, counted **after** the
 pack-expansion splicing (`call.args.size()`, not the syntactic count).
 
-* corpus: `19_move_zero_args.ivy`, `20_move_two_args.ivy`.
+* corpus: `19_move_zero_args.vyn`, `20_move_two_args.vyn`.
 * oracle: `hir_builder.cpp:2937`.
 
 ### R10 - the recognition of the builtin: the operand
@@ -831,14 +831,14 @@ is **not** the builtin:
 
 | operand | corpus | the oracle's diagnostic |
 |---|---|---|
-| a literal | `22_move_literal.ivy` | `undeclared identifier 'move'` |
-| a call result | `23_move_call_result.ivy` | `undeclared identifier 'move'` |
-| a member expression | `24_move_field.ivy` | `undeclared identifier 'move'` |
-| an index expression | `25_move_index.ivy` | `undeclared identifier 'move'` |
-| a nested call | `26_move_nested_move.ivy` | `undeclared identifier 'move'` |
-| an **unscoped enum constant** (folded to an integer literal) | `27_move_enum_const.ivy` | `undeclared identifier 'move'` |
-| a **function name** (not a variable) | `28_move_function_name.ivy` | `function 'g' cannot be used as a value (no function pointers)` |
-| `this` (an `H::This`, not an `IdentRef`) | `29_move_this.ivy` | `undeclared identifier 'move'` |
+| a literal | `22_move_literal.vyn` | `undeclared identifier 'move'` |
+| a call result | `23_move_call_result.vyn` | `undeclared identifier 'move'` |
+| a member expression | `24_move_field.vyn` | `undeclared identifier 'move'` |
+| an index expression | `25_move_index.vyn` | `undeclared identifier 'move'` |
+| a nested call | `26_move_nested_move.vyn` | `undeclared identifier 'move'` |
+| an **unscoped enum constant** (folded to an integer literal) | `27_move_enum_const.vyn` | `undeclared identifier 'move'` |
+| a **function name** (not a variable) | `28_move_function_name.vyn` | `function 'g' cannot be used as a value (no function pointers)` |
+| `this` (an `H::This`, not an `IdentRef`) | `29_move_this.vyn` | `undeclared identifier 'move'` |
 
 * oracle: `hir_builder.cpp:2938`; the operand kinds come from the
   `buildExpr` node mapping - an unscoped enum constant becomes an
@@ -852,11 +852,11 @@ template-id call (`:3044`) and the ordinary overload resolution (`:3119`),
 so the builtin wins over a user-defined function, a function template, a
 template-id call and a local variable named `move`.
 
-* corpus: `30_builtin_beats_user_function.ivy` (a user-defined function),
-  `32_builtin_beats_local_named_move.ivy` (a local variable),
-  `31_user_function_used_for_literal.ivy` (a user-defined function **is**
+* corpus: `30_builtin_beats_user_function.vyn` (a user-defined function),
+  `32_builtin_beats_local_named_move.vyn` (a local variable),
+  `31_user_function_used_for_literal.vyn` (a user-defined function **is**
   used when the operand is not an identifier),
-  `33_template_named_move.ivy` (a template is used for a literal operand).
+  `33_template_named_move.vyn` (a template is used for a literal operand).
 * oracle: `hir_builder.cpp:2932-2963` (the branch) vs `:2965-3119` (the
   ordinary resolution).
 
@@ -866,12 +866,12 @@ A move is visible in the **enclosing** scope (the oracle has no
 block-scoped move states), but the state belongs to the **binding**, not to
 the name.
 
-* corpus: `34_move_in_nested_block.ivy` (visible in the nested block),
-  `35_move_after_nested_block.ivy` (visible after the block),
-  `36_shadow_inner.ivy` (the inner shadowing binding has its **own** state),
-  `37_shadow_param_by_local.ivy` (a parameter shadowed by a body local),
-  `38_move_before_decl.ivy` (the operand is not a variable yet),
-  `39_for_var_out_of_scope.ivy` (the for variable is gone after the loop).
+* corpus: `34_move_in_nested_block.vyn` (visible in the nested block),
+  `35_move_after_nested_block.vyn` (visible after the block),
+  `36_shadow_inner.vyn` (the inner shadowing binding has its **own** state),
+  `37_shadow_param_by_local.vyn` (a parameter shadowed by a body local),
+  `38_move_before_decl.vyn` (the operand is not a variable yet),
+  `39_for_var_out_of_scope.vyn` (the for variable is gone after the loop).
 * oracle: `hir_builder.cpp:929-938`, `:1252-1261`, `:2049-2060`, `:965`.
 
 ### R13 - the kinds of binding
@@ -880,9 +880,9 @@ The move state lives on the **binding**, whatever its kind: a by-value
 parameter, a `const` parameter, a reference parameter, a `const` local, a
 struct value.
 
-* corpus: `40_move_param.ivy`, `41_move_const_param.ivy`,
-  `42_move_ref_param.ivy`, `43_move_const_local.ivy`,
-  `44_move_struct_value.ivy`.
+* corpus: `40_move_param.vyn`, `41_move_const_param.vyn`,
+  `42_move_ref_param.vyn`, `43_move_const_local.vyn`,
+  `44_move_struct_value.vyn`.
 * oracle: `hir_builder.cpp:965` (every `declare()`).
 
 ### R14 - the `unsafe` block does **not** bypass the check
@@ -892,8 +892,8 @@ read check or the marking; only the **MIR** builder has one
 (`src/mir/mir_builder.cpp:476`, `:568`).  The spec
 (`spec/ownership.md` §2.6) is aspirational.
 
-* corpus: `45_unsafe_no_bypass.ivy`, `46_unsafe_no_bypass_then_read.ivy`,
-  `47_unsafe_assign_reinitializes.ivy` (the re-assignment inside `unsafe`
+* corpus: `45_unsafe_no_bypass.vyn`, `46_unsafe_no_bypass_then_read.vyn`,
+  `47_unsafe_assign_reinitializes.vyn` (the re-assignment inside `unsafe`
   re-initialises).
 * oracle: `hir_builder.cpp:2653` (no `unsafeDepth_` in the test) and
   `:2941-2950` (no `unsafeDepth_` in the marking).
@@ -902,9 +902,9 @@ read check or the marking; only the **MIR** builder has one
 
 A move inside a branch or a loop body is visible after it.
 
-* corpus: `48_move_in_if_branch.ivy`, `49_move_in_for_body.ivy`,
-  `50_move_in_while_body.ivy`, `51_move_in_switch_case.ivy`,
-  `52_move_for_var_in_body.ivy` (the for-loop variable is a binding of the
+* corpus: `48_move_in_if_branch.vyn`, `49_move_in_for_body.vyn`,
+  `50_move_in_while_body.vyn`, `51_move_in_switch_case.vyn`,
+  `52_move_for_var_in_body.vyn` (the for-loop variable is a binding of the
   for-init scope).
 * oracle: `hir_builder.cpp:1252-1261` (the compound statement is a scope),
   `:2049-2060` (the for-init scope).
@@ -915,8 +915,8 @@ The move tracking is **orthogonal** to the other features: a template
 parameter, a lifetime parameter, a `constexpr` call argument and a
 `constexpr` body are all tracked exactly like an ordinary local.
 
-* corpus: `53_template_param_moved.ivy`, `54_lifetime_param_moved.ivy`,
-  `55_constexpr_call_arg.ivy`, `56_constexpr_body_move.ivy`.
+* corpus: `53_template_param_moved.vyn`, `54_lifetime_param_moved.vyn`,
+  `55_constexpr_call_arg.vyn`, `56_constexpr_body_move.vyn`.
 * oracle: `hir_builder.cpp:965` + the same check; the templates declare
   their parameters through the same `declare()` (`:934`).
 
@@ -925,8 +925,8 @@ parameter, a lifetime parameter, a `constexpr` call argument and a
 A method body is an ordinary scope; `move(this)` is **not** the builtin
 (`this` is not an `IdentRef`), and a field read of `this` is never checked.
 
-* corpus: `57_move_local_in_method.ivy` (a method-local),
-  `58_move_this_then_read_field.ivy`.
+* corpus: `57_move_local_in_method.vyn` (a method-local),
+  `58_move_this_then_read_field.vyn`.
 * oracle: `hir_builder.cpp:2631` (`this` → `H::This`), `:2681`.
 
 ### R18 - the dump shapes
@@ -935,8 +935,8 @@ A `move(x)` that produces no diagnostic appears in the `--hir` dump as
 `call 'move' : <the operand's type>` with the operand as its only argument;
 the `Call` node is **not** replaced by a pass-through.
 
-* corpus: `59_move_dump_baseline.ivy` (the clean baseline),
-  `60_move_as_call_argument.ivy` (the builtin in an argument position).
+* corpus: `59_move_dump_baseline.vyn` (the clean baseline),
+  `60_move_as_call_argument.vyn` (the builtin in an argument position).
 * oracle: `hir_builder.cpp:2951-2963` (the comment "B3: Keep as Call node").
 
 ---
@@ -954,11 +954,11 @@ message bytes:
 The two messages are emitted in the order **(1) then (2)** for a double move,
 because the operand is built before the builtin branch runs
 (`hir_builder.cpp:2904-2925` before `:2937`).  The captured evidence
-(`09_move_twice.ivy`, oracle):
+(`09_move_twice.vyn`, oracle):
 
 ```
-selfhost/corpus/hir/move/09_move_twice.ivy:5:10: error: use of moved-out variable 'x'
-selfhost/corpus/hir/move/09_move_twice.ivy:5:9: error: 'x' is already moved-out
+selfhost/corpus/hir/move/09_move_twice.vyn:5:10: error: use of moved-out variable 'x'
+selfhost/corpus/hir/move/09_move_twice.vyn:5:9: error: 'x' is already moved-out
 ```
 
 Note the two different columns: `5:10` is the **operand** `x`, `5:9` is the
@@ -973,7 +973,7 @@ and are **not** part of H4.6 (see §1.2 and §12.2).
 
 The **pre-existing** diagnostics that the corpus files also produce are the
 ordinary H4.1/H4.2 ones - `undeclared identifier 'move'`,
-`call to undeclared function 'ivy::move'`,
+`call to undeclared function 'vyn::move'`,
 `function 'g' cannot be used as a value (no function pointers)` - and they
 are covered by the `hir/name` suite; they appear here only because the
 `move()` builtin **loses** to the ordinary resolution in those shapes.
@@ -987,9 +987,9 @@ it with a pass-through), so the `--hir` dump shows an ordinary call whose
 callee is the literal name `move` and whose result type is the **operand's**
 type.
 
-`selfhost/corpus/hir/move/59_move_dump_baseline.ivy`:
+`selfhost/corpus/hir/move/59_move_dump_baseline.vyn`:
 
-```ivy
+```vyn
 // H4.6 rule: the clean baseline: the dump shows call 'move' : int32_t (phase-1 fixture: m47_move_ok_baseline)
 void f() {
     int32 x = 1;
@@ -1023,7 +1023,7 @@ The three things to read off the dump:
   consumed.
 
 A `move(x)` used as a **statement** appears the same way, as an `expr` node
-(`selfhost/corpus/hir/move/14_assign_lhs_bypass.ivy`):
+(`selfhost/corpus/hir/move/14_assign_lhs_bypass.vyn`):
 
 ```
     expr
@@ -1032,8 +1032,8 @@ A `move(x)` used as a **statement** appears the same way, as an `expr` node
 ```
 
 There is **no** move annotation in the dump: the HIR nodes
-(`selfhost/hir/hir.ivy`) carry no move state, and the driver
-(`selfhost/hir/hirdrive.ivy`) prints no extra line for it.  The only trace
+(`selfhost/hir/hir.vyn`) carry no move state, and the driver
+(`selfhost/hir/hirdrive.vyn`) prints no extra line for it.  The only trace
 of the move in the output is therefore the **diagnostic** - which is exactly
 why the two diagnostics are the whole observable surface of the feature.
 
@@ -1059,7 +1059,7 @@ mismatches.
 ### 7.2 The change list
 
 The port's change list (with the port line numbers) is in §11.1; the
-production file is `selfhost/hir/hir_builder.ivy` only.  In summary:
+production file is `selfhost/hir/hir_builder.vyn` only.  In summary:
 
 | what | the port | the oracle |
 |---|---|---|
@@ -1115,10 +1115,10 @@ arguments have been built (`build_call` `:4169-4194`), i.e. before the
 `ca.kind == 8` block that contains the template-id handling and the
 overload resolution.  The old port branch (which sat *after* the overload
 resolution) was **deleted** - it is now unreachable.  The precedence is
-pinned by `30_builtin_beats_user_function.ivy` (a user-defined `move`),
-`33_template_named_move.ivy` (a template named `move`),
-`32_builtin_beats_local_named_move.ivy` (a local variable named `move`) and
-`29_move_this.ivy` / `24_move_field.ivy` (a callee that is not a bare
+pinned by `30_builtin_beats_user_function.vyn` (a user-defined `move`),
+`33_template_named_move.vyn` (a template named `move`),
+`32_builtin_beats_local_named_move.vyn` (a local variable named `move`) and
+`29_move_this.vyn` / `24_move_field.vyn` (a callee that is not a bare
 identifier - the branch must **not** fire).
 
 ### 7.4 The `unsafe` bypass - DECISION: NOT IMPLEMENTED
@@ -1130,10 +1130,10 @@ the MIR builder (`src/mir/mir_builder.cpp:476`, `:568`).  The spec
 milestone is to reproduce the **code**, not the spec.  The port therefore
 does **not** implement an `unsafe` bypass: the port's `unsafe_depth_` field
 is not consulted by the move check or by the move marking.  The corpus
-pins this with `45_unsafe_no_bypass.ivy` (the read is **inside** the
-`unsafe` block and is still reported), `46_unsafe_no_bypass_then_read.ivy`
+pins this with `45_unsafe_no_bypass.vyn` (the read is **inside** the
+`unsafe` block and is still reported), `46_unsafe_no_bypass_then_read.vyn`
 (the read is **outside** the block and is still reported) and
-`47_unsafe_assign_reinitializes.ivy` (the re-assignment inside `unsafe`
+`47_unsafe_assign_reinitializes.vyn` (the re-assignment inside `unsafe`
 re-initialises).
 
 ### 7.5 The two things the port does **not** do
@@ -1150,28 +1150,28 @@ re-initialises).
 
 | # | question | answer | evidence |
 |---|---|---|---|
-| 1 | Is the `move()` builtin a **keyword** or a **function**? | A function: it is resolved by name, it can be shadowed, and `isBuiltinFn` (`:86`) lists it with the other runtime builtins. | `30_builtin_beats_user_function.ivy`, `31_user_function_used_for_literal.ivy` |
-| 2 | Does the builtin win over a user-defined `move`? | **Yes** - the branch is tested before the ordinary resolution. | `30_builtin_beats_user_function.ivy` (the user function is not called; the operand is marked) vs `31_user_function_used_for_literal.ivy` (the user function **is** used for a literal operand) |
-| 3 | Does it win over a **template** named `move`? | **Yes**, when the operand is an identifier; a template-id call `move<int32>(x)` also takes the builtin (the branch does not look at `tplArgs`). | `33_template_named_move.ivy` (a literal operand → the template is used) and the phase-2 probe `p02_tplid_move.ivy` |
-| 4 | Does it win over a **local variable** named `move`? | **Yes** - the callee test is on the *name*, not on the binding. | `32_builtin_beats_local_named_move.ivy` |
+| 1 | Is the `move()` builtin a **keyword** or a **function**? | A function: it is resolved by name, it can be shadowed, and `isBuiltinFn` (`:86`) lists it with the other runtime builtins. | `30_builtin_beats_user_function.vyn`, `31_user_function_used_for_literal.vyn` |
+| 2 | Does the builtin win over a user-defined `move`? | **Yes** - the branch is tested before the ordinary resolution. | `30_builtin_beats_user_function.vyn` (the user function is not called; the operand is marked) vs `31_user_function_used_for_literal.vyn` (the user function **is** used for a literal operand) |
+| 3 | Does it win over a **template** named `move`? | **Yes**, when the operand is an identifier; a template-id call `move<int32>(x)` also takes the builtin (the branch does not look at `tplArgs`). | `33_template_named_move.vyn` (a literal operand → the template is used) and the phase-2 probe `p02_tplid_move.vyn` |
+| 4 | Does it win over a **local variable** named `move`? | **Yes** - the callee test is on the *name*, not on the binding. | `32_builtin_beats_local_named_move.vyn` |
 | 5 | Is the operand's **arity** tested syntactically or after the pack expansion? | **After** the expansion (`call.args.size()`), so the port uses the built count `e.an == 1`, not the syntactic `a.an == 1`. | `hir_builder.cpp:2937` + `:2904-2925` (the splicing) |
-| 6 | Is an **undeclared** identifier a valid operand? | **Yes** - the operand test is on the HIR node kind, and an undeclared identifier is still an `IdentRef` (`:2681`); the only diagnostic is the "undeclared identifier" one. | `38_move_before_decl.ivy` |
-| 7 | Is an **unscoped enum constant** a valid operand? | **No** - it is folded to an `IntegerLit` (`:2670-2675`), so the branch does not fire. | `27_move_enum_const.ivy` |
-| 8 | Is `this` a valid operand? | **No** - `this` becomes an `H::This` (`:2631`), not an `IdentRef`. | `29_move_this.ivy`, `58_move_this_then_read_field.ivy` |
-| 9 | Is a **function name** a valid operand? | The branch **does** fire (it is an `IdentRef`), but the operand is not a variable, so nothing is marked and no move diagnostic appears; the only diagnostic is the pre-existing "function 'g' cannot be used as a value". | `28_move_function_name.ivy` |
-| 10 | Does the **`unsafe` block** bypass the check? | **No** in the HIR stage (the oracle's HIR builder has no guard).  The spec asks for it; the MIR builder has it. | §7.4; `45_unsafe_no_bypass.ivy` |
-| 11 | Does a **compound assignment** re-initialise? | **No** - the re-initialisation tests `as.op == "="`. | `11_compound_assign_no_reinit.ivy` |
-| 12 | Is the assignment-LHS bypass **restored** after the LHS? | The oracle simply clears the flag (`:3605`) - it is not saved/restored, and it is set for **every** assignment operator.  The port does the same. | `17_assign_lhs_bypass_nested_call.ivy` (the bypass reaches into a nested call) |
-| 13 | Does the bypass reach the **right-hand side**? | **No** - the RHS is built after the flag is cleared. | `08_move_in_assign_rhs.ivy`, `18_assign_rhs_is_checked.ivy` |
-| 14 | Which **location** does each diagnostic carry? | The use-after-move: the **identifier's**.  The already-moved-out: the **call's** (`(` token). | `09_move_twice.ivy` (columns `5:10` and `5:9`) |
-| 15 | In which **order** do the two diagnostics appear? | The use-after-move **first** (the operand is built before the branch). | `09_move_twice.ivy` |
-| 16 | Is the move state **per name** or **per binding**? | **Per binding** - a shadowing declaration has its own state. | `36_shadow_inner.ivy`, `37_shadow_param_by_local.ivy` |
-| 17 | Does a move in an inner block escape to the **outer** scope? | **Yes** - the oracle's states are per scope but the search walks outwards, and there is no "moved" flag on the scope. | `35_move_after_nested_block.ivy` |
-| 18 | Is the **for-loop variable** still in scope after the loop? | **No** - the for-init scope is popped with the loop; the read reports `undeclared identifier 'i'`. | `39_for_var_out_of_scope.ivy` |
-| 19 | Is a `const` binding movable? | **Yes** - the oracle has no const check in the move branch. | `41_move_const_param.ivy`, `43_move_const_local.ivy` |
-| 20 | Is a **reference parameter** movable? | **Yes** - the branch only looks at the node kind. | `42_move_ref_param.ivy` |
-| 21 | Does the dump show the move? | Only as `call 'move' : <the operand's type>` - the `Call` node survives. | §5; `59_move_dump_baseline.ivy` |
-| 22 | Can a corpus file ever contain a **MIR-stage** diagnostic? | **No** - `ivy --hir` runs the whole pipeline, so the oracle prints the dump **and then** the MIR diagnostic (exit 1); the HIR-only port can never reproduce that. | §12.2; the 4 excluded fixtures with their oracle evidence |
+| 6 | Is an **undeclared** identifier a valid operand? | **Yes** - the operand test is on the HIR node kind, and an undeclared identifier is still an `IdentRef` (`:2681`); the only diagnostic is the "undeclared identifier" one. | `38_move_before_decl.vyn` |
+| 7 | Is an **unscoped enum constant** a valid operand? | **No** - it is folded to an `IntegerLit` (`:2670-2675`), so the branch does not fire. | `27_move_enum_const.vyn` |
+| 8 | Is `this` a valid operand? | **No** - `this` becomes an `H::This` (`:2631`), not an `IdentRef`. | `29_move_this.vyn`, `58_move_this_then_read_field.vyn` |
+| 9 | Is a **function name** a valid operand? | The branch **does** fire (it is an `IdentRef`), but the operand is not a variable, so nothing is marked and no move diagnostic appears; the only diagnostic is the pre-existing "function 'g' cannot be used as a value". | `28_move_function_name.vyn` |
+| 10 | Does the **`unsafe` block** bypass the check? | **No** in the HIR stage (the oracle's HIR builder has no guard).  The spec asks for it; the MIR builder has it. | §7.4; `45_unsafe_no_bypass.vyn` |
+| 11 | Does a **compound assignment** re-initialise? | **No** - the re-initialisation tests `as.op == "="`. | `11_compound_assign_no_reinit.vyn` |
+| 12 | Is the assignment-LHS bypass **restored** after the LHS? | The oracle simply clears the flag (`:3605`) - it is not saved/restored, and it is set for **every** assignment operator.  The port does the same. | `17_assign_lhs_bypass_nested_call.vyn` (the bypass reaches into a nested call) |
+| 13 | Does the bypass reach the **right-hand side**? | **No** - the RHS is built after the flag is cleared. | `08_move_in_assign_rhs.vyn`, `18_assign_rhs_is_checked.vyn` |
+| 14 | Which **location** does each diagnostic carry? | The use-after-move: the **identifier's**.  The already-moved-out: the **call's** (`(` token). | `09_move_twice.vyn` (columns `5:10` and `5:9`) |
+| 15 | In which **order** do the two diagnostics appear? | The use-after-move **first** (the operand is built before the branch). | `09_move_twice.vyn` |
+| 16 | Is the move state **per name** or **per binding**? | **Per binding** - a shadowing declaration has its own state. | `36_shadow_inner.vyn`, `37_shadow_param_by_local.vyn` |
+| 17 | Does a move in an inner block escape to the **outer** scope? | **Yes** - the oracle's states are per scope but the search walks outwards, and there is no "moved" flag on the scope. | `35_move_after_nested_block.vyn` |
+| 18 | Is the **for-loop variable** still in scope after the loop? | **No** - the for-init scope is popped with the loop; the read reports `undeclared identifier 'i'`. | `39_for_var_out_of_scope.vyn` |
+| 19 | Is a `const` binding movable? | **Yes** - the oracle has no const check in the move branch. | `41_move_const_param.vyn`, `43_move_const_local.vyn` |
+| 20 | Is a **reference parameter** movable? | **Yes** - the branch only looks at the node kind. | `42_move_ref_param.vyn` |
+| 21 | Does the dump show the move? | Only as `call 'move' : <the operand's type>` - the `Call` node survives. | §5; `59_move_dump_baseline.vyn` |
+| 22 | Can a corpus file ever contain a **MIR-stage** diagnostic? | **No** - `vyn --hir` runs the whole pipeline, so the oracle prints the dump **and then** the MIR diagnostic (exit 1); the HIR-only port can never reproduce that. | §12.2; the 4 excluded fixtures with their oracle evidence |
 | 23 | Does the port have to **exit 1** like the oracle? | **No** - the driver always exits 0 (as in H4.1-H4.5); `difftest.ps1` compares the **output bytes** only. | §11.8; `selfhost/difftest.ps1` |
 
 ---
@@ -1188,7 +1188,7 @@ re-initialises).
 **The comparison convention.**  Every claim in this file is a **byte**
 comparison, never a textual one:
 
-* the oracle side is `ivy --hir <file>` with the **stdout and the stderr**
+* the oracle side is `vyn --hir <file>` with the **stdout and the stderr**
   captured as raw bytes (`cmd /c "... > out 2> err"`); the two streams are
   concatenated in the order the harness uses, because the oracle prints the
   HIR dump on stdout and the diagnostics on stderr, while the selfhost
@@ -1233,17 +1233,17 @@ excluded - it is not a port defect.
 
 | # | invariant | pinned by |
 |---|---|---|
-| 1 | the move state belongs to the **binding**, not to the name | `36_shadow_inner.ivy`, `37_shadow_param_by_local.ivy` |
-| 2 | a new binding starts `Initialized`, a popped scope's slot is **re-initialised** on reuse | `29_move_after_nested_block.ivy`, `36_shadow_inner.ivy` |
-| 3 | the move state of an **outer** binding is visible from an inner scope | `34_move_in_nested_block.ivy`, `35_move_after_nested_block.ivy` |
-| 4 | the use-after-move diagnostic carries the **identifier's** location | `09_move_twice.ivy` (column 10 of the operand) |
-| 5 | the already-moved-out diagnostic carries the **call's** location (the `(`) | `09_move_twice.ivy` (column 9 of the call) |
-| 6 | the use-after-move is reported **before** the already-moved-out | `09_move_twice.ivy` (the order of the two lines) |
-| 7 | the assignment LHS is bypassed **at any depth**, including inside a nested call | `14` - `17_assign_lhs_bypass_*.ivy` |
-| 8 | the assignment RHS is **never** bypassed | `08_move_in_assign_rhs.ivy`, `18_assign_rhs_is_checked.ivy` |
-| 9 | only a plain `=` with an `IdentRef` LHS re-initialises | `10_reassign_reinitializes.ivy`, `11_compound_assign_no_reinit.ivy` |
-| 10 | the builtin branch fires **before** any callee resolution | `30` - `33_*move*.ivy` |
-| 11 | the `unsafe` block does **not** bypass anything in the HIR stage | `45` - `47_unsafe_*.ivy` |
+| 1 | the move state belongs to the **binding**, not to the name | `36_shadow_inner.vyn`, `37_shadow_param_by_local.vyn` |
+| 2 | a new binding starts `Initialized`, a popped scope's slot is **re-initialised** on reuse | `29_move_after_nested_block.vyn`, `36_shadow_inner.vyn` |
+| 3 | the move state of an **outer** binding is visible from an inner scope | `34_move_in_nested_block.vyn`, `35_move_after_nested_block.vyn` |
+| 4 | the use-after-move diagnostic carries the **identifier's** location | `09_move_twice.vyn` (column 10 of the operand) |
+| 5 | the already-moved-out diagnostic carries the **call's** location (the `(`) | `09_move_twice.vyn` (column 9 of the call) |
+| 6 | the use-after-move is reported **before** the already-moved-out | `09_move_twice.vyn` (the order of the two lines) |
+| 7 | the assignment LHS is bypassed **at any depth**, including inside a nested call | `14` - `17_assign_lhs_bypass_*.vyn` |
+| 8 | the assignment RHS is **never** bypassed | `08_move_in_assign_rhs.vyn`, `18_assign_rhs_is_checked.vyn` |
+| 9 | only a plain `=` with an `IdentRef` LHS re-initialises | `10_reassign_reinitializes.vyn`, `11_compound_assign_no_reinit.vyn` |
+| 10 | the builtin branch fires **before** any callee resolution | `30` - `33_*move*.vyn` |
+| 11 | the `unsafe` block does **not** bypass anything in the HIR stage | `45` - `47_unsafe_*.vyn` |
 
 ### 10.2 The failure modes that were considered
 
@@ -1251,13 +1251,13 @@ excluded - it is not a port defect.
 |---|---|---|---|
 | 1 | the LHS bypass flag leaks out of the LHS build and silently disables the check | the flag is set and cleared **around** the LHS build only, exactly like the oracle (`:3603-3605`); the RHS is built after the flag is cleared | `08`, `18` |
 | 2 | a **nested assignment** inside the LHS clears the flag early (the oracle's own asymmetry) | the port reproduces the oracle's behaviour verbatim (the flag is cleared, not restored) - it is a *semantic* property of the oracle, not a port bug | the phase-4 probes `p38` / `p49` / `p50` (byte-identical) |
-| 3 | a scope is popped and its symbol slot is reused - the stale state would be inherited | `declare()` writes `smv_[s_n_ - 1] = 0` for every new symbol, so a reused slot always starts `Initialized` | `29_move_after_block_shadow_reuse.ivy` (the phase-4 probe) |
-| 4 | the arity test uses the syntactic count instead of the built count | the port uses the built count `e.an == 1`, like the oracle's `call.args.size()` (after the pack-expansion splicing) | `19_move_zero_args.ivy`, `20_move_two_args.ivy` |
-| 5 | an **undeclared** identifier is accepted as the operand | the operand test is on the HIR node kind, so an undeclared identifier is still an `IdentRef` - exactly like the oracle | `38_move_before_decl.ivy` |
+| 3 | a scope is popped and its symbol slot is reused - the stale state would be inherited | `declare()` writes `smv_[s_n_ - 1] = 0` for every new symbol, so a reused slot always starts `Initialized` | `29_move_after_block_shadow_reuse.vyn` (the phase-4 probe) |
+| 4 | the arity test uses the syntactic count instead of the built count | the port uses the built count `e.an == 1`, like the oracle's `call.args.size()` (after the pack-expansion splicing) | `19_move_zero_args.vyn`, `20_move_two_args.vyn` |
+| 5 | an **undeclared** identifier is accepted as the operand | the operand test is on the HIR node kind, so an undeclared identifier is still an `IdentRef` - exactly like the oracle | `38_move_before_decl.vyn` |
 | 6 | an enum constant / a function name / `this` is accepted as the operand | the node kind is not an `IdentRef` (an enum constant is folded to a literal) or the operand is not a variable - the branch does not fire or marks nothing | `27`, `28`, `29` |
-| 7 | the `unsafe` bypass is implemented in the port although the oracle's HIR builder has none | the port's `unsafe_depth_` is **not** consulted by the move check or by the marking | `45` - `47_unsafe_*.ivy`; §7.4 |
+| 7 | the `unsafe` bypass is implemented in the port although the oracle's HIR builder has none | the port's `unsafe_depth_` is **not** consulted by the move check or by the marking | `45` - `47_unsafe_*.vyn`; §7.4 |
 | 8 | the port emits a MIR-stage diagnostic | the port has no MIR builder; the corpus is MIR-clean (0 dirty files) | §12.3 |
-| 9 | a template instantiation clobbers the caller's move states | the port saves and restores the symbol stack (`s_n_` / `sc_n_`); the move states are indexed by the symbol index, so they follow it | `53_template_param_moved.ivy`, the phase-4 probe `p54` |
+| 9 | a template instantiation clobbers the caller's move states | the port saves and restores the symbol stack (`s_n_` / `sc_n_`); the move states are indexed by the symbol index, so they follow it | `53_template_param_moved.vyn`, the phase-4 probe `p54` |
 
 ---
 
@@ -1266,7 +1266,7 @@ excluded - it is not a port defect.
 **Milestone:** H4.6, phase 3/4 (the official corpus + the bookkeeping).
 **HEAD at the time of writing:** `75332c9` (unchanged - no commit was made).
 **Production code changed by this phase:** **none** (the port's move
-semantics are untouched; `selfhost/hir/hir_builder.ivy` is exactly as
+semantics are untouched; `selfhost/hir/hir_builder.vyn` is exactly as
 phase 2 left it).
 **Scratch dir:** `C:\Users\ASUS\AppData\Local\Temp\opencode\h46f3\`.
 
@@ -1280,66 +1280,66 @@ traceable.
 
 | # | file | the rule it covers | the phase-1 fixture |
 |---|---|---|---|
-| 1 | `01_move_local_read.ivy` | R2 - the basic use-after-move | `m01_move_local_read` |
-| 2 | `02_move_in_call_arg.ivy` | R2 - a moved-out variable as a call argument | `m26_move_call_arg` |
-| 3 | `03_move_in_return.ivy` | R2 - `return x;` after the move | `m27_move_return` |
-| 4 | `04_move_in_ternary.ivy` | R2 - the use-after-move in a ternary | `m40_move_ternary` |
-| 5 | `05_move_in_while_cond.ivy` | R2 - the use-after-move in a `while` condition | `m73_move_while_cond` |
-| 6 | `06_move_in_prefix_inc.ivy` | R2 - `x++` after the move | `m76_move_prefix_inc` |
-| 7 | `07_move_in_addr_of.ivy` | R2 - the use-after-move inside `&x` | `m25_move_addr_of` |
-| 8 | `08_move_in_assign_rhs.ivy` | R5 - the right-hand side is checked | `m81_move_assign_from_moved_in_rhs` |
-| 9 | `09_move_twice.ivy` | R3 - the already-moved-out (+ the order of the two diagnostics) | `m02_move_twice` |
-| 10 | `10_reassign_reinitializes.ivy` | R6 - a plain `=` re-initialises | `m03_move_reassign_then_read` |
-| 11 | `11_compound_assign_no_reinit.ivy` | R7 - a compound assignment does not re-initialise | `m04_move_compound_assign` |
-| 12 | `12_reinit_then_move_again.ivy` | R6 - move → `=` → move again | `m93_move_after_reassign_then_move` |
-| 13 | `13_param_reassign_reinitializes.ivy` | R6 - a parameter re-assigned after the move | `m57_move_param_reassign` |
-| 14 | `14_assign_lhs_bypass.ivy` | R4 - the assignment left-hand side is bypassed | `m24_move_assign_lhs` |
-| 15 | `15_assign_lhs_bypass_index.ivy` | R4 - `a[i] = 1` | `e02_index_lhs_bypass` |
-| 16 | `16_assign_lhs_bypass_member.ivy` | R4 - `s.v = 1` | `e04_member_lhs_bypass` |
-| 17 | `17_assign_lhs_bypass_nested_call.ivy` | R4 - the bypass leaks into a nested call | `q04_nested_call_in_lhs` |
-| 18 | `18_assign_rhs_is_checked.ivy` | R5 + R3 - the right-hand side of an assignment is checked: a `move` in the right-hand side reports the use-after-move **and** the already-moved-out | `m70_move_assign_chain` (the plain `y = x;` form, kept by the corpus file 08), `m42_move_assign_from_move` |
-| 19 | `19_move_zero_args.ivy` | R9 - the arity (0 arguments) | `m11_move_zero_args` |
-| 20 | `20_move_two_args.ivy` | R9 - the arity (2 arguments) | `m12_move_two_args` |
-| 21 | `21_move_qualified.ivy` | R8 - a qualified callee | `m14_move_qualified` |
-| 22 | `22_move_literal.ivy` | R10 - a literal operand | `m15_move_literal` |
-| 23 | `23_move_call_result.ivy` | R10 - a call-result operand | `m16_move_call_result` |
-| 24 | `24_move_field.ivy` | R10 - a member operand | `m17_move_field` |
-| 25 | `25_move_index.ivy` | R10 - an index operand | `m18_move_index` |
-| 26 | `26_move_nested_move.ivy` | R10 - a nested-call operand | `m41_move_nested_move` |
-| 27 | `27_move_enum_const.ivy` | R10 - an enum-constant operand (folded to a literal) | `f01_move_enum_const` |
-| 28 | `28_move_function_name.ivy` | R10 - a function-name operand | `f02_move_function_name` |
-| 29 | `29_move_this.ivy` | R10 - `this` is not an `IdentRef` | `m38_move_this` |
-| 30 | `30_builtin_beats_user_function.ivy` | R1 + R11 - a user-defined `move` does not shadow the builtin | `e01_user_defined_move` |
-| 31 | `31_user_function_used_for_literal.ivy` | R11 - the user function **is** used for a literal | `e08_user_move_non_ident` |
-| 32 | `32_builtin_beats_local_named_move.ivy` | R11 - a local variable named `move` | `q02_local_named_move` |
-| 33 | `33_template_named_move.ivy` | R11 - a template named `move` | `q06_template_named_move` |
-| 34 | `34_move_in_nested_block.ivy` | R12 - the move is visible in the nested block | `m08_move_nested_block` |
-| 35 | `35_move_after_nested_block.ivy` | R12 - the move is visible after the block | `m21_move_after_block` |
-| 36 | `36_shadow_inner.ivy` | R12 - the inner binding has its own state | `m09_move_shadow_inner` |
-| 37 | `37_shadow_param_by_local.ivy` | R12 - a parameter shadowed by a body local | `f03_move_param_shadow_body` |
-| 38 | `38_move_before_decl.ivy` | R10 + R12 - the operand is not a variable yet | `m10_move_before_decl` |
-| 39 | `39_for_var_out_of_scope.ivy` | R12 - the for variable is gone after the loop | `m89_move_for_var_after_loop` |
-| 40 | `40_move_param.ivy` | R13 - a by-value parameter | `m05_move_param` |
-| 41 | `41_move_const_param.ivy` | R13 - a `const` parameter | `e18_move_of_const_param` |
-| 42 | `42_move_ref_param.ivy` | R13 - a reference parameter | `m44_move_ref_param` |
-| 43 | `43_move_const_local.ivy` | R13 - a `const` local | `m06_move_const` |
-| 44 | `44_move_struct_value.ivy` | R13 - a struct value | `m31_move_struct_value` |
-| 45 | `45_unsafe_no_bypass.ivy` | R14 - the `unsafe` block does not bypass the check | `m36_move_in_unsafe` |
-| 46 | `46_unsafe_no_bypass_then_read.ivy` | R14 - the read is outside the `unsafe` block | `m49_move_in_unsafe_then_read` |
-| 47 | `47_unsafe_assign_reinitializes.ivy` | R14 + R6 - the re-assignment inside `unsafe` | `m102_move_unsafe_bypass_spec` |
-| 48 | `48_move_in_if_branch.ivy` | R15 - the move in the if-branch | `f06_move_in_if_branch` |
-| 49 | `49_move_in_for_body.ivy` | R15 - the move in the for body | `m39_move_in_for_body_after_loop` |
-| 50 | `50_move_in_while_body.ivy` | R15 - the move in the while body | `e11_move_in_while_body` |
-| 51 | `51_move_in_switch_case.ivy` | R15 - the move in a switch case | `m30_move_in_switch` |
-| 52 | `52_move_for_var_in_body.ivy` | R15 - the for-loop variable is a binding | `m07_move_for_var` |
-| 53 | `53_template_param_moved.ivy` | R16 - a template parameter | `m32_move_template` |
-| 54 | `54_lifetime_param_moved.ivy` | R16 - a lifetime parameter | `m33_move_lifetime_param` |
-| 55 | `55_constexpr_call_arg.ivy` | R16 - a `constexpr` call argument | `e14_move_in_constexpr_call` |
-| 56 | `56_constexpr_body_move.ivy` | R16 - a `constexpr` body | `m34_move_constexpr` |
-| 57 | `57_move_local_in_method.ivy` | R17 - a method-local | `m86_move_local_in_method` |
-| 58 | `58_move_this_then_read_field.ivy` | R17 - `move(this)` + a field read | `m99_move_this_field_read` |
-| 59 | `59_move_dump_baseline.ivy` | R18 - the clean dump shape | `m47_move_ok_baseline` |
-| 60 | `60_move_as_call_argument.ivy` | R18 - the builtin in an argument position | `m69_move_in_callarg_position` |
+| 1 | `01_move_local_read.vyn` | R2 - the basic use-after-move | `m01_move_local_read` |
+| 2 | `02_move_in_call_arg.vyn` | R2 - a moved-out variable as a call argument | `m26_move_call_arg` |
+| 3 | `03_move_in_return.vyn` | R2 - `return x;` after the move | `m27_move_return` |
+| 4 | `04_move_in_ternary.vyn` | R2 - the use-after-move in a ternary | `m40_move_ternary` |
+| 5 | `05_move_in_while_cond.vyn` | R2 - the use-after-move in a `while` condition | `m73_move_while_cond` |
+| 6 | `06_move_in_prefix_inc.vyn` | R2 - `x++` after the move | `m76_move_prefix_inc` |
+| 7 | `07_move_in_addr_of.vyn` | R2 - the use-after-move inside `&x` | `m25_move_addr_of` |
+| 8 | `08_move_in_assign_rhs.vyn` | R5 - the right-hand side is checked | `m81_move_assign_from_moved_in_rhs` |
+| 9 | `09_move_twice.vyn` | R3 - the already-moved-out (+ the order of the two diagnostics) | `m02_move_twice` |
+| 10 | `10_reassign_reinitializes.vyn` | R6 - a plain `=` re-initialises | `m03_move_reassign_then_read` |
+| 11 | `11_compound_assign_no_reinit.vyn` | R7 - a compound assignment does not re-initialise | `m04_move_compound_assign` |
+| 12 | `12_reinit_then_move_again.vyn` | R6 - move → `=` → move again | `m93_move_after_reassign_then_move` |
+| 13 | `13_param_reassign_reinitializes.vyn` | R6 - a parameter re-assigned after the move | `m57_move_param_reassign` |
+| 14 | `14_assign_lhs_bypass.vyn` | R4 - the assignment left-hand side is bypassed | `m24_move_assign_lhs` |
+| 15 | `15_assign_lhs_bypass_index.vyn` | R4 - `a[i] = 1` | `e02_index_lhs_bypass` |
+| 16 | `16_assign_lhs_bypass_member.vyn` | R4 - `s.v = 1` | `e04_member_lhs_bypass` |
+| 17 | `17_assign_lhs_bypass_nested_call.vyn` | R4 - the bypass leaks into a nested call | `q04_nested_call_in_lhs` |
+| 18 | `18_assign_rhs_is_checked.vyn` | R5 + R3 - the right-hand side of an assignment is checked: a `move` in the right-hand side reports the use-after-move **and** the already-moved-out | `m70_move_assign_chain` (the plain `y = x;` form, kept by the corpus file 08), `m42_move_assign_from_move` |
+| 19 | `19_move_zero_args.vyn` | R9 - the arity (0 arguments) | `m11_move_zero_args` |
+| 20 | `20_move_two_args.vyn` | R9 - the arity (2 arguments) | `m12_move_two_args` |
+| 21 | `21_move_qualified.vyn` | R8 - a qualified callee | `m14_move_qualified` |
+| 22 | `22_move_literal.vyn` | R10 - a literal operand | `m15_move_literal` |
+| 23 | `23_move_call_result.vyn` | R10 - a call-result operand | `m16_move_call_result` |
+| 24 | `24_move_field.vyn` | R10 - a member operand | `m17_move_field` |
+| 25 | `25_move_index.vyn` | R10 - an index operand | `m18_move_index` |
+| 26 | `26_move_nested_move.vyn` | R10 - a nested-call operand | `m41_move_nested_move` |
+| 27 | `27_move_enum_const.vyn` | R10 - an enum-constant operand (folded to a literal) | `f01_move_enum_const` |
+| 28 | `28_move_function_name.vyn` | R10 - a function-name operand | `f02_move_function_name` |
+| 29 | `29_move_this.vyn` | R10 - `this` is not an `IdentRef` | `m38_move_this` |
+| 30 | `30_builtin_beats_user_function.vyn` | R1 + R11 - a user-defined `move` does not shadow the builtin | `e01_user_defined_move` |
+| 31 | `31_user_function_used_for_literal.vyn` | R11 - the user function **is** used for a literal | `e08_user_move_non_ident` |
+| 32 | `32_builtin_beats_local_named_move.vyn` | R11 - a local variable named `move` | `q02_local_named_move` |
+| 33 | `33_template_named_move.vyn` | R11 - a template named `move` | `q06_template_named_move` |
+| 34 | `34_move_in_nested_block.vyn` | R12 - the move is visible in the nested block | `m08_move_nested_block` |
+| 35 | `35_move_after_nested_block.vyn` | R12 - the move is visible after the block | `m21_move_after_block` |
+| 36 | `36_shadow_inner.vyn` | R12 - the inner binding has its own state | `m09_move_shadow_inner` |
+| 37 | `37_shadow_param_by_local.vyn` | R12 - a parameter shadowed by a body local | `f03_move_param_shadow_body` |
+| 38 | `38_move_before_decl.vyn` | R10 + R12 - the operand is not a variable yet | `m10_move_before_decl` |
+| 39 | `39_for_var_out_of_scope.vyn` | R12 - the for variable is gone after the loop | `m89_move_for_var_after_loop` |
+| 40 | `40_move_param.vyn` | R13 - a by-value parameter | `m05_move_param` |
+| 41 | `41_move_const_param.vyn` | R13 - a `const` parameter | `e18_move_of_const_param` |
+| 42 | `42_move_ref_param.vyn` | R13 - a reference parameter | `m44_move_ref_param` |
+| 43 | `43_move_const_local.vyn` | R13 - a `const` local | `m06_move_const` |
+| 44 | `44_move_struct_value.vyn` | R13 - a struct value | `m31_move_struct_value` |
+| 45 | `45_unsafe_no_bypass.vyn` | R14 - the `unsafe` block does not bypass the check | `m36_move_in_unsafe` |
+| 46 | `46_unsafe_no_bypass_then_read.vyn` | R14 - the read is outside the `unsafe` block | `m49_move_in_unsafe_then_read` |
+| 47 | `47_unsafe_assign_reinitializes.vyn` | R14 + R6 - the re-assignment inside `unsafe` | `m102_move_unsafe_bypass_spec` |
+| 48 | `48_move_in_if_branch.vyn` | R15 - the move in the if-branch | `f06_move_in_if_branch` |
+| 49 | `49_move_in_for_body.vyn` | R15 - the move in the for body | `m39_move_in_for_body_after_loop` |
+| 50 | `50_move_in_while_body.vyn` | R15 - the move in the while body | `e11_move_in_while_body` |
+| 51 | `51_move_in_switch_case.vyn` | R15 - the move in a switch case | `m30_move_in_switch` |
+| 52 | `52_move_for_var_in_body.vyn` | R15 - the for-loop variable is a binding | `m07_move_for_var` |
+| 53 | `53_template_param_moved.vyn` | R16 - a template parameter | `m32_move_template` |
+| 54 | `54_lifetime_param_moved.vyn` | R16 - a lifetime parameter | `m33_move_lifetime_param` |
+| 55 | `55_constexpr_call_arg.vyn` | R16 - a `constexpr` call argument | `e14_move_in_constexpr_call` |
+| 56 | `56_constexpr_body_move.vyn` | R16 - a `constexpr` body | `m34_move_constexpr` |
+| 57 | `57_move_local_in_method.vyn` | R17 - a method-local | `m86_move_local_in_method` |
+| 58 | `58_move_this_then_read_field.vyn` | R17 - `move(this)` + a field read | `m99_move_this_field_read` |
+| 59 | `59_move_dump_baseline.vyn` | R18 - the clean dump shape | `m47_move_ok_baseline` |
+| 60 | `60_move_as_call_argument.vyn` | R18 - the builtin in an argument position | `m69_move_in_callarg_position` |
 
 ### 12.2 The excluded candidates
 
@@ -1350,9 +1350,9 @@ were captured separately for each fixture):
 
 #### (a) A MIR-stage diagnostic - never matchable (4 files)
 
-`ivy --hir` runs the **whole** pipeline (`src/app/main.cpp:1303-1321`), so
+`vyn --hir` runs the **whole** pipeline (`src/app/main.cpp:1303-1321`), so
 these files print the HIR dump **and then** a MIR diagnostic (exit 1).  The
-selfhost driver stops after the HIR stage (`selfhost/hir/hirdrive.ivy:503-535`),
+selfhost driver stops after the HIR stage (`selfhost/hir/hirdrive.vyn:503-535`),
 so it can never reproduce the extra line.  The evidence is the oracle's
 **stdout** (the dump, non-empty) together with its **stderr** (the
 diagnostic, non-empty) - a file with a dump **and** a diagnostic is
@@ -1360,10 +1360,10 @@ MIR-dirty by construction:
 
 | fixture | the oracle's stdout | the oracle's stderr (after the dump) |
 |---|---|---|
-| `m37_move_lambda_capture.ivy` | 440 bytes (the HIR dump) | `4:14: error: use of moved-out variable 'x'` (the MIR builder re-builds the capture's initialiser, `src/mir/mir_builder.cpp:676-678`) |
-| `m51_move_mir_only_ret_ref.ivy` | 124 bytes (the HIR dump) | `3:5: error: returning a reference to a local variable (dangling reference)` |
-| `m83_move_lambda_no_return.ivy` | 445 bytes (the HIR dump) | `4:14: error: use of moved-out variable 'x'` |
-| `m84_move_lambda_explicit_ret.ivy` | 438 bytes (the HIR dump) | `4:14: error: use of moved-out variable 'x'` |
+| `m37_move_lambda_capture.vyn` | 440 bytes (the HIR dump) | `4:14: error: use of moved-out variable 'x'` (the MIR builder re-builds the capture's initialiser, `src/mir/mir_builder.cpp:676-678`) |
+| `m51_move_mir_only_ret_ref.vyn` | 124 bytes (the HIR dump) | `3:5: error: returning a reference to a local variable (dangling reference)` |
+| `m83_move_lambda_no_return.vyn` | 445 bytes (the HIR dump) | `4:14: error: use of moved-out variable 'x'` |
+| `m84_move_lambda_explicit_ret.vyn` | 438 bytes (the HIR dump) | `4:14: error: use of moved-out variable 'x'` |
 
 (Three of the four also depend on the **lambda** gap - see (c).)
 
@@ -1377,10 +1377,10 @@ at exactly the oracle's location, but the surrounding diagnostics differ.
 
 | fixture | the oracle | the port |
 |---|---|---|
-| `m35_move_struct_ctor.ivy` | `9:15: error: use of moved-out variable 's'` | `7:9: error: undeclared identifier 'S'` + `7:9: error: call to undeclared function 'S'` + `7:5: error: cannot initialize variable 's' of type 'S' with a value of type 'int'` + `9:15: error: use of moved-out variable 's'` |
-| `e09_move_struct_with_dtor.ivy` | `11:15: error: use of moved-out variable 'r'` | the same three extra diagnostics at `9:11` + `11:15: error: use of moved-out variable 'r'` |
-| `f10_move_struct_ctor_then_use.ivy` | a dump (450 bytes, no diagnostic) | `7:9`/`7:5` and `9:9`/`9:5` "undeclared identifier 'S'" etc. |
-| `m96_move_struct_ctor_param.ivy` | a dump (450 bytes, no diagnostic) | the same as `f10` |
+| `m35_move_struct_ctor.vyn` | `9:15: error: use of moved-out variable 's'` | `7:9: error: undeclared identifier 'S'` + `7:9: error: call to undeclared function 'S'` + `7:5: error: cannot initialize variable 's' of type 'S' with a value of type 'int'` + `9:15: error: use of moved-out variable 's'` |
+| `e09_move_struct_with_dtor.vyn` | `11:15: error: use of moved-out variable 'r'` | the same three extra diagnostics at `9:11` + `11:15: error: use of moved-out variable 'r'` |
+| `f10_move_struct_ctor_then_use.vyn` | a dump (450 bytes, no diagnostic) | `7:9`/`7:5` and `9:9`/`9:5` "undeclared identifier 'S'" etc. |
+| `m96_move_struct_ctor_param.vyn` | a dump (450 bytes, no diagnostic) | the same as `f10` |
 
 This is the **RAII/DTOR** milestone's gap (`PLAN.md`: "struct construction
 (can khoi tao mau `Res` co destructor) - canh RAII/DTOR milestone"), **not**
@@ -1392,14 +1392,14 @@ The port's **parser** has no lambda syntax at all.
 
 | fixture | the oracle | the port |
 |---|---|---|
-| `e07_lambda_body_use.ivy` | a dump (355 bytes, no diagnostic) | `4:14: error: unexpected token in expression` + `4:15: error: expected ';' after declaration` + ... |
-| `m61_move_lambda_capture_ok.ivy` | a dump (384 bytes, no diagnostic) | `3:14: error: unexpected token in expression` + ... |
+| `e07_lambda_body_use.vyn` | a dump (355 bytes, no diagnostic) | `4:14: error: unexpected token in expression` + `4:15: error: expected ';' after declaration` + ... |
+| `m61_move_lambda_capture_ok.vyn` | a dump (384 bytes, no diagnostic) | `3:14: error: unexpected token in expression` + ... |
 
 #### (d) A pre-existing port gap - the C-style cast (1 file)
 
 | fixture | the oracle | the port |
 |---|---|---|
-| `e03_deref_lhs_bypass.ivy` | `2:5: error: raw pointer variable declaration requires an unsafe block` + `2:16: error: C-style cast requires an unsafe block` | `2:17: error: unexpected token in expression` + `2:23: ...` + `2:24: error: expected ')' to close parenthesized expression` |
+| `e03_deref_lhs_bypass.vyn` | `2:5: error: raw pointer variable declaration requires an unsafe block` + `2:16: error: C-style cast requires an unsafe block` | `2:17: error: unexpected token in expression` + `2:23: ...` + `2:24: error: expected ')' to close parenthesized expression` |
 
 The port's parser does not implement the C-style cast `(int32*)0`.  The
 **move** part of the fixture is unaffected - the deref left-hand side is
@@ -1411,20 +1411,20 @@ one.  The difference is entirely the parser's missing C-style cast.
 #### (e) A pre-existing port gap - the global variable (2 files)
 
 The port's parser has **no global variables**; the file is a parse error in
-**both** (the oracle included - the global syntax is not in Ivy 0.5 yet),
+**both** (the oracle included - the global syntax is not in Vyn 0.5 yet),
 so the fixture does not exercise any move rule.
 
 | fixture | the oracle's diagnostics (the port produces the same ones) |
 |---|---|
-| `m20_move_global.ivy` | `1:11: error: expected '(' after function name 'g_x'` + `1:13` / `1:14: error: expected a type (void, bool, int8, ...)` + `1:13` / `1:14: error: expected ',' between parameters` + `2:7: error: expected ',' between parameters` |
-| `m97_move_global_var_parse.ivy` | the same five diagnostics |
+| `m20_move_global.vyn` | `1:11: error: expected '(' after function name 'g_x'` + `1:13` / `1:14: error: expected a type (void, bool, int8, ...)` + `1:13` / `1:14: error: expected ',' between parameters` + `2:7: error: expected ',' between parameters` |
+| `m97_move_global_var_parse.vyn` | the same five diagnostics |
 
 #### (f) A pre-existing port gap - the multi-declarator statement (2 files)
 
 | fixture | the oracle's diagnostics (the port produces the same ones) |
 |---|---|
-| `m45_move_multi_decl.ivy` | `3:10: error: undeclared identifier 'x'` + `4:15: error: undeclared identifier 'x'` |
-| `m64_move_multidecl_only.ivy` | `3:15: error: undeclared identifier 'x'` |
+| `m45_move_multi_decl.vyn` | `3:10: error: undeclared identifier 'x'` + `4:15: error: undeclared identifier 'x'` |
+| `m64_move_multidecl_only.vyn` | `3:15: error: undeclared identifier 'x'` |
 
 The statement `int32 x = 1, y = 2;` is not supported by the port's parser
 (it is a parser/aggregate case, H3.3/H3.4), so the file never reaches the
@@ -1434,21 +1434,21 @@ move tracking.
 
 | fixture | the oracle's diagnostics (the port produces the same ones) |
 |---|---|
-| `q01_qualified_global_move.ivy` | `3:5: error: unexpected token in expression` + `3:7: error: expected ';' after expression` |
+| `q01_qualified_global_move.vyn` | `3:5: error: unexpected token in expression` + `3:7: error: expected ';' after expression` |
 
-`::move(x)` - the **global** qualifier - is not in Ivy 0.5.  The
-namespace-*qualified* form that **is** in Ivy 0.5 (`ivy::move(x)`) is in the
-corpus as `21_move_qualified.ivy`.
+`::move(x)` - the **global** qualifier - is not in Vyn 0.5.  The
+namespace-*qualified* form that **is** in Vyn 0.5 (`vyn::move(x)`) is in the
+corpus as `21_move_qualified.vyn`.
 
 #### (h) Not a move rule (5 files)
 
 | fixture | the oracle's diagnostics (the port produces the same ones) | why it is out |
 |---|---|---|
-| `m85_move_in_method.ivy` | `3:17: error: expected '{' for method body or ';' for a declaration` + `3:26: error: expected field or method name` + `6:1: error: expected ';' after struct definition` + `6:2: error: expected a type (void, bool, int8, ...)` | the **trailing return type of a method** (`int32 get() -> int32 {`) is not legal Ivy; the file is a parse error in both, not a move rule |
-| `m43_move_redeclare_same_scope.ivy` | `4:5: error: redefinition of variable 'x'` | an H4.1 (name resolution) rule, not a move rule |
-| `m92_move_assign_to_const.ivy` | `4:5: error: cannot assign to const variable` | an H4.2 (type checking) rule, not a move rule |
-| `m91_move_call_builtin.ivy` | `4:5: error: undeclared identifier 'printf'` | an H4.1 rule (`printf` is a *runtime* builtin, `isBuiltinFn` `:88-91`, but it is not registered in the HIR function table) - not a move rule |
-| `m52_move_mir_only_borrow.ivy` | **no diagnostic at all** (exit 0, a 122-byte dump) | a **borrow** fixture (a reference bound to a borrowed value) - it produces no HIR diagnostic at all, so it exercises no move rule |
+| `m85_move_in_method.vyn` | `3:17: error: expected '{' for method body or ';' for a declaration` + `3:26: error: expected field or method name` + `6:1: error: expected ';' after struct definition` + `6:2: error: expected a type (void, bool, int8, ...)` | the **trailing return type of a method** (`int32 get() -> int32 {`) is not legal Vyn; the file is a parse error in both, not a move rule |
+| `m43_move_redeclare_same_scope.vyn` | `4:5: error: redefinition of variable 'x'` | an H4.1 (name resolution) rule, not a move rule |
+| `m92_move_assign_to_const.vyn` | `4:5: error: cannot assign to const variable` | an H4.2 (type checking) rule, not a move rule |
+| `m91_move_call_builtin.vyn` | `4:5: error: undeclared identifier 'printf'` | an H4.1 rule (`printf` is a *runtime* builtin, `isBuiltinFn` `:88-91`, but it is not registered in the HIR function table) - not a move rule |
+| `m52_move_mir_only_borrow.vyn` | **no diagnostic at all** (exit 0, a 122-byte dump) | a **borrow** fixture (a reference bound to a borrowed value) - it produces no HIR diagnostic at all, so it exercises no move rule |
 
 #### (i) Near-duplicates of a corpus file (59 files)
 
@@ -1475,7 +1475,7 @@ expression).  The mapping:
 | `f07_move_in_else_branch` | `48_move_in_if_branch` |
 | `f08_move_of_var_in_unsafe_only` | `45_unsafe_no_bypass` |
 | `f09_move_assign_lhs_in_unsafe` | `47_unsafe_assign_reinitializes` |
-| `m100_move_qualified_ivy_move` | `21_move_qualified` |
+| `m100_move_qualified_vyn_move` | `21_move_qualified` |
 | `m101_move_after_nested_move_ok` | `10_reassign_reinitializes` |
 | `m13_move_no_call` | `19_move_zero_args` (the callee is not a call: the ordinary resolution reports `undeclared identifier 'move'`) |
 | `m19_move_binary` | `22_move_literal` (the operand is not an identifier) |
@@ -1531,7 +1531,7 @@ PS> powershell -File selfhost/difftest.ps1 -Dir selfhost/corpus/hir/move -Kinds 
 [1/4] building selfhost modules ...
 [2/4] collecting corpus ...
       files: 60
-[3/4] running C++ oracle + Ivy port ...
+[3/4] running C++ oracle + Vyn port ...
 [4/4] comparing (kinds: all) ...
 PASS: identical (filtered) output on 60 files
 ```
@@ -1567,7 +1567,7 @@ preprocessor suites share one temporary directory):
 
 **The phase-1 fixtures were re-verified from scratch** in this phase (a
 freshly built port in `h46f3\port\`, built from *copies* of
-`selfhost/parsing/*.ivy` and `selfhost/hir/*.ivy`, so that no build product
+`selfhost/parsing/*.vyn` and `selfhost/hir/*.vyn`, so that no build product
 was written into the tree): **129 of the 140** fixtures are byte-identical,
 **11** differ - the 4 MIR-dirty ones (§12.2a), the 4 struct-construction ones
 (§12.2b), the 2 lambda ones (§12.2c) and the 1 C-style-cast one (§12.2d).
@@ -1584,7 +1584,7 @@ This confirms §11.8's numbers independently.
   are untouched.
 * **Modified**: `PLAN.md` -
   * the H4.6 row of the mapping table (§5) is now
-    `| H4.6 | Move / use-after-move | `hir_builder.cpp` | `hir/hir_builder.ivy` | `corpus/hir/move` | ✅ byte-identical 60 files |`;
+    `| H4.6 | Move / use-after-move | `hir_builder.cpp` | `hir/hir_builder.vyn` | `corpus/hir/move` | ✅ byte-identical 60 files |`;
   * a new **H4.6 note** in the "Hiện trạng" section describes the whole
     feature set (the `move()` builtin recognition rules, the move-state
     store, the use-after-move check, the assignment-LHS bypass, the
@@ -1595,9 +1595,9 @@ This confirms §11.8's numbers independently.
     no longer list the **move tracking** as "not ported"; they now name the
     deferred items instead (the MIR move tracking → H5.2, the `unsafe`
     bypass, the lambdas, the struct constructors → the RAII/DTOR milestone).
-* **Unchanged**: `src/**` (the oracle was **not** rebuilt - `build\Release\ivy.exe`
+* **Unchanged**: `src/**` (the oracle was **not** rebuilt - `build\Release\vyn.exe`
   keeps its mtime `2026-10-21 16:41:44`), `selfhost/parsing/**`,
-  `selfhost/hir/hir_builder.ivy` (phase 2's implementation is untouched),
+  `selfhost/hir/hir_builder.vyn` (phase 2's implementation is untouched),
   the other corpora, `.gitignore`, `examples/`, `opencode.json`.
 * **No commit** was made.
 
@@ -1611,8 +1611,8 @@ phase-1 fixtures, the 25 other suites and an independent probe set) and
 found **no defect in the port's move semantics**.  Two **bookkeeping**
 defects were found and fixed:
 
-* **the corpus file `18_assign_rhs_is_checked.ivy` was a verbatim copy of
-  `08_move_in_assign_rhs.ivy`** (the two phase-1 fixtures it came from,
+* **the corpus file `18_assign_rhs_is_checked.vyn` was a verbatim copy of
+  `08_move_in_assign_rhs.vyn`** (the two phase-1 fixtures it came from,
   `m70_move_assign_chain` and `m81_move_assign_from_moved_in_rhs`, are
   themselves byte-identical programs).  A byte-hash of the corpus does not
   reveal it - the two files differ only in their first-line comment - but
@@ -1656,10 +1656,10 @@ figures exactly):
 | the independent probes | - | 79 written, 77 byte-identical, 1 differ (the pre-existing struct-constructor gap), 1 not answerable (the **oracle crashes** on `&<struct>` - a pre-existing oracle bug, reproducible without any `move` in the file) |
 
 **The `unsafe` bypass** was verified to be **absent** from the port's HIR
-move tracking, by fixture: `45_unsafe_no_bypass.ivy` (the read is inside
-the block and is reported), `46_unsafe_no_bypass_then_read.ivy` (the read
+move tracking, by fixture: `45_unsafe_no_bypass.vyn` (the read is inside
+the block and is reported), `46_unsafe_no_bypass_then_read.vyn` (the read
 is outside the block and is reported) and
-`47_unsafe_assign_reinitializes.ivy` (the re-assignment inside the block
+`47_unsafe_assign_reinitializes.vyn` (the re-assignment inside the block
 re-initialises) - the oracle's HIR builder has no `unsafeDepth_` guard
 (only the MIR builder has one, `mir_builder.cpp:476` / `:568`).
 

@@ -2,9 +2,9 @@
 
 ## 0. Ground Truth & Environment
 
-- **Repository root**: `D:\project\Ivy\ivyc`
+- **Repository root**: `D:\project\Vyn\ivyc`
 - **HEAD at review**: `918c1db` (`selfhost: fix H5.2 doc counts and citations`). The tree was clean at this HEAD **before this untracked draft was created**; current status includes `?? selfhost/mir/H53_NOTES.md`.
-- **C++ oracle**: `build\Release\ivy.exe`, frozen at 27,031,552 bytes, mtime `2026-10-21 16:41:44`. Do not rebuild it.
+- **C++ oracle**: `build\Release\vyn.exe`, frozen at 27,031,552 bytes, mtime `2026-10-21 16:41:44`. Do not rebuild it.
 - **Designated scratch path**: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53specfix\`.
 - **Scope**: This document specifies H5.3 and the H5.4 integration boundary. This review changes no source or oracle files and creates no commit.
 
@@ -16,7 +16,7 @@ The C++ interpreter is implemented in `src/mir/interp_value.h`, `src/mir/interp_
 
 ### 1.1 Values, cells, and memory hooks
 
-- `ivy::mir::Value` is an ordinary **flat/hybrid tagged struct**, not a C++ union. It contains `kind`, integer and floating payloads, pointer and struct payloads, and string storage (`src/mir/interp_value.h:29-50`). `kind` selects the meaningful payload. The exact MSVC ABI size is not established and is not a specification invariant.
+- `vyn::mir::Value` is an ordinary **flat/hybrid tagged struct**, not a C++ union. It contains `kind`, integer and floating payloads, pointer and struct payloads, and string storage (`src/mir/interp_value.h:29-50`). `kind` selects the meaningful payload. The exact MSVC ABI size is not established and is not a specification invariant.
 - Kinds are `Void`, `Int`, `Float`, `Ptr`, `Struct`, and `Str` (`interp_value.h:30-50`). Integer and float payloads are `long long` and `double`; pointers contain a shared `Cell`, `Provenance`, and null flag; struct values contain a type name and named field cells; strings hold decoded bytes.
 - `Cell` is `std::shared_ptr<Value>`; references and pointers can share a mutable value slot (`interp_value.h:22-28`). `Provenance` records a kind, allocation id, and lifetime name (`interp_value.h:14-20`), but it does not mean every access is validated.
 - `Memory`/`Allocation` declare raw-byte storage, initialization masks, and liveness (`src/mir/interp_memory.h:11-35`). `Machine` declares memory and call/return hooks (`src/mir/interp_machine.h:13-33`). Neither is used for ordinary interpreter pointer reads/writes. Dereference checks pointer type and null only, then reads its cell (`src/mir/interpreter.cpp:618-623`). Do not claim initialized-memory, provenance, or use-after-free diagnostics.
@@ -32,7 +32,7 @@ The C++ interpreter is implemented in `src/mir/interp_value.h`, `src/mir/interp_
 ## 2. Value, Alias, and Operation Semantics
 
 - Integers and floats use the `long long`/`double` payloads; bool and char values are represented as integers. String literals are decoded to byte strings (`src/mir/interp_value.h:30-50`, `src/mir/interpreter.cpp:313-325`).
-- Reference declarations bind the target lvalue cell; assignment writes through aliases (`src/mir/interpreter.cpp:195-210,235-244,663-670`). Local arrays are pseudo-structs named `__array`, with decimal element names and zero-valued cells (`interpreter.cpp:180-193`). Array indexing is bounds checked. Pointer indexing is unsupported and reports `IvyInterpret v0.2: pointer index not yet supported` (`interpreter.cpp:383-403`).
+- Reference declarations bind the target lvalue cell; assignment writes through aliases (`src/mir/interpreter.cpp:195-210,235-244,663-670`). Local arrays are pseudo-structs named `__array`, with decimal element names and zero-valued cells (`interpreter.cpp:180-193`). Array indexing is bounds checked. Pointer indexing is unsupported and reports `VynInterpret v0.2: pointer index not yet supported` (`interpreter.cpp:383-403`).
 - Integer binary operations include arithmetic, comparisons, bitwise operations, and shifts; division/modulo by zero report runtime errors. Float operations include arithmetic and comparisons. String binary operations support equality/inequality only (`interpreter.cpp:520-597`, especially `581-585`).
 - Pointer comparisons compare **nullness**, not cell identity (`interpreter.cpp:587-593`); do not test or promise pointer identity ordering/arithmetic.
 - Unary operations include address-of, dereference, integer increment/decrement, sign, logical-not, bitwise-not, and unary-plus (`interpreter.cpp:603-657`). Assignment and compound-assignment operators are handled in `interpreter.cpp:663-715`.
@@ -46,25 +46,25 @@ The C++ interpreter is implemented in `src/mir/interp_value.h`, `src/mir/interp_
 ### 3.1 I/O routes
 
 - `io::print`, `io::println`, `io::eprint`, and `io::eprintln` write to distinct output/error streams; `{}` placeholders substitute subsequent arguments (`src/mir/interpreter.cpp:913-962`). When the first argument is a string literal, only `{}` consumes extra arguments; if it has no `{}`, extras are ignored. Without a literal format string, all arguments are printed sequentially (`:924-959`).
-- `ivy::print`/`ivy::println` use type-aware formatting (`interpreter.cpp:964-984`). `printf`, `puts`, and `putchar` are interpreter builtins (`interpreter.cpp:1053-1073,1159-1244`); `printf` implements a limited format parser, not a general libc implementation.
-- Arbitrary `extern` calls are not dynamically executed. `io::read_line`, `io::read_file`, and `io::write_file` are described as compiler-lowered routines in `std/io.ivy:10-13,30-38`, but are not interpreter builtins (`interpreter.cpp:1053-1073`). Do not claim interpreter support for them.
+- `vyn::print`/`vyn::println` use type-aware formatting (`interpreter.cpp:964-984`). `printf`, `puts`, and `putchar` are interpreter builtins (`interpreter.cpp:1053-1073,1159-1244`); `printf` implements a limited format parser, not a general libc implementation.
+- Arbitrary `extern` calls are not dynamically executed. `io::read_line`, `io::read_file`, and `io::write_file` are described as compiler-lowered routines in `std/io.vyn:10-13,30-38`, but are not interpreter builtins (`interpreter.cpp:1053-1073`). Do not claim interpreter support for them.
 
 ### 3.2 Allocation and termination
 
-- For an **interpreted program**, `__ivy_alloc(n)`/`malloc(n)` returns a pointer to one cell holding integer zero; `n` only clamps to at least one and does not create an `n`-byte allocation (`src/mir/interpreter.cpp:1131-1147`). `__ivy_free(p)`/`free(p)` is null-safe and marks the pointee `Value.kind = Void` (`:1148-1157`). Dereference has no use-after-free check.
-- This differs from the **compiled selfhost driver's own pool storage**: `lib/ivyrt.c:32-41` implements `__ivy_alloc`/`__ivy_free` with native `malloc`/`free`. Pool backing allocations must not be confused with builtin behavior of a program being interpreted.
+- For an **interpreted program**, `__vyn_alloc(n)`/`malloc(n)` returns a pointer to one cell holding integer zero; `n` only clamps to at least one and does not create an `n`-byte allocation (`src/mir/interpreter.cpp:1131-1147`). `__vyn_free(p)`/`free(p)` is null-safe and marks the pointee `Value.kind = Void` (`:1148-1157`). Dereference has no use-after-free check.
+- This differs from the **compiled selfhost driver's own pool storage**: `lib/vynrt.c:32-41` implements `__vyn_alloc`/`__vyn_free` with native `malloc`/`free`. Pool backing allocations must not be confused with builtin behavior of a program being interpreted.
 - `exit(code)` calls `std::exit` with the integer argument cast to `int` (zero if absent/non-integer); `abort()` calls `std::abort` (`interpreter.cpp:1245-1248`). The selfhost engine must represent interpreted termination so the driver can preserve the intended result without prematurely killing a host that still needs to report the fixture. Exact `abort()` status/output and the selfhost termination-record design are open probes in §9.
 
 ### 3.3 Result, status, and diagnostics
 
-- CLI `ivy --run <file>` already exists (`src/app/main.cpp:1493-1494`). It calls `callMain()`. On interpreter failure, diagnostics are printed to stderr as `<diagFile>:<line>:<col>: error: <message>\n` and status is 1; otherwise an integer `main` result is cast to process `int`, and a non-integer result maps to 0 (`main.cpp:1327-1337`).
+- CLI `vyn --run <file>` already exists (`src/app/main.cpp:1493-1494`). It calls `callMain()`. On interpreter failure, diagnostics are printed to stderr as `<diagFile>:<line>:<col>: error: <message>\n` and status is 1; otherwise an integer `main` result is cast to process `int`, and a non-integer result maps to 0 (`main.cpp:1327-1337`).
 - Runtime errors include division/modulo by zero, null/non-pointer dereference, and array out-of-bounds (`src/mir/interpreter.cpp:552-553,618-623,391-395`). Preserve diagnostic line/column/message and failure status. Exact process stream/status comparison is the H5.4 gate (§10).
 
 ---
 
 ## 4. CLI and Interpreter Contract
 
-The oracle command is `ivy --run <file.ivy>`; this is existing behavior, not a proposed new switch (`src/app/main.cpp:1493-1494`). The frontend builds MIR before the run path; the interpreter is constructed over that live MIR and calls `main` with no arguments (`main.cpp:1325-1329`, `src/mir/interpreter.cpp:44-49`). On success, process status follows integer `main` return or zero for non-integer return; interpreter diagnostics force status 1 (`main.cpp:1330-1337`).
+The oracle command is `vyn --run <file.vyn>`; this is existing behavior, not a proposed new switch (`src/app/main.cpp:1493-1494`). The frontend builds MIR before the run path; the interpreter is constructed over that live MIR and calls `main` with no arguments (`main.cpp:1325-1329`, `src/mir/interpreter.cpp:44-49`). On success, process status follows integer `main` return or zero for non-integer return; interpreter diagnostics force status 1 (`main.cpp:1330-1337`).
 
 For H5.3, define an engine result containing the interpreted return value/status, separate internal stdout and stderr byte buffers, and runtime diagnostic records (source line, column, message). Give diagnostic formatting a driver-supplied source filename; the oracle CLI format is specified in §3.3. The caller must retain MIR/unit storage for the entire execution.
 
@@ -72,7 +72,7 @@ For H5.3, define an engine result containing the interpreted return value/status
 
 ## 5. Driver & Transport Boundary
 
-- `selfhost/mir/mirdrive.ivy` is present and dumps MIR; it reads source paths, runs the frontend/builders, and prints a MIR dump or stage diagnostics (`selfhost/mir/mirdrive.ivy:1-17`). **No `interpreter.ivy`, `interpdrive.ivy`, or `selfhost/corpus/interp/` exists.**
+- `selfhost/mir/mirdrive.vyn` is present and dumps MIR; it reads source paths, runs the frontend/builders, and prints a MIR dump or stage diagnostics (`selfhost/mir/mirdrive.vyn:1-17`). **No `interpreter.vyn`, `interpdrive.vyn`, or `selfhost/corpus/interp/` exists.**
 - The `difftest.ps1` `-Oracle` parameter passes through `--run`; therefore `-Oracle --run` is a valid oracle binding (`selfhost/difftest.ps1:155-163,282-292`). The oracle's `--run` option is already implemented.
 - Current `difftest.ps1` is not an interpreter comparison harness: it merges stdout/stderr with `2>&1`, does not compare process exit codes, drops empty lines, and reconstructs output lines/terminators (`difftest.ps1:232-250,255-262,273-279,288,298`). It cannot prove distinct streams, process status, or raw program bytes.
 - H5.3 ends at execution over live selfhost `MUnit`, a result/status, separate internal output/error byte buffers, supported expression/instruction behavior, and runtime diagnostics. H5.4 adds the selfhost driver, connects those buffers to host stdout/stderr, maps process status, and upgrades the harness to compare stdout, stderr, and status independently without data loss. Run each fixture in its own process or preserve per-fixture stream/status boundaries.
@@ -81,29 +81,29 @@ For H5.3, define an engine result containing the interpreted return value/status
 
 ## 6. Proposed Self-Host Representation
 
-Use pool-backed tagged values, cells, frames, strings, and metadata. Pool arrays are an established selfhost pattern (`selfhost/mir/mir.ivy:4-7,131-161`); integer handles avoid native pointer ownership complexity.
+Use pool-backed tagged values, cells, frames, strings, and metadata. Pool arrays are an established selfhost pattern (`selfhost/mir/mir.vyn:4-7,131-161`); integer handles avoid native pointer ownership complexity.
 
-- **`IValue` pool**: kind plus payload/handle fields for integer, float, pointer, struct, and string values. The field list and record layout are implementation choices. Any Ivy record-size estimates are **provisional**, must be measured from actual Ivy type layout when implemented, and are never spec invariants. Do not assert C++ `sizeof(Value)` or any C++ ABI size.
+- **`IValue` pool**: kind plus payload/handle fields for integer, float, pointer, struct, and string values. The field list and record layout are implementation choices. Any Vyn record-size estimates are **provisional**, must be measured from actual Vyn type layout when implemented, and are never spec invariants. Do not assert C++ `sizeof(Value)` or any C++ ABI size.
 - **Stable `ICell` handles**: a pointer/reference contains a cell-pool index and null state (plus provenance fields if parity is claimed). Names, references, and pointers that alias must use the same cell index. Do not recycle a cell handle during an interpreter run; retain cells long enough for aliases to remain stable across nested frames and returned pointers. Include pointer provenance if claiming parity with the oracle's value model; it does not imply new safety diagnostics.
 - **Strings**: store decoded bytes plus explicit length in a byte pool. Length is required for embedded zero bytes; do not treat a string as a NUL-terminated host pointer.
 - **Frames**: frame pool records identify the function, caller/continuation, current block/instruction, return state/value, and local-name-to-cell mappings. Frame pop removes local bindings but must not invalidate a cell still referenced elsewhere during the run.
-- **Function/call metadata prerequisite**: `MExpr` calls currently carry callee/method names and argument runs, not a resolved target index (`selfhost/mir/mir.ivy:41-62`). Add a stable target/function index or define signature-aware lookup over `MFunction`/`MParam`; a name-only fallback is ambiguous with overloads. Use the MIR builder target-resolution behavior as the reference (`src/mir/mir_builder.cpp:1254-1286`).
-- **Aggregate metadata prerequisite**: `MUnit` currently has no struct definitions, fields, bases, or vtables (`selfhost/mir/mir.ivy:131-161`). Member/struct/virtual parity requires adding metadata and defining lookup/dispatch, or excluding those scenarios. Expression variants in the enum are not evidence that the selfhost frontend can construct or execute them.
-- Keep the interpreted-program `__ivy_alloc`/`__ivy_free` semantics (§3.2) separate from native allocations used by the compiled selfhost driver's pools (`lib/ivyrt.c:32-41`).
+- **Function/call metadata prerequisite**: `MExpr` calls currently carry callee/method names and argument runs, not a resolved target index (`selfhost/mir/mir.vyn:41-62`). Add a stable target/function index or define signature-aware lookup over `MFunction`/`MParam`; a name-only fallback is ambiguous with overloads. Use the MIR builder target-resolution behavior as the reference (`src/mir/mir_builder.cpp:1254-1286`).
+- **Aggregate metadata prerequisite**: `MUnit` currently has no struct definitions, fields, bases, or vtables (`selfhost/mir/mir.vyn:131-161`). Member/struct/virtual parity requires adding metadata and defining lookup/dispatch, or excluding those scenarios. Expression variants in the enum are not evidence that the selfhost frontend can construct or execute them.
+- Keep the interpreted-program `__vyn_alloc`/`__vyn_free` semantics (§3.2) separate from native allocations used by the compiled selfhost driver's pools (`lib/vynrt.c:32-41`).
 
 ---
 
 ## 7. Staged H5.3/H5.4 Plan and Gates
 
-Each gate uses the per-case assertions in §8 and oracle fixtures run with the frozen `ivy --run` binary. Exclusions are deliberate until the named prerequisite is complete.
+Each gate uses the per-case assertions in §8 and oracle fixtures run with the frozen `vyn --run` binary. Exclusions are deliberate until the named prerequisite is complete.
 
 1. **P0 — Metadata, lookup, and pools**: define MUnit function lookup/target metadata, value/cell pools, stable alias handles, byte strings, and frame/call-record schema. **Gate**: pool round trips for every value kind; alias writes observed through every alias; nested frame/cell handles remain stable. **Exclude**: executable fixture checkpoint, aggregates/virtual dispatch.
 2. **P1 — Scalar expressions and lvalues**: literals, identifiers, supported unary/binary/assignment/cast behavior, references, dereference, and array index. **Gate**: evaluate representative V01-V08 expressions against a prepared test frame/value pool; assert values and alias writes. Full fixture execution waits for P3. Explicitly check oracle string/pointer limits. **Exclude**: pointer indexing/arithmetic, struct members, and unsupported expression variants.
 3. **P2 — Calls and frames**: target resolution, left-to-right argument evaluation, arity behavior, parameter binding, return values, frame lifetime, and recursion. Implement the minimal Ret/CondBranch/Jump traversal needed to call and recurse. **Gate**: V09-V10 and V13 plus nested-frame alias assertions, including correct return results and frame cleanup. **An executable checkpoint requires this phase and the minimal CFG paths**; expression evaluation alone is not an executable interpreter. **Exclude**: unresolved/ambiguous overloads until metadata lookup is proven.
 4. **P3 — Complete CFG instructions**: Alloca/Store/Eval/Ret/CondBranch/Jump/Switch and block transitions, completing nonrecursive fixture execution paths. **Gate**: full V01-V12 fixture assertions for branch/loop/switch results and function-return values. **Exclude**: constructs unreachable in the current MIR frontend.
-5. **P4 — Reachable builtins, diagnostics, and results**: array cells/bounds, supported `io::*`, `ivy::*`, C output builtins, interpreted allocation semantics, diagnostic records, and interpreter termination/result records. **Gate**: V14-V20 and V23-V24, including separate internal stdout/stderr and exact diagnostic tuple/status assertions. V21-V22 process-exit mapping is finalized at P6. **Exclude**: arbitrary extern calls, std file/line I/O, post-free safety diagnostics, unsupported aggregates.
+5. **P4 — Reachable builtins, diagnostics, and results**: array cells/bounds, supported `io::*`, `vyn::*`, C output builtins, interpreted allocation semantics, diagnostic records, and interpreter termination/result records. **Gate**: V14-V20 and V23-V24, including separate internal stdout/stderr and exact diagnostic tuple/status assertions. V21-V22 process-exit mapping is finalized at P6. **Exclude**: arbitrary extern calls, std file/line I/O, post-free safety diagnostics, unsupported aggregates.
 6. **P5 — Aggregate/feature subphases**: only after adding required MUnit metadata and closing the corresponding G1-G6 frontend gap. Add feature-specific MIR reachability and tests before claiming support; see §8.2. **Gate**: each feature's dedicated oracle fixture and metadata lookup/dispatch assertions. **Exclude**: all unclosed G1-G6 features.
-7. **P6 — H5.4 integration**: implement `interpdrive.ivy`, host stream/status mapping, and the harness changes in §10. **Gate**: every §8 supported fixture compares separate stdout, stderr, and process status while preserving exact bytes and fixture boundaries; V21/V22 verify integer/non-integer `main` process mapping.
+7. **P6 — H5.4 integration**: implement `interpdrive.vyn`, host stream/status mapping, and the harness changes in §10. **Gate**: every §8 supported fixture compares separate stdout, stderr, and process status while preserving exact bytes and fixture boundaries; V21/V22 verify integer/non-integer `main` process mapping.
 
 ---
 
@@ -117,30 +117,30 @@ The filenames below are a proposed test plan, not existing files. Expected value
 
 | ID / proposed fixture | Behavior and explicit assertion | Frontend reachability |
 |---|---|---|
-| V01 `01_int_ops.ivy` | Assert `(9 + 3) * 2 == 24`; stdout `int=24\n`, status 0. | Reachable: scalar literals, binary expressions, and print calls. |
-| V02 `02_assign_unary.ivy` | Prefix/postfix increment and compound assignment: assert final value 7 and postfix old value 4; status 0. | Reachable: unary/assignment MIR variants. |
-| V03 `03_float.ivy` | Assert `1.5 * 2.0 == 3.0` and `3.0 > 2.0`; status 0. | Reachable: float literals and binary expressions. |
-| V04 `04_short_circuit.ivy` | Assert short-circuit `&&`/`||` skips the appropriate side effect and the final counter is exactly 1; no output, status 0. | Reachable: binary expressions and calls. |
-| V05 `05_strings.ivy` | Assert equal strings compare true and unequal strings false; no output, status 0. Do not assert ordering or concatenation. | Reachable: string literals and equality/inequality. |
-| V06 `06_refs.ivy` | Bind a reference to a local, write through it, and assert the original local is 9; no output, status 0. | Reachable: reference Alloca/Store MIR. |
-| V07 `07_pointers.ivy` | Address/dereference a local, write through the pointer, assert updated value; compare a pointer with null only; no output, status 0. | Reachable for address/dereference; pointer indexing is unsupported. |
-| V08 `08_arrays.ivy` | Read/write valid indexes 0 and 1; assert exact stored values and zero initialization; no output, status 0. | Reachable: array-size type data and Index MIR. |
-| V09 `09_calls.ivy` | `f(2,3)` returns 5; assert result; no output, status 0. | Reachable: functions, parameters, and calls. Needs P0 target metadata and P2 execution. |
-| V10 `10_recursion.ivy` | Recursive factorial of 5 returns 120; assert result; no output, status 0. | Reachable: ordinary function/call/CFG shapes. Needs P2 independent frames. |
-| V11 `11_cfg.ivy` | Conditional/loop CFG sums 1..4 to 10; assert `sum=10\n`, status 0. | Reachable: branch/jump loop CFG. |
-| V12 `12_switch.ivy` | `switch(2)` selects a case yielding 20 and `switch(9)` selects default yielding 90; assert both results. Test fall-through/`nextcase` only after a frontend MIR probe confirms the emitted control flow. | Basic Switch is reachable; `nextcase` status is unverified for this fixture plan. |
-| V13 `13_call_order.ivy` | Side-effecting arguments append markers left-to-right; assert sequence `123`. | Reachable: call argument runs. Oracle evaluation is left-to-right (`interpreter.cpp:905-911`). |
-| V14 `14_io_streams.ivy` | Assert internal stdout is exactly `out=7\n`, stderr exactly `err=8\n`, with no cross-stream bytes. | Reachable builtin calls; H5.3 checks buffers, H5.4 checks process streams. |
-| V15 `15_io_format.ivy` | Assert `io::println("value={}", 7)` emits `value=7\n`; `io::println("literal", 7)` emits only `literal\n` (extra ignored). | Reachable. Confirms literal format/no-placeholder behavior (`interpreter.cpp:924-960`). |
-| V16 `16_c_output.ivy` | `puts("p")` returns 2 and `putchar('!')` returns 33; assert combined stdout bytes are exactly `p\n!`. Restrict `printf` checks to explicitly supported format specifiers. | Reachable only if frontend call lowering accepts the declarations; confirm with MIR probe before corpus inclusion. |
-| V17 `17_alloc_cell.ivy` | Call interpreted `__ivy_alloc`, assert dereferencing the returned pointer yields integer zero; no output, status 0. Do not infer allocation size from `n`. | Reachable only if frontend accepts the builtin declaration/call; confirm with MIR probe before corpus inclusion. |
-| V18 `18_div_zero.ivy` | Divide by zero; assert exact stderr `<file>:<line>:<col>: error: division by zero\n`, status 1; separately assert stdout is empty. | Reachable runtime diagnostic case; verify fixture compiles through MIR. |
-| V19 `19_null_deref.ivy` | Dereference null; assert exact null-deref diagnostic location/message, empty stdout, and status 1. | Reachable if frontend emits the dereference; verify MIR before inclusion. |
-| V20 `20_array_bounds.ivy` | Index one past end; assert exact `index out of bounds: index N out of range [0, S)` diagnostic, empty stdout, and status 1. | Reachable for array indexing; verify source expression reaches interpreter and capture exact `N`,`S`. |
-| V21 `21_int_status.ivy` | Return integer 7 from `main`; assert empty stdout/stderr and process status 7. | Reachable if frontend lowers the ordinary `main` return; confirm with `ivy --mir`. Oracle mapping is `main.cpp:1335-1337`. |
-| V22 `22_nonint_status.ivy` | Return non-integer (e.g. `void`) from `main`; assert empty stdout/stderr and process status 0. | Reachable if frontend accepts the chosen `main` signature; confirm with `ivy --mir`. Oracle mapping is `main.cpp:1335-1337`. |
-| V23 `23_expr_misc.ivy` | Assert `(6 & 3)==2`, `(4 | 1)==5`, `(7 ^ 3)==4`, `(2 << 2)==8`, `(8 >> 2)==2`, `!0 == 1`, `~0 == -1`, `(1 ? 8 : 9) == 8`, integer-to-float `3 -> 3.0`, and float-to-integer `3.9 -> 3`; no output, status 0. | MIR kinds/operations are represented; verify exact fixture syntax and casts through `ivy --mir` before inclusion. |
-| V24 `24_exit.ivy` | Print `before\n`, call `exit(7)`; assert stdout exactly `before\n`, empty stderr, process status 7. | Reachable if frontend lowers the builtin call; verify with `ivy --mir`. Oracle calls `std::exit(int)` (`interpreter.cpp:1245-1248`); selfhost engine needs a termination result rather than host termination. |
+| V01 `01_int_ops.vyn` | Assert `(9 + 3) * 2 == 24`; stdout `int=24\n`, status 0. | Reachable: scalar literals, binary expressions, and print calls. |
+| V02 `02_assign_unary.vyn` | Prefix/postfix increment and compound assignment: assert final value 7 and postfix old value 4; status 0. | Reachable: unary/assignment MIR variants. |
+| V03 `03_float.vyn` | Assert `1.5 * 2.0 == 3.0` and `3.0 > 2.0`; status 0. | Reachable: float literals and binary expressions. |
+| V04 `04_short_circuit.vyn` | Assert short-circuit `&&`/`||` skips the appropriate side effect and the final counter is exactly 1; no output, status 0. | Reachable: binary expressions and calls. |
+| V05 `05_strings.vyn` | Assert equal strings compare true and unequal strings false; no output, status 0. Do not assert ordering or concatenation. | Reachable: string literals and equality/inequality. |
+| V06 `06_refs.vyn` | Bind a reference to a local, write through it, and assert the original local is 9; no output, status 0. | Reachable: reference Alloca/Store MIR. |
+| V07 `07_pointers.vyn` | Address/dereference a local, write through the pointer, assert updated value; compare a pointer with null only; no output, status 0. | Reachable for address/dereference; pointer indexing is unsupported. |
+| V08 `08_arrays.vyn` | Read/write valid indexes 0 and 1; assert exact stored values and zero initialization; no output, status 0. | Reachable: array-size type data and Index MIR. |
+| V09 `09_calls.vyn` | `f(2,3)` returns 5; assert result; no output, status 0. | Reachable: functions, parameters, and calls. Needs P0 target metadata and P2 execution. |
+| V10 `10_recursion.vyn` | Recursive factorial of 5 returns 120; assert result; no output, status 0. | Reachable: ordinary function/call/CFG shapes. Needs P2 independent frames. |
+| V11 `11_cfg.vyn` | Conditional/loop CFG sums 1..4 to 10; assert `sum=10\n`, status 0. | Reachable: branch/jump loop CFG. |
+| V12 `12_switch.vyn` | `switch(2)` selects a case yielding 20 and `switch(9)` selects default yielding 90; assert both results. Test fall-through/`nextcase` only after a frontend MIR probe confirms the emitted control flow. | Basic Switch is reachable; `nextcase` status is unverified for this fixture plan. |
+| V13 `13_call_order.vyn` | Side-effecting arguments append markers left-to-right; assert sequence `123`. | Reachable: call argument runs. Oracle evaluation is left-to-right (`interpreter.cpp:905-911`). |
+| V14 `14_io_streams.vyn` | Assert internal stdout is exactly `out=7\n`, stderr exactly `err=8\n`, with no cross-stream bytes. | Reachable builtin calls; H5.3 checks buffers, H5.4 checks process streams. |
+| V15 `15_io_format.vyn` | Assert `io::println("value={}", 7)` emits `value=7\n`; `io::println("literal", 7)` emits only `literal\n` (extra ignored). | Reachable. Confirms literal format/no-placeholder behavior (`interpreter.cpp:924-960`). |
+| V16 `16_c_output.vyn` | `puts("p")` returns 2 and `putchar('!')` returns 33; assert combined stdout bytes are exactly `p\n!`. Restrict `printf` checks to explicitly supported format specifiers. | Reachable only if frontend call lowering accepts the declarations; confirm with MIR probe before corpus inclusion. |
+| V17 `17_alloc_cell.vyn` | Call interpreted `__vyn_alloc`, assert dereferencing the returned pointer yields integer zero; no output, status 0. Do not infer allocation size from `n`. | Reachable only if frontend accepts the builtin declaration/call; confirm with MIR probe before corpus inclusion. |
+| V18 `18_div_zero.vyn` | Divide by zero; assert exact stderr `<file>:<line>:<col>: error: division by zero\n`, status 1; separately assert stdout is empty. | Reachable runtime diagnostic case; verify fixture compiles through MIR. |
+| V19 `19_null_deref.vyn` | Dereference null; assert exact null-deref diagnostic location/message, empty stdout, and status 1. | Reachable if frontend emits the dereference; verify MIR before inclusion. |
+| V20 `20_array_bounds.vyn` | Index one past end; assert exact `index out of bounds: index N out of range [0, S)` diagnostic, empty stdout, and status 1. | Reachable for array indexing; verify source expression reaches interpreter and capture exact `N`,`S`. |
+| V21 `21_int_status.vyn` | Return integer 7 from `main`; assert empty stdout/stderr and process status 7. | Reachable if frontend lowers the ordinary `main` return; confirm with `vyn --mir`. Oracle mapping is `main.cpp:1335-1337`. |
+| V22 `22_nonint_status.vyn` | Return non-integer (e.g. `void`) from `main`; assert empty stdout/stderr and process status 0. | Reachable if frontend accepts the chosen `main` signature; confirm with `vyn --mir`. Oracle mapping is `main.cpp:1335-1337`. |
+| V23 `23_expr_misc.vyn` | Assert `(6 & 3)==2`, `(4 | 1)==5`, `(7 ^ 3)==4`, `(2 << 2)==8`, `(8 >> 2)==2`, `!0 == 1`, `~0 == -1`, `(1 ? 8 : 9) == 8`, integer-to-float `3 -> 3.0`, and float-to-integer `3.9 -> 3`; no output, status 0. | MIR kinds/operations are represented; verify exact fixture syntax and casts through `vyn --mir` before inclusion. |
+| V24 `24_exit.vyn` | Print `before\n`, call `exit(7)`; assert stdout exactly `before\n`, empty stderr, process status 7. | Reachable if frontend lowers the builtin call; verify with `vyn --mir`. Oracle calls `std::exit(int)` (`interpreter.cpp:1245-1248`); selfhost engine needs a termination result rather than host termination. |
 
 ### 8.2 Blocked or gated feature families
 
@@ -148,14 +148,14 @@ Do not include these as passing H5.3 assertions until the indicated frontend/MUn
 
 | Feature | Candidate assertion after unblock | Current blocker / required subphase |
 |---|---|---|
-| Struct values/member access | Initialize/read/write named field; assert field value and alias behavior. | MUnit lacks struct definitions/fields/bases/vtables (`selfhost/mir/mir.ivy:131-161`). Add aggregate metadata and field lookup; otherwise exclude. |
-| G1 virtual calls | Base-typed receiver dispatches to derived override; assert override result. | Requires struct inheritance/vtable/virtual metadata and dynamic target lookup; MExpr call target metadata is not resolved index (`mir.ivy:41-62`). Add metadata and lookup/dispatch or exclude. |
+| Struct values/member access | Initialize/read/write named field; assert field value and alias behavior. | MUnit lacks struct definitions/fields/bases/vtables (`selfhost/mir/mir.vyn:131-161`). Add aggregate metadata and field lookup; otherwise exclude. |
+| G1 virtual calls | Base-typed receiver dispatches to derived override; assert override result. | Requires struct inheritance/vtable/virtual metadata and dynamic target lookup; MExpr call target metadata is not resolved index (`mir.vyn:41-62`). Add metadata and lookup/dispatch or exclude. |
 | G2 `new`/`delete` | Construct supported scalar/object, delete, assert only behavior actually specified by oracle. | Parser/HIR/MUnit reachability gap; `Delete`/`New` expression tags are not sufficient. Add frontend representation and heap/target metadata or exclude. Do not expect use-after-free diagnostics. |
 | G3 direct construction | `S s(args)` calls the selected constructor with `this`; assert constructor effect. | Direct construction is a parser/HIR-builder gap; needs resolved constructor target and object/field metadata. Separate from the existence of `MExpr::Call`. |
 | G4 destructor injection | Scope exit/return emits destructor effects in oracle order; assert reverse destruction and synthesized return handling where applicable. | Destructor calls and `__ret` are HIR-builder injection behavior; interpreter `Delete` alone does not implement injection. Requires HIR-builder/MIR inputs and metadata. |
 | G5 braced initialization | `S s = {a,b}` initializes named fields as oracle; assert each field. | Braced-init frontend reachability gap plus missing MUnit field metadata. Add both or exclude. |
 | G6 namespaces | Resolve qualified function call `ns::f`; assert result. | Namespace frontend/name lookup gap; requires qualified function identity and target lookup. Add support or exclude. |
-| Arbitrary extern / file I/O | Never add as builtin expectation without implementation evidence. | Oracle interpreter does not dispatch arbitrary externs and does not list `io::read_line/read_file/write_file` as builtins (`src/mir/interpreter.cpp:1053-1073`, `std/io.ivy:10-13,30-38`). |
+| Arbitrary extern / file I/O | Never add as builtin expectation without implementation evidence. | Oracle interpreter does not dispatch arbitrary externs and does not list `io::read_line/read_file/write_file` as builtins (`src/mir/interpreter.cpp:1053-1073`, `std/io.vyn:10-13,30-38`). |
 
 Every diagnostic fixture records **separate stderr bytes and process status**, plus stdout bytes; do not reduce it to a merged text expectation.
 
@@ -179,28 +179,28 @@ The G labels refer to the HIR/MIR port gap inventory in `selfhost/mir/MIR_NOTES.
 
 ### 9.2 Oracle/runtime limitations
 
-- Raw `Memory`/`Machine` safety hooks are declarative and not on ordinary pointer access paths; dereference validates pointer type and null only (`src/mir/interp_memory.h:11-35`, `interp_machine.h:13-33`, `interpreter.cpp:618-623`). `delete` and `__ivy_free` mark the target `Value.kind = Void` (`interpreter.cpp:471-477,1148-1157`) but this is not a use-after-free diagnostic.
-- Interpreted `__ivy_alloc(n)` is one zero-valued cell with a minimum clamp of one (`interpreter.cpp:1131-1147`), unlike native runtime allocation for the selfhost host pools (`lib/ivyrt.c:32-41`).
+- Raw `Memory`/`Machine` safety hooks are declarative and not on ordinary pointer access paths; dereference validates pointer type and null only (`src/mir/interp_memory.h:11-35`, `interp_machine.h:13-33`, `interpreter.cpp:618-623`). `delete` and `__vyn_free` mark the target `Value.kind = Void` (`interpreter.cpp:471-477,1148-1157`) but this is not a use-after-free diagnostic.
+- Interpreted `__vyn_alloc(n)` is one zero-valued cell with a minimum clamp of one (`interpreter.cpp:1131-1147`), unlike native runtime allocation for the selfhost host pools (`lib/vynrt.c:32-41`).
 - String binary operations are equality/inequality only; pointer comparison tests nullness; pointer indexing is unsupported (`interpreter.cpp:581-593,383-403`). String-first `io::print` formatting ignores extras without placeholders (`:924-960`).
 - `callMain()` supplies zero args; `call()` checks arity but not argument types (`interpreter.cpp:44-65`). Call evaluation is left-to-right (`:905-911`). MIR builder is the normal call-target resolver (`src/mir/mir_builder.cpp:1254-1286`).
-- No arbitrary extern dispatch or `io::read_line/read_file/write_file` builtin exists in the interpreter (`interpreter.cpp:1053-1073`, `std/io.ivy:10-13,30-38`).
+- No arbitrary extern dispatch or `io::read_line/read_file/write_file` builtin exists in the interpreter (`interpreter.cpp:1053-1073`, `std/io.vyn:10-13,30-38`).
 
 ### 9.3 Open questions and precise probes
 
 1. **`exit`/`abort` termination contract**: create fixtures for `exit(7)` after a byte write and `abort()` after a byte write; run the frozen oracle as separate processes and capture stdout bytes, stderr bytes, and process status independently. Record platform/build identity. This settles exact bytes/status and confirms the termination behavior the engine result must carry; do not infer a portable abort status from `std::abort`.
-2. **Frontend reachability of proposed V16/V17/V19/V20/V22/V24 and switch forms**: run each candidate source through existing `ivy --mir` and `mirdrive` using the current MIR corpus invocation pattern. Record whether parsing/building succeeds and inspect the emitted instruction/expression shape; move any failing candidate to blocked/excluded, then finalize its exact output/status by running `ivy --run` only when MIR construction succeeds.
-3. **Exact runtime diagnostic bytes for V18-V20**: for each fixture accepted by `--mir`, run the frozen `ivy --run` in a fresh process and record separate stderr bytes, stdout bytes, status, and source location. The documented message formats identify expected fields but not the complete fixture-specific filename/line/column bytes.
-4. **MUnit pointer/index and string-length representation details**: before implementation, inspect the actual HIR/MIR fields and compile minimal Ivy record probes for any proposed record layout; measure the Ivy record sizes with the compiler. This settles implementation layout only; sizes remain provisional, not spec invariants.
+2. **Frontend reachability of proposed V16/V17/V19/V20/V22/V24 and switch forms**: run each candidate source through existing `vyn --mir` and `mirdrive` using the current MIR corpus invocation pattern. Record whether parsing/building succeeds and inspect the emitted instruction/expression shape; move any failing candidate to blocked/excluded, then finalize its exact output/status by running `vyn --run` only when MIR construction succeeds.
+3. **Exact runtime diagnostic bytes for V18-V20**: for each fixture accepted by `--mir`, run the frozen `vyn --run` in a fresh process and record separate stderr bytes, stdout bytes, status, and source location. The documented message formats identify expected fields but not the complete fixture-specific filename/line/column bytes.
+4. **MUnit pointer/index and string-length representation details**: before implementation, inspect the actual HIR/MIR fields and compile minimal Vyn record probes for any proposed record layout; measure the Vyn record sizes with the compiler. This settles implementation layout only; sizes remain provisional, not spec invariants.
 
 ---
 
 ## 10. H5.4 Harness Requirements
 
-`-Oracle --run` is a valid binding: `difftest.ps1` accepts `-Oracle` as a string argument and interpolates it into the oracle command (`selfhost/difftest.ps1:155-163,282-292`). The CLI already supports `ivy --run <file>` (`src/app/main.cpp:1493-1494`). However, the current harness comparison implementation is insufficient for interpreter conformance.
+`-Oracle --run` is a valid binding: `difftest.ps1` accepts `-Oracle` as a string argument and interpolates it into the oracle command (`selfhost/difftest.ps1:155-163,282-292`). The CLI already supports `vyn --run <file>` (`src/app/main.cpp:1493-1494`). However, the current harness comparison implementation is insufficient for interpreter conformance.
 
 H5.4 must:
 
-1. Add `interpdrive.ivy` to run each source through the selfhost frontend, MIR builder, and interpreter, preserving one result boundary per fixture.
+1. Add `interpdrive.vyn` to run each source through the selfhost frontend, MIR builder, and interpreter, preserving one result boundary per fixture.
 2. Capture oracle and selfhost **stdout and stderr separately** as bytes; never redirect both streams into one file.
 3. Capture and compare each child process exit status, including nonzero main returns, `exit(code)`, and runtime failures. Model `exit`/`abort` as interpreter termination results so the host driver can finish capturing the fixture.
 4. Compare program output as exact byte arrays: do not drop empty lines, reconstruct text lines, transcode, or normalize line endings. Preserve embedded zero bytes and missing/extra final newlines.
@@ -217,23 +217,23 @@ Recorded 2026-10-25 against frozen HEAD `918c1db`. This section records only the
 
 ### 11.1 Build evidence
 
-Compiler: the frozen repository oracle `build\Release\ivy.exe` (verified 27,031,552 bytes; mtime 2026-10-21 16:41:44). Scratch and private `TEMP`/`TMP`: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\`. The scratch module import interface was placed on `-I` before the repo module directories. From repository root, exact compile commands were:
+Compiler: the frozen repository oracle `build\Release\vyn.exe` (verified 27,031,552 bytes; mtime 2026-10-21 16:41:44). Scratch and private `TEMP`/`TMP`: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\`. The scratch module import interface was placed on `-I` before the repo module directories. From repository root, exact compile commands were:
 
 ```powershell
 $env:TEMP = 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c'
 $env:TMP = $env:TEMP
-& '.\build\Release\ivy.exe' 'selfhost\mir\mir.ivy' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\mir.obj'
-& '.\build\Release\ivy.exe' 'selfhost\mir\interpreter.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\interpreter.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\mir.vyn' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\mir.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\interpreter.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\interpreter.obj'
 ```
 
-Both commands exited 0; compiler output reported `mir.obj` and `interpreter.obj generated`, with `.ivm` interfaces in scratch. Imports use the actual repository `mir.ivy`; no source build products or driver were created. The compiler accepted the query as `resolve_function(IFunctionQuery query)` (struct-by-value raw-pointer carrier), and `sizeof` / `unsafe` syntax in the probes below compiled.
+Both commands exited 0; compiler output reported `mir.obj` and `interpreter.obj generated`, with `.vym` interfaces in scratch. Imports use the actual repository `mir.vyn`; no source build products or driver were created. The compiler accepted the query as `resolve_function(IFunctionQuery query)` (struct-by-value raw-pointer carrier), and `sizeof` / `unsafe` syntax in the probes below compiled.
 
-### 11.2 Measured Ivy record layout
+### 11.2 Measured Vyn record layout
 
-Sizes came from runtime `sizeof(Type)` in the compiled Ivy probe. Every field offset was derived by allocating the actual record, writing a distinct sentinel into each field, and locating the sentinel’s byte pattern from the allocated record base. Pointer offsets used the pointer-bit pattern; float payload uses its 8-byte `double` pattern. Probe source: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\offsets.ivy`; command:
+Sizes came from runtime `sizeof(Type)` in the compiled Vyn probe. Every field offset was derived by allocating the actual record, writing a distinct sentinel into each field, and locating the sentinel’s byte pattern from the allocated record base. Pointer offsets used the pointer-bit pattern; float payload uses its 8-byte `double` pattern. Probe source: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\offsets.vyn`; command:
 
 ```powershell
-& '.\build\Release\ivy.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\offsets.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c' -I 'selfhost\parsing' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\offsets.exe'
+& '.\build\Release\vyn.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\offsets.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c' -I 'selfhost\parsing' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\offsets.exe'
 & 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0c\offsets.exe'
 ```
 
@@ -261,22 +261,22 @@ The string-buffer table stores the 64-bit pointer bits in `long` slots to follow
 
 #### Ownership & copy semantics (Blocker fix)
 
-Ivy structs are plain value types lacking copy constructors or automatic destructor injection. Copying an `InterpreterModel` (e.g. `InterpreterModel b = a;`) performs a shallow bitwise copy of the struct fields. If pool pointers and the `released` flag were strictly inline, `a.release()` would free all backing arrays while `b.released` remained 0, causing `b.release()` to attempt a double free and crash with heap corruption `0xC0000374`.
+Vyn structs are plain value types lacking copy constructors or automatic destructor injection. Copying an `InterpreterModel` (e.g. `InterpreterModel b = a;`) performs a shallow bitwise copy of the struct fields. If pool pointers and the `released` flag were strictly inline, `a.release()` would free all backing arrays while `b.released` remained 0, causing `b.release()` to attempt a double free and crash with heap corruption `0xC0000374`.
 
 To resolve this, `InterpreterModel` delegates its release state to a heap-allocated `InterpreterControl` block (`sizeof=16`, `released=0, ref_count=1`). When `b = a` copies the struct, `b.control` points to the identical heap control block. On the first `release()` call (on either `a` or `b`), `control->released` is set to 1, and all pool arrays and string byte buffers are freed. Any subsequent `release()` or mutating method on any copied instance invokes `is_released()`, detects `control->released != 0`, and safely returns without touching or double-freeing the freed memory. The small control block remains allocated as a synchronization tombstone to prevent use-after-free crashes across copies.
 
 ### 11.4 Executable probe
 
-Source: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\finalprobe.ivy` and `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\probe_p0_fixes.ivy`. Compile/run commands:
+Source: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\finalprobe.vyn` and `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\probe_p0_fixes.vyn`. Compile/run commands:
 
 ```powershell
 $env:TEMP = 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix'
 $env:TMP = $env:TEMP
-& '.\build\Release\ivy.exe' 'selfhost\mir\mir.ivy' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\mir.obj'
-& '.\build\Release\ivy.exe' 'selfhost\mir\interpreter.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\interpreter.obj'
-& '.\build\Release\ivy.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\finalprobe.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix' -I 'selfhost\parsing' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\finalprobe.exe'
+& '.\build\Release\vyn.exe' 'selfhost\mir\mir.vyn' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\mir.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\interpreter.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\interpreter.obj'
+& '.\build\Release\vyn.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\finalprobe.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix' -I 'selfhost\parsing' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\finalprobe.exe'
 & 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\finalprobe.exe'
-& '.\build\Release\ivy.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\probe_p0_fixes.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix' -I 'selfhost\parsing' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\probe_p0_fixes.exe'
+& '.\build\Release\vyn.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\probe_p0_fixes.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix' -I 'selfhost\parsing' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\probe_p0_fixes.exe'
 & 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p0fix\probe_p0_fixes.exe'
 ```
 
@@ -326,7 +326,7 @@ Initial capacities were 4 each. Maximum exercised counts/capacities were values 
 
 ## 12. Implementation P1 — Scalar expressions and lvalues
 
-Recorded 2026-10-30 against frozen HEAD `918c1db`. This phase edited only `selfhost/mir/interpreter.ivy` and appended this section. No `src/**` change, no oracle rebuild, no commit.
+Recorded 2026-10-30 against frozen HEAD `918c1db`. This phase edited only `selfhost/mir/interpreter.vyn` and appended this section. No `src/**` change, no oracle rebuild, no commit.
 
 ### 12.1 Build evidence
 
@@ -335,11 +335,11 @@ Scratch and private `TEMP`/`TMP`: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53
 ```powershell
 $env:TEMP = 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c'
 $env:TMP = $env:TEMP
-& '.\build\Release\ivy.exe' 'selfhost\mir\mir.ivy' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\mir.obj'
-& '.\build\Release\ivy.exe' 'selfhost\mir\interpreter.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\interpreter.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\mir.vyn' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\mir.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\interpreter.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\interpreter.obj'
 ```
 
-Both exited 0 and wrote `.ivm`/`.obj` in scratch only. Oracle identity rechecked after the phase: 27,031,552 bytes, mtime `2026-10-21 16:41:44`.
+Both exited 0 and wrote `.vym`/`.obj` in scratch only. Oracle identity rechecked after the phase: 27,031,552 bytes, mtime `2026-10-21 16:41:44`.
 
 ### 12.2 Implemented and audited (P1)
 
@@ -373,7 +373,7 @@ Audit fixes in this phase:
 - Char literal: strips `L`/`u`/`U`, decodes the body, and takes `bytes[0]` as an unsigned byte; empty/undecodable bodies yield 0.
 - String values carry explicit length, so embedded NUL bytes are preserved. A failed decode yields the empty string (the oracle may keep partially decoded bytes on malformed input; unreachable from valid source).
 
-Oracle cross-check (`ivy --run`, separate process, stdout bytes as integers) on `decode.ivy`:
+Oracle cross-check (`vyn --run`, separate process, stdout bytes as integers) on `decode.vyn`:
 
 ```text
 A={"\x41Z"}      -> 65
@@ -398,32 +398,32 @@ Messages are byte-identical to the oracle interpreter. Position is the MIR expre
 | unary `*` on non-pointer | `dereference of non-pointer` |
 | unary `*` on null pointer | `null pointer dereference` |
 | unknown identifier | `undefined variable '<name>'` |
-| unary op not in the supported set | `IvyInterpret v0.2: unsupported unary op '<op>'` |
-| binary op not in any supported partition | `IvyInterpret v0.2: unsupported binary op '<op>'` |
+| unary op not in the supported set | `VynInterpret v0.2: unsupported unary op '<op>'` |
+| binary op not in any supported partition | `VynInterpret v0.2: unsupported binary op '<op>'` |
 | unary `&` with no lvalue cell | `cannot take address` |
 | assignment with no lvalue cell | `cannot assign to expression` |
 | `This` with no `this` local | `'this' is only valid inside a method` |
-| index of a non-`__array` base | `IvyInterpret v0.2: pointer index not yet supported` |
+| index of a non-`__array` base | `VynInterpret v0.2: pointer index not yet supported` |
 | array index outside `[0, size)` | `index out of bounds: index <N> out of range [0, <S>)` |
 | compound op outside the supported set | `unsupported compound op` |
 | unsupported float compound op | `unsupported compound float op` |
 | compound with unsupported operand kinds | `unsupported compound assignment` |
 
-Oracle confirmations (frozen `ivy --run`, one process per fixture, stdout empty in all three, status 1):
+Oracle confirmations (frozen `vyn --run`, one process per fixture, stdout empty in all three, status 1):
 
 ```text
-d_bounds.ivy:6:13: error: index out of bounds: index 5 out of range [0, 2)
-d_div.ivy:5:14: error: division by zero
-d_null3.ivy:4:16: error: dereference of non-pointer
+d_bounds.vyn:6:13: error: index out of bounds: index 5 out of range [0, 2)
+d_div.vyn:5:14: error: division by zero
+d_null3.vyn:4:16: error: dereference of non-pointer
 ```
 
-`d_null3.ivy` is `unsafe { return *((long*) 0); }`. Note that `*nullptr` is rejected by the HIR builder (`'*' expects a pointer operand`), and `long* p = (long*) 0; *p` returns 0 because the cast produces an Int and the alloca binds it as a cell, so the interpreter's `null pointer dereference` path is only reachable from MIR that still carries a real null Ptr value.
+`d_null3.vyn` is `unsafe { return *((long*) 0); }`. Note that `*nullptr` is rejected by the HIR builder (`'*' expects a pointer operand`), and `long* p = (long*) 0; *p` returns 0 because the cast produces an Int and the alloca binds it as a cell, so the interpreter's `null pointer dereference` path is only reachable from MIR that still carries a real null Ptr value.
 
 Stability: `error()` interns a copy of every message into the owned string-buffer pool, so diagnostics survive both diagnostic-pool growth (initial capacity 4, doubled as needed) and string-buffer growth. `release()` frees each message exactly once with the buffer pool; `diag_count()`/`diag_line()`/`diag_col()`/`diag_msg()` return `0`/`0`/`0`/`""` after release, and `error()` is a no-op after release. A shallow copy shares the P0 `InterpreterControl` tombstone, so releasing one copy makes all copies observe the released state without double-free.
 
 ### 12.5 Probe matrix
 
-Module-only probe built over a hand-built `MUnit`/`MExpr` array (no repository corpus, no function execution): `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\p1probe.ivy`. Frame locals and cells are created with `push_frame`/`new_cell`/`bind_local`; every assertion uses `IValue` accessors and compares string bytes as integers.
+Module-only probe built over a hand-built `MUnit`/`MExpr` array (no repository corpus, no function execution): `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\p1probe.vyn`. Frame locals and cells are created with `push_frame`/`new_cell`/`bind_local`; every assertion uses `IValue` accessors and compares string bytes as integers.
 
 | Group | Return codes | Assertions | Result |
 |---|---|---|---|
@@ -450,7 +450,7 @@ P1 probe PASS diags=31
 run=0
 ```
 
-Layout probe: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\measure.ivy` (heap-allocated model; sentinel scan of every 8-byte slot), exit 0.
+Layout probe: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p1c\measure.vyn` (heap-allocated model; sentinel scan of every 8-byte slot), exit 0.
 
 ### 12.6 Array/index representation decision
 
@@ -507,7 +507,7 @@ Compiler `sizeof` caution (observed, not introduced by P1): `sizeof` under-repor
 ### 12.8 Gaps and limits
 
 - P1 evaluates expressions over live `MUnit`/`MExpr` only. It does not execute instructions, allocate locals from `Alloca`, bind call parameters, or run control flow; frames/cells here come from the caller (P3/P4) or from probes.
-- Excluded expression kinds: 11 Call, 13 Member, 15 New, 16 Delete, 17 InitList, 18 Lambda. They report `IvyInterpret v0.2: unsupported expression`; the oracle supports them but P1's gate excludes them.
+- Excluded expression kinds: 11 Call, 13 Member, 15 New, 16 Delete, 17 InitList, 18 Lambda. They report `VynInterpret v0.2: unsupported expression`; the oracle supports them but P1's gate excludes them.
 - `&lambda` is not special-cased (the oracle returns a pointer to a closure cell); `&call` (reference-returning call lvalue) is also absent until P2.
 - Pointer identity/ordering and pointer arithmetic are not modeled; only nullness `==`/`!=` is defined. Provenance fields remain descriptive, with no lifetime/use-after-free diagnostics.
 - Pointer-valued lvalues dereference to the pointee cell on assignment (`lvalue_cell`), which is deliberately bug-compatible with `src/mir/interpreter.cpp:737-742`.
@@ -521,7 +521,7 @@ Compiler `sizeof` caution (observed, not introduced by P1): `sizeof` under-repor
 
 ## 13. Implementation P2 — Calls, Frames, Recursion
 
-Recorded 2026-10-31 against HEAD `fd508da`. This phase edited only `selfhost/mir/interpreter.ivy` and appended this section. No `src/**` change, no oracle rebuild, no commit. The working tree contains the phase diff (not committed).
+Recorded 2026-10-31 against HEAD `fd508da`. This phase edited only `selfhost/mir/interpreter.vyn` and appended this section. No `src/**` change, no oracle rebuild, no commit. The working tree contains the phase diff (not committed).
 
 ### 13.1 Build evidence
 
@@ -530,22 +530,22 @@ Scratch and private `TEMP`/`TMP`: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53
 ```powershell
 $env:TEMP = 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\tmp'
 $env:TMP = $env:TEMP
-& '.\build\Release\ivy.exe' 'selfhost\mir\mir.ivy' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src\mir.obj'
-& '.\build\Release\ivy.exe' 'selfhost\mir\interpreter.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src\interpreter.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\mir.vyn' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src\mir.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\interpreter.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src\interpreter.obj'
 ```
 
-Both exited 0 and wrote `.ivm`/`.obj` in scratch only. Oracle identity was rechecked after the phase: 27,031,552 bytes, mtime `2026-10-21 16:41:44`.
+Both exited 0 and wrote `.vym`/`.obj` in scratch only. Oracle identity was rechecked after the phase: 27,031,552 bytes, mtime `2026-10-21 16:41:44`.
 
-Probes were compiled with the same frozen oracle, importing the scratch `interpreter.ivm` first and the repository `mir`/parsing/HIR modules:
+Probes were compiled with the same frozen oracle, importing the scratch `interpreter.vym` first and the repository `mir`/parsing/HIR modules:
 
 ```powershell
-& '.\build\Release\ivy.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\p2probe.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src' -I 'selfhost\parsing' -I 'selfhost\hir' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\p2probe.exe'
+& '.\build\Release\vyn.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\p2probe.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\src' -I 'selfhost\parsing' -I 'selfhost\hir' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\p2probe.exe'
 & 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p2i\p2probe.exe'
 ```
 
 ### 13.2 Call resolution and its gaps
 
-`resolve_call` (`interpreter.ivy:2549`) mirrors `Interpreter::call` (`src/mir/interpreter.cpp:51-92`):
+`resolve_call` (`interpreter.vyn:2549`) mirrors `Interpreter::call` (`src/mir/interpreter.cpp:51-92`):
 
 1. exact `MFunction.name` match with `has_body` and a signature match;
 2. `::`-suffix match (`qualified_suffix_matches`, `:2474`) with `has_body` and a signature match;
@@ -557,7 +557,7 @@ The port stores the already-qualified `MFunction.name` (`"ns::f"`), while the or
 
 **Gap — no target pointer**: `MExpr` Call has `sval`/`astart`/`an`/`type` only, so the port cannot reproduce the oracle's `c.target` fast path or the MIR builder's type-directed overload choice (`src/mir/mir_builder.cpp:1254-1286`). Overloads that differ only in parameter types are therefore resolved by the first three name-based passes, which can pick the wrong overload. Type-based disambiguation requires adding a resolved target index/function handle to `MExpr` in a later phase; it is not approximated here.
 
-`eval_call` (`:2692`) evaluates arguments first (oracle `interpreter.cpp:905-911`), then handles `move` as a pass-through, then gates the P4 builtin families (`io::*`, `ivy::*`, `printf`, `puts`, `putchar`, `exit`, `abort`, `__ivy_alloc`, `__ivy_free`, `malloc`, `free`) with `IvyInterpret v0.2: unsupported expression`. User-defined functions with a body always resolve, so recursion and mutual recursion work without special cases. An unresolved callee produces `IvyInterpret v0.2: function 'X' not found` at `0:0` (`error_function_not_found`, `:2610`) and returns void.
+`eval_call` (`:2692`) evaluates arguments first (oracle `interpreter.cpp:905-911`), then handles `move` as a pass-through, then gates the P4 builtin families (`io::*`, `vyn::*`, `printf`, `puts`, `putchar`, `exit`, `abort`, `__vyn_alloc`, `__vyn_free`, `malloc`, `free`) with `VynInterpret v0.2: unsupported expression`. User-defined functions with a body always resolve, so recursion and mutual recursion work without special cases. An unresolved callee produces `VynInterpret v0.2: function 'X' not found` at `0:0` (`error_function_not_found`, `:2610`) and returns void.
 
 ### 13.3 Argument evaluation
 
@@ -582,7 +582,7 @@ Two probes confirm the order and the once-only rule:
 
 Binding follows `execFunction` (`interpreter.cpp:129-142`) exactly: parameters are considered up to `min(pn, argc)`; an empty parameter name is skipped. A value parameter always gets a new cell containing the argument value. A reference or pointer parameter shares the argument's cell only when the argument value is a non-null `IValue` Ptr; otherwise the value is wrapped in a new cell.
 
-Oracle parity note (probe-confirmed): the Ivy HIR lowers `f(y)` for a parameter declared `T&` as a plain `ident y`, whose evaluation yields the value, not a pointer. The oracle therefore wraps a copy, and mutating the reference parameter does **not** change the caller's `y` (`y*100+z` is 506, not 606). Cell sharing becomes observable when the argument value is a pointer, as for a pointer parameter or an address-valued MIR argument. Probe 6 builds that shape from a real unit by retyping the call argument as pointer depth 1 and the callee's first parameter as a pointer; the callee's mutation then changes the caller's local (606). Raw pointer parameter *definitions* cannot be built through the current frontend (`raw pointer parameter type requires an unsafe block` at HIR build), so the pointer-parameter path is probed at MIR level.
+Oracle parity note (probe-confirmed): the Vyn HIR lowers `f(y)` for a parameter declared `T&` as a plain `ident y`, whose evaluation yields the value, not a pointer. The oracle therefore wraps a copy, and mutating the reference parameter does **not** change the caller's `y` (`y*100+z` is 506, not 606). Cell sharing becomes observable when the argument value is a pointer, as for a pointer parameter or an address-valued MIR argument. Probe 6 builds that shape from a real unit by retyping the call argument as pointer depth 1 and the callee's first parameter as a pointer; the callee's mutation then changes the caller's local (606). Raw pointer parameter *definitions* cannot be built through the current frontend (`raw pointer parameter type requires an unsafe block` at HIR build), so the pointer-parameter path is probed at MIR level.
 
 ### 13.6 Instruction coverage
 
@@ -596,7 +596,7 @@ Oracle parity note (probe-confirmed): the Ivy HIR lowers `f(y)` for a parameter 
 | 3 Ret | Evaluate the value; a reference-returning function converts the lvalue cell to a Ptr (`make_cell_pointer`) so the caller can write through it; missing value is a void return. |
 | 4 CondBranch | Truthiness is int != 0 or float != 0.0, else false; sets the then/else unit-level block index. |
 | 5 Jump | Sets the unit-level target block index. |
-| 6 Switch | Still gated with `IvyInterpret v0.2: unsupported instruction` at the instruction location; implementation is P3. |
+| 6 Switch | Still gated with `VynInterpret v0.2: unsupported instruction` at the instruction location; implementation is P3. |
 
 `lvalue_cell` (`:1934`) also handles Call expressions (`:1982`): it evaluates the call and returns the cell of a non-null Ptr result, which is required for reference-returning call store targets (oracle `interpreter.cpp:722-730`). Probe 16 confirms the oracle's resulting behavior: with a bare reference argument the returned pointer addresses the callee's copied parameter cell, so `pick(x,y)=5` leaves `x` unchanged (result 12).
 
@@ -609,7 +609,7 @@ Oracle parity note (probe-confirmed): the Ivy HIR lowers `f(y)` for a parameter 
 
 ### 13.8 Measured layout
 
-Measured with `sizeof` (scratch `measure.ivy`; `sizeof(long) = 8`, `sizeof(char*) = 8`):
+Measured with `sizeof` (scratch `measure.vyn`; `sizeof(long) = 8`, `sizeof(char*) = 8`):
 
 | Record | `sizeof` | Change |
 |---|---:|---|
@@ -621,7 +621,7 @@ Measured with `sizeof` (scratch `measure.ivy`; `sizeof(long) = 8`, `sizeof(char*
 
 ### 13.9 Probe matrix
 
-Probe `p2probe.ivy` builds every unit through the ported lexer/preprocessor/parser/HIR/MIR pipeline (`MirBuilder`) and runs the resulting live `MUnit`. Values are the `main` return; all checks also require zero diagnostics and zero active frames unless stated. Oracle ground truth was captured with the frozen `ivy --run` on the same sources.
+Probe `p2probe.vyn` builds every unit through the ported lexer/preprocessor/parser/HIR/MIR pipeline (`MirBuilder`) and runs the resulting live `MUnit`. Values are the `main` return; all checks also require zero diagnostics and zero active frames unless stated. Oracle ground truth was captured with the frozen `vyn --run` on the same sources.
 
 | # | Case | Assertion | Result |
 |---|---|---|---|
@@ -659,7 +659,7 @@ PASS 1 .. PASS 26
 P2 probe PASS
 ```
 
-Oracle cross-check values (separate frozen `ivy --run` processes): 5, 6, 7, 720, 55, 200200, 7, 12, 941, 9, 506, 12; the three-argument diagnostic order is `division by zero`, `modulo by zero`, `division by zero`.
+Oracle cross-check values (separate frozen `vyn --run` processes): 5, 6, 7, 720, 55, 200200, 7, 12, 941, 9, 506, 12; the three-argument diagnostic order is `division by zero`, `modulo by zero`, `division by zero`.
 
 ### 13.10 Recursion depth observed
 
@@ -671,12 +671,12 @@ Oracle cross-check values (separate frozen `ivy --run` processes): 5, 6, 7, 720,
 | 420 | PASS (422 frames) |
 | 450 / 500 / 600 / 800 / 1000 | host stack overflow, exit code `0xC00000FD` |
 
-The limiting factor is the host's native stack: each interpreted Ivy call nests `eval_expr → eval_call → run_function → exec_inst → eval_expr`, so one Ivy frame costs several native frames. The practical limit is therefore host-stack dependent (about 420 nested calls on the default Windows stack for this build); a worker thread with a larger stack or an explicit trampoline/depth budget is the eventual fix, and no depth guard is added in P2.
+The limiting factor is the host's native stack: each interpreted Vyn call nests `eval_expr → eval_call → run_function → exec_inst → eval_expr`, so one Vyn frame costs several native frames. The practical limit is therefore host-stack dependent (about 420 nested calls on the default Windows stack for this build); a worker thread with a larger stack or an explicit trampoline/depth budget is the eventual fix, and no depth guard is added in P2.
 
 ### 13.11 Remaining limits
 
-- **P3**: Switch remains gated with `IvyInterpret v0.2: unsupported instruction`; only CondBranch/Jump/Ret traversal is implemented.
-- **P4**: `io::*`, `ivy::*`, `printf`/`puts`/`putchar`, `exit`/`abort`, and allocator builtins are gated with `IvyInterpret v0.2: unsupported expression`; the hook (`is_gated_builtin`, `:2670`) is where P4 slots in.
+- **P3**: Switch remains gated with `VynInterpret v0.2: unsupported instruction`; only CondBranch/Jump/Ret traversal is implemented.
+- **P4**: `io::*`, `vyn::*`, `printf`/`puts`/`putchar`, `exit`/`abort`, and allocator builtins are gated with `VynInterpret v0.2: unsupported expression`; the hook (`is_gated_builtin`, `:2670`) is where P4 slots in.
 - **P5**: struct default construction, members, `new`/`delete`, init lists, lambdas, and virtual dispatch remain unsupported; `MUnit` still has no aggregate/vtable metadata.
 - **Overloads**: no `MExpr` target pointer, so parameter-type overload resolution is name/count-only (§13.2).
 - **Reference parameter aliasing**: observable only for Ptr-valued arguments; the frontend lowers `f(y)` for `T&` by value, matching the oracle's bug-compatible behavior. Raw pointer parameter definitions are rejected by the current HIR (`requires an unsafe block`), so that shape requires MIR-level construction.
@@ -684,7 +684,7 @@ The limiting factor is the host's native stack: each interpreted Ivy call nests 
 
 ## 14. Implementation P3 — Complete CFG Instruction Set
 
-Recorded 2026-10-31 against HEAD `2df6a9b`. This phase edited only `selfhost/mir/interpreter.ivy` and appended this section. No `src/**` change, no oracle rebuild, no commit, no corpus file added. The working tree contains the phase diff (not committed).
+Recorded 2026-10-31 against HEAD `2df6a9b`. This phase edited only `selfhost/mir/interpreter.vyn` and appended this section. No `src/**` change, no oracle rebuild, no commit, no corpus file added. The working tree contains the phase diff (not committed).
 
 ### 14.1 Build evidence
 
@@ -693,29 +693,29 @@ Scratch and private `TEMP`/`TMP`: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53
 ```powershell
 $env:TEMP = 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\tmp'
 $env:TMP = $env:TEMP
-& '.\build\Release\ivy.exe' 'selfhost\mir\mir.ivy' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src\mir.obj'
-& '.\build\Release\ivy.exe' 'selfhost\mir\interpreter.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src\interpreter.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\mir.vyn' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src\mir.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\interpreter.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src\interpreter.obj'
 ```
 
-Both exited 0 (only `.ivm`/`.obj` written in scratch). Oracle identity was rechecked after the phase: 27,031,552 bytes, mtime `2026-10-21 16:41:44`.
+Both exited 0 (only `.vym`/`.obj` written in scratch). Oracle identity was rechecked after the phase: 27,031,552 bytes, mtime `2026-10-21 16:41:44`.
 
-The probes were compiled with the same frozen binary, importing the scratch `interpreter.ivm` first and the repository HIR/MIR modules:
+The probes were compiled with the same frozen binary, importing the scratch `interpreter.vym` first and the repository HIR/MIR modules:
 
 ```powershell
-& '.\build\Release\ivy.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\p3probe.ivy' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src' -I 'selfhost\parsing' -I 'selfhost\hir' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\p3probe.exe'
+& '.\build\Release\vyn.exe' 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\p3probe.vyn' -I 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\src' -I 'selfhost\parsing' -I 'selfhost\hir' -I 'selfhost\mir' -o 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\p3probe.exe'
 & 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p3i\p3probe.exe'
 ```
 
 ### 14.2 Switch semantics
 
-`exec_inst` implements kind 6 (`interpreter.ivy:2965-2999`) exactly as `Interpreter::execInst`'s `Switch` (`src/mir/interpreter.cpp:286-300`):
+`exec_inst` implements kind 6 (`interpreter.vyn:2965-2999`) exactly as `Interpreter::execInst`'s `Switch` (`src/mir/interpreter.cpp:286-300`):
 
 1. Evaluate `a` when present; the condition is `read_int(value)`, which is 0 for every non-int kind (float, string, pointer, void) and for an absent expression; booleans are kind `Int` (`BoolLit` becomes `makeInt`), so `true` stays `1` exactly as in the oracle (`interpreter.cpp:286-292`, fixture 33: oracle `2`, port `2`). The oracle's `cv.isInt() ? cv.asInt() : 0` is therefore reproduced without an extra type test.
 2. Start from the default target `b`. The oracle initialises `dest = sw.defaultBlock`, which is null when the frontend emitted no default; the port keeps the `-1`/invalid index and normalizes it as a null edge in the runner.
 3. Walk `arm_val`/`arm_blk` from `astart` for at most `an` entries, bounded by `arm_n`, and stop at the first value equal to the condition. First match wins, including when arm values are unsorted or duplicated.
 4. Record the destination as a CFG edge (self-edge handling in §14.3).
 
-No arm-run arithmetic overflows: the walk uses an entry counter (`k < an`) plus `i >= 0 && i < arm_n` rather than `astart + an`. A missing, negative, or partly out-of-range arm run therefore reads no arm outside the pools and falls back to the default. **No switch shape is gated any more**: there is no switch-specific diagnostic. A corrupt arm target, like any other invalid target, becomes a null edge (§14.3), and an unknown instruction kind still reports `IvyInterpret v0.2: unsupported instruction`.
+No arm-run arithmetic overflows: the walk uses an entry counter (`k < an`) plus `i >= 0 && i < arm_n` rather than `astart + an`. A missing, negative, or partly out-of-range arm run therefore reads no arm outside the pools and falls back to the default. **No switch shape is gated any more**: there is no switch-specific diagnostic. A corrupt arm target, like any other invalid target, becomes a null edge (§14.3), and an unknown instruction kind still reports `VynInterpret v0.2: unsupported instruction`.
 
 ### 14.3 Block-edge hardening
 
@@ -734,45 +734,45 @@ The oracle stores `Block*` in `FrameCtx.curBlock`; the port stores unit-level bl
 
 Implementation points: `block_in_function` (`:2759-2781`) validates function ownership; `set_frame_edge` (`:1591-1607`) records the self-edge marker (`inst_index = 1`); the runner (`:3095-3177`) validates the current block, bounds each block to `first..last`, validates every new edge before reading it, and enforces strictly increasing `next` links. `exec_inst` still validates the frame and instruction index before touching pools.
 
-**H10.16 (I1, sửa sau self-host):** self-edge giờ chạy lại block từ instruction **đầu** (`inst = first`) thay vì instruction thứ hai, nên quy tắc "Resume at the block's **second** instruction" ở bảng trên là bug-compat đã bị bỏ. Bằng chứng: `selfhost/mir/selfedgeprobe.ivy` (MIR dựng tay `[store; condbranch -> self; exit]`; stage1 trước fix treo, sau fix `main` trả 3), fixture shape `selfhost/corpus/interp/h10_I1_selfedge.ivy`; chi tiết ở `selfhost/app/H10_NOTES.md` H10.16.
+**H10.16 (I1, sửa sau self-host):** self-edge giờ chạy lại block từ instruction **đầu** (`inst = first`) thay vì instruction thứ hai, nên quy tắc "Resume at the block's **second** instruction" ở bảng trên là bug-compat đã bị bỏ. Bằng chứng: `selfhost/mir/selfedgeprobe.vyn` (MIR dựng tay `[store; condbranch -> self; exit]`; stage1 trước fix treo, sau fix `main` trả 3), fixture shape `selfhost/corpus/interp/h10_I1_selfedge.vyn`; chi tiết ở `selfhost/app/H10_NOTES.md` H10.16.
 
 ### 14.4 Fixture matrix (actual results vs oracle)
 
-Twenty-three scratch sources were run through the ported lexer → preprocessor → parser → HIR → MIR → interpreter (`p3files.exe`, which embeds the exact file bytes) and, separately, through the frozen oracle `build\Release\ivy.exe --run <file>` with one process per file, its own `TEMP`/`TMP`, and separate stdout/stderr capture. Every fixture has an `int main` whose value becomes the oracle process status; the port compares the `IResult` int value. All oracle runs had empty stdout and stderr except `13_call_order.ivy`.
+Twenty-three scratch sources were run through the ported lexer → preprocessor → parser → HIR → MIR → interpreter (`p3files.exe`, which embeds the exact file bytes) and, separately, through the frozen oracle `build\Release\vyn.exe --run <file>` with one process per file, its own `TEMP`/`TMP`, and separate stdout/stderr capture. Every fixture has an `int main` whose value becomes the oracle process status; the port compares the `IResult` int value. All oracle runs had empty stdout and stderr except `13_call_order.vyn`.
 
 | File | Port result | Oracle status/stderr | Verdict |
 |---|---|---|---|
-| `01_int_ops.ivy` | int 24 | 24 | PASS |
-| `02_assign_unary.ivy` | int 74 | 74 | PASS |
-| `03_float.ivy` | int 2 | 2 | PASS |
-| `04_short_circuit.ivy` | int 1 | 1 | PASS |
-| `05_strings.ivy` | int 1 | 1 | PASS |
-| `06_refs.ivy` | int 9 | 9 | PASS |
-| `07_pointers.ivy` | int 9 | 9 | PASS |
-| `08_arrays.ivy` | int 57 | 57 | PASS |
-| `09_calls.ivy` | int 5, 2 frames | 5 | PASS |
-| `10_recursion.ivy` | int 120, 6 frames | 120 | PASS |
-| `11_cfg.ivy` | int 10 | 10 | PASS |
-| `12_switch.ivy` | int 1, 4 frames | 1 | PASS |
-| `13_call_order.ivy` | state 2; `division by zero`, `modulo by zero`, `division by zero` | status 1; same three lines at `6:19`, `6:26`, `6:33` (301 bytes of stderr) | PASS (text order and count; exact line/col offsets are source-layout dependent) |
-| `14_loops.ivy` | int 75 | 75 | PASS |
-| `20_empty_fn.ivy` | int 1 | 1 | PASS |
-| `21_ret_both.ivy` | int 12 | 12 | PASS |
-| `22_switch_loop_break.ivy` | int 14 | 14 | PASS |
-| `23_loop_never.ivy` | int 7 | 7 | PASS |
-| `24_loop_1000.ivy` | int 247 | 247 | PASS |
-| `25_rec_switch.ivy` | int 15, 7 frames | 15 | PASS |
-| `26_term_only.ivy` | int 3 | 3 | PASS |
-| `27_dead_after_ret.ivy` | int 5, 0 diagnostics | 5 | PASS |
-| `30_switch_shapes.ivy` | int 9 | 9 | PASS |
+| `01_int_ops.vyn` | int 24 | 24 | PASS |
+| `02_assign_unary.vyn` | int 74 | 74 | PASS |
+| `03_float.vyn` | int 2 | 2 | PASS |
+| `04_short_circuit.vyn` | int 1 | 1 | PASS |
+| `05_strings.vyn` | int 1 | 1 | PASS |
+| `06_refs.vyn` | int 9 | 9 | PASS |
+| `07_pointers.vyn` | int 9 | 9 | PASS |
+| `08_arrays.vyn` | int 57 | 57 | PASS |
+| `09_calls.vyn` | int 5, 2 frames | 5 | PASS |
+| `10_recursion.vyn` | int 120, 6 frames | 120 | PASS |
+| `11_cfg.vyn` | int 10 | 10 | PASS |
+| `12_switch.vyn` | int 1, 4 frames | 1 | PASS |
+| `13_call_order.vyn` | state 2; `division by zero`, `modulo by zero`, `division by zero` | status 1; same three lines at `6:19`, `6:26`, `6:33` (301 bytes of stderr) | PASS (text order and count; exact line/col offsets are source-layout dependent) |
+| `14_loops.vyn` | int 75 | 75 | PASS |
+| `20_empty_fn.vyn` | int 1 | 1 | PASS |
+| `21_ret_both.vyn` | int 12 | 12 | PASS |
+| `22_switch_loop_break.vyn` | int 14 | 14 | PASS |
+| `23_loop_never.vyn` | int 7 | 7 | PASS |
+| `24_loop_1000.vyn` | int 247 | 247 | PASS |
+| `25_rec_switch.vyn` | int 15, 7 frames | 15 | PASS |
+| `26_term_only.vyn` | int 3 | 3 | PASS |
+| `27_dead_after_ret.vyn` | int 5, 0 diagnostics | 5 | PASS |
+| `30_switch_shapes.vyn` | int 9 | 9 | PASS |
 
-`30_switch_shapes.ivy` covers default-only, no-match-without-default, an empty `switch`, unsorted first-match cases, and `nextcase` fall-through (`fall(1)=3`, `fall(2)=2`, `fall(9)=10`). `14_loops.ivy` covers `while`, `for`, `do/while`, an `if/else if/else` chain, nested loops, and `break`/`continue`. `22_switch_loop_break.ivy` covers a `switch` inside a loop with `break`. `25_rec_switch.ivy` covers recursion through a `switch`.
+`30_switch_shapes.vyn` covers default-only, no-match-without-default, an empty `switch`, unsorted first-match cases, and `nextcase` fall-through (`fall(1)=3`, `fall(2)=2`, `fall(9)=10`). `14_loops.vyn` covers `while`, `for`, `do/while`, an `if/else if/else` chain, nested loops, and `break`/`continue`. `22_switch_loop_break.vyn` covers a `switch` inside a loop with `break`. `25_rec_switch.vyn` covers recursion through a `switch`.
 
-**Divergences.** The only one is V01's documented stdout `int=24\n`: the port still gates `io::*` with `IvyInterpret v0.2: unsupported expression` (P4), so stdout assertions cannot run yet. The same staged gap applies to any §8 row that asserts printed bytes. No value, diagnostic, or frame divergence was observed on the 23 fixtures. Fixtures were written to return their assertion through `main` precisely so P3 can compare them without the P4 builtins.
+**Divergences.** The only one is V01's documented stdout `int=24\n`: the port still gates `io::*` with `VynInterpret v0.2: unsupported expression` (P4), so stdout assertions cannot run yet. The same staged gap applies to any §8 row that asserts printed bytes. No value, diagnostic, or frame divergence was observed on the 23 fixtures. Fixtures were written to return their assertion through `main` precisely so P3 can compare them without the P4 builtins.
 
 ### 14.5 Probe matrix (44 assertions)
 
-`p3probe.ivy` embeds the fixture shapes and adds MIR-corruption probes (mutating a freshly built unit). All 44 PASS. Ids 1–25 are the fixture/edge checks above; the remainder:
+`p3probe.vyn` embeds the fixture shapes and adds MIR-corruption probes (mutating a freshly built unit). All 44 PASS. Ids 1–25 are the fixture/edge checks above; the remainder:
 
 | # | Case | Assertion | Result |
 |---|---|---|---|
@@ -793,8 +793,8 @@ Twenty-three scratch sources were run through the ported lexer → preprocessor 
 | 40 | copy/release after 1000-iteration loop + switch, forward order | no crash, state 1 | PASS |
 | 41 | same, reverse release order | no crash, state 1 | PASS |
 | 42 | release after `1 / 0` failure, then `call_main` on the released model | failure latch observed; post-release call is a state-0 no-op | PASS |
-| 43 | `io::println` call | still `IvyInterpret v0.2: unsupported expression`, state 2 | PASS |
-| 44 | instruction kind rewritten to 7 | `IvyInterpret v0.2: unsupported instruction`, state 2 | PASS |
+| 43 | `io::println` call | still `VynInterpret v0.2: unsupported expression`, state 2 | PASS |
+| 44 | instruction kind rewritten to 7 | `VynInterpret v0.2: unsupported instruction`, state 2 | PASS |
 
 Probe output:
 
@@ -811,9 +811,9 @@ P3 probe PASS
 ### 14.6 Remaining limits
 
 - **P3 boundary closed**: every `MInst` kind 0–6 now executes. The only remaining `unsupported instruction` case is an out-of-range kind tag, which is not emitted by the frontend (probe 44).
-- **P4**: `io::*`, `ivy::*`, `printf`/`puts`/`putchar`, `exit`/`abort`, and the allocator builtins remain gated with `IvyInterpret v0.2: unsupported expression` (probe 43). This is the only reason the V01 stdout assertion cannot be checked yet.
+- **P4**: `io::*`, `vyn::*`, `printf`/`puts`/`putchar`, `exit`/`abort`, and the allocator builtins remain gated with `VynInterpret v0.2: unsupported expression` (probe 43). This is the only reason the V01 stdout assertion cannot be checked yet.
 - **P5**: aggregates, members, `new`/`delete`, init lists, lambdas, virtual dispatch, and struct default construction are unchanged.
-- **P6**: the fixtures are **not** added to `corpus/interp` in P3. Decision: add them at P6, when `interpdrive.ivy` can run a source through the frontend + interpreter and emit stdout/stderr/status separately, so the harness can compare them against `--run` one process per file. Adding them now would leave files that no committed driver consumes. The exact scratch sources are recorded in the P3 probe (`p3probe.ivy`/`p3files.ivy` in the scratch directory, not the repository); at P6 they can be copied verbatim to `selfhost/corpus/interp/` and driven by the same `main`-return convention (nonzero small values 0–254 fit both the oracle process status and the `IResult` int).
+- **P6**: the fixtures are **not** added to `corpus/interp` in P3. Decision: add them at P6, when `interpdrive.vyn` can run a source through the frontend + interpreter and emit stdout/stderr/status separately, so the harness can compare them against `--run` one process per file. Adding them now would leave files that no committed driver consumes. The exact scratch sources are recorded in the P3 probe (`p3probe.vyn`/`p3files.vyn` in the scratch directory, not the repository); at P6 they can be copied verbatim to `selfhost/corpus/interp/` and driven by the same `main`-return convention (nonzero small values 0–254 fit both the oracle process status and the `IResult` int).
 - **Overloads**: still name/count-only (§13.2); no `MExpr` target pointer.
 - **Recursion depth**: the host-stack limit from §13.10 still applies (about 420 nested calls); P3 adds no depth guard.
 - **Self-jump loops**: no timeout or iteration cap. P3 reproduced the oracle quirk (a self-jump that is itself the block's second instruction loops forever); H10.16 removed the quirk, so every self-jump now loops forever, which is the intended semantics.
@@ -821,7 +821,7 @@ P3 probe PASS
 
 ### 14.7 Measured layout
 
-No record changed. Scratch `measure.ivy` against the P3 module:
+No record changed. Scratch `measure.vyn` against the P3 module:
 
 | Record | `sizeof` |
 |---|---:|
@@ -835,19 +835,19 @@ The new helpers add no fields; `inst_index` already existed in `IFrame` and now 
 
 ## 15. Implementation P4 — Reachable Builtins, Diagnostics, and Termination
 
-Recorded against frozen HEAD `9f55076`. This phase edited only `selfhost/mir/interpreter.ivy`. No `src/**` change, no oracle rebuild, no commit. The working tree contains the P4 diff (not committed).
+Recorded against frozen HEAD `9f55076`. This phase edited only `selfhost/mir/interpreter.vyn`. No `src/**` change, no oracle rebuild, no commit. The working tree contains the P4 diff (not committed).
 
-P4 slots into the call gate at `is_gated_builtin` (`interpreter.ivy:2670`) and `eval_call` (`:2692`), which already evaluates arguments left-to-right (§13) before dispatching to builtins. Unknown instruction kind reports `IvyInterpret v0.2: unsupported instruction`; unknown builtin/expression reports `IvyInterpret v0.2: unsupported expression`.
+P4 slots into the call gate at `is_gated_builtin` (`interpreter.vyn:2670`) and `eval_call` (`:2692`), which already evaluates arguments left-to-right (§13) before dispatching to builtins. Unknown instruction kind reports `VynInterpret v0.2: unsupported instruction`; unknown builtin/expression reports `VynInterpret v0.2: unsupported expression`.
 
 ### 15.1 Builtin dispatch
 
 | Builtin family | Members | Behavior |
 |---|---|---|
 | Stream | `io::print`, `io::println`, `io::eprint`, `io::eprintln` | Distinct internal stdout/stderr byte buffers; `{}` placeholder substitution; literal format consumes extras, no-placeholder prints all args sequentially |
-| ivy stream | `ivy::print`, `ivy::println`, typed `ivy::print_*`/`println_*` | Type-aware formatting to stdout |
+| vyn stream | `vyn::print`, `vyn::println`, typed `vyn::print_*`/`println_*` | Type-aware formatting to stdout |
 | C output | `printf`, `puts`, `putchar` | `puts` appends `\n`; `putchar` writes one byte; `printf` limited format parser |
 | Lifetime | `move` | pass-through |
-| Allocator | `__ivy_alloc`, `__ivy_free`, `malloc`, `free` | `__ivy_alloc(n)` returns a pointer with heap provenance + alloc id; `__ivy_free(p)` null-safe, sets pointee `Void` |
+| Allocator | `__vyn_alloc`, `__vyn_free`, `malloc`, `free` | `__vyn_alloc(n)` returns a pointer with heap provenance + alloc id; `__vyn_free(p)` null-safe, sets pointee `Void` |
 | Termination | `exit`, `abort` | Sets `IResult.state = 3` (terminated) instead of host `std::exit`/`std::abort`; `termination_kind_` (1=exit, 2=abort), `termination_status_` |
 
 ### 15.2 Termination record
@@ -867,7 +867,7 @@ P4 slots into the call gate at `is_gated_builtin` (`interpreter.ivy:2670`) and `
 ### 15.4 Formatting and limits
 
 - `format_f` gate: `|v| >= 1e15` falls back out of the fast path (per oracle).
-- `printf` width/precision limits: width > 200 or precision > 17 reports `IvyInterpret v0.4: printf width/precision not supported` and fails (state 2, stdout empty).
+- `printf` width/precision limits: width > 200 or precision > 17 reports `VynInterpret v0.4: printf width/precision not supported` and fails (state 2, stdout empty).
 
 ### 15.5 Build evidence
 
@@ -875,12 +875,12 @@ Scratch `TEMP`/`TMP`: `C:\Users\ASUS\AppData\Local\Temp\opencode\h53p4i\`. From 
 ```powershell
 $env:TEMP = 'C:\Users\ASUS\AppData\Local\Temp\opencode\h53p4i'
 $env:TMP = $env:TEMP
-& '.\build\Release\ivy.exe' 'selfhost\mir\mir.ivy' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o '<scratch>\mir.obj'
-& '.\build\Release\ivy.exe' 'selfhost\mir\interpreter.ivy' -I '<scratch>' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o '<scratch>\interpreter.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\mir.vyn' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o '<scratch>\mir.obj'
+& '.\build\Release\vyn.exe' 'selfhost\mir\interpreter.vyn' -I '<scratch>' -I 'selfhost\parsing' -I 'selfhost\mir' -c -o '<scratch>\interpreter.obj'
 ```
 Both exit 0; oracle identity rechecked after the phase: 27,031,552 bytes, mtime `2026-10-21 16:41:44`.
 
-### 15.6 Oracle cross-check (frozen `ivy --run`, one process per fixture, separate stdout/stderr)
+### 15.6 Oracle cross-check (frozen `vyn --run`, one process per fixture, separate stdout/stderr)
 
 | Fixture | Source | stdout | stderr | exit | Note |
 |---|---|---|---|---|---|
@@ -892,26 +892,26 @@ Both exit 0; oracle identity rechecked after the phase: 27,031,552 bytes, mtime 
 
 ### 15.7 Verification status
 
-- `mir.ivy` + `interpreter.ivy` compile cleanly (exit 0).
+- `mir.vyn` + `interpreter.vyn` compile cleanly (exit 0).
 - Oracle fixtures above confirm exit/abort termination status, stream separation, formatting, and C output builtins against the frozen oracle.
-- **Probe blocker**: a synthetic-MIR probe that hand-builds a `MUnit`/`MExpr`/`MInst` graph and calls `InterpreterModel.call_by_name` triggers an Ivy codegen LLVM error (`'%tmp.13' defined with type 'i32' but expected 'i64'` at a phi node) when `build_unit` pointer-heavy initialization is combined with `InterpreterModel` setup/release and `call_by_name`. Each component compiles alone; the combination does not. A workaround was not isolated. Full byte-level selfhost-vs-oracle fixture comparison is therefore deferred to P6 (`interpdrive.ivy` driver + harness), which runs sources through the frontend + interpreter and compares separate stdout/stderr/status per fixture.
+- **Probe blocker**: a synthetic-MIR probe that hand-builds a `MUnit`/`MExpr`/`MInst` graph and calls `InterpreterModel.call_by_name` triggers an Vyn codegen LLVM error (`'%tmp.13' defined with type 'i32' but expected 'i64'` at a phi node) when `build_unit` pointer-heavy initialization is combined with `InterpreterModel` setup/release and `call_by_name`. Each component compiles alone; the combination does not. A workaround was not isolated. Full byte-level selfhost-vs-oracle fixture comparison is therefore deferred to P6 (`interpdrive.vyn` driver + harness), which runs sources through the frontend + interpreter and compares separate stdout/stderr/status per fixture.
 
----\n\n## 16. Implementation P5 — Aggregates (Member / InitList)\n\nP5 adds aggregate expression evaluation to `eval_expr` (`interpreter.ivy`). No `src/**` change, no oracle rebuild, not yet committed.\n\n### 16.1 Member access (kind 13)\n\n- Lvalue branch (`lvalue_cell`): `base.field` / `ptr->field` resolves the base cell, dereferences the pointer when `flag` (isArrow) is set, requires the base to be a struct, then returns the field cell via `lookup_field(struct_index, sval)` (sval = field name).\n- Value branch (`eval_expr`): evaluates the base, dereferences on arrow, requires kind==Struct, looks up the field cell by name, returns `cell_value(cell)`.\n- Errors: `arrow on null/non-pointer`, `member access on non-struct`, `no field`.\n\n### 16.2 InitList (kind 17)\n\n- `type_base` is the struct name. A fresh struct is registered (`register_struct`, per-instance like `make_array`) and a struct value is created (`make_struct_value`).\n- Elements live in the unit's `args` pool at `astart`/`an`. Each element is evaluated; missing elements default to `make_int(0)`. Each element value is wrapped in a cell (`new_cell`) and registered as a positional field (`order = i`, name `""`).\n- Returns the struct value.\n\n### 16.3 Known gap (data model)\n\nMIR carries no per-struct field-name metadata (`AType` holds only `base` = struct name; struct declarations do not populate the interpreter struct registry). Consequently:\n- Named member access (`p.x`) on user structs cannot be resolved unless a field with that exact name was already registered for that `struct_index`.\n- Designated initializers (`.x = 1`) are lowered positionally by the HIR builder, so positional element order matches field order, but field names are unavailable in the interpreter.\n- Array (`__array`) indexing (kind 12) already works via `lookup_field_order` and is unaffected.\n\nFull end-to-end aggregate testing (source → frontend → interpreter → byte-compare vs oracle `--run`) is deferred to P6 (`interpdrive.ivy` driver + harness) because no driver exists yet and the synthetic-MIR probe remains blocked by the LLVM phi codegen issue.
+---\n\n## 16. Implementation P5 — Aggregates (Member / InitList)\n\nP5 adds aggregate expression evaluation to `eval_expr` (`interpreter.vyn`). No `src/**` change, no oracle rebuild, not yet committed.\n\n### 16.1 Member access (kind 13)\n\n- Lvalue branch (`lvalue_cell`): `base.field` / `ptr->field` resolves the base cell, dereferences the pointer when `flag` (isArrow) is set, requires the base to be a struct, then returns the field cell via `lookup_field(struct_index, sval)` (sval = field name).\n- Value branch (`eval_expr`): evaluates the base, dereferences on arrow, requires kind==Struct, looks up the field cell by name, returns `cell_value(cell)`.\n- Errors: `arrow on null/non-pointer`, `member access on non-struct`, `no field`.\n\n### 16.2 InitList (kind 17)\n\n- `type_base` is the struct name. A fresh struct is registered (`register_struct`, per-instance like `make_array`) and a struct value is created (`make_struct_value`).\n- Elements live in the unit's `args` pool at `astart`/`an`. Each element is evaluated; missing elements default to `make_int(0)`. Each element value is wrapped in a cell (`new_cell`) and registered as a positional field (`order = i`, name `""`).\n- Returns the struct value.\n\n### 16.3 Known gap (data model)\n\nMIR carries no per-struct field-name metadata (`AType` holds only `base` = struct name; struct declarations do not populate the interpreter struct registry). Consequently:\n- Named member access (`p.x`) on user structs cannot be resolved unless a field with that exact name was already registered for that `struct_index`.\n- Designated initializers (`.x = 1`) are lowered positionally by the HIR builder, so positional element order matches field order, but field names are unavailable in the interpreter.\n- Array (`__array`) indexing (kind 12) already works via `lookup_field_order` and is unaffected.\n\nFull end-to-end aggregate testing (source → frontend → interpreter → byte-compare vs oracle `--run`) is deferred to P6 (`interpdrive.vyn` driver + harness) because no driver exists yet and the synthetic-MIR probe remains blocked by the LLVM phi codegen issue.
 
 ---
 
-## 17. Implementation P6 - Driver `interpdrive.ivy`
+## 17. Implementation P6 - Driver `interpdrive.vyn`
 
-P6 builds `selfhost/mir/interpdrive.ivy`, a self-host driver that reproduces the oracle `--run` pipeline end-to-end:
-- lexer → preprocessor → parser → HIR builder → MIR builder (same stage order as `mirdrive.ivy` / `src/app/main.cpp --mir`),
+P6 builds `selfhost/mir/interpdrive.vyn`, a self-host driver that reproduces the oracle `--run` pipeline end-to-end:
+- lexer → preprocessor → parser → HIR builder → MIR builder (same stage order as `mirdrive.vyn` / `src/app/main.cpp --mir`),
 - then `InterpreterModel.call_by_name(muptr, "main", -1, 0)` to run `main`,
 - host prints the interpreter's internal `stdout_bytes`/`stderr_bytes` buffers separately to host stdout/stderr,
 - exit code mapped from `IResult`: state==3 → `r.status`, state==2 → 1, else 0.
 
 ### 17.1 Pointer constraint workaround
 
-Ivy forbids raw-pointer parameters/returns at file scope and forbids taking the address of a struct (`&mu` crashes the compiler). So:
-- `MUnit` (25 fields) is copied field-by-field onto the heap via `__ivy_alloc(256)`, cast to `MUnit*`, passed by value to `call_by_name`.
+Vyn forbids raw-pointer parameters/returns at file scope and forbids taking the address of a struct (`&mu` crashes the compiler). So:
+- `MUnit` (25 fields) is copied field-by-field onto the heap via `__vyn_alloc(256)`, cast to `MUnit*`, passed by value to `call_by_name`.
 - Buffer output goes through a `StreamPrinter` struct method (`print(len, bytes, is_err)`), not a free function taking `const char*`.
 - Path strings use a manual length loop; trailing `\r`/`\n` stripped before `read_file`.
 
@@ -930,4 +930,4 @@ Ivy forbids raw-pointer parameters/returns at file scope and forbids taking the 
 - Named member access / designated init on user structs remains unresolved (P5 data-model gap: no per-struct field-name metadata in MIR).
 - Harness `difftest.ps1` (temp fixed `%TEMP%\ivydiff_selfhost`, per-run `$env:TEMP`/`$env:TMP`, raw byte compare after CRLF normalization, merged stdout+stderr, exit code ignored) is P6 follow-up under H5.4.
 
-Status: `interpdrive.ivy` compiles (exit 0), links to `interpdrive.exe`, all non-printf201 fixtures byte-match the oracle. `interpdrive.ivy`, `H53_NOTES.md`, `PLAN.md` are uncommitted; commit/push awaits user request.\n
+Status: `interpdrive.vyn` compiles (exit 0), links to `interpdrive.exe`, all non-printf201 fixtures byte-match the oracle. `interpdrive.vyn`, `H53_NOTES.md`, `PLAN.md` are uncommitted; commit/push awaits user request.\n

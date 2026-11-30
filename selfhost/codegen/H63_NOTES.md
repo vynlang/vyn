@@ -15,9 +15,9 @@ selfhost bằng LLVM **C** API, dựa trên binding H6.1:
 
 Deliverables:
 
-- `selfhost/codegen/codegen.ivy`: 2 extern mới + 13 facade method + struct
+- `selfhost/codegen/codegen.vyn`: 2 extern mới + 13 facade method + struct
   `ObjEmit`;
-- `selfhost/codegen/objdrive.ivy`: driver stdin (IR path, object path,
+- `selfhost/codegen/objdrive.vyn`: driver stdin (IR path, object path,
   source path tuỳ chọn);
 - `selfhost/codegen/build_object_smoke.ps1`: harness đối chiếu object +
   link/run smoke;
@@ -31,12 +31,12 @@ debug info / optimization pipeline (oracle cũng không bật).
 Không sửa `src/**`, không rebuild oracle (27,031,552 bytes,
 mtime `2026-10-21 16:41:44`, SHA-256 `FFB376CF...313E`).
 
-## 2. Binding additions (`codegen.ivy`)
+## 2. Binding additions (`codegen.vyn`)
 
 `import c <llvm-c/IRReader.h>;` (declaration-only như các header khác) và 2
 extern:
 
-```ivy
+```vyn
 extern "C" void* LLVMCreateMemoryBufferWithMemoryRangeCopy(
     const char* input_data, unsigned long long input_data_length,
     const char* buffer_name);
@@ -64,7 +64,7 @@ extern "C" int LLVMParseIRInContext(void* context_ref, void* mem_buf,
 
 ## 3. `ObjEmit`
 
-```ivy
+```vyn
 export struct ObjEmit {
     long tag;
     const char* err_;
@@ -84,7 +84,7 @@ Thứ tự mirror oracle:
 
 1. `target_initialize()` (oracle dùng `static bool` một lần/process; các
    entry point X86 idempotent nên gọi mỗi lần là an toàn);
-2. `LLVMContextCreate` → memory buffer `"ivy-module"` → `LLVMParseIRInContext`;
+2. `LLVMContextCreate` → memory buffer `"vyn-module"` → `LLVMParseIRInContext`;
 3. `LLVMGetDefaultTargetTriple` → `LLVMSetTarget` → `LLVMSetDataLayout(m, "")`;
 4. `LLVMGetTargetFromTriple` → `LLVMCreateTargetMachine(..., 2, 0, 0)`;
 5. `LLVMCreateTargetDataLayout` → `LLVMSetModuleDataLayout` → dispose target
@@ -116,15 +116,15 @@ Thiết lập của oracle và port trùng nhau:
 | reloc model | `std::nullopt` (default) | `LLVMRelocDefault` = 0 |
 | code model | `std::nullopt` (default) | `LLVMCodeModelDefault` = 0 |
 | opt level | `CodeGenOptLevel::Default` | `LLVMCodeGenLevelDefault` = 2 |
-| module id | `"ivy-module"` | `"ivy-module"` |
+| module id | `"vyn-module"` | `"vyn-module"` |
 | data layout | `tm->createDataLayout()` | `LLVMCreateTargetDataLayout` |
 | file type | `CodeGenFileType::ObjectFile` | `LLVMObjectFile` = 1 |
 
 Vì cùng LLVM 21.1.6, cùng IR text và cùng tham số, object do port phát ra
-**byte-identical** với `ivy -c`. Probe 6 fixture (01, 02, 105, 164, 235, 242)
+**byte-identical** với `vyn -c`. Probe 6 fixture (01, 02, 105, 164, 235, 242)
 cho hash SHA-256 trùng; ví dụ `01_return_const.obj` = 585 B ở cả hai bên.
 
-## 5. Driver (`objdrive.ivy`)
+## 5. Driver (`objdrive.vyn`)
 
 Đọc 2 hoặc 3 dòng từ stdin:
 
@@ -141,31 +141,31 @@ cho hash SHA-256 trùng; ví dụ `01_return_const.obj` = 585 B ở cả hai bê
 Chẩn đoán parse-failure khớp byte oracle khi có source path:
 
 ```text
-<src>:0:0: error: LLVM IR parse error: ivy: <LLVM diagnostic>
+<src>:0:0: error: LLVM IR parse error: vyn: <LLVM diagnostic>
 ```
 
 Hai phần được thêm thủ công để khớp `error({}, "LLVM IR parse error: " + msg)`
 của oracle:
 
 - tiền tố `<src>:0:0: error: ` (oracle in vị trí rỗng bằng file đầu vào);
-- `ivy: ` trước message, vì oracle dùng `diag.print("ivy", rso)` còn C API in
+- `vyn: ` trước message, vì oracle dùng `diag.print("vyn", rso)` còn C API in
   `SMDiagnostic` không có prog name.
 
-Không có source path, driver in `ivy: error: ...` (dạng dùng khi chạy tay).
+Không có source path, driver in `vyn: error: ...` (dạng dùng khi chạy tay).
 
 ## 6. Harness (`build_object_smoke.ps1`)
 
 1. build 11 module selfhost + `cgdrive` (như `cgdiff.ps1`);
-2. build `codegen.ivy` + `objdrive.ivy` (`-c`), compile `lib/ivyrt.c`;
-3. link `objdrive.exe` = objdrive + codegen + ivyrt + `llvm-config --libs x86`
+2. build `codegen.vyn` + `objdrive.vyn` (`-c`), compile `lib/vynrt.c`;
+3. link `objdrive.exe` = objdrive + codegen + vynrt + `llvm-config --libs x86`
    + system libs (bỏ `libxml2s.lib` không cài);
 4. mỗi fixture:
-   - oracle `ivy --llvm` → `*.oracle.ll`; cgdrive → `*.self.ll`; so byte IR;
-   - oracle `ivy -c` → `*.oracle.obj`; objdrive → `*.self.obj`; so byte object;
+   - oracle `vyn --llvm` → `*.oracle.ll`; cgdrive → `*.self.ll`; so byte IR;
+   - oracle `vyn -c` → `*.oracle.obj`; objdrive → `*.self.obj`; so byte object;
    - nếu oracle `-c` **thất bại** (IR oracle tự sinh không hợp lệ — bug-compat):
      yêu cầu objdrive cũng thất bại và stderr **byte-identical**;
-5. link smoke 8 fixture: `*.self.obj` + `ivyrt.obj` → exe, chạy, so
-   stdout/stderr/exit với exe do oracle `ivy -o` tạo.
+5. link smoke 8 fixture: `*.self.obj` + `vynrt.obj` → exe, chạy, so
+   stdout/stderr/exit với exe do oracle `vyn -o` tạo.
 
 `-SmokeFiles` nhận danh sách phẩy (mặc định 8 fixture: 01, 02, 07, 101, 105,
 164, 235, 242); `-SmokeFiles @()` để chỉ kiểm object.
@@ -187,13 +187,13 @@ build_smoke:   PASS (h61 smoke ok)
 
 ```text
 103_print_ref, 104_print_ref_float, 137_new_struct, 143_new_multiarg,
-152_new_struct_i8, 186_ivy_print_explicit, 190_ivy_print_decl_order
+152_new_struct_i8, 186_vyn_print_explicit, 190_vyn_print_decl_order
 ```
 
-Port báo cùng lỗi, cùng vị trí (`ivy-module:<line>:<col>`) và stderr khớp
+Port báo cùng lỗi, cùng vị trí (`vyn-module:<line>:<col>`) và stderr khớp
 byte. Đây là hành vi đúng *trong giai đoạn bug-compat*: oracle cũng không tạo
 được object cho các file này. **H10.5/H10.6 đã sửa tận gốc** (C3 cho
-`137/143/152`, C2 cho `103/104`, symbol `ivy_print_*` cho `186/190`): cả 7 nay
+`137/143/152`, C2 cho `103/104`, symbol `vyn_print_*` cho `186/190`): cả 7 nay
 `-c` thành công; golden object/golden `-c` được ghi lại với provenance
 `expected:H10.5/H10.6`. Xem `H10_NOTES.md` H10.5/H10.6 và `ORACLE_BUGS.md` §2.4.
 
@@ -248,8 +248,8 @@ llvm-config --libs x86
 
 Files thêm/sửa cho H6.3:
 
-- `selfhost/codegen/codegen.ivy` (binding + `ObjEmit`);
-- `selfhost/codegen/objdrive.ivy` (mới);
+- `selfhost/codegen/codegen.vyn` (binding + `ObjEmit`);
+- `selfhost/codegen/objdrive.vyn` (mới);
 - `selfhost/codegen/build_object_smoke.ps1` (mới);
 - `selfhost/codegen/build_smoke.ps1` (`--libs x86`);
 - `selfhost/codegen/H63_NOTES.md` (file này);
@@ -257,6 +257,6 @@ Files thêm/sửa cho H6.3:
 
 Không sửa `src/**`, không rebuild oracle (27,031,552 bytes,
 mtime `2026-10-21 16:41:44`, SHA-256 `FFB376CF...313E`). Không có
-`.obj`, `.ivm`, `.exe` mới trong cây làm việc; mọi scratch nằm dưới
+`.obj`, `.vym`, `.exe` mới trong cây làm việc; mọi scratch nằm dưới
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h63\` (và `h62verify`, `h62r` cho
 verify độc lập).

@@ -1,6 +1,6 @@
 // Test preprocessor conditional compilation (P1.4): #ifdef / #ifndef /
 // #else / #endif.
-#pragma ivy cnumber
+#pragma vyn cnumber
 //
 // Covers:
 //   - #ifdef on a defined macro (block taken)
@@ -12,13 +12,13 @@
 //   - Nested #ifdef inside #ifdef
 //   - Include-guard pattern (the common use of #ifndef / #define / #endif)
 //
-// Note: Ivy's parser only accepts function definitions at top level (no
+// Note: Vyn's parser only accepts function definitions at top level (no
 // global variables yet), so the conditionally-compiled code is wrapped
 // in functions.
 //
 // Run:
-//   ivy -o examples\test_ifdef.i examples\test_ifdef.cpp
-//   ivy --llvm examples\test_ifdef.cpp -o examples\test_ifdef.ll
+//   vyn -o examples\test_ifdef.i examples\test_ifdef.cpp
+//   vyn --llvm examples\test_ifdef.cpp -o examples\test_ifdef.ll
 
 #define DEBUG 1
 #define FEATURE 1
@@ -60,8 +60,8 @@ int debug_off() { return 0; }
 #endif
 
 // Include-guard pattern
-#ifndef IVY_TEST_IFDEF_H
-#define IVY_TEST_IFDEF_H
+#ifndef VYN_TEST_IFDEF_H
+#define VYN_TEST_IFDEF_H
 int guarded() { return 99; }
 #endif
 

@@ -1,9 +1,9 @@
 # 🧱 Basic Types
 
-Ivy provides a set of built-in primitive types for representing boolean values, characters, numbers, and platform-dependent pointers.
+Vyn provides a set of built-in primitive types for representing boolean values, characters, numbers, and platform-dependent pointers.
 
 > **Note on Naming (`_t` suffix):**  
-> Ivy omits the `_t` suffix found in standard C/C++ types (such as `int32_t`, `size_t`) to keep type names clean, concise, and convenient to write. Furthermore, this design prevents naming collisions with standard C++ types (`std::*` / `<cstdint>`/`<stdfloat>`) when importing or interoperating C++ code into Ivy.
+> Vyn omits the `_t` suffix found in standard C/C++ types (such as `int32_t`, `size_t`) to keep type names clean, concise, and convenient to write. Furthermore, this design prevents naming collisions with standard C++ types (`std::*` / `<cstdint>`/`<stdfloat>`) when importing or interoperating C++ code into Vyn.
 
 ---
 
@@ -62,12 +62,12 @@ Ivy provides a set of built-in primitive types for representing boolean values, 
 
 ---
 
-### ⚙️ C-Style Legacy Types (`#pragma ivy cnumber`)
+### ⚙️ C-Style Legacy Types (`#pragma vyn cnumber`)
 
-By default, Ivy strictly encourages explicit fixed-width numeric types. However, for seamless C interoperability or legacy code migration, traditional C numeric types can be enabled via the `#pragma ivy cnumber` directive:
+By default, Vyn strictly encourages explicit fixed-width numeric types. However, for seamless C interoperability or legacy code migration, traditional C numeric types can be enabled via the `#pragma vyn cnumber` directive:
 
-```ivy
-#pragma ivy cnumber
+```vyn
+#pragma vyn cnumber
 
 short a = 10;
 int b = 20;

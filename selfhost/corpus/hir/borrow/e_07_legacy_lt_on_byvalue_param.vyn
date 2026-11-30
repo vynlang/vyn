@@ -1,0 +1,4 @@
+[[vyn::lt_def(a)]]
+fn f(int32 x [[vyn::lt(a)]]) -> int32 {
+    return x;
+}

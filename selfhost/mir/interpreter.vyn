@@ -1,0 +1,5194 @@
+// selfhost/mir/interpreter.vyn - H5.3 P0 interpreter data model and pools.
+//
+// This module defines storage and lookup foundations only. It does not
+// evaluate MIR expressions, instructions, calls, or control flow.
+
+#pragma vyn cnumber
+export module interpreter;
+import mir;
+
+// Wrapper structs for raw pointer parameters (vyn forbids raw pointer params).
+export struct StrBuf { char* p; };
+export struct LongPtr { long* p; };
+export struct PtrBuf { char** p; };
+export struct UnitPtr { MUnit* u; };
+
+extern "C" void* __vyn_alloc(unsigned long long n);
+extern "C" void  __vyn_free(void* p);
+
+// IValue kind tags. The numeric order is intentionally stable.
+// 0 Void, 1 Int, 2 Float, 3 Ptr, 4 Struct, 5 Str.
+// Pointer provenance is descriptive metadata; it is not a memory-safety
+// check and does not imply oracle parity for lifetime diagnostics.
+export struct IValue {
+    long kind;
+    long int_value;
+    double float_value;
+    long cell_index;
+    long pointer_is_null;
+    long provenance_kind;
+    long provenance_id;
+    const char* provenance_name;
+    long struct_index;
+    const char* string_bytes;
+    long string_length;
+};
+
+// Cell identity is an append-only index in InterpreterModel.cells. The value
+// index can change on a write; aliases retain the same cell index forever.
+export struct ICell {
+    long value_index;
+};
+
+// Interpreter-local aggregate description. It does not extend MUnit and is
+// descriptive only until the aggregate metadata phase.
+export struct IStruct {
+    const char* name;
+    long field_count;
+};
+
+// Fields are appended in registration order. `order` is per struct, so
+// interleaved registration of different structs still preserves each order.
+export struct IField {
+    long struct_index;
+    long order;
+    const char* name;
+    long cell_index;
+};
+
+// Frame indices are stable for this model's lifetime. Popping marks a frame
+// inactive but does not recycle its index or its cells/local records.
+export struct IFrame {
+    long function_index;
+    long caller_index;
+    long continuation_block;
+    long continuation_inst;
+    long block_index;
+    long inst_index;
+    long return_state;
+    long return_value;
+    long active;
+};
+
+// Local mappings are append-only. Lookup searches newest-to-oldest to permit
+// a later binding to shadow an earlier name in the same frame.
+export struct ILocal {
+    long frame_index;
+    const char* name;
+    long cell_index;
+};
+
+// Result schema only; P0 does not execute a function or map process status.
+// State codes reserved here: 0 pending, 1 returned, 2 failed, 3 terminated.
+export struct IResult {
+    long state;
+    long value_index;
+    long status;
+};
+
+// The query carries the existing MIR metadata as a struct parameter, avoiding
+// a new target field in MExpr/MUnit. P0 uses exact name matches only; params
+// are retained for a later signature-aware resolution phase.
+export struct IFunctionQuery {
+    MFunction* functions;
+    long function_count;
+    MParam* params;
+    long parameter_count;
+    const char* name;
+};
+
+// Resolution states: 0 unresolved, 1 unique name, 2 ambiguous name.
+// No executable overload selection is performed in P0.
+export struct IFunctionResolution {
+    long state;
+    long function_index;
+    long candidate_count;
+};
+
+// Shared control block for InterpreterModel instances. Survives shallow struct
+// copies (e.g. `InterpreterModel b = a; a.release(); b.release();`) by sharing
+// the released tombstone flag across all copies, preventing double-free heap
+// corruption (0xC0000374).
+// P4: the internal stream buffers also live here, so every shallow copy of an
+// InterpreterModel observes the same stdout/stderr byte streams. Buffers use
+// explicit lengths (not C strings), so embedded NUL bytes survive.
+export struct InterpreterControl {
+    long released;
+    long ref_count;
+    char* out_buf;
+    long out_len;
+    long out_cap;
+    char* err_buf;
+    long err_len;
+    long err_cap;
+};
+
+// String and character literal decoding helpers matching oracle mir_builder.cpp:41-137.
+// Free functions use wrapper structs for all pointer parameters (vyn forbids raw pointer params).
+export bool decode_body(StrBuf body, long body_len, StrBuf out_buf, LongPtr out_len) {
+    unsafe {
+        if (out_buf.p == (char*) 0 || out_len.p == (long*) 0) {
+            return false;
+        }
+        if (body.p == (char*) 0) {
+            return false;
+        }
+        long out_pos = 0;
+        long i = 0;
+        while (i < body_len) {
+            char c = body.p[i];
+            if (c != 92) { // '\\'
+                out_buf.p[out_pos] = c;
+                out_pos = out_pos + 1;
+                i = i + 1;
+            } else {
+                i = i + 1;
+                if (i >= body_len) {
+                    return false;
+                }
+                char esc = body.p[i];
+                if (esc == 110) { // 'n'
+                    out_buf.p[out_pos] = 10;
+                    out_pos = out_pos + 1;
+                } else if (esc == 116) { // 't'
+                    out_buf.p[out_pos] = 9;
+                    out_pos = out_pos + 1;
+                } else if (esc == 114) { // 'r'
+                    out_buf.p[out_pos] = 13;
+                    out_pos = out_pos + 1;
+                } else if (esc == 97) { // 'a'
+                    out_buf.p[out_pos] = 7;
+                    out_pos = out_pos + 1;
+                } else if (esc == 98) { // 'b'
+                    out_buf.p[out_pos] = 8;
+                    out_pos = out_pos + 1;
+                } else if (esc == 102) { // 'f'
+                    out_buf.p[out_pos] = 12;
+                    out_pos = out_pos + 1;
+                } else if (esc == 118) { // 'v'
+                    out_buf.p[out_pos] = 11;
+                    out_pos = out_pos + 1;
+                } else if (esc == 92) { // '\\'
+                    out_buf.p[out_pos] = 92;
+                    out_pos = out_pos + 1;
+                } else if (esc == 39) { // '\''
+                    out_buf.p[out_pos] = 39;
+                    out_pos = out_pos + 1;
+                } else if (esc == 34) { // '\"'
+                    out_buf.p[out_pos] = 34;
+                    out_pos = out_pos + 1;
+                } else if (esc == 63) { // '?'
+                    out_buf.p[out_pos] = 63;
+                    out_pos = out_pos + 1;
+                } else if (esc == 120) { // 'x' hex
+                    // Mirrors the oracle loop exactly: when two hex digits are
+                    // consumed, the oracle's `while (++i < size && count < 2)`
+                    // advances `i` once more and the surrounding loop advances
+                    // again, so the character after the last digit is skipped.
+                    long v = 0;
+                    long count = 0;
+                    long maxed = 0;
+                    while (i + 1 < body_len) {
+                        i = i + 1;
+                        char h = body.p[i];
+                        bool is_hex = false;
+                        if (h >= 48 && h <= 57) { // '0'..'9'
+                            v = v * 16 + (h - 48);
+                            is_hex = true;
+                        } else if (h >= 97 && h <= 102) { // 'a'..'f'
+                            v = v * 16 + (h - 97 + 10);
+                            is_hex = true;
+                        } else if (h >= 65 && h <= 70) { // 'A'..'F'
+                            v = v * 16 + (h - 65 + 10);
+                            is_hex = true;
+                        }
+                        if (!is_hex) {
+                            i = i - 1;
+                            break;
+                        }
+                        count = count + 1;
+                        if (count >= 2) {
+                            maxed = 1;
+                            break;
+                        }
+                    }
+                    if (maxed != 0) {
+                        i = i + 1;
+                    }
+                    out_buf.p[out_pos] = (char) v;
+                    out_pos = out_pos + 1;
+                } else if (esc >= 48 && esc <= 55) { // '0'..'7' octal
+                    long v = esc - 48;
+                    long count = 1;
+                    long maxed = 0;
+                    while (i + 1 < body_len) {
+                        i = i + 1;
+                        char o = body.p[i];
+                        if (o >= 48 && o <= 55) {
+                            v = v * 8 + (o - 48);
+                            count = count + 1;
+                            if (count >= 3) {
+                                maxed = 1;
+                                break;
+                            }
+                        } else {
+                            i = i - 1;
+                            break;
+                        }
+                    }
+                    if (maxed != 0) {
+                        i = i + 1;
+                    }
+                    out_buf.p[out_pos] = (char) v;
+                    out_pos = out_pos + 1;
+                } else {
+                    out_buf.p[out_pos] = esc;
+                    out_pos = out_pos + 1;
+                }
+                i = i + 1;
+            }
+        }
+        out_buf.p[out_pos] = 0;
+        out_len.p[0] = out_pos;
+    }
+    return true;
+}
+
+export bool decode_string_literal(StrBuf raw, StrBuf out_buf, LongPtr out_len) {
+    unsafe {
+        if (raw.p == (char*) 0 || out_buf.p == (char*) 0 || out_len.p == (long*) 0) {
+            return false;
+        }
+        long len = 0;
+        while (raw.p[len] != 0) {
+            len = len + 1;
+        }
+        long start = 0;
+        // Strip prefix: u8, L, u, U (oracle stripStringPrefix).
+        if (len - start >= 2 && raw.p[start] == 117 && raw.p[start + 1] == 56) { // u8
+            start = start + 2;
+        } else if (len - start >= 1) {
+            char p = raw.p[start];
+            if (p == 76 || p == 117 || p == 85) { // 'L', 'u', 'U'
+                start = start + 1;
+            }
+        }
+        // Raw string: R"delim(...)delim" — bytes between the first '(' and
+        // the last ')' are copied verbatim (no escapes).
+        if (len - start >= 3 && raw.p[start] == 82 && raw.p[start + 1] == 34) { // R"
+            long open = -1;
+            long close = -1;
+            long k = start;
+            while (k < len) {
+                if (raw.p[k] == 40 && open < 0) { // '('
+                    open = k;
+                }
+                if (raw.p[k] == 41) { // ')'
+                    close = k;
+                }
+                k = k + 1;
+            }
+            if (open < 0 || close < 0 || close <= open) {
+                return false;
+            }
+            long rpos = 0;
+            k = open + 1;
+            while (k < close) {
+                out_buf.p[rpos] = raw.p[k];
+                rpos = rpos + 1;
+                k = k + 1;
+            }
+            out_buf.p[rpos] = 0;
+            out_len.p[0] = rpos;
+            return true;
+        }
+        if (len - start < 2 || raw.p[start] != 34 || raw.p[len - 1] != 34) { // '"'
+            return false;
+        }
+        StrBuf body;
+        body.p = raw.p + start + 1;
+        return interpreter::decode_body(body, (len - start) - 2, out_buf, out_len);
+    }
+    return false;
+}
+
+export bool decode_char_literal(StrBuf raw, LongPtr out_val) {
+    unsafe {
+        if (raw.p == (char*) 0 || out_val.p == (long*) 0) {
+            return false;
+        }
+        long len = 0;
+        while (raw.p[len] != 0) {
+            len = len + 1;
+        }
+        long start = 0;
+        if (len - start >= 1) {
+            char p = raw.p[start];
+            if (p == 76 || p == 117 || p == 85) { // 'L', 'u', 'U'
+                start = start + 1;
+            }
+        }
+        if (len - start < 2 || raw.p[start] != 39 || raw.p[len - 1] != 39) { // '\''
+            return false;
+        }
+        long body_len = (len - start) - 2;
+        // The decoded char literal is at most body_len bytes; use a heap
+        // scratch buffer because Vyn forbids taking the address of a local
+        // array element.
+        char* scratch = (char*) __vyn_alloc(body_len + 2);
+        if (scratch == (char*) 0) {
+            return false;
+        }
+        StrBuf body;
+        body.p = raw.p + start + 1;
+        StrBuf tmpbuf;
+        tmpbuf.p = scratch;
+        long dec_len = 0;
+        LongPtr lenptr;
+        lenptr.p = &dec_len;
+        bool ok = interpreter::decode_body(body, body_len, tmpbuf, lenptr);
+        long value = 0;
+        if (ok && dec_len > 0) {
+            value = (long) (uint8) scratch[0];
+        }
+        __vyn_free((void*) scratch);
+        if (!ok || dec_len == 0) {
+            return false;
+        }
+        out_val.p[0] = value;
+        return true;
+    }
+    return false;
+}
+
+export struct InterpreterModel {
+    IValue* values;
+    long value_count;
+    long value_capacity;
+
+    ICell* cells;
+    long cell_count;
+    long cell_capacity;
+
+    IStruct* structs;
+    long struct_count;
+    long struct_capacity;
+
+    IField* fields;
+    long field_count;
+    long field_capacity;
+
+    IFrame* frames;
+    long frame_count;
+    long frame_capacity;
+
+    ILocal* locals;
+    long local_count;
+    long local_capacity;
+
+    // Each string value owns one separate byte buffer. This makes the
+    // IValue.string_bytes pointer stable when any metadata pool grows.
+    // Store pointer bits in long slots (the host long/pointer width is 64-bit).
+    // This mirrors the selfhost pools' established pointer-as-long convention;
+    // allocation still uses sizeof(char*) as the ABI stride.
+    long* string_buffers;
+    long string_buffer_count;
+    long string_buffer_capacity;
+
+    long* dline_;
+    long* dcol_;
+    long* dmsg_;
+    long diag_count_;
+    long diag_capacity_;
+
+    long current_frame;
+    long setup_done;
+    long released;
+    // Latched when native storage allocation fails. Existing data remains
+    // readable, but subsequent allocating/mutating operations fail cleanly.
+    long allocation_failed;
+    // Oracle parity: diagnostics set `failed_` (src/mir/interpreter.cpp:101).
+    // call_by_name() clears it on entry and maps it to IResult state 2.
+    long failed_;
+    // P4: interpreted allocation ids (a monotonic model-local sequence) and
+    // the termination record. termination_kind: 0 none, 1 exit, 2 abort.
+    // termination_status is the status P6 must hand to the host process.
+    long next_heap_alloc_id_;
+    long termination_kind_;
+    long termination_status_;
+    IResult result;
+    InterpreterControl* control;
+
+    bool is_released() {
+        if (this.released != 0) {
+            return true;
+        }
+        unsafe {
+            if (this.control != (InterpreterControl*) 0 && this.control->released != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void retain() {
+        unsafe {
+            if (this.control != (InterpreterControl*) 0) {
+                this.control->ref_count = this.control->ref_count + 1;
+            }
+        }
+    }
+
+    long signed_long_max() {
+        uint64 unsigned_max = 0;
+        long answer = 0;
+        unsafe {
+            unsigned_max = (uint64)0 - 1;
+            answer = (long)(unsigned_max >> 1);
+        }
+        return answer;
+    }
+
+    bool valid_pool_allocation(long capacity, long stride) {
+        if (capacity <= 0 || stride <= 0) {
+            return false;
+        }
+        return capacity <= this.signed_long_max() / stride;
+    }
+
+    bool valid_pool_growth(long capacity, long stride) {
+        if (capacity <= 0 || stride <= 0 || stride > this.signed_long_max()) {
+            return false;
+        }
+        return capacity <= (this.signed_long_max() / stride) / 2;
+    }
+
+    // The allocator strides use sizeof(the actual Vyn record), rather than
+    // hand-estimated ABI constants. Record sizes are recorded in H53_NOTES.
+    long setup() {
+        if (this.setup_done != 0) {
+            if (this.is_released() || this.allocation_failed != 0) {
+                return 0;
+            }
+            return 1;
+        }
+        // Mark the model initialized before allocating so release() can
+        // safely unwind a partially completed setup.
+        this.setup_done = 1;
+        this.released = 0;
+        this.allocation_failed = 0;
+        this.failed_ = 0;
+        this.next_heap_alloc_id_ = 0;
+        this.termination_kind_ = 0;
+        this.termination_status_ = 0;
+        this.value_capacity = 4;
+        this.cell_capacity = 4;
+        this.struct_capacity = 4;
+        this.field_capacity = 4;
+        this.frame_capacity = 4;
+        this.local_capacity = 4;
+        this.string_buffer_capacity = 4;
+        this.diag_capacity_ = 4;
+        unsafe {
+            this.values = (IValue*) 0;
+            this.cells = (ICell*) 0;
+            this.structs = (IStruct*) 0;
+            this.fields = (IField*) 0;
+            this.frames = (IFrame*) 0;
+            this.locals = (ILocal*) 0;
+            this.string_buffers = (long*) 0;
+            this.dline_ = (long*) 0;
+            this.dcol_ = (long*) 0;
+            this.dmsg_ = (long*) 0;
+            this.control = (InterpreterControl*) 0;
+        }
+        this.value_count = 0;
+        this.cell_count = 0;
+        this.struct_count = 0;
+        this.field_count = 0;
+        this.frame_count = 0;
+        this.local_count = 0;
+        this.string_buffer_count = 0;
+        this.diag_count_ = 0;
+        this.current_frame = -1;
+        this.result.state = 0;
+        this.result.value_index = -1;
+        this.result.status = 0;
+        if (!this.valid_pool_allocation(this.value_capacity, sizeof(IValue)) ||
+            !this.valid_pool_allocation(this.cell_capacity, sizeof(ICell)) ||
+            !this.valid_pool_allocation(this.struct_capacity, sizeof(IStruct)) ||
+            !this.valid_pool_allocation(this.field_capacity, sizeof(IField)) ||
+            !this.valid_pool_allocation(this.frame_capacity, sizeof(IFrame)) ||
+            !this.valid_pool_allocation(this.local_capacity, sizeof(ILocal)) ||
+            !this.valid_pool_allocation(this.string_buffer_capacity, sizeof(char*)) ||
+            !this.valid_pool_allocation(this.diag_capacity_, sizeof(long))) {
+            this.allocation_failed = 1;
+            this.release();
+            return 0;
+        }
+        unsafe {
+            this.control = (InterpreterControl*) __vyn_alloc(sizeof(InterpreterControl));
+            if (this.control == (InterpreterControl*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.control->released = 0;
+            this.control->ref_count = 1;
+            this.control->out_buf = (char*) 0;
+            this.control->out_len = 0;
+            this.control->out_cap = 0;
+            this.control->err_buf = (char*) 0;
+            this.control->err_len = 0;
+            this.control->err_cap = 0;
+
+            this.values = (IValue*) __vyn_alloc(this.value_capacity * sizeof(IValue));
+            if (this.values == (IValue*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.cells = (ICell*) __vyn_alloc(this.cell_capacity * sizeof(ICell));
+            if (this.cells == (ICell*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.structs = (IStruct*) __vyn_alloc(this.struct_capacity * sizeof(IStruct));
+            if (this.structs == (IStruct*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.fields = (IField*) __vyn_alloc(this.field_capacity * sizeof(IField));
+            if (this.fields == (IField*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.frames = (IFrame*) __vyn_alloc(this.frame_capacity * sizeof(IFrame));
+            if (this.frames == (IFrame*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.locals = (ILocal*) __vyn_alloc(this.local_capacity * sizeof(ILocal));
+            if (this.locals == (ILocal*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.string_buffers = (long*) __vyn_alloc(this.string_buffer_capacity * sizeof(char*));
+            if (this.string_buffers == (long*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.dline_ = (long*) __vyn_alloc(this.diag_capacity_ * sizeof(long));
+            if (this.dline_ == (long*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.dcol_ = (long*) __vyn_alloc(this.diag_capacity_ * sizeof(long));
+            if (this.dcol_ == (long*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+            this.dmsg_ = (long*) __vyn_alloc(this.diag_capacity_ * sizeof(long));
+            if (this.dmsg_ == (long*) 0) {
+                this.allocation_failed = 1;
+                this.release();
+                return 0;
+            }
+        }
+        return 1;
+    }
+
+    bool ensure_values() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.value_count < this.value_capacity) {
+            return true;
+        }
+        long old_capacity = this.value_capacity;
+        if (!this.valid_pool_growth(old_capacity, sizeof(IValue))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = old_capacity * 2;
+        unsafe {
+            IValue* old_values = this.values;
+            IValue* new_values = (IValue*) __vyn_alloc(new_capacity * sizeof(IValue));
+            if (new_values == (IValue*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.value_count) {
+                new_values[i] = old_values[i];
+                i = i + 1;
+            }
+            __vyn_free(old_values);
+            this.values = new_values;
+        }
+        this.value_capacity = new_capacity;
+        return true;
+    }
+
+    bool ensure_cells() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.cell_count < this.cell_capacity) {
+            return true;
+        }
+        if (!this.valid_pool_growth(this.cell_capacity, sizeof(ICell))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = this.cell_capacity * 2;
+        unsafe {
+            ICell* old_cells = this.cells;
+            ICell* new_cells = (ICell*) __vyn_alloc(new_capacity * sizeof(ICell));
+            if (new_cells == (ICell*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.cell_count) {
+                new_cells[i] = old_cells[i];
+                i = i + 1;
+            }
+            __vyn_free(old_cells);
+            this.cells = new_cells;
+        }
+        this.cell_capacity = new_capacity;
+        return true;
+    }
+
+    bool ensure_structs() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.struct_count < this.struct_capacity) {
+            return true;
+        }
+        if (!this.valid_pool_growth(this.struct_capacity, sizeof(IStruct))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = this.struct_capacity * 2;
+        unsafe {
+            IStruct* old_structs = this.structs;
+            IStruct* new_structs = (IStruct*) __vyn_alloc(new_capacity * sizeof(IStruct));
+            if (new_structs == (IStruct*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.struct_count) {
+                new_structs[i] = old_structs[i];
+                i = i + 1;
+            }
+            __vyn_free(old_structs);
+            this.structs = new_structs;
+        }
+        this.struct_capacity = new_capacity;
+        return true;
+    }
+
+    bool ensure_fields() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.field_count < this.field_capacity) {
+            return true;
+        }
+        if (!this.valid_pool_growth(this.field_capacity, sizeof(IField))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = this.field_capacity * 2;
+        unsafe {
+            IField* old_fields = this.fields;
+            IField* new_fields = (IField*) __vyn_alloc(new_capacity * sizeof(IField));
+            if (new_fields == (IField*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.field_count) {
+                new_fields[i] = old_fields[i];
+                i = i + 1;
+            }
+            __vyn_free(old_fields);
+            this.fields = new_fields;
+        }
+        this.field_capacity = new_capacity;
+        return true;
+    }
+
+    bool ensure_frames() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.frame_count < this.frame_capacity) {
+            return true;
+        }
+        if (!this.valid_pool_growth(this.frame_capacity, sizeof(IFrame))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = this.frame_capacity * 2;
+        unsafe {
+            IFrame* old_frames = this.frames;
+            IFrame* new_frames = (IFrame*) __vyn_alloc(new_capacity * sizeof(IFrame));
+            if (new_frames == (IFrame*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.frame_count) {
+                new_frames[i] = old_frames[i];
+                i = i + 1;
+            }
+            __vyn_free(old_frames);
+            this.frames = new_frames;
+        }
+        this.frame_capacity = new_capacity;
+        return true;
+    }
+
+    bool ensure_locals() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.local_count < this.local_capacity) {
+            return true;
+        }
+        if (!this.valid_pool_growth(this.local_capacity, sizeof(ILocal))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = this.local_capacity * 2;
+        unsafe {
+            ILocal* old_locals = this.locals;
+            ILocal* new_locals = (ILocal*) __vyn_alloc(new_capacity * sizeof(ILocal));
+            if (new_locals == (ILocal*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.local_count) {
+                new_locals[i] = old_locals[i];
+                i = i + 1;
+            }
+            __vyn_free(old_locals);
+            this.locals = new_locals;
+        }
+        this.local_capacity = new_capacity;
+        return true;
+    }
+
+    bool ensure_string_buffers() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.string_buffer_count < this.string_buffer_capacity) {
+            return true;
+        }
+        if (!this.valid_pool_growth(this.string_buffer_capacity, sizeof(char*))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = this.string_buffer_capacity * 2;
+        unsafe {
+            long* old_buffers = this.string_buffers;
+            long* new_buffers = (long*) __vyn_alloc(new_capacity * sizeof(char*));
+            if (new_buffers == (long*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.string_buffer_count) {
+                new_buffers[i] = old_buffers[i];
+                i = i + 1;
+            }
+            __vyn_free((void*) old_buffers);
+            this.string_buffers = new_buffers;
+        }
+        this.string_buffer_capacity = new_capacity;
+        return true;
+    }
+
+    bool ensure_diags() {
+        if (this.allocation_failed != 0 || this.is_released()) {
+            return false;
+        }
+        if (this.diag_count_ < this.diag_capacity_) {
+            return true;
+        }
+        if (!this.valid_pool_growth(this.diag_capacity_, sizeof(long))) {
+            this.allocation_failed = 1;
+            return false;
+        }
+        long new_capacity = this.diag_capacity_ * 2;
+        unsafe {
+            long* old_line = this.dline_;
+            long* new_line = (long*) __vyn_alloc(new_capacity * sizeof(long));
+            if (new_line == (long*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long* old_col = this.dcol_;
+            long* new_col = (long*) __vyn_alloc(new_capacity * sizeof(long));
+            if (new_col == (long*) 0) {
+                __vyn_free(new_line);
+                this.allocation_failed = 1;
+                return false;
+            }
+            long* old_msg = this.dmsg_;
+            long* new_msg = (long*) __vyn_alloc(new_capacity * sizeof(long));
+            if (new_msg == (long*) 0) {
+                __vyn_free(new_line);
+                __vyn_free(new_col);
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < this.diag_count_) {
+                new_line[i] = old_line[i];
+                new_col[i] = old_col[i];
+                new_msg[i] = old_msg[i];
+                i = i + 1;
+            }
+            __vyn_free(old_line);
+            __vyn_free(old_col);
+            __vyn_free((void*) old_msg);
+            this.dline_ = new_line;
+            this.dcol_ = new_col;
+            this.dmsg_ = new_msg;
+        }
+        this.diag_capacity_ = new_capacity;
+        return true;
+    }
+
+    const char* intern_diagnostic_msg(const char* msg) {
+        if (this.is_null_name(msg)) {
+            return "";
+        }
+        if (!this.ensure_string_buffers()) {
+            return "";
+        }
+        long len = this.slen(msg);
+        unsafe {
+            char* copy = (char*) __vyn_alloc(len + 1);
+            if (copy == (char*) 0) {
+                this.allocation_failed = 1;
+                return "";
+            }
+            long i = 0;
+            while (i < len) {
+                copy[i] = msg[i];
+                i = i + 1;
+            }
+            copy[len] = 0;
+            this.string_buffers[this.string_buffer_count] = (long) copy;
+            this.string_buffer_count = this.string_buffer_count + 1;
+            return copy;
+        }
+        return "";
+    }
+
+    void error(long line, long col, const char* msg) {
+        if (this.setup_done == 0 || this.is_released()) {
+            return;
+        }
+        if (!this.ensure_diags()) {
+            return;
+        }
+        unsafe {
+            const char* saved_msg = this.intern_diagnostic_msg(msg);
+            this.dline_[this.diag_count_] = line;
+            this.dcol_[this.diag_count_] = col;
+            this.dmsg_[this.diag_count_] = (long) saved_msg;
+        }
+        this.diag_count_ = this.diag_count_ + 1;
+        this.failed_ = 1;
+        this.result.state = 2; // failed
+    }
+
+    long diag_count() {
+        if (this.is_released()) {
+            return 0;
+        }
+        return this.diag_count_;
+    }
+
+    long diag_line(long i) {
+        if (this.is_released() || i < 0 || i >= this.diag_count_) {
+            return 0;
+        }
+        unsafe {
+            return this.dline_[i];
+        }
+        return 0;
+    }
+
+    long diag_col(long i) {
+        if (this.is_released() || i < 0 || i >= this.diag_count_) {
+            return 0;
+        }
+        unsafe {
+            return this.dcol_[i];
+        }
+        return 0;
+    }
+
+    const char* diag_msg(long i) {
+        if (this.is_released() || i < 0 || i >= this.diag_count_) {
+            return "";
+        }
+        unsafe {
+            return reinterpret_cast<const char*>(this.dmsg_[i]);
+        }
+        return "";
+    }
+
+    long append_value(long kind) {
+        if (this.setup_done == 0 || this.is_released() || this.allocation_failed != 0 ||
+            kind < 0 || kind > 5) {
+            return -1;
+        }
+        if (!this.ensure_values()) {
+            return -1;
+        }
+        long index = this.value_count;
+        unsafe {
+            this.values[index].kind = kind;
+            this.values[index].int_value = 0;
+            this.values[index].float_value = 0.0;
+            this.values[index].cell_index = -1;
+            this.values[index].pointer_is_null = 1;
+            this.values[index].provenance_kind = 0;
+            this.values[index].provenance_id = 0;
+            this.values[index].provenance_name = (char*) 0;
+            this.values[index].struct_index = -1;
+            this.values[index].string_bytes = (char*) 0;
+            this.values[index].string_length = 0;
+        }
+        this.value_count = this.value_count + 1;
+        return index;
+    }
+
+    long make_void() {
+        return this.append_value(0);
+    }
+
+    long make_int(long value) {
+        long index = this.append_value(1);
+        if (index < 0) {
+            return -1;
+        }
+        unsafe {
+            this.values[index].int_value = value;
+        }
+        return index;
+    }
+
+    long make_float(double value) {
+        long index = this.append_value(2);
+        if (index < 0) {
+            return -1;
+        }
+        unsafe {
+            this.values[index].float_value = value;
+        }
+        return index;
+    }
+
+    long make_pointer(long cell_index, long is_null, long provenance_kind,
+                      long provenance_id, const char* provenance_name) {
+        if (is_null == 0 && (cell_index < 0 || cell_index >= this.cell_count)) {
+            return -1;
+        }
+        long index = this.append_value(3);
+        if (index < 0) {
+            return -1;
+        }
+        unsafe {
+            if (is_null != 0) {
+                this.values[index].cell_index = -1;
+                this.values[index].pointer_is_null = 1;
+            } else {
+                this.values[index].cell_index = cell_index;
+                this.values[index].pointer_is_null = 0;
+            }
+            this.values[index].provenance_kind = provenance_kind;
+            this.values[index].provenance_id = provenance_id;
+            this.values[index].provenance_name = provenance_name;
+        }
+        return index;
+    }
+
+    long make_null_pointer() {
+        unsafe {
+            return this.make_pointer(-1, 1, 0, 0, (char*) 0);
+        }
+    }
+
+    long make_cell_pointer(long cell_index) {
+        unsafe {
+            return this.make_pointer(cell_index, 0, 0, 0, (char*) 0);
+        }
+    }
+
+    long make_struct_value(long struct_index) {
+        if (struct_index < 0 || struct_index >= this.struct_count) {
+            return -1;
+        }
+        long index = this.append_value(4);
+        if (index < 0) {
+            return -1;
+        }
+        unsafe {
+            this.values[index].struct_index = struct_index;
+        }
+        return index;
+    }
+
+    long make_string(const char* bytes, long length) {
+        if (this.setup_done == 0 || this.is_released() ||
+            this.allocation_failed != 0 || length < 0 ||
+            (length > 0 && !this.valid_pool_allocation(length, 1))) {
+            return -1;
+        }
+        if (length > 0 && this.is_null_name(bytes)) {
+            return -1;
+        }
+        if (!this.ensure_values() || !this.ensure_string_buffers()) {
+            return -1;
+        }
+        long allocation_size = length;
+        if (allocation_size == 0) {
+            allocation_size = 1;
+        }
+        long index = -1;
+        unsafe {
+            char* copy = (char*) __vyn_alloc(allocation_size);
+            if (copy == (char*) 0) {
+                this.allocation_failed = 1;
+                return -1;
+            }
+            long i = 0;
+            while (i < length) {
+                copy[i] = bytes[i];
+                i = i + 1;
+            }
+            if (length == 0) {
+                copy[0] = 0;
+            }
+            index = this.append_value(5);
+            if (index < 0) {
+                __vyn_free(copy);
+                return -1;
+            }
+            this.string_buffers[this.string_buffer_count] = (long) copy;
+            this.string_buffer_count = this.string_buffer_count + 1;
+            this.values[index].string_bytes = copy;
+            this.values[index].string_length = length;
+        }
+        return index;
+    }
+
+    long value_kind(long value_index) {
+        if (value_index < 0 || value_index >= this.value_count || this.is_released()) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            result = this.values[value_index].kind;
+        }
+        return result;
+    }
+
+    long read_int(long value_index) {
+        if (this.value_kind(value_index) != 1) {
+            return 0;
+        }
+        long result = 0;
+        unsafe {
+            result = this.values[value_index].int_value;
+        }
+        return result;
+    }
+
+    double read_float(long value_index) {
+        if (this.value_kind(value_index) != 2) {
+            return 0.0;
+        }
+        double result = 0.0;
+        unsafe {
+            result = this.values[value_index].float_value;
+        }
+        return result;
+    }
+
+    long pointer_cell(long value_index) {
+        if (this.value_kind(value_index) != 3) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            if (this.values[value_index].pointer_is_null != 0) {
+                return -1;
+            }
+            result = this.values[value_index].cell_index;
+        }
+        return result;
+    }
+
+    long pointer_is_null(long value_index) {
+        if (this.value_kind(value_index) != 3) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            result = this.values[value_index].pointer_is_null;
+        }
+        return result;
+    }
+
+    long pointer_provenance_kind(long value_index) {
+        if (this.value_kind(value_index) != 3) {
+            return -1;
+        }
+        long result = 0;
+        unsafe {
+            result = this.values[value_index].provenance_kind;
+        }
+        return result;
+    }
+
+    long pointer_provenance_id(long value_index) {
+        if (this.value_kind(value_index) != 3) {
+            return -1;
+        }
+        long result = 0;
+        unsafe {
+            result = this.values[value_index].provenance_id;
+        }
+        return result;
+    }
+
+    bool pointer_provenance_name_equals(long value_index, const char* name) {
+        if (this.value_kind(value_index) != 3 || this.is_null_name(name)) {
+            return false;
+        }
+        bool matches = false;
+        unsafe {
+            matches = this.same_name(this.values[value_index].provenance_name, name);
+        }
+        return matches;
+    }
+
+    long read_struct_index(long value_index) {
+        if (this.value_kind(value_index) != 4) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            result = this.values[value_index].struct_index;
+        }
+        return result;
+    }
+
+    long read_string_length(long value_index) {
+        if (this.value_kind(value_index) != 5) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            result = this.values[value_index].string_length;
+        }
+        return result;
+    }
+
+    long read_string_byte(long value_index, long byte_index) {
+        if (this.value_kind(value_index) != 5) {
+            return -1;
+        }
+        long length = 0;
+        long result = -1;
+        unsafe {
+            length = this.values[value_index].string_length;
+            if (byte_index < 0 || byte_index >= length) {
+                return -1;
+            }
+            result = (long) (uint8) this.values[value_index].string_bytes[byte_index];
+        }
+        return result;
+    }
+
+    long new_cell(long value_index) {
+        if (this.setup_done == 0 || this.is_released() ||
+            value_index < 0 || value_index >= this.value_count) {
+            return -1;
+        }
+        if (!this.ensure_cells()) {
+            return -1;
+        }
+        long index = this.cell_count;
+        unsafe {
+            this.cells[index].value_index = value_index;
+        }
+        this.cell_count = this.cell_count + 1;
+        return index;
+    }
+
+    long alias_cell(long cell_index) {
+        if (cell_index < 0 || cell_index >= this.cell_count || this.is_released()) {
+            return -1;
+        }
+        return cell_index;
+    }
+
+    long cell_value(long cell_index) {
+        if (cell_index < 0 || cell_index >= this.cell_count || this.is_released()) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            result = this.cells[cell_index].value_index;
+        }
+        return result;
+    }
+
+    long cell_write(long cell_index, long value_index) {
+        if (cell_index < 0 || cell_index >= this.cell_count ||
+            value_index < 0 || value_index >= this.value_count || this.is_released() ||
+            this.allocation_failed != 0) {
+            return 0;
+        }
+        unsafe {
+            this.cells[cell_index].value_index = value_index;
+        }
+        return 1;
+    }
+
+    long pointer_read(long pointer_value) {
+        long cell_index = this.pointer_cell(pointer_value);
+        if (cell_index < 0) {
+            return -1;
+        }
+        return this.cell_value(cell_index);
+    }
+
+    long pointer_write(long pointer_value, long value_index) {
+        long cell_index = this.pointer_cell(pointer_value);
+        if (cell_index < 0) {
+            return 0;
+        }
+        return this.cell_write(cell_index, value_index);
+    }
+
+    long register_struct(const char* name) {
+        if (this.setup_done == 0 || this.is_released() ||
+            this.allocation_failed != 0 || this.is_null_name(name)) {
+            return -1;
+        }
+        if (!this.ensure_structs()) {
+            return -1;
+        }
+        long index = this.struct_count;
+        unsafe {
+            this.structs[index].name = name;
+            this.structs[index].field_count = 0;
+        }
+        this.struct_count = this.struct_count + 1;
+        return index;
+    }
+
+    // Find an already-registered struct by name; returns -1 when absent.
+    long find_struct_index(const char* name) {
+        if (this.is_null_name(name)) {
+            return -1;
+        }
+        long i = 0;
+        while (i < this.struct_count) {
+            unsafe {
+                if (this.same_name(this.structs[i].name, name)) {
+                    return i;
+                }
+            }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    long slen(const char* s) {
+        if (this.is_null_name(s)) {
+            return 0;
+        }
+        long i = 0;
+        unsafe {
+            while (s[i] != 0) {
+                i = i + 1;
+            }
+        }
+        return i;
+    }
+
+    bool same_name(const char* left, const char* right) {
+        unsafe {
+            if (left == (char*) 0 || right == (char*) 0) {
+                return left == right;
+            }
+            long i = 0;
+            while (left[i] != 0 && right[i] != 0) {
+                if (left[i] != right[i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+            return left[i] == 0 && right[i] == 0;
+        }
+    }
+
+    bool is_null_name(const char* name) {
+        bool result = false;
+        unsafe {
+            result = name == (char*) 0;
+        }
+        return result;
+    }
+
+    long register_field(long struct_index, const char* name, long cell_index) {
+        if (this.setup_done == 0 || this.is_released() ||
+            struct_index < 0 || struct_index >= this.struct_count ||
+            this.is_null_name(name) || cell_index < 0 || cell_index >= this.cell_count ||
+            this.allocation_failed != 0) {
+            return -1;
+        }
+        if (this.lookup_field(struct_index, name) >= 0) {
+            return -2;
+        }
+        if (!this.ensure_fields()) {
+            return -1;
+        }
+        long order = 0;
+        unsafe {
+            order = this.structs[struct_index].field_count;
+        }
+        long index = this.field_count;
+        unsafe {
+            this.fields[index].struct_index = struct_index;
+            this.fields[index].order = order;
+            this.fields[index].name = name;
+            this.fields[index].cell_index = cell_index;
+            this.structs[struct_index].field_count = order + 1;
+        }
+        this.field_count = this.field_count + 1;
+        return index;
+    }
+
+    // Create one fresh "__array" instance of `size` zero-valued element
+    // cells and return the cell index that holds the array value.  Each call
+    // registers a distinct IStruct, so two arrays never share element cells.
+    // Element fields are positional (order 0..size-1) and unnamed because the
+    // interpreter indexes them by order.
+    long make_array(long count) {
+        if (this.setup_done == 0 || this.is_released() || this.allocation_failed != 0 ||
+            count < 0) {
+            return -1;
+        }
+        long struct_index = this.register_struct("__array");
+        if (struct_index < 0) {
+            return -1;
+        }
+        long i = 0;
+        while (i < count) {
+            long element_value = this.make_int(0);
+            if (element_value < 0) {
+                return -1;
+            }
+            long element_cell = this.new_cell(element_value);
+            if (element_cell < 0) {
+                return -1;
+            }
+            if (!this.ensure_fields()) {
+                return -1;
+            }
+            long order = 0;
+            long field_index = this.field_count;
+            unsafe {
+                order = this.structs[struct_index].field_count;
+                this.fields[field_index].struct_index = struct_index;
+                this.fields[field_index].order = order;
+                this.fields[field_index].name = "";
+                this.fields[field_index].cell_index = element_cell;
+                this.structs[struct_index].field_count = order + 1;
+            }
+            this.field_count = this.field_count + 1;
+            i = i + 1;
+        }
+        long array_value = this.make_struct_value(struct_index);
+        if (array_value < 0) {
+            return -1;
+        }
+        return this.new_cell(array_value);
+    }
+
+    long lookup_field_index(long struct_index, const char* name) {
+        if (struct_index < 0 || struct_index >= this.struct_count ||
+            this.is_null_name(name) || this.is_released()) {
+            return -1;
+        }
+        long i = 0;
+        while (i < this.field_count) {
+            long owner = -1;
+            bool matches = false;
+            unsafe {
+                owner = this.fields[i].struct_index;
+                const char* field_name = this.fields[i].name;
+                matches = this.same_name(field_name, name);
+            }
+            if (owner == struct_index && matches) {
+                return i;
+            }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    long lookup_field(long struct_index, const char* name) {
+        long field_index = this.lookup_field_index(struct_index, name);
+        if (field_index < 0) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            result = this.fields[field_index].cell_index;
+        }
+        return result;
+    }
+
+    // Positional field lookup.  Array elements are registered in index order,
+    // so element `order` is the field whose per-struct order equals `order`.
+    // This avoids formatting a decimal field name just to look it up.
+    long lookup_field_order(long struct_index, long order) {
+        if (struct_index < 0 || struct_index >= this.struct_count || order < 0 ||
+            this.is_released()) {
+            return -1;
+        }
+        long i = 0;
+        while (i < this.field_count) {
+            long owner = -1;
+            long ord = -1;
+            long cell_index = -1;
+            unsafe {
+                owner = this.fields[i].struct_index;
+                ord = this.fields[i].order;
+                cell_index = this.fields[i].cell_index;
+            }
+            if (owner == struct_index && ord == order) {
+                return cell_index;
+            }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    long field_order(long field_index) {
+        if (field_index < 0 || field_index >= this.field_count || this.is_released()) {
+            return -1;
+        }
+        long result = -1;
+        unsafe {
+            result = this.fields[field_index].order;
+        }
+        return result;
+    }
+
+    long push_frame(long function_index, long continuation_block,
+                    long continuation_inst) {
+        if (this.setup_done == 0 || this.is_released() || this.allocation_failed != 0) {
+            return -1;
+        }
+        if (!this.ensure_frames()) {
+            return -1;
+        }
+        long index = this.frame_count;
+        unsafe {
+            this.frames[index].function_index = function_index;
+            this.frames[index].caller_index = this.current_frame;
+            this.frames[index].continuation_block = continuation_block;
+            this.frames[index].continuation_inst = continuation_inst;
+            this.frames[index].block_index = -1;
+            this.frames[index].inst_index = -1;
+            this.frames[index].return_state = 0;
+            this.frames[index].return_value = -1;
+            this.frames[index].active = 1;
+        }
+        this.frame_count = this.frame_count + 1;
+        this.current_frame = index;
+        return index;
+    }
+
+    // Non-allocating frame unwinding is intentionally permitted even if
+    // allocation_failed is set, allowing clean stack unwinding during error/OOM handling.
+    long pop_frame() {
+        if (this.current_frame < 0 || this.current_frame >= this.frame_count ||
+            this.is_released()) {
+            return -1;
+        }
+        long popped = this.current_frame;
+        long caller = -1;
+        unsafe {
+            if (this.frames[popped].active == 0) {
+                return -1;
+            }
+            caller = this.frames[popped].caller_index;
+            this.frames[popped].active = 0;
+        }
+        this.current_frame = caller;
+        return popped;
+    }
+
+    long bind_local(long frame_index, const char* name, long cell_index) {
+        if (this.setup_done == 0 || frame_index < 0 || frame_index >= this.frame_count ||
+            this.is_null_name(name) || cell_index < 0 || cell_index >= this.cell_count ||
+            this.is_released() || this.allocation_failed != 0) {
+            return -1;
+        }
+        long active = 0;
+        unsafe {
+            active = this.frames[frame_index].active;
+        }
+        if (active == 0) {
+            return -1;
+        }
+        if (!this.ensure_locals()) {
+            return -1;
+        }
+        long index = this.local_count;
+        unsafe {
+            this.locals[index].frame_index = frame_index;
+            this.locals[index].name = name;
+            this.locals[index].cell_index = cell_index;
+        }
+        this.local_count = this.local_count + 1;
+        return index;
+    }
+
+    long find_local(long frame_index, const char* name) {
+        if (this.setup_done == 0 || frame_index < 0 || frame_index >= this.frame_count ||
+            this.is_null_name(name) || this.is_released()) {
+            return -1;
+        }
+        long active = 0;
+        unsafe {
+            active = this.frames[frame_index].active;
+        }
+        if (active == 0) {
+            return -1;
+        }
+        long i = this.local_count - 1;
+        while (i >= 0) {
+            long owner = -1;
+            long cell_index = -1;
+            bool matches = false;
+            unsafe {
+                owner = this.locals[i].frame_index;
+                cell_index = this.locals[i].cell_index;
+                const char* local_name = this.locals[i].name;
+                matches = this.same_name(local_name, name);
+            }
+            if (owner == frame_index && matches) {
+                return cell_index;
+            }
+            i = i - 1;
+        }
+        return -1;
+    }
+
+    long set_frame_position(long frame_index, long block_index, long inst_index) {
+        if (frame_index < 0 || frame_index >= this.frame_count || this.is_released() ||
+            this.allocation_failed != 0) {
+            return 0;
+        }
+        unsafe {
+            if (this.frames[frame_index].active == 0) {
+                return 0;
+            }
+            this.frames[frame_index].block_index = block_index;
+            this.frames[frame_index].inst_index = inst_index;
+        }
+        return 1;
+    }
+
+    // Records a CFG edge. A self-edge (the destination is the block that is
+    // already executing) sets inst_index = 1 as a marker: the runner has to
+    // restart the block at its first instruction (H10.16, oracle bug I1).
+    long set_frame_edge(long frame_index, long dest) {
+        long marker = -1;
+        if (frame_index >= 0 && frame_index < this.frame_count) {
+            unsafe {
+                if (this.frames[frame_index].active != 0 &&
+                    this.frames[frame_index].block_index == dest) {
+                    marker = 1;
+                }
+            }
+        }
+        return this.set_frame_position(frame_index, dest, marker);
+    }
+
+    long set_frame_return(long frame_index, long state, long value_index) {
+        if (frame_index < 0 || frame_index >= this.frame_count ||
+            (value_index >= this.value_count) || (value_index < -1) || this.is_released() ||
+            this.allocation_failed != 0 || state < 0 || state > 3) {
+            return 0;
+        }
+        unsafe {
+            if (this.frames[frame_index].active == 0) {
+                return 0;
+            }
+            this.frames[frame_index].return_state = state;
+            this.frames[frame_index].return_value = value_index;
+        }
+        return 1;
+    }
+
+    long current_local(const char* name) {
+        return this.find_local(this.current_frame, name);
+    }
+
+    IFunctionResolution resolve_function(IFunctionQuery query) {
+        IFunctionResolution answer;
+        answer.state = 0;
+        answer.function_index = -1;
+        answer.candidate_count = 0;
+        if (this.is_null_name(query.name) || query.function_count < 0) {
+            return answer;
+        }
+        bool functions_null = false;
+        unsafe {
+            functions_null = query.functions == (MFunction*) 0;
+        }
+        if (functions_null) {
+            return answer;
+        }
+        long i = 0;
+        while (i < query.function_count) {
+            bool matches = false;
+            unsafe {
+                const char* candidate_name = query.functions[i].name;
+                matches = this.same_name(candidate_name, query.name);
+            }
+            if (matches) {
+                answer.candidate_count = answer.candidate_count + 1;
+                answer.function_index = i;
+            }
+            i = i + 1;
+        }
+        if (answer.candidate_count == 0) {
+            answer.state = 0;
+            answer.function_index = -1;
+        } else if (answer.candidate_count == 1) {
+            answer.state = 1;
+        } else {
+            answer.state = 2;
+            answer.function_index = -1;
+        }
+        return answer;
+    }
+
+    long set_result(long state, long value_index, long status) {
+        if (this.setup_done == 0 || this.is_released() || this.allocation_failed != 0 ||
+            state < 0 || state > 3 || value_index < -1 || value_index >= this.value_count) {
+            return 0;
+        }
+        this.result.state = state;
+        this.result.value_index = value_index;
+        this.result.status = status;
+        return 1;
+    }
+
+    bool is_float_base(const char* b) {
+        return this.same_name(b, "float") || this.same_name(b, "double") ||
+               this.same_name(b, "long double") || this.same_name(b, "float16_t") ||
+               this.same_name(b, "float32_t") || this.same_name(b, "float64_t") ||
+               this.same_name(b, "float128_t") || this.same_name(b, "bfloat16_t");
+    }
+
+    // Oracle printValueTo renders these three bases as a character.
+    bool is_char_base(const char* b) {
+        return this.same_name(b, "char") || this.same_name(b, "int8_t") ||
+               this.same_name(b, "uint8_t");
+    }
+
+    bool is_integer_base(const char* b) {
+        return this.same_name(b, "bool") || this.same_name(b, "char") ||
+               this.same_name(b, "short") || this.same_name(b, "int") ||
+               this.same_name(b, "long") || this.same_name(b, "long long") ||
+               this.same_name(b, "int8_t") || this.same_name(b, "int16_t") ||
+               this.same_name(b, "int32_t") || this.same_name(b, "int64_t") ||
+               this.same_name(b, "int128_t") || this.same_name(b, "uint8_t") ||
+               this.same_name(b, "uint16_t") || this.same_name(b, "uint32_t") ||
+               this.same_name(b, "uint64_t") || this.same_name(b, "uint128_t") ||
+               this.same_name(b, "size_t") || this.same_name(b, "ptrdiff_t") ||
+               this.same_name(b, "uptr_t");
+    }
+
+    // The oracle compares `Value::asStr()` for either operand.  A non-string
+    // Value's `str` payload is empty, so a non-string operand behaves like an
+    // empty byte string in the oracle's string branch.  Mirror that.
+    long string_length_loose(long value_index) {
+        if (this.value_kind(value_index) == 5) {
+            return this.read_string_length(value_index);
+        }
+        return 0;
+    }
+
+    long string_byte_loose(long value_index, long byte_index) {
+        if (this.value_kind(value_index) == 5) {
+            return this.read_string_byte(value_index, byte_index);
+        }
+        return -1;
+    }
+
+    bool equal_strings(long left_val, long right_val) {
+        long llen = this.string_length_loose(left_val);
+        long rlen = this.string_length_loose(right_val);
+        if (llen != rlen) {
+            return false;
+        }
+        long i = 0;
+        while (i < llen) {
+            if (this.string_byte_loose(left_val, i) != this.string_byte_loose(right_val, i)) {
+                return false;
+            }
+            i = i + 1;
+        }
+        return true;
+    }
+
+    bool format_long(long val, char* buf, long* out_len) {
+        unsafe {
+            if (buf == (char*) 0 || out_len == (long*) 0) {
+                return false;
+            }
+            char digits[32];
+            long pos = 0;
+            uint64 mag = 0;
+            if (val < 0) {
+                mag = (uint64)0 - (uint64)val;
+            } else {
+                mag = (uint64)val;
+            }
+            if (mag == 0) {
+                digits[0] = 48; // '0'
+                pos = 1;
+            } else {
+                while (mag > 0) {
+                    long d = (long)(mag % 10);
+                    digits[pos] = (char)(48 + d);
+                    pos = pos + 1;
+                    mag = mag / 10;
+                }
+            }
+            long out_pos = 0;
+            if (val < 0) {
+                buf[0] = 45; // '-'
+                out_pos = 1;
+            }
+            long i = pos - 1;
+            while (i >= 0) {
+                buf[out_pos] = digits[i];
+                out_pos = out_pos + 1;
+                i = i - 1;
+            }
+            buf[out_pos] = 0;
+            out_len[0] = out_pos;
+        }
+        return true;
+    }
+
+    // Append the decimal form of `val` to a NUL-terminated message buffer.
+    void append_long(char* out, long* out_len, long val) {
+        unsafe {
+            if (out == (char*) 0 || out_len == (long*) 0) {
+                return;
+            }
+            char digits[32];
+            long pos = 0;
+            uint64 mag = 0;
+            if (val < 0) {
+                mag = (uint64)0 - (uint64)val;
+            } else {
+                mag = (uint64)val;
+            }
+            if (mag == 0) {
+                digits[0] = 48; // '0'
+                pos = 1;
+            } else {
+                while (mag > 0) {
+                    long d = (long)(mag % 10);
+                    digits[pos] = (char)(48 + d);
+                    pos = pos + 1;
+                    mag = mag / 10;
+                }
+            }
+            long cur = out_len[0];
+            if (val < 0) {
+                out[cur] = 45; // '-'
+                cur = cur + 1;
+            }
+            long i = pos - 1;
+            while (i >= 0) {
+                out[cur] = digits[i];
+                cur = cur + 1;
+                i = i - 1;
+            }
+            out[cur] = 0;
+            out_len[0] = cur;
+        }
+    }
+
+    void append_to_msg(char* out, long* out_len, const char* str) {
+        unsafe {
+            if (out == (char*) 0 || out_len == (long*) 0 || str == (char*) 0) {
+                return;
+            }
+            long cur = out_len[0];
+            long i = 0;
+            while (str[i] != 0) {
+                out[cur] = str[i];
+                cur = cur + 1;
+                i = i + 1;
+            }
+            out[cur] = 0;
+            out_len[0] = cur;
+        }
+    }
+
+    // ---- P4: internal stdout/stderr byte buffers ----
+    // The buffers live in the shared control block, so a shallow copy of the
+    // model aliases the same streams (writes through either copy are visible
+    // through both) and release() frees them exactly once; after any copy
+    // releases, every copy reports empty streams. Lengths are explicit, so
+    // embedded NUL bytes survive and are never treated as terminators.
+
+    bool ensure_stream(long is_err, long extra) {
+        if (this.setup_done == 0 || this.is_released() ||
+            this.allocation_failed != 0 || extra < 0) {
+            return false;
+        }
+        unsafe {
+            if (this.control == (InterpreterControl*) 0) {
+                return false;
+            }
+            long cap = this.control->out_cap;
+            long len = this.control->out_len;
+            char* old = this.control->out_buf;
+            if (is_err != 0) {
+                cap = this.control->err_cap;
+                len = this.control->err_len;
+                old = this.control->err_buf;
+            }
+            if (len > this.signed_long_max() - extra) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long need = len + extra;
+            if (need <= cap) {
+                return true;
+            }
+            long new_cap = 64;
+            if (cap > 0) {
+                new_cap = cap;
+            }
+            while (new_cap < need) {
+                if (!this.valid_pool_growth(new_cap, 1)) {
+                    this.allocation_failed = 1;
+                    return false;
+                }
+                new_cap = new_cap * 2;
+            }
+            char* fresh = (char*) __vyn_alloc(new_cap);
+            if (fresh == (char*) 0) {
+                this.allocation_failed = 1;
+                return false;
+            }
+            long i = 0;
+            while (i < len && old != (char*) 0) {
+                fresh[i] = old[i];
+                i = i + 1;
+            }
+            if (old != (char*) 0) {
+                __vyn_free((void*) old);
+            }
+            if (is_err != 0) {
+                this.control->err_buf = fresh;
+                this.control->err_cap = new_cap;
+            } else {
+                this.control->out_buf = fresh;
+                this.control->out_cap = new_cap;
+            }
+        }
+        return true;
+    }
+
+    void stream_write(long is_err, const char* bytes, long length) {
+        if (length <= 0 || this.null_str(bytes)) {
+            return;
+        }
+        if (!this.ensure_stream(is_err, length)) {
+            return;
+        }
+        unsafe {
+            long len = this.control->out_len;
+            char* buf = this.control->out_buf;
+            if (is_err != 0) {
+                len = this.control->err_len;
+                buf = this.control->err_buf;
+            }
+            long i = 0;
+            while (i < length) {
+                buf[len + i] = bytes[i];
+                i = i + 1;
+            }
+            if (is_err != 0) {
+                this.control->err_len = len + length;
+            } else {
+                this.control->out_len = len + length;
+            }
+        }
+    }
+
+    void stream_byte(long is_err, long byte) {
+        if (!this.ensure_stream(is_err, 1)) {
+            return;
+        }
+        unsafe {
+            long len = this.control->out_len;
+            char* buf = this.control->out_buf;
+            if (is_err != 0) {
+                len = this.control->err_len;
+                buf = this.control->err_buf;
+            }
+            buf[len] = (char) byte;
+            if (is_err != 0) {
+                this.control->err_len = len + 1;
+            } else {
+                this.control->out_len = len + 1;
+            }
+        }
+    }
+
+    void stream_text(long is_err, const char* text) {
+        this.stream_write(is_err, text, this.slen(text));
+    }
+
+    // Decimal (signed) emission without libc.
+    void stream_long(long is_err, long value) {
+        unsafe {
+            char digits[32];
+            long pos = 0;
+            uint64 mag = 0;
+            if (value < 0) {
+                mag = (uint64) 0 - (uint64) value;
+            } else {
+                mag = (uint64) value;
+            }
+            if (mag == 0) {
+                digits[0] = 48; // '0'
+                pos = 1;
+            } else {
+                while (mag > 0) {
+                    long d = (long) (mag % 10);
+                    digits[pos] = (char) (48 + d);
+                    pos = pos + 1;
+                    mag = mag / 10;
+                }
+            }
+            if (!this.ensure_stream(is_err, pos + 1)) {
+                return;
+            }
+            long len = this.control->out_len;
+            char* buf = this.control->out_buf;
+            if (is_err != 0) {
+                len = this.control->err_len;
+                buf = this.control->err_buf;
+            }
+            if (value < 0) {
+                buf[len] = 45; // '-'
+                len = len + 1;
+            }
+            long i = pos - 1;
+            while (i >= 0) {
+                buf[len] = digits[i];
+                len = len + 1;
+                i = i - 1;
+            }
+            if (is_err != 0) {
+                this.control->err_len = len;
+            } else {
+                this.control->out_len = len;
+            }
+        }
+    }
+
+    // Unsigned decimal digits into `out`; returns the digit count.
+    long format_uint(uint64 value, char* out) {
+        unsafe {
+            if (out == (char*) 0) {
+                return 0;
+            }
+            if (value == 0) {
+                out[0] = 48;
+                return 1;
+            }
+            char rev[32];
+            long pos = 0;
+            while (value > 0) {
+                rev[pos] = (char) (48 + (long) (value % 10));
+                value = value / 10;
+                pos = pos + 1;
+            }
+            long i = 0;
+            while (i < pos) {
+                out[i] = rev[pos - 1 - i];
+                i = i + 1;
+            }
+            return pos;
+        }
+        return 0;
+    }
+
+    // ---- P4: hand-written %g / %e / %f (no libc) ----
+    // %g: 6 significant digits by default; exponential form when the decimal
+    // exponent is < -4 or >= precision; trailing zeros and a trailing '.'
+    // are stripped unless the `#` flag is present. Subnormals are pre-scaled
+    // by 1e300 so six significant digits remain representable. The routines
+    // return the byte count, or -1 for a spec the port deliberately gates.
+
+    double pow10d(long e) {
+        unsafe {
+            if (e >= 0) {
+                double r = 1.0;
+                long i = 0;
+                while (i < e) {
+                    r = r * 10.0;
+                    i = i + 1;
+                }
+                return r;
+            }
+            double p = this.pow10d(-e);
+            return 1.0 / p;
+        }
+        return 1.0;
+    }
+
+    long pow10i(long e) {
+        long r = 1;
+        long i = 0;
+        while (i < e) {
+            r = r * 10;
+            i = i + 1;
+        }
+        return r;
+    }
+
+    // Rounded n significant decimal digits of the non-negative finite `v`.
+    // Returns 0 and writes `digits[0..n-1]` plus the decimal exponent, or -1
+    // when the scaled value would exceed the signed-64 range. Guard digits
+    // (two) drive half-even rounding; an exact 50 guard is a tie.
+    long decimal_digits(double v, long n, long* exp_out, char* digits) {
+        unsafe {
+            if (v < 0.0 || n <= 0 || n > 15 ||
+                exp_out == (long*) 0 || digits == (char*) 0) {
+                return -1;
+            }
+            long e = 0;
+            double a = v;
+            if (v != 0.0) {
+                while (a >= 10.0 && e < 400) {
+                    a = a / 10.0;
+                    e = e + 1;
+                }
+                while (a < 1.0 && e > -400) {
+                    a = a * 10.0;
+                    e = e - 1;
+                }
+            }
+            long attempt = 0;
+            while (attempt < 3) {
+                double scaled = 0.0;
+                long k = n + 1 - e;
+                if (k > 308 || k < -308) {
+                    // Extreme exponent: scale the normalized mantissa, whose
+                    // magnitude is safely in [1, 10).
+                    scaled = a * this.pow10d(n + 1);
+                } else {
+                    scaled = v * this.pow10d(k);
+                }
+                if (scaled >= 9.0e18) {
+                    return -1;
+                }
+                long ip = 0;
+                if (scaled > 0.0) {
+                    ip = (long) scaled;
+                }
+                double frac = scaled - (double) ip;
+                long rem = ip % 100;
+                long keep = ip / 100;
+                long low = this.pow10i(n - 1);
+                long limit = low * 10;
+                if (keep < low && attempt < 2 && k <= 308 && k >= -308) {
+                    // The exponent estimate was one too high.
+                    e = e - 1;
+                    attempt = attempt + 1;
+                } else {
+                    if (keep < low && attempt < 2 && (k > 308 || k < -308)) {
+                        // The normalized fallback cannot change with e.
+                        return -1;
+                    }
+                    long d1 = rem / 10;
+                    long rest = rem % 10;
+                    long up = 0;
+                    if (d1 > 5) {
+                        up = 1;
+                    } else if (d1 == 5) {
+                        if (rest > 0 || frac > 1e-9) {
+                            up = 1;
+                        } else if ((keep % 2) != 0) {
+                            up = 1;
+                        }
+                    }
+                    if (up != 0) {
+                        keep = keep + 1;
+                    }
+                    if (keep >= limit) {
+                        keep = keep / 10;
+                        e = e + 1;
+                    }
+                    long x = keep;
+                    long j = n - 1;
+                    while (j >= 0) {
+                        digits[j] = (char) (48 + (x % 10));
+                        x = x / 10;
+                        j = j - 1;
+                    }
+                    exp_out[0] = e;
+                    return 0;
+                }
+            }
+            return -1;
+        }
+        return -1;
+    }
+
+    // Append the `%g` exponent suffix: e, sign, at least two digits.
+    void append_exponent(char* out, long* pos, long e) {
+        unsafe {
+            out[pos[0]] = 101; // 'e'
+            pos[0] = pos[0] + 1;
+            long ae = e;
+            if (e < 0) {
+                out[pos[0]] = 45; // '-'
+                ae = -e;
+            } else {
+                out[pos[0]] = 43; // '+'
+            }
+            pos[0] = pos[0] + 1;
+            if (ae >= 100) {
+                out[pos[0]] = (char) (48 + (ae / 100));
+                pos[0] = pos[0] + 1;
+            }
+            long rem = ae % 100;
+            out[pos[0]] = (char) (48 + (rem / 10));
+            out[pos[0] + 1] = (char) (48 + (rem % 10));
+            pos[0] = pos[0] + 2;
+        }
+    }
+
+    long format_g(double v, long precision, long alt, char* out) {
+        unsafe {
+            long pos = 0;
+            long neg = 0;
+            double a = v;
+            if (v < 0.0) {
+                neg = 1;
+                a = v * -1.0;
+            } else if (v == 0.0) {
+                if ((1.0 / v) < 0.0) {
+                    neg = 1;
+                }
+            }
+            if (a != a) {
+                out[0] = 110;
+                out[1] = 97;
+                out[2] = 110;
+                return 3;
+            }
+            if (a > 1.7976931348623157e308) {
+                if (neg != 0) {
+                    out[0] = 45;
+                    pos = 1;
+                }
+                out[pos] = 105;
+                out[pos + 1] = 110;
+                out[pos + 2] = 102;
+                return pos + 3;
+            }
+            long p = precision;
+            if (p < 0) {
+                p = 6;
+            }
+            if (p == 0) {
+                p = 1;
+            }
+            if (p > 15) {
+                return -1;
+            }
+            long e = 0;
+            char* digits = (char*) __vyn_alloc(64);
+            if (digits == (char*) 0) {
+                return -1;
+            }
+            long k = 0;
+            while (k < 24) {
+                digits[k] = 48;
+                k = k + 1;
+            }
+            if (a != 0.0) {
+                if (this.decimal_digits(a, p, &e, digits) != 0) {
+                    __vyn_free((void*) digits);
+                    return -1;
+                }
+            }
+            long nd = p;
+            if (alt == 0) {
+                while (nd > 1 && digits[nd - 1] == 48) {
+                    nd = nd - 1;
+                }
+            }
+            if (neg != 0) {
+                out[pos] = 45;
+                pos = pos + 1;
+            }
+            bool sci = false;
+            if (e < -4) {
+                sci = true;
+            }
+            if (e >= p) {
+                sci = true;
+            }
+            if (sci) {
+                out[pos] = digits[0];
+                pos = pos + 1;
+                if (nd > 1 || alt != 0) {
+                    out[pos] = 46;
+                    pos = pos + 1;
+                    long j = 1;
+                    while (j < nd) {
+                        out[pos] = digits[j];
+                        pos = pos + 1;
+                        j = j + 1;
+                    }
+                    if (alt != 0) {
+                        while (j < p) {
+                            out[pos] = 48;
+                            pos = pos + 1;
+                            j = j + 1;
+                        }
+                    }
+                }
+                this.append_exponent(out, &pos, e);
+            } else if (e >= 0) {
+                long int_digits = e + 1;
+                long j = 0;
+                while (j < nd && j < int_digits) {
+                    out[pos] = digits[j];
+                    pos = pos + 1;
+                    j = j + 1;
+                }
+                while (j < int_digits) {
+                    out[pos] = 48;
+                    pos = pos + 1;
+                    j = j + 1;
+                }
+                if (j < nd || alt != 0) {
+                    out[pos] = 46;
+                    pos = pos + 1;
+                    long stop = nd;
+                    if (alt != 0) {
+                        stop = p;
+                    }
+                    while (j < stop) {
+                        out[pos] = digits[j];
+                        pos = pos + 1;
+                        j = j + 1;
+                    }
+                }
+            } else {
+                // 0 < value < 1 in fixed notation: always at least one
+                // fractional digit, even after trailing-zero stripping
+                // collapses the mantissa to a single digit (0.1, 0.0001).
+                out[pos] = 48;
+                pos = pos + 1;
+                long stop = nd;
+                if (alt != 0) {
+                    stop = p;
+                }
+                out[pos] = 46;
+                pos = pos + 1;
+                long z = -e - 1;
+                while (z > 0) {
+                    out[pos] = 48;
+                    pos = pos + 1;
+                    z = z - 1;
+                }
+                long j = 0;
+                while (j < stop) {
+                    out[pos] = digits[j];
+                    pos = pos + 1;
+                    j = j + 1;
+                }
+            }
+            __vyn_free((void*) digits);
+            return pos;
+        }
+        return 0;
+    }
+
+    long format_e(double v, long precision, long alt, char* out) {
+        unsafe {
+            long pos = 0;
+            long neg = 0;
+            double a = v;
+            if (v < 0.0) {
+                neg = 1;
+                a = v * -1.0;
+            } else if (v == 0.0) {
+                if ((1.0 / v) < 0.0) {
+                    neg = 1;
+                }
+            }
+            if (a != a) {
+                out[0] = 110;
+                out[1] = 97;
+                out[2] = 110;
+                return 3;
+            }
+            if (a > 1.7976931348623157e308) {
+                if (neg != 0) {
+                    out[0] = 45;
+                    pos = 1;
+                }
+                out[pos] = 105;
+                out[pos + 1] = 110;
+                out[pos + 2] = 102;
+                return pos + 3;
+            }
+            long p = precision;
+            if (p < 0) {
+                p = 6;
+            }
+            if (p > 15) {
+                return -1;
+            }
+            long nd = p + 1;
+            long e = 0;
+            char* digits = (char*) __vyn_alloc(64);
+            if (digits == (char*) 0) {
+                return -1;
+            }
+            long k = 0;
+            while (k < 24) {
+                digits[k] = 48;
+                k = k + 1;
+            }
+            if (a != 0.0) {
+                if (this.decimal_digits(a, nd, &e, digits) != 0) {
+                    __vyn_free((void*) digits);
+                    return -1;
+                }
+            }
+            if (neg != 0) {
+                out[pos] = 45;
+                pos = pos + 1;
+            }
+            out[pos] = digits[0];
+            pos = pos + 1;
+            if (p > 0 || alt != 0) {
+                out[pos] = 46;
+                pos = pos + 1;
+            }
+            long j = 1;
+            while (j < nd) {
+                out[pos] = digits[j];
+                pos = pos + 1;
+                j = j + 1;
+            }
+            this.append_exponent(out, &pos, e);
+            __vyn_free((void*) digits);
+            return pos;
+        }
+        return 0;
+    }
+
+    // %f. Returns -1 for |v| >= 1e15 or a precision > 17: the port keeps
+    // those specs gated (documented divergence) instead of emitting bytes
+    // it cannot format exactly.
+    long format_f(double v, long precision, long alt, char* out) {
+        unsafe {
+            long pos = 0;
+            long neg = 0;
+            double a = v;
+            if (v < 0.0) {
+                neg = 1;
+                a = v * -1.0;
+            } else if (v == 0.0) {
+                if ((1.0 / v) < 0.0) {
+                    neg = 1;
+                }
+            }
+            if (a != a) {
+                out[0] = 110;
+                out[1] = 97;
+                out[2] = 110;
+                return 3;
+            }
+            if (a > 1.7976931348623157e308) {
+                if (neg != 0) {
+                    out[0] = 45;
+                    pos = 1;
+                }
+                out[pos] = 105;
+                out[pos + 1] = 110;
+                out[pos + 2] = 102;
+                return pos + 3;
+            }
+            long p = precision;
+            if (p < 0) {
+                p = 6;
+            }
+            if (p > 17 || a >= 1e15) {
+                return -1;
+            }
+            long ip = (long) a;
+            double frac = a - (double) ip;
+            char digits[24];
+            long k = 0;
+            while (k <= p) {
+                frac = frac * 10.0;
+                long dd = (long) frac;
+                frac = frac - (double) dd;
+                digits[k] = (char) (48 + dd);
+                k = k + 1;
+            }
+            long roundup = 0;
+            if (digits[p] > 53) {
+                roundup = 1;
+            } else if (digits[p] == 53) {
+                if (frac > 0.0) {
+                    roundup = 1;
+                } else {
+                    long last = 0;
+                    if (p > 0) {
+                        last = (long) (digits[p - 1] - 48);
+                    } else {
+                        last = ip % 10;
+                    }
+                    if ((last % 2) != 0) {
+                        roundup = 1;
+                    }
+                }
+            }
+            if (roundup != 0) {
+                long carry_all = 1;
+                k = p - 1;
+                while (k >= 0) {
+                    if (digits[k] == 57) {
+                        digits[k] = 48;
+                        k = k - 1;
+                    } else {
+                        digits[k] = (char) (digits[k] + 1);
+                        carry_all = 0;
+                        k = -1;
+                    }
+                }
+                if (carry_all != 0) {
+                    ip = ip + 1;
+                    long j = 0;
+                    while (j < p) {
+                        digits[j] = 48;
+                        j = j + 1;
+                    }
+                }
+            }
+            if (neg != 0) {
+                out[0] = 45;
+                pos = 1;
+            }
+            char ib[24];
+            long ipos = 0;
+            uint64 im = (uint64) ip;
+            if (im == 0) {
+                ib[0] = 48;
+                ipos = 1;
+            } else {
+                while (im > 0) {
+                    ib[ipos] = (char) (48 + (long) (im % 10));
+                    ipos = ipos + 1;
+                    im = im / 10;
+                }
+            }
+            long j = ipos - 1;
+            while (j >= 0) {
+                out[pos] = ib[j];
+                pos = pos + 1;
+                j = j - 1;
+            }
+            if (p > 0 || alt != 0) {
+                out[pos] = 46;
+                pos = pos + 1;
+            }
+            k = 0;
+            while (k < p) {
+                out[pos] = digits[k];
+                pos = pos + 1;
+                k = k + 1;
+            }
+            return pos;
+        }
+        return 0;
+    }
+
+    // Emit a numeric body with an optional sign and field padding.
+    void emit_field(char* body, long body_len, long sign_char, long zero_ok,
+                    long minus, long width, long is_err) {
+        if (body_len < 0) {
+            return;
+        }
+        long sign_len = 0;
+        if (sign_char != 0) {
+            sign_len = 1;
+        }
+        long total = body_len + sign_len;
+        long pad = 0;
+        if (width > total) {
+            pad = width - total;
+        }
+        if (minus != 0) {
+            if (sign_char != 0) {
+                this.stream_byte(is_err, sign_char);
+            }
+            this.stream_write(is_err, body, body_len);
+            long k = 0;
+            while (k < pad) {
+                this.stream_byte(is_err, 32);
+                k = k + 1;
+            }
+        } else if (zero_ok != 0 && pad > 0) {
+            if (sign_char != 0) {
+                this.stream_byte(is_err, sign_char);
+            }
+            long k = 0;
+            while (k < pad) {
+                this.stream_byte(is_err, 48);
+                k = k + 1;
+            }
+            this.stream_write(is_err, body, body_len);
+        } else {
+            long k = 0;
+            while (k < pad) {
+                this.stream_byte(is_err, 32);
+                k = k + 1;
+            }
+            if (sign_char != 0) {
+                this.stream_byte(is_err, sign_char);
+            }
+            this.stream_write(is_err, body, body_len);
+        }
+    }
+
+    // ---- P4: value rendering, extraction, and builtin dispatch ----
+
+    // Oracle extractString (interpreter.cpp:1079-1086): a Str value, or a
+    // pointer whose pointee is a Str.
+    long extract_string_value(long value_index) {
+        long k = this.value_kind(value_index);
+        if (k == 5) {
+            return value_index;
+        }
+        if (k == 3 && this.pointer_is_null(value_index) == 0) {
+            long cell = this.pointer_cell(value_index);
+            long pointee = this.cell_value(cell);
+            if (this.value_kind(pointee) == 5) {
+                return pointee;
+            }
+        }
+        return -1;
+    }
+
+    void stream_string_value(long is_err, long value_index) {
+        long s = this.extract_string_value(value_index);
+        if (s < 0) {
+            return;
+        }
+        long n = this.read_string_length(s);
+        if (n <= 0) {
+            return;
+        }
+        unsafe {
+            this.stream_write(is_err, this.values[s].string_bytes, n);
+        }
+    }
+
+    void stream_float(long is_err, double value) {
+        unsafe {
+            char* float_buf = (char*) __vyn_alloc(128);
+            if (float_buf == (char*) 0) {
+                this.allocation_failed = 1;
+                return;
+            }
+            long n = this.format_g(value, 6, 0, float_buf);
+            if (n > 0) {
+                this.stream_write(is_err, float_buf, n);
+            }
+            __vyn_free((void*) float_buf);
+        }
+    }
+
+    // Oracle printValueTo (interpreter.cpp:1102-1124): the MIR expression type
+    // decides char/bool rendering; the value kind decides everything else.
+    void stream_value(long is_err, long value_index, const char* type_base) {
+        long k = this.value_kind(value_index);
+        if (k == 1) {
+            long iv = this.read_int(value_index);
+            if (this.is_char_base(type_base)) {
+                this.stream_byte(is_err, iv);
+            } else if (this.same_name(type_base, "bool")) {
+                if (iv != 0) {
+                    this.stream_text(is_err, "true");
+                } else {
+                    this.stream_text(is_err, "false");
+                }
+            } else {
+                this.stream_long(is_err, iv);
+            }
+        } else if (k == 2) {
+            this.stream_float(is_err, this.read_float(value_index));
+        } else if (k == 5) {
+            this.stream_string_value(is_err, value_index);
+        } else if (k == 3) {
+            if (this.pointer_is_null(value_index) != 0) {
+                this.stream_text(is_err, "nullptr");
+            } else {
+                this.stream_text(is_err, "(ptr)");
+            }
+        } else if (k == 4) {
+            long si = this.read_struct_index(value_index);
+            this.stream_byte(is_err, 123); // '{'
+            if (si >= 0 && si < this.struct_count) {
+                unsafe {
+                    this.stream_text(is_err, this.structs[si].name);
+                }
+            }
+            this.stream_byte(is_err, 125); // '}'
+        } else if (k == 0) {
+            this.stream_text(is_err, "void");
+        }
+    }
+
+    long expr_kind(MUnit* u, long expr_idx) {
+        long k = -1;
+        unsafe {
+            if (u != (MUnit*) 0 && expr_idx >= 0 && expr_idx < u->ex_n) {
+                k = u->exprs[expr_idx].kind;
+            }
+        }
+        return k;
+    }
+
+    const char* expr_type_base(MUnit* u, long expr_idx) {
+        unsafe {
+            const char* base = (char*) 0;
+            if (u != (MUnit*) 0 && expr_idx >= 0 && expr_idx < u->ex_n) {
+                const char* t = u->exprs[expr_idx].type.base;
+                if (t != (char*) 0) {
+                    base = t;
+                }
+            }
+            if (base == (char*) 0) {
+                base = (char*) "";
+            }
+            return base;
+        }
+        return "";
+    }
+
+    // io::print / println / eprint / eprintln (interpreter.cpp:916-961).
+    // The {} format path is selected only when argument 0 is a StringLit
+    // expression; otherwise every argument is printed with its MIR type.
+    long builtin_io(MUnit* u, long astart, long an, long* vals, const char* callee) {
+        unsafe {
+        long is_err = 0;
+        long is_ln = 0;
+        if (this.same_name(callee, "io::println") ||
+            this.same_name(callee, "io::eprintln")) {
+            is_ln = 1;
+        }
+        if (this.same_name(callee, "io::eprint") ||
+            this.same_name(callee, "io::eprintln")) {
+            is_err = 1;
+        }
+        bool has_fmt = false;
+        if (an > 0 && vals != (long*) 0 && u != (MUnit*) 0 &&
+            astart >= 0 && astart < u->a_n) {
+            if (this.expr_kind(u, u->args[astart]) == 2) {
+                has_fmt = true;
+            }
+        }
+        if (has_fmt) {
+            long fmt = vals[0];
+            long fmt_len = this.read_string_length(fmt);
+            long argi = 1;
+            long i = 0;
+            while (i < fmt_len) {
+                long b = this.read_string_byte(fmt, i);
+                if (b == 123 && (i + 1) < fmt_len &&
+                    this.read_string_byte(fmt, i + 1) == 125) {
+                    if (argi < an) {
+                        long expr = -1;
+                        if (u != (MUnit*) 0 && astart >= 0 &&
+                            (astart + argi) < u->a_n) {
+                            expr = u->args[astart + argi];
+                        }
+                        this.stream_value(is_err, vals[argi],
+                                          this.expr_type_base(u, expr));
+                        argi = argi + 1;
+                    }
+                    i = i + 2;
+                } else {
+                    this.stream_byte(is_err, b);
+                    i = i + 1;
+                }
+            }
+        } else {
+            long j = 0;
+            while (j < an) {
+                long expr = -1;
+                if (u != (MUnit*) 0 && astart >= 0 &&
+                    (astart + j) < u->a_n) {
+                    expr = u->args[astart + j];
+                }
+                this.stream_value(is_err, vals[j],
+                                  this.expr_type_base(u, expr));
+                j = j + 1;
+            }
+        }
+        if (is_ln != 0) {
+            this.stream_byte(is_err, 10);
+        }
+        return this.make_void();
+        }
+    }
+
+    // vyn::print / vyn::println (interpreter.cpp:967-984): only the first
+    // argument is rendered; println adds one newline (including for zero args).
+    long builtin_vyn_print(long an, long* vals, const char* callee) {
+        unsafe {
+        long is_ln = 0;
+        if (this.same_name(callee, "vyn::println")) {
+            is_ln = 1;
+        }
+        if (an > 0 && vals != (long*) 0) {
+            this.stream_value(0, vals[0], "");
+        }
+        if (is_ln != 0) {
+            this.stream_byte(0, 10);
+        }
+        return this.make_void();
+        }
+    }
+
+    void terminate(long kind, long status) {
+        if (this.setup_done == 0 || this.is_released()) {
+            return;
+        }
+        this.termination_kind_ = kind;
+        this.termination_status_ = status;
+        this.result.state = 3;
+        this.result.value_index = -1;
+        this.result.status = status;
+    }
+
+    long builtin_printf(long* vals, long an, long line, long col) {
+        unsafe {
+        if (an <= 0 || vals == (long*) 0) {
+            return this.make_int(0);
+        }
+        long fmt = this.extract_string_value(vals[0]);
+        if (fmt < 0) {
+            return this.make_int(0);
+        }
+        long fmt_len = this.read_string_length(fmt);
+        {
+            char* buf = (char*) __vyn_alloc(1024);
+            if (buf == (char*) 0) {
+                this.allocation_failed = 1;
+                return this.make_int(0);
+            }
+            char* digits = buf + 512;
+            long total = 0;
+            long ai = 1;
+            long i = 0;
+            while (i < fmt_len) {
+                long c = this.read_string_byte(fmt, i);
+                if (c != 37) { // '%'
+                    this.stream_byte(0, c);
+                    total = total + 1;
+                    i = i + 1;
+                } else {
+                    long mark = i;
+                    i = i + 1;
+                    if (i >= fmt_len) {
+                        break;
+                    }
+                    long minus = 0;
+                    long plus = 0;
+                    long space = 0;
+                    long alt = 0;
+                    long zero = 0;
+                    long width = 0;
+                    long prec = -1;
+                    long hasprec = 0;
+                    long seen_digit = 0;
+                    while (i < fmt_len) {
+                        long fc = this.read_string_byte(fmt, i);
+                        if (fc == 45) {
+                            minus = 1;
+                            i = i + 1;
+                        } else if (fc == 43) {
+                            plus = 1;
+                            i = i + 1;
+                        } else if (fc == 32) {
+                            space = 1;
+                            i = i + 1;
+                        } else if (fc == 35) {
+                            alt = 1;
+                            i = i + 1;
+                        } else if (fc == 48 && seen_digit == 0) {
+                            zero = 1;
+                            i = i + 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    while (i < fmt_len) {
+                        long dc = this.read_string_byte(fmt, i);
+                        if (dc >= 48 && dc <= 57) {
+                            if (width <= 100000) {
+                                width = width * 10 + (dc - 48);
+                            }
+                            seen_digit = 1;
+                            i = i + 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    if (i < fmt_len && this.read_string_byte(fmt, i) == 46) {
+                        hasprec = 1;
+                        prec = 0;
+                        i = i + 1;
+                        while (i < fmt_len) {
+                            long pc = this.read_string_byte(fmt, i);
+                            if (pc >= 48 && pc <= 57) {
+                                if (prec <= 100000) {
+                                    prec = prec * 10 + (pc - 48);
+                                }
+                                i = i + 1;
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    long flags_end = i;
+                    while (i < fmt_len) {
+                        long mc = this.read_string_byte(fmt, i);
+                        if (mc == 108 || mc == 104 || mc == 122 ||
+                            mc == 106 || mc == 116) {
+                            i = i + 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    if (i >= fmt_len) {
+                        break;
+                    }
+                    long spec = this.read_string_byte(fmt, i);
+                    i = i + 1;
+                    if (spec == 37) {
+                        this.stream_byte(0, 37);
+                        total = total + 1;
+                    } else if (width > 200 || prec > 17) {
+                        this.error(line, col,
+                            "VynInterpret v0.4: printf width/precision not supported");
+                        break;
+                    } else {
+                        long arg = -1;
+                        if (ai < an) {
+                            arg = vals[ai];
+                        }
+                        ai = ai + 1;
+                        long arg_kind = this.value_kind(arg);
+                        long sign_char = 0;
+                        long pad = 0;
+                        if (spec == 100 || spec == 105) { // d i
+                            long v = 0;
+                            if (arg_kind == 1) {
+                                v = this.read_int(arg);
+                            } else if (arg_kind == 2) {
+                                v = (long) this.read_float(arg);
+                            }
+                            long neg = 0;
+                            uint64 mag = 0;
+                            if (v < 0) {
+                                neg = 1;
+                                mag = (uint64) 0 - (uint64) v;
+                            } else {
+                                mag = (uint64) v;
+                            }
+                            long nd = 0;
+                            if (!(hasprec != 0 && prec == 0 && mag == 0)) {
+                                nd = this.format_uint(mag, digits);
+                            }
+                            long bl = 0;
+                            if (hasprec != 0) {
+                                long z = prec - nd;
+                                while (z > 0) {
+                                    buf[bl] = 48;
+                                    bl = bl + 1;
+                                    z = z - 1;
+                                }
+                            }
+                            long q = 0;
+                            while (q < nd) {
+                                buf[bl] = digits[q];
+                                bl = bl + 1;
+                                q = q + 1;
+                            }
+                            if (neg != 0) {
+                                sign_char = 45;
+                            } else if (plus != 0) {
+                                sign_char = 43;
+                            } else if (space != 0) {
+                                sign_char = 32;
+                            }
+                            long zok = 0;
+                            if (zero != 0 && minus == 0 && hasprec == 0) {
+                                zok = 1;
+                            }
+                            long body_total = bl;
+                            if (sign_char != 0) {
+                                body_total = body_total + 1;
+                            }
+                            if (width > body_total) {
+                                pad = width - body_total;
+                            }
+                            this.emit_field(buf, bl, sign_char, zok, minus, width, 0);
+                            total = total + body_total + pad;
+                        } else if (spec == 117) { // u
+                            long v = 0;
+                            if (arg_kind == 1) {
+                                v = this.read_int(arg);
+                            } else if (arg_kind == 2) {
+                                v = (long) this.read_float(arg);
+                            }
+                            uint64 mag = (uint64) v;
+                            long nd = 0;
+                            if (!(hasprec != 0 && prec == 0 && mag == 0)) {
+                                nd = this.format_uint(mag, digits);
+                            }
+                            long bl = 0;
+                            if (hasprec != 0) {
+                                long z = prec - nd;
+                                while (z > 0) {
+                                    buf[bl] = 48;
+                                    bl = bl + 1;
+                                    z = z - 1;
+                                }
+                            }
+                            long q = 0;
+                            while (q < nd) {
+                                buf[bl] = digits[q];
+                                bl = bl + 1;
+                                q = q + 1;
+                            }
+                            long zok = 0;
+                            if (zero != 0 && minus == 0 && hasprec == 0) {
+                                zok = 1;
+                            }
+                            long body_total = bl;
+                            if (width > body_total) {
+                                pad = width - body_total;
+                            }
+                            this.emit_field(buf, bl, 0, zok, minus, width, 0);
+                            total = total + body_total + pad;
+                        } else if (spec == 102 || spec == 103 || spec == 101) { // f g e
+                            double dv = 0.0;
+                            if (arg_kind == 2) {
+                                dv = this.read_float(arg);
+                            } else if (arg_kind == 1) {
+                                dv = (double) this.read_int(arg);
+                            }
+                            long pp = -1;
+                            if (hasprec != 0) {
+                                pp = prec;
+                            }
+                            long blen = -1;
+                            if (spec == 102) {
+                                blen = this.format_f(dv, pp, alt, digits);
+                            } else if (spec == 103) {
+                                blen = this.format_g(dv, pp, alt, digits);
+                            } else {
+                                blen = this.format_e(dv, pp, alt, digits);
+                            }
+                            if (blen < 0) {
+                                this.error(line, col,
+                                    "VynInterpret v0.4: printf float spec out of supported range");
+                                break;
+                            }
+                            long off = 0;
+                            if (blen > 0 && digits[0] == 45) {
+                                sign_char = 45;
+                                off = 1;
+                            } else if (plus != 0) {
+                                sign_char = 43;
+                            } else if (space != 0) {
+                                sign_char = 32;
+                            }
+                            long zok = 0;
+                            if (zero != 0 && minus == 0) {
+                                zok = 1;
+                            }
+                            long body_total = blen - off;
+                            if (sign_char != 0) {
+                                body_total = body_total + 1;
+                            }
+                            if (width > body_total) {
+                                pad = width - body_total;
+                            }
+                            this.emit_field(digits + off, blen - off, sign_char,
+                                            zok, minus, width, 0);
+                            total = total + body_total + pad;
+                        } else if (spec == 115) { // s
+                            long sv = this.extract_string_value(arg);
+                            long sl = 0;
+                            if (sv >= 0) {
+                                sl = this.read_string_length(sv);
+                                if (sl > 0) {
+                                    this.stream_write(0, this.values[sv].string_bytes, sl);
+                                }
+                            }
+                            total = total + sl;
+                        } else if (spec == 99) { // c
+                            long cv = 0;
+                            if (arg_kind == 1) {
+                                cv = this.read_int(arg);
+                            }
+                            this.stream_byte(0, cv);
+                            total = total + 1;
+                        } else if (spec == 112) { // p
+                            this.stream_text(0, "(ptr)");
+                            total = total + 5;
+                        } else {
+                            this.stream_byte(0, 37);
+                            total = total + 1;
+                            long q = mark + 1;
+                            while (q < flags_end) {
+                                long rc = this.read_string_byte(fmt, q);
+                                this.stream_byte(0, rc);
+                                total = total + 1;
+                                q = q + 1;
+                            }
+                            this.stream_byte(0, spec);
+                            total = total + 1;
+                        }
+                    }
+                }
+            }
+            __vyn_free((void*) buf);
+            return this.make_int(total);
+        }
+        return this.make_int(0);
+        }
+    }
+
+    // All non-io/vyn::print-family builtins (interpreter.cpp:1131-1287).
+    long eval_builtin(MUnit* u, long astart, long an, long* vals,
+                      const char* callee, long line, long col) {
+        unsafe {
+        if (this.same_name(callee, "__vyn_alloc") ||
+            this.same_name(callee, "malloc")) {
+            long n = 0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 1) {
+                n = this.read_int(vals[0]);
+            }
+            if (n <= 0) {
+                n = 1;
+            }
+            this.next_heap_alloc_id_ = this.next_heap_alloc_id_ + 1;
+            long cell = this.new_cell(this.make_int(0));
+            if (cell < 0) {
+                return this.make_void();
+            }
+            return this.make_pointer(cell, 0, 3,
+                                     this.next_heap_alloc_id_, (char*) 0);
+        }
+        if (this.same_name(callee, "__vyn_free") ||
+            this.same_name(callee, "free")) {
+            if (an > 0 && vals != (long*) 0) {
+                long p = vals[0];
+                if (this.value_kind(p) == 3 && this.pointer_is_null(p) == 0) {
+                    long cell = this.pointer_cell(p);
+                    if (cell >= 0 && cell < this.cell_count) {
+                        this.values[cell].kind = 0; // Void, cell stays allocated
+                    }
+                }
+            }
+            return this.make_void();
+        }
+        if (this.same_name(callee, "puts")) {
+            long n = 0;
+            if (an > 0 && vals != (long*) 0) {
+                long s = this.extract_string_value(vals[0]);
+                if (s >= 0) {
+                    n = this.read_string_length(s);
+                    this.stream_string_value(0, vals[0]);
+                }
+            }
+            this.stream_byte(0, 10);
+            return this.make_int(n + 1);
+        }
+        if (this.same_name(callee, "putchar")) {
+            long byte = 0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 1) {
+                byte = this.read_int(vals[0]);
+            }
+            this.stream_byte(0, byte);
+            if (an > 0 && vals != (long*) 0) {
+                return vals[0];
+            }
+            return this.make_int(0);
+        }
+        if (this.same_name(callee, "printf")) {
+            return this.builtin_printf(vals, an, line, col);
+        }
+        if (this.same_name(callee, "exit")) {
+            long code = 0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 1) {
+                code = this.read_int(vals[0]);
+            }
+            this.terminate(1, code);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "abort")) {
+            // Oracle probe on this build: std::abort ends the process with
+            // status 0xC0000409 (-1073740791) and no flushed stdout.
+            this.terminate(2, -1073740791);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::print_int")) {
+            long v = 0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 1) {
+                v = this.read_int(vals[0]);
+            }
+            this.stream_long(0, v);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::print_float")) {
+            double v = 0.0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 2) {
+                v = this.read_float(vals[0]);
+            }
+            this.stream_float(0, v);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::print_str")) {
+            if (an > 0 && vals != (long*) 0) {
+                this.stream_string_value(0, vals[0]);
+            }
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::print_char")) {
+            long v = 0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 1) {
+                v = this.read_int(vals[0]);
+            }
+            this.stream_byte(0, v);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::println_int")) {
+            long v = 0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 1) {
+                v = this.read_int(vals[0]);
+            }
+            this.stream_long(0, v);
+            this.stream_byte(0, 10);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::println_float")) {
+            double v = 0.0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 2) {
+                v = this.read_float(vals[0]);
+            }
+            this.stream_float(0, v);
+            this.stream_byte(0, 10);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::println_str")) {
+            if (an > 0 && vals != (long*) 0) {
+                this.stream_string_value(0, vals[0]);
+            }
+            this.stream_byte(0, 10);
+            return this.make_void();
+        }
+        if (this.same_name(callee, "vyn::println_char")) {
+            long v = 0;
+            if (an > 0 && vals != (long*) 0 && this.value_kind(vals[0]) == 1) {
+                v = this.read_int(vals[0]);
+            }
+            this.stream_byte(0, v);
+            this.stream_byte(0, 10);
+            return this.make_void();
+        }
+        return this.make_void();
+        }
+    }
+
+    // Diagnostic messages are built in a short-lived heap scratch buffer and
+    // then interned (copied) by error(), so no caller buffer escapes. The
+    // scratch size is derived from the dynamic parts so a long identifier or
+    // operator can never overrun a fixed buffer.
+    long diagnostic_scratch_size(const char* part) {
+        return 64 + this.slen(part);
+    }
+
+    void error_undefined_var(long line, long col, const char* name) {
+        unsafe {
+            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(name));
+            if (msg == (char*) 0) {
+                this.allocation_failed = 1;
+                return;
+            }
+            msg[0] = 0;
+            long len = 0;
+            this.append_to_msg(msg, &len, "undefined variable '");
+            this.append_to_msg(msg, &len, name);
+            this.append_to_msg(msg, &len, "'");
+            this.error(line, col, msg);
+            __vyn_free((void*) msg);
+        }
+    }
+
+    void error_unsupported_unary(long line, long col, const char* op) {
+        unsafe {
+            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(op));
+            if (msg == (char*) 0) {
+                this.allocation_failed = 1;
+                return;
+            }
+            msg[0] = 0;
+            long len = 0;
+            this.append_to_msg(msg, &len, "VynInterpret v0.2: unsupported unary op '");
+            this.append_to_msg(msg, &len, op);
+            this.append_to_msg(msg, &len, "'");
+            this.error(line, col, msg);
+            __vyn_free((void*) msg);
+        }
+    }
+
+    void error_unsupported_binary(long line, long col, const char* op) {
+        unsafe {
+            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(op));
+            if (msg == (char*) 0) {
+                this.allocation_failed = 1;
+                return;
+            }
+            msg[0] = 0;
+            long len = 0;
+            this.append_to_msg(msg, &len, "VynInterpret v0.2: unsupported binary op '");
+            this.append_to_msg(msg, &len, op);
+            this.append_to_msg(msg, &len, "'");
+            this.error(line, col, msg);
+            __vyn_free((void*) msg);
+        }
+    }
+
+    void error_index_out_of_bounds(long line, long col, long idx, long sz) {
+        unsafe {
+            char* msg = (char*) __vyn_alloc(128);
+            if (msg == (char*) 0) {
+                this.allocation_failed = 1;
+                return;
+            }
+            msg[0] = 0;
+            long len = 0;
+            this.append_to_msg(msg, &len, "index out of bounds: index ");
+            this.append_long(msg, &len, idx);
+            this.append_to_msg(msg, &len, " out of range [0, ");
+            this.append_long(msg, &len, sz);
+            this.append_to_msg(msg, &len, ")");
+            this.error(line, col, msg);
+            __vyn_free((void*) msg);
+        }
+    }
+
+    // True when `op` is exactly `plain` followed by one character, e.g.
+    // plain "+" matches "+=" (the oracle strips the trailing '=' of a
+    // compound assignment operator).  This replaces copying into a local
+    // char array, which the Vyn subset cannot pass as a pointer.
+    bool compound_plain_is(const char* op, const char* plain) {
+        if (this.is_null_name(op) || this.is_null_name(plain)) {
+            return false;
+        }
+        long plen = this.slen(plain);
+        if (this.slen(op) != plen + 1) {
+            return false;
+        }
+        long i = 0;
+        unsafe {
+            while (i < plen) {
+                if (op[i] != plain[i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+        }
+        return true;
+    }
+
+    long lookup_local_cell(const char* name) {
+        if (this.is_null_name(name) || this.current_frame < 0) {
+            return -1;
+        }
+        long f = this.current_frame;
+        while (f >= 0 && f < this.frame_count) {
+            long c = this.find_local(f, name);
+            if (c >= 0) {
+                return c;
+            }
+            unsafe {
+                f = this.frames[f].caller_index;
+            }
+        }
+        return -1;
+    }
+
+    long lvalue_cell(MUnit* u, long expr_idx) {
+        if (this.is_released()) {
+            return -1;
+        }
+        unsafe {
+            if (u == (MUnit*) 0 || expr_idx < 0 || expr_idx >= u->ex_n) {
+                return -1;
+            }
+            long kind = u->exprs[expr_idx].kind;
+            long a_idx = u->exprs[expr_idx].a;
+            long b_idx = u->exprs[expr_idx].b;
+            long astart = u->exprs[expr_idx].astart;
+            long an = u->exprs[expr_idx].an;
+            long line = u->exprs[expr_idx].line;
+            long col = u->exprs[expr_idx].col;
+            const char* sval = u->exprs[expr_idx].sval;
+            if (kind == 6) { // IdentRef
+                long c = this.lookup_local_cell(sval);
+                if (c < 0) {
+                    return -1;
+                }
+                long val_idx = this.cell_value(c);
+                if (this.value_kind(val_idx) == 3 && this.pointer_is_null(val_idx) == 0) {
+                    return this.pointer_cell(val_idx);
+                }
+                return c;
+            }
+            if (kind == 7) { // This
+                long c = this.lookup_local_cell("this");
+                if (c < 0) {
+                    return -1;
+                }
+                long val_idx = this.cell_value(c);
+                if (this.value_kind(val_idx) == 3 && this.pointer_is_null(val_idx) == 0) {
+                    return this.pointer_cell(val_idx);
+                }
+                return c;
+            }
+            if (kind == 8) { // Unary
+                if (this.same_name(sval, "*")) {
+                    long v = this.eval_expr(u, a_idx);
+                    if (this.value_kind(v) == 3 && this.pointer_is_null(v) == 0) {
+                        return this.pointer_cell(v);
+                    }
+                    return -1;
+                }
+                return -1;
+            }
+            if (kind == 11) { // Call (A5: reference-returning call lvalue)
+                long v = this.eval_call(u, astart, an, sval, line, col);
+                if (this.value_kind(v) == 3 && this.pointer_is_null(v) == 0) {
+                    return this.pointer_cell(v);
+                }
+                return -1;
+            }
+            if (kind == 12) { // Index
+                long arrCell = this.lvalue_cell(u, a_idx);
+                long idxVal = this.eval_expr(u, b_idx);
+                long i = 0;
+                if (this.value_kind(idxVal) == 1) {
+                    i = this.read_int(idxVal);
+                }
+                if (arrCell >= 0) {
+                    long arrVal = this.cell_value(arrCell);
+                    if (this.value_kind(arrVal) == 4) {
+                        long st_idx = this.read_struct_index(arrVal);
+                        if (st_idx >= 0 && st_idx < this.struct_count) {
+                            const char* sname = (char*) 0;
+                            long sz = 0;
+                            sname = this.structs[st_idx].name;
+                            sz = this.structs[st_idx].field_count;
+                            if (this.same_name(sname, "__array")) {
+                                if (i < 0 || i >= sz) {
+                                    this.error_index_out_of_bounds(line, col, i, sz);
+                                    return -1;
+                                }
+                                return this.lookup_field_order(st_idx, i);
+                            }
+                        }
+                    }
+                }
+                return -1;
+            }
+            if (kind == 13) { // Member (lvalue): base.field / ptr->field
+                long baseCell = this.lvalue_cell(u, a_idx);
+                long baseVal = -1;
+                if (baseCell >= 0) {
+                    baseVal = this.cell_value(baseCell);
+                }
+                long mflag = 0;
+                unsafe { mflag = u->exprs[expr_idx].flag; }
+                if (this.value_kind(baseVal) == 3 && mflag != 0) { // isArrow
+                    long pc = this.pointer_cell(baseVal);
+                    if (pc >= 0) {
+                        baseVal = this.cell_value(pc);
+                    }
+                }
+                if (this.value_kind(baseVal) == 4) {
+                    long st_idx = this.read_struct_index(baseVal);
+                    long fc = this.lookup_field(st_idx, sval);
+                    if (fc >= 0) {
+                        return fc;
+                    }
+                }
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    long eval_expr(MUnit* u, long expr_idx) {
+        if (this.is_released() || this.termination_kind_ != 0) {
+            return this.make_void();
+        }
+        unsafe {
+            if (u == (MUnit*) 0 || expr_idx < 0 || expr_idx >= u->ex_n) {
+                return this.make_void();
+            }
+            long kind = u->exprs[expr_idx].kind;
+            long ival = u->exprs[expr_idx].ival;
+            double fval = u->exprs[expr_idx].fval;
+            long flag = u->exprs[expr_idx].flag;
+            long a_idx = u->exprs[expr_idx].a;
+            long b_idx = u->exprs[expr_idx].b;
+            long c_idx = u->exprs[expr_idx].c;
+            long astart = u->exprs[expr_idx].astart;
+            long an = u->exprs[expr_idx].an;
+            long line = u->exprs[expr_idx].line;
+            long col = u->exprs[expr_idx].col;
+            const char* sval = u->exprs[expr_idx].sval;
+            const char* type_base = u->exprs[expr_idx].type.base;
+            long type_array_size = u->exprs[expr_idx].type.array_size;
+            long type_ptr_depth = u->exprs[expr_idx].type.ptr_depth;
+            bool type_is_ref = u->exprs[expr_idx].type.is_ref;
+
+        if (kind == 0) { // IntegerLit
+            return this.make_int(ival);
+        }
+        if (kind == 1) { // FloatLit
+            return this.make_float(fval);
+        }
+        if (kind == 2) { // StringLit
+            long raw_len = this.slen(sval);
+            char* buf = (char*) __vyn_alloc(raw_len + 1);
+            if (buf == (char*) 0) {
+                this.allocation_failed = 1;
+                return this.make_void();
+            }
+            StrBuf rawb;
+            rawb.p = (char*) sval;
+            StrBuf outb;
+            outb.p = buf;
+            long dec_len = 0;
+            LongPtr lenp;
+            lenp.p = &dec_len;
+            bool ok = interpreter::decode_string_literal(rawb, outb, lenp);
+            long res = -1;
+            if (ok) {
+                res = this.make_string(buf, dec_len);
+            } else {
+                res = this.make_string(buf, 0);
+            }
+            __vyn_free((void*) buf);
+            return res;
+        }
+        if (kind == 3) { // CharLit
+            long char_val = 0;
+            StrBuf rawb;
+            rawb.p = (char*) sval;
+            LongPtr valp;
+            valp.p = &char_val;
+            interpreter::decode_char_literal(rawb, valp);
+            return this.make_int(char_val);
+        }
+        if (kind == 4) { // BoolLit
+            return this.make_int(ival != 0 ? 1 : 0);
+        }
+        if (kind == 5) { // NullptrLit
+            return this.make_null_pointer();
+        }
+        if (kind == 6) { // IdentRef
+            long c = this.lookup_local_cell(sval);
+            if (c < 0) {
+                this.error_undefined_var(line, col, sval);
+                return this.make_void();
+            }
+            if (type_array_size > 0) {
+                return this.cell_value(c);
+            }
+            if (type_ptr_depth > 0 && !type_is_ref) {
+                return this.make_cell_pointer(c);
+            }
+            if (type_is_ref) {
+                long cv = this.cell_value(c);
+                if (this.value_kind(cv) == 3 && this.pointer_is_null(cv) == 0) {
+                    long pc = this.pointer_cell(cv);
+                    if (pc >= 0) {
+                        return this.cell_value(pc);
+                    }
+                }
+            }
+            return this.cell_value(c);
+        }
+        if (kind == 7) { // This
+            long c = this.lookup_local_cell("this");
+            if (c < 0) {
+                this.error(line, col, "'this' is only valid inside a method");
+                return this.make_void();
+            }
+            if (type_is_ref) {
+                long cv = this.cell_value(c);
+                if (this.value_kind(cv) == 3 && this.pointer_is_null(cv) == 0) {
+                    long pc = this.pointer_cell(cv);
+                    if (pc >= 0) {
+                        return this.cell_value(pc);
+                    }
+                }
+            }
+            return this.cell_value(c);
+        }
+        if (kind == 8) { // Unary
+            if (this.same_name(sval, "&")) {
+                long c = this.lvalue_cell(u, a_idx);
+                if (c < 0) {
+                    this.error(line, col, "cannot take address");
+                    return this.make_void();
+                }
+                return this.make_cell_pointer(c);
+            }
+            if (this.same_name(sval, "*")) {
+                long op_val = this.eval_expr(u, a_idx);
+                if (this.value_kind(op_val) != 3) {
+                    this.error(line, col, "dereference of non-pointer");
+                    return this.make_void();
+                }
+                if (this.pointer_is_null(op_val) != 0) {
+                    this.error(line, col, "null pointer dereference");
+                    return this.make_void();
+                }
+                long pc = this.pointer_cell(op_val);
+                if (pc >= 0) {
+                    return this.cell_value(pc);
+                }
+                return this.make_void();
+            }
+            bool is_prefix = flag != 0;
+            if (is_prefix && (this.same_name(sval, "++") || this.same_name(sval, "--"))) {
+                long c = this.lvalue_cell(u, a_idx);
+                if (c >= 0) {
+                    long cv = this.cell_value(c);
+                    if (this.value_kind(cv) == 1) {
+                        long cur = this.read_int(cv);
+                        long delta = this.same_name(sval, "++") ? 1 : -1;
+                        long nv = this.make_int(cur + delta);
+                        this.cell_write(c, nv);
+                        return nv;
+                    }
+                }
+            }
+            if (!is_prefix && (this.same_name(sval, "++") || this.same_name(sval, "--"))) {
+                long c = this.lvalue_cell(u, a_idx);
+                if (c >= 0) {
+                    long cv = this.cell_value(c);
+                    if (this.value_kind(cv) == 1) {
+                        long cur = this.read_int(cv);
+                        long delta = this.same_name(sval, "++") ? 1 : -1;
+                        long nv = this.make_int(cur + delta);
+                        this.cell_write(c, nv);
+                        return cv;
+                    }
+                }
+            }
+            long v = this.eval_expr(u, a_idx);
+            if (this.same_name(sval, "-")) {
+                if (this.value_kind(v) == 1) {
+                    return this.make_int(-this.read_int(v));
+                }
+                if (this.value_kind(v) == 2) {
+                    // Multiply by -1.0 instead of unary '-': the native
+                    // compiler lowers float negation to 0.0 - x, which
+                    // loses the sign of a negative zero.
+                    return this.make_float(this.read_float(v) * -1.0);
+                }
+            }
+            if (this.same_name(sval, "!") || this.same_name(sval, "not")) {
+                long bv = 0;
+                if (this.value_kind(v) == 1) {
+                    bv = this.read_int(v);
+                } else if (this.value_kind(v) == 2) {
+                    bv = (this.read_float(v) != 0.0) ? 1 : 0;
+                }
+                return this.make_int(bv == 0 ? 1 : 0);
+            }
+            if (this.same_name(sval, "~") && this.value_kind(v) == 1) {
+                return this.make_int(~this.read_int(v));
+            }
+            if (this.same_name(sval, "+")) {
+                return v;
+            }
+            this.error_unsupported_unary(line, col, sval);
+            return this.make_void();
+        }
+        if (kind == 9) { // Binary
+            if (this.same_name(sval, "&&")) {
+                long lv = this.eval_expr(u, a_idx);
+                if (this.value_kind(lv) == 1 && this.read_int(lv) == 0) {
+                    return this.make_int(0);
+                }
+                long rv = this.eval_expr(u, b_idx);
+                long r_truth = 0;
+                if (this.value_kind(rv) == 1) {
+                    r_truth = (this.read_int(rv) != 0) ? 1 : 0;
+                } else if (this.value_kind(rv) == 2) {
+                    r_truth = (this.read_float(rv) != 0.0) ? 1 : 0;
+                }
+                return this.make_int(r_truth);
+            }
+            if (this.same_name(sval, "||")) {
+                long lv = this.eval_expr(u, a_idx);
+                if (this.value_kind(lv) == 1 && this.read_int(lv) != 0) {
+                    return this.make_int(1);
+                }
+                long rv = this.eval_expr(u, b_idx);
+                long r_truth = 0;
+                if (this.value_kind(rv) == 1) {
+                    r_truth = (this.read_int(rv) != 0) ? 1 : 0;
+                } else if (this.value_kind(rv) == 2) {
+                    r_truth = (this.read_float(rv) != 0.0) ? 1 : 0;
+                }
+                return this.make_int(r_truth);
+            }
+            if (this.same_name(sval, ",")) {
+                this.eval_expr(u, a_idx);
+                return this.eval_expr(u, b_idx);
+            }
+            long lv = this.eval_expr(u, a_idx);
+            long rv = this.eval_expr(u, b_idx);
+            long lk = this.value_kind(lv);
+            long rk = this.value_kind(rv);
+
+            if (lk == 1 && rk == 1) {
+                long l = this.read_int(lv);
+                long r = this.read_int(rv);
+                if (this.same_name(sval, "+")) return this.make_int(l + r);
+                if (this.same_name(sval, "-")) return this.make_int(l - r);
+                if (this.same_name(sval, "*")) return this.make_int(l * r);
+                if (this.same_name(sval, "/")) {
+                    if (r == 0) {
+                        this.error(line, col, "division by zero");
+                        return this.make_int(0);
+                    }
+                    return this.make_int(l / r);
+                }
+                if (this.same_name(sval, "%")) {
+                    if (r == 0) {
+                        this.error(line, col, "modulo by zero");
+                        return this.make_int(0);
+                    }
+                    return this.make_int(l % r);
+                }
+                if (this.same_name(sval, "==")) return this.make_int(l == r ? 1 : 0);
+                if (this.same_name(sval, "!=")) return this.make_int(l != r ? 1 : 0);
+                if (this.same_name(sval, "<"))  return this.make_int(l <  r ? 1 : 0);
+                if (this.same_name(sval, "<=")) return this.make_int(l <= r ? 1 : 0);
+                if (this.same_name(sval, ">"))  return this.make_int(l >  r ? 1 : 0);
+                if (this.same_name(sval, ">=")) return this.make_int(l >= r ? 1 : 0);
+                if (this.same_name(sval, "&"))  return this.make_int(l & r);
+                if (this.same_name(sval, "|"))  return this.make_int(l | r);
+                if (this.same_name(sval, "^"))  return this.make_int(l ^ r);
+                if (this.same_name(sval, "<<")) return this.make_int(l << r);
+                if (this.same_name(sval, ">>")) return this.make_int(l >> r);
+            }
+            if (lk == 2 || rk == 2) {
+                double l = (lk == 2) ? this.read_float(lv) : (double) this.read_int(lv);
+                double r = (rk == 2) ? this.read_float(rv) : (double) this.read_int(rv);
+                if (this.same_name(sval, "+")) return this.make_float(l + r);
+                if (this.same_name(sval, "-")) return this.make_float(l - r);
+                if (this.same_name(sval, "*")) return this.make_float(l * r);
+                if (this.same_name(sval, "/")) return this.make_float(l / r);
+                if (this.same_name(sval, "==")) return this.make_int(l == r ? 1 : 0);
+                if (this.same_name(sval, "!=")) return this.make_int(l != r ? 1 : 0);
+                if (this.same_name(sval, "<"))  return this.make_int(l <  r ? 1 : 0);
+                if (this.same_name(sval, "<=")) return this.make_int(l <= r ? 1 : 0);
+                if (this.same_name(sval, ">"))  return this.make_int(l >  r ? 1 : 0);
+                if (this.same_name(sval, ">=")) return this.make_int(l >= r ? 1 : 0);
+            }
+            if (lk == 5 || rk == 5) {
+                if (this.same_name(sval, "==")) {
+                    return this.make_int(this.equal_strings(lv, rv) ? 1 : 0);
+                }
+                if (this.same_name(sval, "!=")) {
+                    return this.make_int(this.equal_strings(lv, rv) ? 0 : 1);
+                }
+            }
+            if (lk == 3 || rk == 3) {
+                bool lnull = (lk == 3) ? (this.pointer_is_null(lv) != 0) : (lk == 1 ? (this.read_int(lv) == 0) : false);
+                bool rnull = (rk == 3) ? (this.pointer_is_null(rv) != 0) : (rk == 1 ? (this.read_int(rv) == 0) : false);
+                if (this.same_name(sval, "==")) return this.make_int(lnull == rnull ? 1 : 0);
+                if (this.same_name(sval, "!=")) return this.make_int(lnull != rnull ? 1 : 0);
+            }
+            this.error_unsupported_binary(line, col, sval);
+            return this.make_void();
+        }
+        if (kind == 10) { // Ternary
+            long cond = this.eval_expr(u, a_idx);
+            bool taken = false;
+            if (this.value_kind(cond) == 1) {
+                taken = (this.read_int(cond) != 0);
+            } else if (this.value_kind(cond) == 2) {
+                taken = (this.read_float(cond) != 0.0);
+            }
+            return this.eval_expr(u, taken ? b_idx : c_idx);
+        }
+        if (kind == 12) { // Index
+            long baseVal = this.eval_expr(u, a_idx);
+            long idxVal = this.eval_expr(u, b_idx);
+            long idx = 0;
+            if (this.value_kind(idxVal) == 1) {
+                idx = this.read_int(idxVal);
+            }
+            if (this.value_kind(baseVal) == 4) {
+                long st_idx = this.read_struct_index(baseVal);
+                if (st_idx >= 0 && st_idx < this.struct_count) {
+                    const char* sname = this.structs[st_idx].name;
+                    long sz = this.structs[st_idx].field_count;
+                    if (this.same_name(sname, "__array")) {
+                        if (idx < 0 || idx >= sz) {
+                            this.error_index_out_of_bounds(line, col, idx, sz);
+                            return this.make_void();
+                        }
+                        long fc = this.lookup_field_order(st_idx, idx);
+                        if (fc >= 0) {
+                            return this.cell_value(fc);
+                        }
+                        return this.make_int(0);
+                    }
+                }
+            }
+            this.error(line, col, "VynInterpret v0.2: pointer index not yet supported");
+            return this.make_void();
+        }
+        if (kind == 13) { // Member (value): base.field / ptr->field
+            long baseVal = this.eval_expr(u, a_idx);
+            if (this.value_kind(baseVal) == 3 && flag != 0) { // isArrow
+                if (this.pointer_is_null(baseVal) != 0) {
+                    this.error(line, col, "arrow on null/non-pointer");
+                    return this.make_void();
+                }
+                long pc = this.pointer_cell(baseVal);
+                if (pc < 0) {
+                    this.error(line, col, "arrow on null/non-pointer");
+                    return this.make_void();
+                }
+                baseVal = this.cell_value(pc);
+            }
+            if (this.value_kind(baseVal) != 4) {
+                this.error(line, col, "member access on non-struct");
+                return this.make_void();
+            }
+            long st_idx = this.read_struct_index(baseVal);
+            long fc = this.lookup_field(st_idx, sval);
+            if (fc < 0) {
+                this.error(line, col, "no field");
+                return this.make_void();
+            }
+            long cv = this.cell_value(fc);
+            if (cv < 0) {
+                return this.make_void();
+            }
+            return cv;
+        }
+        if (kind == 14) { // Assign
+            long c = this.lvalue_cell(u, a_idx);
+            if (c < 0) {
+                this.error(line, col, "cannot assign to expression");
+                return this.make_void();
+            }
+            long cv = this.cell_value(c);
+            long target = c;
+            if (this.value_kind(cv) == 3 && this.pointer_is_null(cv) == 0) {
+                target = this.pointer_cell(cv);
+            }
+            long rhs = this.eval_expr(u, b_idx);
+            if (this.same_name(sval, "=")) {
+                this.cell_write(target, rhs);
+                return this.cell_value(target);
+            }
+            long lv = this.cell_value(target);
+            if (this.value_kind(lv) == 1 && this.value_kind(rhs) == 1) {
+                long l = this.read_int(lv);
+                long r = this.read_int(rhs);
+                long res = l;
+                if (this.compound_plain_is(sval, "+")) res = l + r;
+                else if (this.compound_plain_is(sval, "-")) res = l - r;
+                else if (this.compound_plain_is(sval, "*")) res = l * r;
+                else if (this.compound_plain_is(sval, "/") && r != 0) res = l / r;
+                else if (this.compound_plain_is(sval, "%") && r != 0) res = l % r;
+                else if (this.compound_plain_is(sval, "&")) res = l & r;
+                else if (this.compound_plain_is(sval, "|")) res = l | r;
+                else if (this.compound_plain_is(sval, "^")) res = l ^ r;
+                else if (this.compound_plain_is(sval, "<<")) res = l << r;
+                else if (this.compound_plain_is(sval, ">>")) res = l >> r;
+                else {
+                    this.error(line, col, "unsupported compound op");
+                    return this.make_void();
+                }
+                long nw = this.make_int(res);
+                this.cell_write(target, nw);
+                return nw;
+            }
+            if (this.value_kind(lv) == 2 || this.value_kind(rhs) == 2) {
+                double l = (this.value_kind(lv) == 2) ? this.read_float(lv) : (double) this.read_int(lv);
+                double r = (this.value_kind(rhs) == 2) ? this.read_float(rhs) : (double) this.read_int(rhs);
+                double res = l;
+                if (this.compound_plain_is(sval, "+")) res = l + r;
+                else if (this.compound_plain_is(sval, "-")) res = l - r;
+                else if (this.compound_plain_is(sval, "*")) res = l * r;
+                else if (this.compound_plain_is(sval, "/")) res = l / r;
+                else {
+                    this.error(line, col, "unsupported compound float op");
+                    return this.make_void();
+                }
+                long nw = this.make_float(res);
+                this.cell_write(target, nw);
+                return nw;
+            }
+            this.error(line, col, "unsupported compound assignment");
+            return this.make_void();
+        }
+        if (kind == 19) { // Cast
+            // Oracle gap: mir_builder's post-pass walkExpr does not recurse
+            // into Cast (src/mir/mir_builder.cpp:1288-1313), so a StringLit
+            // or CharLit under a cast keeps its zero-initialised `decoded`
+            // payload: casts of literals see the empty string / integer 0.
+            long operand_kind = -1;
+            unsafe {
+                if (a_idx >= 0 && a_idx < u->ex_n) {
+                    operand_kind = u->exprs[a_idx].kind;
+                }
+            }
+            if (operand_kind == 2) { // StringLit
+                return this.make_string("", 0);
+            }
+            if (operand_kind == 3) { // CharLit
+                return this.make_int(0);
+            }
+            long operand = this.eval_expr(u, a_idx);
+            long op_k = this.value_kind(operand);
+            if (op_k == 1) { // int
+                if (this.is_float_base(type_base)) {
+                    return this.make_float((double) this.read_int(operand));
+                }
+                return this.make_int(this.read_int(operand));
+            }
+            if (op_k == 2) { // float
+                if (this.is_float_base(type_base)) {
+                    return this.make_float(this.read_float(operand));
+                }
+                if (this.is_integer_base(type_base)) {
+                    return this.make_int((long) this.read_float(operand));
+                }
+                return this.make_float(this.read_float(operand));
+            }
+            if (op_k == 3) { // pointer
+                if (type_ptr_depth > 0) {
+                    return operand;
+                }
+                if (this.is_integer_base(type_base)) {
+                    return this.make_int(this.pointer_is_null(operand) != 0 ? 0 : 1);
+                }
+                return operand;
+            }
+            return operand;
+        }
+        if (kind == 17) { // InitList: aggregate struct value (positional elements)
+            // NOTE (P5 gap): MIR carries no per-struct field-name metadata, so
+            // elements are registered as positional fields (order 0..an-1) and
+            // named member access on user structs cannot be resolved here.
+            // Each InitList registers a fresh struct so instances do not share
+            // field cells (mirrors make_array's per-instance struct_index).
+            const char* sname = type_base;
+            long st_idx = this.register_struct(sname);
+            if (st_idx < 0) {
+                return this.make_void();
+            }
+            long sv = this.make_struct_value(st_idx);
+            if (sv < 0) {
+                return this.make_void();
+            }
+            if (!this.ensure_fields()) {
+                return this.make_void();
+            }
+            long i = 0;
+            while (i < an) {
+                long ei = -1;
+                unsafe {
+                    ei = u->args[astart + i];
+                }
+                long fv = -1;
+                if (ei >= 0) {
+                    fv = this.eval_expr(u, ei);
+                } else {
+                    fv = this.make_int(0);
+                }
+                long fc = this.new_cell(fv);
+                if (fc < 0) {
+                    return this.make_void();
+                }
+                long order = i;
+                long fi = this.field_count;
+                unsafe {
+                    this.fields[fi].struct_index = st_idx;
+                    this.fields[fi].order = order;
+                    this.fields[fi].name = (char*) "";
+                    this.fields[fi].cell_index = fc;
+                    this.structs[st_idx].field_count = order + 1;
+                }
+                this.field_count = this.field_count + 1;
+                i = i + 1;
+            }
+            return sv;
+        }
+        if (kind == 11) { // Call (P2: static target resolution and frames)
+            return this.eval_call(u, astart, an, sval, line, col);
+        }
+
+        this.error(line, col, "VynInterpret v0.2: unsupported expression");
+        return this.make_void();
+        }
+    }
+
+    // ---- P2: call resolution, parameter binding, CFG runner ----
+
+    // Null check for borrowed C strings; the cast itself needs unsafe.
+    bool null_str(const char* p) {
+        unsafe {
+            return p == (char*) 0;
+        }
+    }
+
+    // True when `s` starts with the NUL-terminated `head`.
+    bool has_prefix(const char* s, const char* head) {
+        if (this.null_str(s) || this.null_str(head)) {
+            return false;
+        }
+        unsafe {
+            long i = 0;
+            while (head[i] != 0) {
+                if (s[i] != head[i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+        }
+        return true;
+    }
+
+    // The port stores the already-qualified `MFunction.name` ("ns::f"), so the
+    // oracle's `namespacePrefix + name == requested` retry (interpreter.cpp:74)
+    // becomes a "::<callee>" suffix match on the stored name.
+    bool qualified_suffix_matches(const char* full, const char* callee) {
+        if (this.null_str(full) || this.null_str(callee)) {
+            return false;
+        }
+        long flen = this.slen(full);
+        long clen = this.slen(callee);
+        if (clen <= 0 || flen <= clen + 2) {
+            return false;
+        }
+        unsafe {
+            if (full[flen - clen - 1] != 58 || full[flen - clen - 2] != 58) {
+                return false;
+            }
+            long i = 0;
+            while (i < clen) {
+                if (full[flen - clen + i] != callee[i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+        }
+        return true;
+    }
+
+    bool function_has_body(MUnit* u, long fn_index) {
+        bool unit_is_null = false;
+        unsafe {
+            unit_is_null = u == (MUnit*) 0;
+        }
+        if (unit_is_null || fn_index < 0) {
+            return false;
+        }
+        long has_body = 0;
+        long fn_n = 0;
+        unsafe {
+            fn_n = u->fn_n;
+            if (fn_index < fn_n) {
+                has_body = u->fns[fn_index].has_body;
+            }
+        }
+        return has_body != 0;
+    }
+
+    // Oracle matchSig (src/mir/interpreter.cpp:57-65): a callee never takes
+    // more parameters than arguments; every non-extern-C callee needs an exact
+    // count; extern "C" (variadic) callers may pass extra fixed arguments.
+    bool signature_matches(MUnit* u, long fn_index, long argc) {
+        bool unit_is_null = false;
+        unsafe {
+            unit_is_null = u == (MUnit*) 0;
+        }
+        if (unit_is_null || fn_index < 0) {
+            return false;
+        }
+        long np = 0;
+        long is_extern_c = 0;
+        unsafe {
+            np = u->fns[fn_index].pn;
+            is_extern_c = u->fns[fn_index].is_extern_c;
+        }
+        if (np > argc) {
+            return false;
+        }
+        if (is_extern_c == 0 && np != argc) {
+            return false;
+        }
+        return true;
+    }
+
+    // Three passes, exactly like the oracle's call() (interpreter.cpp:66-85):
+    //   1. exact qualified name + has_body + signature match
+    //   2. "::<callee>" suffix + has_body + signature match
+    //   3. first same-name function with a body, ignoring arity (legacy)
+    // Pointer identity is returned because MExpr.Call has no target pointer;
+    // see H53_NOTES.md §13 for the parameter-type overload gap.
+    long resolve_call(MUnit* u, const char* callee, long argc) {
+        bool unit_is_null = false;
+        unsafe {
+            unit_is_null = u == (MUnit*) 0;
+        }
+        if (unit_is_null || this.is_null_name(callee) || argc < 0) {
+            return -1;
+        }
+        long fn_n = 0;
+        unsafe {
+            fn_n = u->fn_n;
+        }
+        long i = 0;
+        while (i < fn_n) {
+            bool match = false;
+            long has_body = 0;
+            unsafe {
+                has_body = u->fns[i].has_body;
+                if (has_body != 0) {
+                    match = this.same_name(u->fns[i].name, callee);
+                }
+            }
+            if (match && this.signature_matches(u, i, argc)) {
+                return i;
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < fn_n) {
+            bool match = false;
+            long has_body = 0;
+            unsafe {
+                has_body = u->fns[i].has_body;
+                if (has_body != 0) {
+                    match = this.qualified_suffix_matches(u->fns[i].name, callee);
+                }
+            }
+            if (match && this.signature_matches(u, i, argc)) {
+                return i;
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < fn_n) {
+            bool match = false;
+            long has_body = 0;
+            unsafe {
+                has_body = u->fns[i].has_body;
+                if (has_body != 0) {
+                    match = this.same_name(u->fns[i].name, callee);
+                }
+            }
+            if (match) {
+                return i;
+            }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    void error_function_not_found(const char* name) {
+        unsafe {
+            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(name));
+            if (msg == (char*) 0) {
+                this.allocation_failed = 1;
+                return;
+            }
+            msg[0] = 0;
+            long len = 0;
+            this.append_to_msg(msg, &len, "VynInterpret v0.2: function '");
+            if (!this.is_null_name(name)) {
+                this.append_to_msg(msg, &len, name);
+            }
+            this.append_to_msg(msg, &len, "' not found");
+            this.error(0, 0, msg);
+            __vyn_free((void*) msg);
+        }
+    }
+
+    // Argument value storage is a short-lived heap run of value indices; the
+    // values themselves stay in the append-only value pool.
+    long* alloc_arg_values(long count) {
+        unsafe {
+            if (count <= 0) {
+                return (long*) 0;
+            }
+            if (count > this.signed_long_max() / 8) {
+                this.allocation_failed = 1;
+                return (long*) 0;
+            }
+            long* out = (long*) __vyn_alloc((unsigned long long) count * 8);
+            if (out == (long*) 0) {
+                this.allocation_failed = 1;
+                return (long*) 0;
+            }
+            return out;
+        }
+    }
+
+    // Evaluate the contiguous `MUnit.args` run left-to-right, exactly once per
+    // argument, even when the callee turns out to be unresolved.
+    void evaluate_arg_run(MUnit* u, long arg_start, long arg_count, long* out) {
+        long j = 0;
+        while (j < arg_count) {
+            long e = -1;
+            unsafe {
+                if (u != (MUnit*) 0 && arg_start >= 0 && (arg_start + j) < u->a_n) {
+                    e = u->args[arg_start + j];
+                }
+            }
+            long v = this.make_void();
+            if (e >= 0) {
+                v = this.eval_expr(u, e);
+            }
+            unsafe {
+                if (out != (long*) 0) {
+                    out[j] = v;
+                }
+            }
+            j = j + 1;
+        }
+    }
+
+    // Oracle isBuiltin (interpreter.cpp:1053-1074).
+    bool is_builtin_name(const char* name) {
+        if (this.null_str(name)) {
+            return false;
+        }
+        if (this.same_name(name, "move") ||
+            this.same_name(name, "printf") || this.same_name(name, "puts") ||
+            this.same_name(name, "putchar") || this.same_name(name, "exit") ||
+            this.same_name(name, "abort") ||
+            this.same_name(name, "__vyn_alloc") || this.same_name(name, "__vyn_free") ||
+            this.same_name(name, "malloc") || this.same_name(name, "free")) {
+            return true;
+        }
+        if (!this.has_prefix(name, "vyn::") && !this.has_prefix(name, "io::")) {
+            return false;
+        }
+        return this.same_name(name, "io::print") || this.same_name(name, "io::println") ||
+               this.same_name(name, "io::eprint") || this.same_name(name, "io::eprintln") ||
+               this.same_name(name, "vyn::print") || this.same_name(name, "vyn::println") ||
+               this.same_name(name, "vyn::print_int") || this.same_name(name, "vyn::print_float") ||
+               this.same_name(name, "vyn::print_str") || this.same_name(name, "vyn::print_char") ||
+               this.same_name(name, "vyn::println_int") || this.same_name(name, "vyn::println_float") ||
+               this.same_name(name, "vyn::println_str") || this.same_name(name, "vyn::println_char");
+    }
+
+    // MExpr kind 11. Oracle evalCall order (interpreter.cpp:905-1046):
+    // arguments left-to-right, io::*, vyn::print/println, move, the other
+    // builtins, virtual dispatch (P5), the static target, then name lookup.
+    long eval_call(MUnit* u, long astart, long an, const char* callee, long line, long col) {
+        long count = an;
+        if (count < 0) {
+            count = 0;
+        }
+        LongPtr vals;
+        unsafe {
+            vals.p = this.alloc_arg_values(count);
+        }
+        bool vals_missing = false;
+        unsafe {
+            vals_missing = vals.p == (long*) 0;
+        }
+        if (count > 0 && vals_missing) {
+            return this.make_void();
+        }
+        unsafe {
+            this.evaluate_arg_run(u, astart, count, vals.p);
+        }
+        long out = -1;
+        if (this.termination_kind_ != 0) {
+            out = this.make_void();
+        } else if (this.is_null_name(callee)) {
+            this.error(line, col, "VynInterpret v0.2: unsupported expression");
+            out = this.make_void();
+        } else if (this.same_name(callee, "io::print") ||
+                   this.same_name(callee, "io::println") ||
+                   this.same_name(callee, "io::eprint") ||
+                   this.same_name(callee, "io::eprintln")) {
+            unsafe {
+                out = this.builtin_io(u, astart, count, vals.p, callee);
+            }
+        } else if (this.same_name(callee, "vyn::print") ||
+                   this.same_name(callee, "vyn::println")) {
+            unsafe {
+                out = this.builtin_vyn_print(count, vals.p, callee);
+            }
+        } else if (this.same_name(callee, "move")) {
+            out = this.make_void();
+            if (count > 0) {
+                unsafe {
+                    out = vals.p[0];
+                }
+            }
+        } else if (this.is_builtin_name(callee)) {
+            unsafe {
+                out = this.eval_builtin(u, astart, count, vals.p, callee, line, col);
+            }
+        } else {
+            long target = this.resolve_call(u, callee, count);
+            if (target < 0) {
+                this.error_function_not_found(callee);
+                out = this.make_void();
+            } else {
+                unsafe {
+                    out = this.run_function(u, target, vals.p, count);
+                }
+            }
+        }
+        unsafe {
+            if (vals.p != (long*) 0) {
+                __vyn_free((void*) vals.p);
+            }
+        }
+        return out;
+    }
+    // True when `block_index` is a block of `fn_index` in this unit. The
+    // oracle stores raw Block* edges, so it cannot name another function's
+    // block at all; the port must reject that case explicitly because its
+    // edges are unit-level indices (MFunction.block_start/block_n).
+    bool block_in_function(MUnit* u, long fn_index, long block_index) {
+        bool ok = false;
+        unsafe {
+            if (u != (MUnit*) 0 && fn_index >= 0 && fn_index < u->fn_n &&
+                block_index >= 0 && u->fns[fn_index].block_n > 0 &&
+                u->fns[fn_index].block_start >= 0 &&
+                block_index >= u->fns[fn_index].block_start &&
+                block_index - u->fns[fn_index].block_start < u->fns[fn_index].block_n &&
+                block_index < u->bl_n) {
+                ok = true;
+            }
+        }
+        return ok;
+    }
+
+    // Execute one instruction. Returns 0 (continue with `next`), 1 (returned)
+    // or 3 (unsupported instruction; the function is abandoned). A block
+    // change is recorded in IFrame.block_index and detected by the runner,
+    // matching the oracle's curBlock comparison (interpreter.cpp:168).
+    long exec_inst(MUnit* u, long frame, long inst_idx) {
+        bool unit_is_null = false;
+        unsafe {
+            unit_is_null = u == (MUnit*) 0;
+        }
+        if (this.is_released() || unit_is_null || frame < 0 ||
+            frame >= this.frame_count || inst_idx < 0) {
+            return 3;
+        }
+        if (this.termination_kind_ != 0) {
+            return 4; // terminated: unwind this frame
+        }
+        long kind = 0;
+        long a = -1;
+        long b = -1;
+        long c = -1;
+        long line = 0;
+        long col = 0;
+        long ptr_depth = 0;
+        long array_size = 0;
+        long is_ref = 0;
+        StrBuf var;
+        unsafe {
+            var.p = (char*) 0;
+        }
+        long in_n = 0;
+        long arm_start = -1;
+        long arm_an = 0;
+        unsafe {
+            in_n = u->in_n;
+            if (inst_idx < in_n) {
+                kind = u->insts[inst_idx].kind;
+                a = u->insts[inst_idx].a;
+                b = u->insts[inst_idx].b;
+                c = u->insts[inst_idx].c;
+                arm_start = u->insts[inst_idx].astart;
+                arm_an = u->insts[inst_idx].an;
+                line = u->insts[inst_idx].line;
+                col = u->insts[inst_idx].col;
+                var.p = (char*) u->insts[inst_idx].var;
+                ptr_depth = u->insts[inst_idx].type.ptr_depth;
+                array_size = u->insts[inst_idx].type.array_size;
+                is_ref = u->insts[inst_idx].type.is_ref ? 1 : 0;
+            }
+        }
+        if (inst_idx >= in_n) {
+            return 3;
+        }
+        if (kind == 0) { // Alloca
+            if (array_size > 0) {
+                long arr_cell = this.make_array(array_size);
+                if (arr_cell < 0) {
+                    return 3;
+                }
+                unsafe {
+                    if (!this.is_null_name(var.p)) {
+                        this.bind_local(frame, var.p, arr_cell);
+                    }
+                }
+                return 0;
+            }
+            if (is_ref != 0) {
+                // A reference alloca aliases the referenced cell; evaluating
+                // the initializer would copy the value and break the alias.
+                // With no initializer the oracle binds a null cell silently
+                // (src/mir/interpreter.cpp:195-209).
+                if (a < 0) {
+                    unsafe {
+                        if (!this.is_null_name(var.p)) {
+                            this.bind_local(frame, var.p, this.new_cell(this.make_null_pointer()));
+                        }
+                    }
+                    return 0;
+                }
+                long target = this.lvalue_cell(u, a);
+                if (target >= 0) {
+                    unsafe {
+                        if (!this.is_null_name(var.p)) {
+                            this.bind_local(frame, var.p, target);
+                        }
+                    }
+                    return 0;
+                }
+                this.error(line, col, "cannot bind reference to non-lvalue");
+                unsafe {
+                    if (!this.is_null_name(var.p)) {
+                        this.bind_local(frame, var.p, this.new_cell(this.make_null_pointer()));
+                    }
+                }
+                return 0;
+            }
+            long init = -1;
+            if (a >= 0) {
+                init = this.eval_expr(u, a);
+                if (this.termination_kind_ != 0) {
+                    return 4;
+                }
+            } else if (ptr_depth > 0) {
+                init = this.make_null_pointer();
+            } else {
+                // Aggregate default construction is a P5 gap: the model has no
+                // MUnit aggregate table, so scalars and arrays start at 0.
+                init = this.make_int(0);
+            }
+            unsafe {
+                if (this.is_null_name(var.p)) {
+                    return 0;
+                }
+                if (ptr_depth > 0 && init >= 0 && this.value_kind(init) == 3 &&
+                    this.pointer_is_null(init) == 0) {
+                    this.bind_local(frame, var.p, this.pointer_cell(init));
+                } else {
+                    this.bind_local(frame, var.p, this.new_cell(init));
+                }
+            }
+            return 0;
+        }
+        if (kind == 1) { // Store
+            long target = this.lvalue_cell(u, a);
+            if (target < 0) {
+                this.error(line, col, "cannot assign to expression");
+                return 0;
+            }
+            long target_value = this.cell_value(target);
+            if (target_value >= 0 && this.value_kind(target_value) == 3 &&
+                this.pointer_is_null(target_value) == 0) {
+                long pointee = this.pointer_cell(target_value);
+                if (pointee >= 0) {
+                    target = pointee;
+                }
+            }
+            long rhs = this.eval_expr(u, b);
+            if (this.termination_kind_ != 0) {
+                return 4;
+            }
+            this.cell_write(target, rhs);
+            return 0;
+        }
+        if (kind == 2) { // Eval
+            if (a >= 0) {
+                this.eval_expr(u, a);
+            }
+            if (this.termination_kind_ != 0) {
+                return 4;
+            }
+            return 0;
+        }
+        if (kind == 3) { // Ret
+            long value = -1;
+            if (a >= 0) {
+                long fn_index = -1;
+                long ret_is_ref = 0;
+                unsafe {
+                    fn_index = this.frames[frame].function_index;
+                    if (fn_index >= 0 && fn_index < u->fn_n) {
+                        ret_is_ref = u->fns[fn_index].ret.is_ref ? 1 : 0;
+                    }
+                }
+                if (ret_is_ref != 0) {
+                    // A5: return a Ptr to the referenced cell so the caller can
+                    // alias it instead of receiving a copied value.
+                    long target = this.lvalue_cell(u, a);
+                    if (target >= 0) {
+                        value = this.make_cell_pointer(target);
+                    } else {
+                        value = this.eval_expr(u, a);
+                    }
+                } else {
+                    value = this.eval_expr(u, a);
+                }
+            }
+            if (this.termination_kind_ != 0) {
+                this.set_frame_return(frame, 0, -1);
+                return 4;
+            }
+            this.set_frame_return(frame, 1, value);
+            return 1;
+        }
+        if (kind == 4) { // CondBranch
+            long cond = this.eval_expr(u, a);
+            if (this.termination_kind_ != 0) {
+                return 4;
+            }
+            bool taken = false;
+            long cond_kind = this.value_kind(cond);
+            if (cond_kind == 1) {
+                taken = this.read_int(cond) != 0;
+            } else if (cond_kind == 2) {
+                taken = this.read_float(cond) != 0.0;
+            }
+            long dest = b;
+            if (!taken) {
+                dest = c;
+            }
+            this.set_frame_edge(frame, dest);
+            return 0;
+        }
+        if (kind == 5) { // Jump
+            this.set_frame_edge(frame, b);
+            return 0;
+        }
+        if (kind == 6) { // Switch
+            // Oracle parity (interpreter.cpp:286-300): a non-integer or
+            // absent condition evaluates to 0, the default target comes from
+            // the instruction's `b`, the first arm whose value equals the
+            // condition wins, and a missing/unknown target is a null block.
+            long cond_int = 0;
+            if (a >= 0) {
+                cond_int = this.read_int(this.eval_expr(u, a));
+                if (this.termination_kind_ != 0) {
+                    return 4;
+                }
+            }
+            long dest = b;
+            long arm_n = 0;
+            unsafe {
+                arm_n = u->arm_n;
+            }
+            long i = arm_start;
+            long k = 0;
+            while (k < arm_an && i >= 0 && i < arm_n) {
+                long arm_value = 0;
+                long arm_block = -1;
+                unsafe {
+                    arm_value = u->arm_val[i];
+                    arm_block = u->arm_blk[i];
+                }
+                if (arm_value == cond_int) {
+                    dest = arm_block;
+                    break;
+                }
+                i = i + 1;
+                k = k + 1;
+            }
+            this.set_frame_edge(frame, dest);
+            return 0;
+        }
+        this.error(line, col, "VynInterpret v0.2: unsupported instruction");
+        return 3;
+    }
+
+    // execFunction + execBlock equivalent (src/mir/interpreter.cpp:124-175).
+    // Pushes a frame, binds parameters from the already evaluated argument
+    // values, walks blocks until a terminator/implicit end, then pops.
+    long run_function(MUnit* u, long fn_index, long* arg_values, long arg_count) {
+        bool unit_is_null = false;
+        unsafe {
+            unit_is_null = u == (MUnit*) 0;
+        }
+        if (this.is_released() || unit_is_null || fn_index < 0) {
+            return this.make_void();
+        }
+        long fn_n = 0;
+        long pstart = 0;
+        long pn = 0;
+        long block_start = -1;
+        long block_n = 0;
+        long pa_n = 0;
+        unsafe {
+            fn_n = u->fn_n;
+            if (fn_index >= fn_n) {
+                return this.make_void();
+            }
+            pstart = u->fns[fn_index].pstart;
+            pn = u->fns[fn_index].pn;
+            block_start = u->fns[fn_index].block_start;
+            block_n = u->fns[fn_index].block_n;
+            pa_n = u->pa_n;
+        }
+        long frame = this.push_frame(fn_index, -1, -1);
+        if (frame < 0) {
+            return this.make_void();
+        }
+        this.set_frame_position(frame, block_start, -1);
+        long limit = pn;
+        if (arg_count < limit) {
+            limit = arg_count;
+        }
+        long k = 0;
+        while (k < limit) {
+            long pidx = pstart + k;
+            StrBuf pname;
+            unsafe {
+                pname.p = (char*) 0;
+            }
+            long param_is_ref = 0;
+            long param_ptr_depth = 0;
+            unsafe {
+                if (pidx >= 0 && pidx < pa_n) {
+                    pname.p = (char*) u->params[pidx].name;
+                    param_is_ref = u->params[pidx].type.is_ref ? 1 : 0;
+                    param_ptr_depth = u->params[pidx].type.ptr_depth;
+                }
+            }
+            bool bind = false;
+            unsafe {
+                if (!this.is_null_name(pname.p)) {
+                    bind = pname.p[0] != 0;
+                }
+            }
+            if (bind) {
+                long arg_value = -1;
+                unsafe {
+                    if (arg_values != (long*) 0) {
+                        arg_value = arg_values[k];
+                    }
+                }
+                long cell = -1;
+                bool shares_arg_cell = false;
+                if (param_is_ref != 0 || param_ptr_depth > 0) {
+                    if (arg_value >= 0 && this.value_kind(arg_value) == 3 &&
+                        this.pointer_is_null(arg_value) == 0) {
+                        cell = this.pointer_cell(arg_value);
+                        shares_arg_cell = cell >= 0;
+                    }
+                }
+                if (!shares_arg_cell) {
+                    cell = this.new_cell(arg_value);
+                }
+                if (cell >= 0) {
+                    unsafe {
+                        this.bind_local(frame, pname.p, cell);
+                    }
+                }
+            }
+            k = k + 1;
+        }
+        long returned = 0;
+        long cur_block = -1;
+        if (block_start >= 0 && block_n > 0) {
+            cur_block = block_start;
+        } else {
+            returned = 1;
+        }
+        long in_n = 0;
+        unsafe {
+            in_n = u->in_n;
+        }
+        while (returned == 0) {
+            if (this.termination_kind_ != 0) {
+                returned = 1;
+                break;
+            }
+            // Oracle: an edge to a null/unknown block ends the function
+            // (execFunction's `while (!returned && curBlock)`). A block of
+            // another function has no oracle analogue because its edges are
+            // raw Block*; the port treats it as the same invalid edge rather
+            // than reading a neighbour's instructions.
+            if (!this.block_in_function(u, fn_index, cur_block)) {
+                returned = 1;
+                break;
+            }
+            long first = -1;
+            long last = -1;
+            unsafe {
+                first = u->blocks[cur_block].first;
+                last = u->blocks[cur_block].last;
+            }
+            // The builder emits a block's instructions as the contiguous
+            // chain first..last with strictly increasing `next` indices. The
+            // oracle has no first/last fields, so any disagreement is corrupt
+            // metadata with no oracle-defined behaviour: stop the block and
+            // take the ordinary implicit return instead of executing the
+            // instructions of a neighbouring block.
+            bool chain_ok = first >= 0 && last >= first && last < in_n;
+            long inst = first;
+            long changed = 0;
+            while (chain_ok && inst >= 0 && inst <= last) {
+                long code = this.exec_inst(u, frame, inst);
+                if (code == 1 || code == 3 || code == 4) {
+                    returned = 1;
+                    changed = 1;
+                    break;
+                }
+                if (this.termination_kind_ != 0) {
+                    returned = 1;
+                    changed = 1;
+                    break;
+                }
+                long next_block = -1;
+                long marker = -1;
+                unsafe {
+                    next_block = this.frames[frame].block_index;
+                    marker = this.frames[frame].inst_index;
+                }
+                if (next_block != cur_block) {
+                    cur_block = next_block;
+                    changed = 1;
+                    break;
+                }
+                if (marker >= 0) {
+                    // Self-edge (see set_frame_edge): the edge landed on the
+                    // block that is already executing, so the block restarts
+                    // at its first instruction.  The oracle reset curInst to 0
+                    // but its loop pre-incremented it, which resumed at the
+                    // second instruction instead (ORACLE_BUGS.md I1, H10.16).
+                    this.set_frame_position(frame, cur_block, -1);
+                    inst = first;
+                    continue;
+                }
+                if (inst == last) {
+                    break;
+                }
+                long next_inst = -1;
+                unsafe {
+                    next_inst = u->insts[inst].next;
+                }
+                if (next_inst <= inst) {
+                    break;
+                }
+                inst = next_inst;
+            }
+            if (returned != 0) {
+                break;
+            }
+            if (changed == 0) {
+                // Fell off a non-terminated block: implicit return.
+                returned = 1;
+            }
+        }
+        long ret_state = 0;
+        long ret_value = -1;
+        bool terminated = false;
+        if (this.termination_kind_ != 0) {
+            terminated = true;
+        }
+        unsafe {
+            if (frame >= 0 && frame < this.frame_count) {
+                ret_state = this.frames[frame].return_state;
+                ret_value = this.frames[frame].return_value;
+            }
+        }
+        this.pop_frame();
+        if (terminated) {
+            return this.make_void();
+        }
+        if (ret_state == 0 || ret_value < 0) {
+            return this.make_void();
+        }
+        return ret_value;
+    }
+
+    // Public P2 entry point: evaluate the `MUnit.args` run starting at
+    // `arg_start` (or pass -1 for none), resolve `name`, and run it.
+    IResult call_by_name(MUnit* u, const char* name, long arg_start, long arg_count) {
+        IResult res;
+        res.state = 0;
+        res.value_index = -1;
+        res.status = 0;
+        bool unit_is_null = false;
+        unsafe {
+            unit_is_null = u == (MUnit*) 0;
+        }
+        if (this.setup_done == 0 || this.is_released() || unit_is_null ||
+            this.is_null_name(name) || arg_count < 0) {
+            this.result = res;
+            return res;
+        }
+        this.failed_ = 0;
+        this.termination_kind_ = 0;
+        this.termination_status_ = 0;
+        long count = arg_count;
+        LongPtr vals;
+        unsafe {
+            vals.p = this.alloc_arg_values(count);
+        }
+        bool vals_missing = false;
+        unsafe {
+            vals_missing = vals.p == (long*) 0;
+        }
+        if (count > 0 && vals_missing) {
+            res.state = 2;
+            this.result = res;
+            return res;
+        }
+        unsafe {
+            this.evaluate_arg_run(u, arg_start, count, vals.p);
+        }
+        long value = -1;
+        long target = this.resolve_call(u, name, count);
+        if (target < 0) {
+            this.error_function_not_found(name);
+        } else {
+            unsafe {
+                value = this.run_function(u, target, vals.p, count);
+            }
+        }
+        unsafe {
+            if (vals.p != (long*) 0) {
+                __vyn_free((void*) vals.p);
+            }
+        }
+        res.value_index = value;
+        res.state = 1;
+        if (this.termination_kind_ != 0) {
+            // echo 3: interpreted termination. The value is discarded; P6
+            // maps status to the host process (see H53_NOTES.md §15).
+            res.state = 3;
+            res.value_index = -1;
+            res.status = this.termination_status_;
+            while (this.current_frame >= 0) {
+                if (this.pop_frame() < 0) {
+                    break;
+                }
+            }
+        } else if (this.failed_ != 0) {
+            res.state = 2;
+        }
+        this.result = res;
+        return res;
+    }
+
+    IResult call_main(MUnit* u) {
+        return this.call_by_name(u, "main", -1, 0);
+    }
+
+    IResult run_unit(MUnit* u) {
+        return this.call_main(u);
+    }
+
+    bool has_failed() {
+        return this.failed_ != 0;
+    }
+
+    // ---- P4 public stream and termination accessors ----
+
+    long stdout_length() {
+        if (this.setup_done == 0 || this.is_released()) {
+            return 0;
+        }
+        unsafe {
+            if (this.control == (InterpreterControl*) 0) {
+                return 0;
+            }
+            return this.control->out_len;
+        }
+        return 0;
+    }
+
+    long stderr_length() {
+        if (this.setup_done == 0 || this.is_released()) {
+            return 0;
+        }
+        unsafe {
+            if (this.control == (InterpreterControl*) 0) {
+                return 0;
+            }
+            return this.control->err_len;
+        }
+        return 0;
+    }
+
+    const char* stdout_bytes() {
+        if (this.setup_done == 0 || this.is_released()) {
+            return "";
+        }
+        unsafe {
+            if (this.control == (InterpreterControl*) 0 ||
+                this.control->out_buf == (char*) 0 ||
+                this.control->out_len <= 0) {
+                return "";
+            }
+            return this.control->out_buf;
+        }
+        return "";
+    }
+
+    const char* stderr_bytes() {
+        if (this.setup_done == 0 || this.is_released()) {
+            return "";
+        }
+        unsafe {
+            if (this.control == (InterpreterControl*) 0 ||
+                this.control->err_buf == (char*) 0 ||
+                this.control->err_len <= 0) {
+                return "";
+            }
+            return this.control->err_buf;
+        }
+        return "";
+    }
+
+    long termination_kind() {
+        return this.termination_kind_;
+    }
+
+    long termination_status() {
+        return this.termination_status_;
+    }
+
+    long active_frame_count() {
+        if (this.setup_done == 0 || this.is_released()) {
+            return 0;
+        }
+        long n = 0;
+        long i = 0;
+        while (i < this.frame_count) {
+            unsafe {
+                if (this.frames[i].active != 0) {
+                    n = n + 1;
+                }
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    void release() {
+        if (this.setup_done == 0 || this.is_released()) {
+            this.released = 1;
+            return;
+        }
+        unsafe {
+            if (this.control != (InterpreterControl*) 0) {
+                this.control->released = 1;
+                // P4: the shared control block owns both stream buffers. The
+                // first release frees them once and empties every alias; a
+                // later release of another shallow copy returns above.
+                if (this.control->out_buf != (char*) 0) {
+                    __vyn_free((void*) this.control->out_buf);
+                    this.control->out_buf = (char*) 0;
+                }
+                this.control->out_len = 0;
+                this.control->out_cap = 0;
+                if (this.control->err_buf != (char*) 0) {
+                    __vyn_free((void*) this.control->err_buf);
+                    this.control->err_buf = (char*) 0;
+                }
+                this.control->err_len = 0;
+                this.control->err_cap = 0;
+            }
+            long i = 0;
+            while (i < this.string_buffer_count) {
+                __vyn_free((void*) this.string_buffers[i]);
+                i = i + 1;
+            }
+            if (this.string_buffers != (long*) 0) {
+                __vyn_free((void*) this.string_buffers);
+            }
+            if (this.locals != (ILocal*) 0) {
+                __vyn_free(this.locals);
+            }
+            if (this.frames != (IFrame*) 0) {
+                __vyn_free(this.frames);
+            }
+            if (this.fields != (IField*) 0) {
+                __vyn_free(this.fields);
+            }
+            if (this.structs != (IStruct*) 0) {
+                __vyn_free(this.structs);
+            }
+            if (this.cells != (ICell*) 0) {
+                __vyn_free(this.cells);
+            }
+            if (this.values != (IValue*) 0) {
+                __vyn_free(this.values);
+            }
+            if (this.dline_ != (long*) 0) {
+                __vyn_free(this.dline_);
+            }
+            if (this.dcol_ != (long*) 0) {
+                __vyn_free(this.dcol_);
+            }
+            if (this.dmsg_ != (long*) 0) {
+                __vyn_free((void*) this.dmsg_);
+            }
+        }
+        unsafe {
+            this.values = (IValue*) 0;
+            this.cells = (ICell*) 0;
+            this.structs = (IStruct*) 0;
+            this.fields = (IField*) 0;
+            this.frames = (IFrame*) 0;
+            this.locals = (ILocal*) 0;
+            this.string_buffers = (long*) 0;
+            this.dline_ = (long*) 0;
+            this.dcol_ = (long*) 0;
+            this.dmsg_ = (long*) 0;
+        }
+        this.value_count = 0;
+        this.cell_count = 0;
+        this.struct_count = 0;
+        this.field_count = 0;
+        this.frame_count = 0;
+        this.local_count = 0;
+        this.string_buffer_count = 0;
+        this.diag_count_ = 0;
+        this.failed_ = 0;
+        this.value_capacity = 0;
+        this.cell_capacity = 0;
+        this.struct_capacity = 0;
+        this.field_capacity = 0;
+        this.frame_capacity = 0;
+        this.local_capacity = 0;
+        this.string_buffer_capacity = 0;
+        this.diag_capacity_ = 0;
+        this.current_frame = -1;
+        this.result.state = 0;
+        this.result.value_index = -1;
+        this.result.status = 0;
+        this.released = 1;
+        // Keep setup_done set so this released model cannot be reinitialised
+        // with recycled cell/frame identities.
+    }
+};
+
+// --- H9.2: the `--run` runner ----------------------------------------------
+//
+// Moved from interpdrive.vyn so the real driver (app/main.vyn) and the
+// differential driver share one entry point.  `exec` is the tail of
+// src/app/main.cpp:1325-1338: run `main`, print the program's buffered
+// stdout/stderr, print the runtime diagnostics, and return the exit code.
+export struct InterpRunner {
+    // 0 while `exec` ran; 1 when the interpreter model could not be
+    // initialised (the caller reports it; the oracle has no such path).
+    long setup_failed;
+
+    // Copy a length-delimited buffer to host stdout (is_err == 0) or stderr.
+    // The interpreter's buffers are not NUL-terminated.
+    void print_stream(long len, const char* bytes, long is_err) {
+        if (len <= 0) {
+            return;
+        }
+        unsafe {
+            char* buf = (char*) __vyn_alloc((unsigned long long) len + 1);
+            if (buf == (char*) 0) {
+                return;
+            }
+            long i = 0;
+            while (i < len) {
+                buf[i] = bytes[i];
+                i = i + 1;
+            }
+            buf[len] = 0;
+            if (is_err != 0) {
+                io::eprint("{}", buf);
+            } else {
+                io::print("{}", buf);
+            }
+            __vyn_free((void*) buf);
+        }
+    }
+
+    long exec(MUnit mu, char* fname) {
+        long result = 1;
+        this.setup_failed = 0;
+        unsafe {
+            InterpreterModel im;
+            if (im.setup() == 0) {
+                this.setup_failed = 1;
+                return 1;
+            }
+            // MUnit cannot be addressed (`&mu` is rejected by Vyn), so copy
+            // the fields the interpreter reads to the heap and pass the value
+            // pointer (the same trick interpdrive used).
+            void* raw = __vyn_alloc(256);
+            MUnit* muptr = (MUnit*) raw;
+            muptr->fns = mu.fns;
+            muptr->fn_n = mu.fn_n;
+            muptr->fn_cap = mu.fn_cap;
+            muptr->exprs = mu.exprs;
+            muptr->ex_n = mu.ex_n;
+            muptr->ex_cap = mu.ex_cap;
+            muptr->insts = mu.insts;
+            muptr->in_n = mu.in_n;
+            muptr->in_cap = mu.in_cap;
+            muptr->blocks = mu.blocks;
+            muptr->bl_n = mu.bl_n;
+            muptr->bl_cap = mu.bl_cap;
+            muptr->params = mu.params;
+            muptr->pa_n = mu.pa_n;
+            muptr->pa_cap = mu.pa_cap;
+            muptr->lts = mu.lts;
+            muptr->lt_n = mu.lt_n;
+            muptr->lt_cap = mu.lt_cap;
+            muptr->args = mu.args;
+            muptr->a_n = mu.a_n;
+            muptr->a_cap = mu.a_cap;
+            muptr->arm_val = mu.arm_val;
+            muptr->arm_blk = mu.arm_blk;
+            muptr->arm_n = mu.arm_n;
+            muptr->arm_cap = mu.arm_cap;
+
+            IResult r = im.call_by_name(muptr, "main", -1, 0);
+
+            this.print_stream(im.stdout_length(), im.stdout_bytes(), 0);
+            this.print_stream(im.stderr_length(), im.stderr_bytes(), 1);
+
+            // Runtime diagnostics: the oracle prints every interpreter
+            // diagnostic after execution, then returns 1 when it failed.
+            long dc = im.diag_count();
+            long di = 0;
+            while (di < dc) {
+                io::eprint(fname);
+                io::eprint(":");
+                io::eprint("{}", im.diag_line(di));
+                io::eprint(":");
+                io::eprint("{}", im.diag_col(di));
+                io::eprintln(": error: {}", im.diag_msg(di));
+                di = di + 1;
+            }
+
+            if (r.state == 3) {
+                result = r.status;
+            } else if (r.state == 2) {
+                result = 1;
+            } else if (r.state == 1) {
+                // src/app/main.cpp:1335-1337: forward an integer main result,
+                // otherwise 0.
+                if (r.value_index >= 0 && im.value_kind(r.value_index) == 1) {
+                    result = im.read_int(r.value_index);
+                } else {
+                    result = 0;
+                }
+            } else {
+                result = 0;
+            }
+
+            im.release();
+            __vyn_free(raw);
+        }
+        return result;
+    }
+};

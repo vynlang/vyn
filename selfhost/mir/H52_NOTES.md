@@ -1,6 +1,6 @@
 # H5.2 - MIR-stage borrow / move / lifetime checks: recon notes
 
-Recorded 2026-10-22.  The C++ oracle is `build/Release/ivy.exe`, 27,031,552
+Recorded 2026-10-22.  The C++ oracle is `build/Release/vyn.exe`, 27,031,552
 bytes, mtime **2026-10-21 16:41:44**; it was **not** rebuilt.  The tree was
 clean at `6ef0f05` when this recon started.  Everything measured below was
 produced in the scratch directory
@@ -35,7 +35,7 @@ still built (`:1078-1401`).  The driver prints them and skips the dump
 
 | oracle field | declared / semantics | the port today |
 |---|---|---|
-| `params_` (`map<string, Lifetime>`) | lifetime of every named parameter, filled in `buildFunction` (`:1058-1066`), used by `lookup` (`:175-183`) | `pm_name_` / `pm_lt_` / `pm_ltn_` (`mir_builder.ivy:74-79`), filled by `build_function` (`:2406-2442`), read by `lookup_param` (`:845-863`) |
+| `params_` (`map<string, Lifetime>`) | lifetime of every named parameter, filled in `buildFunction` (`:1058-1066`), used by `lookup` (`:175-183`) | `pm_name_` / `pm_lt_` / `pm_ltn_` (`mir_builder.vyn:74-79`), filled by `build_function` (`:2406-2442`), read by `lookup_param` (`:845-863`) |
 | `scopes_` (`vector<map<string, Lifetime>>`) | one entry per compound / for / function scope, `declare` inserts without overwriting (`:185-187`) | `sc_name_` / `sc_lt_` / `sc_ltn_` + the `sc_start_` stack (`:62-72`), `declare` (`:754-807`) with the same "existing entry is not replaced" rule |
 | `borrowScopes_` (`vector<BorrowScope>`) | `BorrowScope` = `states : map<string, BorrowState>` (`sharedCount`, `hasMutable`) + `activeRefs : vector<ActiveRef>` (`refVar`, `sourceVar`, `isMutable`) | **absent** |
 | `moveStates_` (`vector<map<string, MoveState>>`) | `MoveState` = `Initialized` / `MovedOut`, one map per scope | **absent** |
@@ -58,7 +58,7 @@ Two properties of `borrowScopes_` must be reproduced exactly:
 The oracle pushes and pops the three lifetime/borrow/move stacks at exactly
 three places: the compound statement (`:708-720`), the `for` (`:826-870`) and
 the function body (`:1068-1075`).  The port's `push_scope` / `pop_scope`
-(`mir_builder.ivy:721-750`) are called at exactly the same three places:
+(`mir_builder.vyn:721-750`) are called at exactly the same three places:
 `st_compound` (`:1608`, `:1619`), `st_for` (`:1885`, `:1925`) and
 `build_function` (`:2444`, `:2457`).  `while`, `do-while`, `if` and `switch`
 introduce no scope in either implementation.  Consequently the borrow and
@@ -71,8 +71,8 @@ gone but it only uses `borrowScopes_`, so it is independent.
 ### 1.4 The lifetime values
 
 `mir::Lifetime::Kind` is `None, Named, Static, Local, Unknown`; the port's
-codes are the same order (`selfhost/mir/mir.ivy:22-30`), and
-`merge_lt` (`mir_builder.ivy:866-884`) already reproduces `mergeLifetime`.
+codes are the same order (`selfhost/mir/mir.vyn:22-30`), and
+`merge_lt` (`mir_builder.vyn:866-884`) already reproduces `mergeLifetime`.
 `Expr::lifetime` is already computed for every expression by the port
 (`ex_ident :1202-1204`, `ex_unary :1216-1245`, `ex_binary :1270-1285`,
 `ex_ternary :1313-1318`, `ex_call :1360-1382`, `ex_index :1406-1418`,
@@ -82,16 +82,16 @@ not extend it.
 ### 1.5 Where the diagnostics go
 
 The port already has the whole channel: `diag(line, col, msg)`
-(`mir_builder.ivy:494-533`) copies the message into the string pool, grows
+(`mir_builder.vyn:494-533`) copies the message into the string pool, grows
 `dline_` / `dcol_` / `dmsg_`, and sets `failed_`.  The scratch buffer helpers
 `db_put` (`:420`) / `db_ch` (`:435`) build the `nextcase` message today
 (`:1981-1988`), and `keep_string` (`:464-490`) is the only allocator for
 message text.  The accessors `diag_count` / `diag_line` / `diag_col` /
-`diag_msg` (`:690-713`) are what `mirdrive.ivy` reads.
+`diag_msg` (`:690-713`) are what `mirdrive.vyn` reads.
 
 ### 1.6 The style rule that constrains the implementation
 
-`mir_builder.ivy:24-31`: a method must **not** keep an `MExpr`, an `MInst` or
+`mir_builder.vyn:24-31`: a method must **not** keep an `MExpr`, an `MInst` or
 an `HStmt` in a local across a call - the C++ code generator of the port
 stores such a record in a stack slot that a call clobbers.  Every new helper
 must therefore pass indices and read fields through the pool pointers
@@ -269,7 +269,7 @@ entries `[scope_start, n)` followed by restoring `n` to `scope_start`.
 
 ### 2.6 `nextcase` (`:893-919`)
 
-Already implemented in the port (`st_nextcase`, `mir_builder.ivy:1944-1989`);
+Already implemented in the port (`st_nextcase`, `mir_builder.vyn:1944-1989`);
 the only defect is the location: `:1988` passes `0, 0` where the oracle
 passes `s.loc` (`:915-916`).  G7 fixes it (section 5).  Nothing else in the
 `nextcase` path has to change.
@@ -308,8 +308,8 @@ stderr for `29_borrow_mut_mut`: the bytes of the message tail are
 
 i.e. `'x'`, space, `e2 80 94`, space, `only`.  A probe source containing the
 same literal, compiled by the oracle and run, emits the same three bytes, so
-the em dash can be written literally in the `.ivy` source (as
-`hir_builder.ivy` already does in its own messages) - the harness compiles
+the em dash can be written literally in the `.vyn` source (as
+`hir_builder.vyn` already does in its own messages) - the harness compiles
 the port with the same oracle.
 
 ### 3.2 Line endings and the path prefix
@@ -365,11 +365,11 @@ HIR dump, stderr 172 bytes = the borrow message).  It matters because the
 HIR suites use `--hir` over corpora that can contain MIR diagnostics - they
 must stay MIR-clean for exactly this reason (`difftest.ps1:116-142`).
 
-The port's driver already implements all of this: `mirdrive.ivy:544` prints
+The port's driver already implements all of this: `mirdrive.vyn:544` prints
 the `=== path ===` marker, `:626-651` runs the MIR builder, prints every
 diagnostic as `path:L:C: error: msg`, and only dumps when
 `md == 0`; `main` (`:668-674`) returns 1 when any stage failed.  No change to
-`mirdrive.ivy` is needed for H5.2.
+`mirdrive.vyn` is needed for H5.2.
 
 The harness (`selfhost/difftest.ps1`) is already wired for MIR
 (`:133-142`): the oracle is invoked per file with `> one 2>&1`
@@ -397,30 +397,30 @@ powershell -File selfhost/difftest.ps1 `
 
 `checkBorrow` (Decl), `checkReturn` (Return), `checkStore` (ExprStmt) and
 `nextcase` all report `s.loc`, the location of the **statement's first
-token**; the port's `HStmt` has no location (`selfhost/hir/hir.ivy:36-47`),
-so `st_nextcase` reports `0:0` (`mir_builder.ivy:1988`) and the three H5.2
+token**; the port's `HStmt` has no location (`selfhost/hir/hir.vyn:36-47`),
+so `st_nextcase` reports `0:0` (`mir_builder.vyn:1988`) and the three H5.2
 checks would have no correct position to report.  `MIR_NOTES.md` §11.5 sized
 this already; the measurements below confirm it and correct two drifted
 citations.
 
 ### 5.2 The measured sizes
 
-Probe `h52r1\sz.ivy` (`io::println("{}", sizeof(...))`, compiled by the
+Probe `h52r1\sz.vyn` (`io::println("{}", sizeof(...))`, compiled by the
 oracle against the port modules):
 
 | record | today | with G7 | allocation site |
 |---|---|---|---|
-| `HStmt` | **120** | **136** | `selfhost/hir/hir_builder.ivy:281` (`* 120`) |
-| `AStmt` | 136 | 136 | `selfhost/parsing/parser.ivy:304` (`* 136`) |
-| `HExpr` | 144 | 144 | `selfhost/hir/hir_builder.ivy:278` (`* 144`) |
-| `HParam` | 88 | 88 | `selfhost/hir/hir_builder.ivy:284` (`* 88`) |
-| `HCase` / `ACase` | 32 | 32 | `hir_builder.ivy:287`, `parser.ivy:308` |
-| `MExpr` / `MInst` | 176 / 136 | - | `mir_builder.ivy:549`, `:554` |
+| `HStmt` | **120** | **136** | `selfhost/hir/hir_builder.vyn:281` (`* 120`) |
+| `AStmt` | 136 | 136 | `selfhost/parsing/parser.vyn:304` (`* 136`) |
+| `HExpr` | 144 | 144 | `selfhost/hir/hir_builder.vyn:278` (`* 144`) |
+| `HParam` | 88 | 88 | `selfhost/hir/hir_builder.vyn:284` (`* 88`) |
+| `HCase` / `ACase` | 32 | 32 | `hir_builder.vyn:287`, `parser.vyn:308` |
+| `MExpr` / `MInst` | 176 / 136 | - | `mir_builder.vyn:549`, `:554` |
 | `AType` | 48 | 48 | - |
 
 `HStmt` is 120 because it is `kind, sval, AType(48), flag, a, b, c, sstart,
 sn, next`; two more `long`s give 136, i.e. exactly `sizeof(AStmt)`.  The
-only occurrence of the stride in the tree is `hir_builder.ivy:281` (`grep
+only occurrence of the stride in the tree is `hir_builder.vyn:281` (`grep
 "\* 120"` also finds `:275`, the `HFunction` pool, which stays 120); the pool
 grows by 16/120 = 13.3% (`st_cap = ntoks * 3 + 128`, `:280`).
 
@@ -428,10 +428,10 @@ grows by 16/120 = 13.3% (`st_cap = ntoks * 3 + 128`, `:280`).
 
 | # | edit | file:line |
 |---|---|---|
-| 1 | add `long line; long col;` to `HStmt` | `selfhost/hir/hir.ivy:46` (after `next`) |
-| 2 | `s.line = line;  s.col = col;` in `new_stmt` | `selfhost/hir/hir_builder.ivy:2147` (before `return s;`) |
-| 3 | the statement pool stride `* 120` -> `* 136` | `selfhost/hir/hir_builder.ivy:281` |
-| 4 | `st_nextcase`: report `this.sp[idx].line` / `.col` (into scalars inside `unsafe`, then `diag`) | `selfhost/mir/mir_builder.ivy:1981-1988` |
+| 1 | add `long line; long col;` to `HStmt` | `selfhost/hir/hir.vyn:46` (after `next`) |
+| 2 | `s.line = line;  s.col = col;` in `new_stmt` | `selfhost/hir/hir_builder.vyn:2147` (before `return s;`) |
+| 3 | the statement pool stride `* 120` -> `* 136` | `selfhost/hir/hir_builder.vyn:281` |
+| 4 | `st_nextcase`: report `this.sp[idx].line` / `.col` (into scalars inside `unsafe`, then `diag`) | `selfhost/mir/mir_builder.vyn:1981-1988` |
 | 5 | the H5.2 checks read `this.sp[idx].line` / `.col` (the **statement's** location) when they call `diag`; the locations the port currently copies from the initializer/condition expression into the instruction (`st_decl :1643-1644`, `st_return :1667-1668`, `st_exprstmt :1689-1690`, `st_switch :2057-2058`) need not change | check sites `st_decl :1638-1649`, `st_return :1667`, `st_exprstmt :1739-1745` |
 
 Edit 5 does **not** change the dump: no instruction location is printed
@@ -439,16 +439,16 @@ Edit 5 does **not** change the dump: no instruction location is printed
 diagnostics, whose position is the statement's.
 
 The parameters are already correct at the source: `new_stmt(long kind, long
-line, long col)` (`hir_builder.ivy:2135-2148`) receives `a.line, a.col` at
+line, long col)` (`hir_builder.vyn:2135-2148`) receives `a.line, a.col` at
 **all 19 call sites** (checked by grep; `MIR_NOTES.md` §11.5 says 21, see
 9.4), and `AStmt.line`/`col` are set from the statement's first token by the
-parser (`ast.ivy:288-289`, e.g. `parser.ivy:2838-2839` for `nextcase`).
+parser (`ast.vyn:288-289`, e.g. `parser.vyn:2838-2839` for `nextcase`).
 
 ### 5.4 The verification (scratch prototype)
 
 The four edits 1-4 were applied to the **scratch copy only**
-(`h52r1\src\hir\hir.ivy`, `h52r1\src\hir\hir_builder.ivy`,
-`h52r1\src\mir\mir_builder.ivy`), the modules were recompiled, and the
+(`h52r1\src\hir\hir.vyn`, `h52r1\src\hir\hir_builder.vyn`,
+`h52r1\src\mir\mir_builder.vyn`), the modules were recompiled, and the
 patched driver produced:
 
 | fixture | oracle | patched port |
@@ -458,10 +458,10 @@ patched driver produced:
 | `q15_nextcase_to_default_label` | `6:13` | `6:13` |
 
 `sizeof(HStmt)` in the patched build is 136.  The HIR dump is unchanged:
-`hirdrive` built from the patched copy is byte-identical to `ivy --hir` on
-`selfhost/corpus/mir/cfg/01_empty_function.ivy`,
-`05_switch_with_default.ivy`, `07_nested_switches.ivy` and
-`selfhost/corpus/hir/borrow/03_ret_lt_ref.ivy` (36, 232, 506, 130 bytes).
+`hirdrive` built from the patched copy is byte-identical to `vyn --hir` on
+`selfhost/corpus/mir/cfg/01_empty_function.vyn`,
+`05_switch_with_default.vyn`, `07_nested_switches.vyn` and
+`selfhost/corpus/hir/borrow/03_ret_lt_ref.vyn` (36, 232, 506, 130 bytes).
 One compiler restriction was measured on the way: passing
 `this.sp[idx].line` directly as an argument is rejected with
 `pointer indexing requires an unsafe block`, so the values are read into
@@ -472,7 +472,7 @@ scalars first.
 ## 6. The 8 fixtures that need H5.2 (pre-fix evidence)
 
 All eight come from `MIR_NOTES.md` §11.10 / §12.4(a).  Copied to
-`h52r1\fx\`; the oracle was run as `ivy -I ... --mir <abs path>` and the port
+`h52r1\fx\`; the oracle was run as `vyn -I ... --mir <abs path>` and the port
 as `mirdrive.exe` with the absolute path on stdin (hence the absolute prefix
 in the captured bytes).
 
@@ -499,7 +499,7 @@ the `default` clause could have had.
 (151/157/157/112/140/178/464/176 bytes of stdout), which proves all eight are
 MIR-stage, not HIR-stage.
 
-The control `01_empty.ivy` (`void f() {}`) matches today: oracle 42 bytes,
+The control `01_empty.vyn` (`void f() {}`) matches today: oracle 42 bytes,
 port 123 bytes including the 80-byte `=== path ===` marker line.
 
 ---
@@ -514,24 +514,24 @@ match, two shared borrows) guard against over-checking:
 
 | proposed file | source shape | oracle | pins |
 |---|---|---|---|
-| `29_borrow_mut_mut.ivy` | two mutable refs to one local | err 172, exit 1 | 2 |
-| `30_borrow_mut_shared.ivy` | mut then `const` ref | err 168, exit 1 | 3 |
-| `87_borrow_mut_after_shared.ivy` | `const` ref then mut | err 173, exit 1 | 1 |
-| `30b_mut_shared_mut.ivy` (`q6`) | mut, shared, mut: **two** lines | err 357, exit 1 | 3 then 2, multiplicity |
-| `30c_param_mut_mut.ivy` (`p2`) | two mut refs to a *parameter* | err 171, exit 1 | 2 + the parameter fallback of 2.2 |
-| `32_dangling_return.ivy` | `return <local>` | err 150, exit 1 | 4 |
-| `80_lt_mismatch.ivy` | `$a` parameter returned as `$b` | err 160, exit 1 | 5 |
-| `80b_lt_match_ok.ivy` (`q7`) | `$a` returned as `$a` | out 145, exit 0 | no false positive on Named |
-| `80c_unknown_ret_plain.ivy` (`q1`) | `return g();`, no declared lifetime | err 204, exit 1 | 6 |
-| `80d_unknown_ret_annotated.ivy` (`q2`) | `return g();`, declared lifetime | err 181, exit 1 | 7 |
-| `32b_dangling_two.ivy` (`p1`) | two functions, both dangling | err 294, exit 1 | order + multiplicity (3:5 then 8:5) |
-| `61_nextcase_label.ivy` | labelled nextcase, unlabelled switch | err 146, exit 1 | 11 + G7 |
-| `61b_nextcase_in_loop.ivy` (`q02`) | loop in switch | err 166, exit 1 | 11 + G7 |
-| `61c_nextcase_to_default.ivy` (`q15`) | label that `default` cannot have | err 156, exit 1 | 11 + G7 |
-| `90_borrow_scope_release.ivy` (`q3`) | two mut borrows in sibling blocks | out 153, exit 0 | the release on scope pop |
-| `90b_two_shared_ok.ivy` (`q8`) | two `const` refs | out 165, exit 0 | `sharedCount` increments |
-| `90c_unsafe_borrow.ivy` (`p10`) | two mut refs inside `unsafe` | out 171, exit 0 | the unsafe bypass |
-| `90d_unsafe_return.ivy` (`q5`) | dangling return inside `unsafe` | out 120, exit 0 | the unsafe bypass of `checkReturn` |
+| `29_borrow_mut_mut.vyn` | two mutable refs to one local | err 172, exit 1 | 2 |
+| `30_borrow_mut_shared.vyn` | mut then `const` ref | err 168, exit 1 | 3 |
+| `87_borrow_mut_after_shared.vyn` | `const` ref then mut | err 173, exit 1 | 1 |
+| `30b_mut_shared_mut.vyn` (`q6`) | mut, shared, mut: **two** lines | err 357, exit 1 | 3 then 2, multiplicity |
+| `30c_param_mut_mut.vyn` (`p2`) | two mut refs to a *parameter* | err 171, exit 1 | 2 + the parameter fallback of 2.2 |
+| `32_dangling_return.vyn` | `return <local>` | err 150, exit 1 | 4 |
+| `80_lt_mismatch.vyn` | `$a` parameter returned as `$b` | err 160, exit 1 | 5 |
+| `80b_lt_match_ok.vyn` (`q7`) | `$a` returned as `$a` | out 145, exit 0 | no false positive on Named |
+| `80c_unknown_ret_plain.vyn` (`q1`) | `return g();`, no declared lifetime | err 204, exit 1 | 6 |
+| `80d_unknown_ret_annotated.vyn` (`q2`) | `return g();`, declared lifetime | err 181, exit 1 | 7 |
+| `32b_dangling_two.vyn` (`p1`) | two functions, both dangling | err 294, exit 1 | order + multiplicity (3:5 then 8:5) |
+| `61_nextcase_label.vyn` | labelled nextcase, unlabelled switch | err 146, exit 1 | 11 + G7 |
+| `61b_nextcase_in_loop.vyn` (`q02`) | loop in switch | err 166, exit 1 | 11 + G7 |
+| `61c_nextcase_to_default.vyn` (`q15`) | label that `default` cannot have | err 156, exit 1 | 11 + G7 |
+| `90_borrow_scope_release.vyn` (`q3`) | two mut borrows in sibling blocks | out 153, exit 0 | the release on scope pop |
+| `90b_two_shared_ok.vyn` (`q8`) | two `const` refs | out 165, exit 0 | `sharedCount` increments |
+| `90c_unsafe_borrow.vyn` (`p10`) | two mut refs inside `unsafe` | out 171, exit 0 | the unsafe bypass |
+| `90d_unsafe_return.vyn` (`q5`) | dangling return inside `unsafe` | out 120, exit 0 | the unsafe bypass of `checkReturn` |
 
 That is **18 files** (8 legacy + 10 new), all with measured oracle evidence.
 No fixture can pin messages 8-10 (section 9.1); they stay uncovered
@@ -641,15 +641,15 @@ therefore cannot be reused in `corpus/hir/*`; the new directory must be
 * The build is `-I selfhost/parsing -I selfhost/hir -I selfhost/mir`
   (`difftest.ps1:183-184`), module order
   `token,lexer,preprocessor,ast,parser,hir,hir_builder,mir,mir_builder`
-  (`:190-202`), driver `mirdrive` (`:203-205`).  The `.obj`/`.ivm` products
+  (`:190-202`), driver `mirdrive` (`:203-205`).  The `.obj`/`.vym` products
   are written next to the sources and are covered by `.gitignore`
-  (`*.obj`, `*.ivm`, `*.exe`), so a harness run never dirties `git status`.
+  (`*.obj`, `*.vym`, `*.exe`), so a harness run never dirties `git status`.
 * `difftest.ps1` calls `Set-Location $repo` (`:167`); a recon or verification
   run must not rely on that and must use `workdir` instead.
 * The oracle call is per file with `> one 2>&1` (`:288`); the port call is
   one process over the whole list (`:298`).  Consequence: the port's state
   must be reset per file.  It is: `main` builds a fresh `MirBuilder` per
-  file in `run()` (`mirdrive.ivy:630-652`), and the HIR/HIR builder objects
+  file in `run()` (`mirdrive.vyn:630-652`), and the HIR/HIR builder objects
   are local to the loop body.
 * The expected file gets the marker from PowerShell (`:289`), the port emits
   its own (`:544`), and the filter keeps every `=== ` line (`:258-260`).
@@ -663,8 +663,8 @@ therefore cannot be reused in `corpus/hir/*`; the new directory must be
   `path:L:C: error: msg` per diagnostic, and the comparison is just as
   byte-exact as a dump.  `-Kinds all` keeps everything.
 * During the recon the port was rebuilt from a scratch copy with
-  `ivy <mod>.ivy -c -o <scratch>/<mod>.obj` and then
-  `ivy -I ... mirdrive.ivy -o <scratch>/mirdrive.exe`.  **The `.ivm` is
+  `vyn <mod>.vyn -c -o <scratch>/<mod>.obj` and then
+  `vyn -I ... mirdrive.vyn -o <scratch>/mirdrive.exe`.  **The `.vym` is
   written next to the `-o` path**, not next to the source, so the `-o` of a
   module must stay in a directory that is on `-I` (otherwise the next module
   fails with `module '<x>' not found`).  This is the only build surprise

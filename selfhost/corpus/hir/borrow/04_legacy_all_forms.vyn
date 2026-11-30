@@ -1,0 +1,5 @@
+[[vyn::lt_def(a, b)]]
+[[vyn::lt_ret(a)]]
+fn f(const int32& x [[vyn::lt(a)]], const int32& y [[vyn::lt(b)]]) -> const int32& {
+    return x;
+}

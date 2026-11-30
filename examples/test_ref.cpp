@@ -1,5 +1,5 @@
 // Test: const T& / T& (reference)
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 int32_t square(int32_t x) {
     return x * x;

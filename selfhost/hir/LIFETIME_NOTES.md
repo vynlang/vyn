@@ -1,14 +1,14 @@
 # H4.5 - Borrow / lifetime check: reconnaissance notes
 
 **Milestone:** H4.5 (Borrow / lifetime check), phase 1/5 (reconnaissance).
-**Repo:** `D:\project\Ivy\ivyc`  (drive **D:**; there is no `C:\project` on this machine).
-**Oracle:** `build\Release\ivy.exe`, built 2026-10-21 16:41, i.e. it **includes** commit
+**Repo:** `D:\project\Vyn\ivyc`  (drive **D:**; there is no `C:\project` on this machine).
+**Oracle:** `build\Release\vyn.exe`, built 2026-10-21 16:41, i.e. it **includes** commit
 `757ad75` "src: evaluate return expression before running local destructors" (the `__ret`
 temp change).  It is *current* - do not rebuild it.
 **HEAD at time of writing:** `17c68cf` (on top of `757ad75`, `4bba6c3`).
 **Production code changed by this phase:** none.  This file is the only artifact created.
 
-Fixtures (98 `.ivy` files = 95 probes + 3 encoding experiments) + the full 5-mode oracle
+Fixtures (98 `.vyn` files = 95 probes + 3 encoding experiments) + the full 5-mode oracle
 transcript live in
 
 ```
@@ -37,14 +37,14 @@ All oracle outputs quoted below are **verbatim** from `TRANSCRIPT.txt`.
 PS> Get-Location
     Path
     ----
-D:\project\Ivy\ivyc
+D:\project\Vyn\ivyc
 
 PS> git rev-parse --show-toplevel
-D:/project/Ivy/ivyc
+D:/project/Vyn/ivyc
 ```
 
 Both point at the repository on drive **D:**.  All shell commands were run with
-`workdir = D:\project\Ivy\ivyc`; no `cd` was used.  `C:` was used only for scratch
+`workdir = D:\project\Vyn\ivyc`; no `cd` was used.  `C:` was used only for scratch
 fixtures under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\`.
 
 ---
@@ -56,7 +56,7 @@ fixtures under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\`.
    `checkBorrow()` (line 315).  HIR only *records and validates lifetime annotations*
    (`src/hir/hir_builder.cpp`: `lowerLifetimeAttributes()` line 217,
    `lowerParamAttribute()` line 264, pointer-return rule line 882).
-2. **`ivy --hir` runs the WHOLE pipeline** (parse -> HIR -> MIR), see `src/app/main.cpp`
+2. **`vyn --hir` runs the WHOLE pipeline** (parse -> HIR -> MIR), see `src/app/main.cpp`
    lines 1303-1323.  So a **MIR**-stage diagnostic still appears in
    `--hir` mode, on stderr, **after** the HIR dump, exit code 1.  The selfhost HIR driver
    stops after HIR and can therefore never reproduce it.
@@ -65,7 +65,7 @@ fixtures under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\`.
    exactly like any other HIR error.  (`src/app/main.cpp`: `if (failed) return 1;` sits
    between the HIR build and `dumpHir`.)
 4. The **AST dump is lossy for lifetimes**: native `$a` syntax is *completely invisible*;
-   only the legacy `[[ivy::lt_def(a)]]` / `[[ivy::lt_ret(a)]]` / `[[ivy::lt(a)]]`
+   only the legacy `[[vyn::lt_def(a)]]` / `[[vyn::lt_ret(a)]]` / `[[vyn::lt(a)]]`
    attributes show up.  (`dumpAst`, `src/app/main.cpp:331`.)
 5. The HIR dump shows lifetimes in exactly **three** places: `  lifetimes: a b`,
    `  return lifetime: X`, and the per-parameter suffix ` [lt:X]` (**no space** after the
@@ -105,10 +105,10 @@ fixtures under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\`.
 ```
 parse  ->  if (failed) return 1;                       // parser diagnostics, no dump
 if (showAst && tu) dumpAst(*tu, std::cout);            // line 1303 - AST dump, BEFORE the HIR build!
-ivy::HirBuilder builder(*tu); hir = builder.build();    // line 1305
+vyn::HirBuilder builder(*tu); hir = builder.build();    // line 1305
          -> print HIR diagnostics to stderr; if (failed) return 1;   // line 1311 - NO HIR DUMP
 if (showHir && hir) dumpHir(*hir, std::cout);           // line 1313
-ivy::MirBuilder mirBuilder(*hir); mir = mirBuilder.build();  // line 1315
+vyn::MirBuilder mirBuilder(*hir); mir = mirBuilder.build();  // line 1315
          -> print MIR diagnostics to stderr; if (failed) return 1;   // line 1321 - HIR dump ALREADY printed
 if (showMir && mir) dumpMir(*mir, std::cout);            // line 1323
 ```
@@ -125,23 +125,23 @@ Consequences (all verified):
 
 | Situation | Fixture | Stage | Mode(s) that show it | Message | Exit |
 |-----------|---------|-------|----------------------|---------|------|
-| returning a reference to a local | `stage/s1_ret_local_ref.ivy` | **MIR** | `--ast`, `--hir`, `--mir` | `returning a reference to a local variable (dangling reference)` | 1 |
-| returned lifetime != declared return lifetime | `stage/s7_lt_mismatch.ivy` | **MIR** | `--ast`, `--hir`, `--mir` | `returned reference has lifetime '$b' but the function declares lifetime '$a'` | 1 |
-| returned reference with unknown lifetime | `stage/s11_unknown_lt_ret.ivy`, `stage/s15_return_call_result.ivy` | **MIR** | `--ast`, `--hir`, `--mir` | `returned reference has unknown lifetime; annotate the function with lifetime<$a> and tie the return to a parameter` | 1 |
-| mutable ref while immutably borrowed | `stage/s4_mut_vs_immut.ivy` | **MIR** | `--ast`, `--hir`, `--mir` | `cannot create a mutable reference to 'a' <EMDASH> it is already borrowed immutably` | 1 |
-| second mutable ref | `stage/s5_two_mut.ivy` | **MIR** | `--ast`, `--hir`, `--mir` | `cannot create a second mutable reference to 'a' <EMDASH> only one mutable borrow at a time` | 1 |
-| immutable ref while mutably borrowed | `stage/s6_immut_vs_mut.ivy` | **MIR** | `--ast`, `--hir`, `--mir` | `cannot create an immutable reference to 'a' <EMDASH> it is already borrowed mutably` | 1 |
-| lifetime `$b` not declared (parameter) | `syntax/x17_undeclared_param_lt.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `lifetime '$b' is not declared in lifetime<...>` | 1 |
-| return lifetime `$b` not declared | `syntax/x18_undeclared_ret_lt.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `return lifetime '$b' is not declared in lifetime<...>` | 1 |
-| lifetime on a by-value parameter | `syntax/x16_lt_on_byvalue_param.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `lifetime annotation requires a reference or pointer parameter` | 1 |
-| legacy `[[ivy::lt(b)]]` with undeclared `b` | `syntax/x19_legacy_undeclared.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `[[ivy::lt(b)]]: lifetime 'b' is not declared via [[ivy::lt_def(...)]]` | 1 |
-| legacy `[[ivy::lt]]` with != 1 argument | `syntax/x21_legacy_lt_arity.ivy`, `x35` | **HIR** | `--ast`, `--hir`, `--mir` | `[[ivy::lt]] expects exactly one lifetime argument` | 1 |
-| legacy `[[ivy::lt_ret]]` with != 1 argument | `syntax/x33_legacy_lt_ret_arity2.ivy`, `x34` | **HIR** | `--ast`, `--hir`, `--mir` | `[[ivy::lt_ret]] expects exactly one lifetime argument` | 1 |
-| legacy `[[ivy::lt(a)]]` on a by-value parameter | `syntax/x36_legacy_lt_on_byvalue_param.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `[[ivy::lt]] requires a reference or pointer parameter` | 1 |
-| duplicate legacy `lt_def` | `syntax/x20_dup_legacy_ltdef.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `duplicate lifetime 'a'` | 1 |
-| native `$a` + legacy `lt_def(a)` | `syntax/x30_dup_legacy_vs_native.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `duplicate lifetime 'a'` | 1 |
-| duplicate native `lifetime<$a, $a>` | `syntax/x12_dup_native.ivy` | **PARSER** | `--lex`, `--tokens`, `--ast`, `--hir`, `--mir` | `duplicate lifetime '$a'` | 1 |
-| pointer return without a return lifetime | `syntax/x22_ptr_ret_no_lt.ivy` | **HIR** | `--ast`, `--hir`, `--mir` | `function 'f' returns a pointer but has no return lifetime <EMDASH> use \`lifetime<$a>\` and annotate the return type with $a` | 1 |
+| returning a reference to a local | `stage/s1_ret_local_ref.vyn` | **MIR** | `--ast`, `--hir`, `--mir` | `returning a reference to a local variable (dangling reference)` | 1 |
+| returned lifetime != declared return lifetime | `stage/s7_lt_mismatch.vyn` | **MIR** | `--ast`, `--hir`, `--mir` | `returned reference has lifetime '$b' but the function declares lifetime '$a'` | 1 |
+| returned reference with unknown lifetime | `stage/s11_unknown_lt_ret.vyn`, `stage/s15_return_call_result.vyn` | **MIR** | `--ast`, `--hir`, `--mir` | `returned reference has unknown lifetime; annotate the function with lifetime<$a> and tie the return to a parameter` | 1 |
+| mutable ref while immutably borrowed | `stage/s4_mut_vs_immut.vyn` | **MIR** | `--ast`, `--hir`, `--mir` | `cannot create a mutable reference to 'a' <EMDASH> it is already borrowed immutably` | 1 |
+| second mutable ref | `stage/s5_two_mut.vyn` | **MIR** | `--ast`, `--hir`, `--mir` | `cannot create a second mutable reference to 'a' <EMDASH> only one mutable borrow at a time` | 1 |
+| immutable ref while mutably borrowed | `stage/s6_immut_vs_mut.vyn` | **MIR** | `--ast`, `--hir`, `--mir` | `cannot create an immutable reference to 'a' <EMDASH> it is already borrowed mutably` | 1 |
+| lifetime `$b` not declared (parameter) | `syntax/x17_undeclared_param_lt.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `lifetime '$b' is not declared in lifetime<...>` | 1 |
+| return lifetime `$b` not declared | `syntax/x18_undeclared_ret_lt.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `return lifetime '$b' is not declared in lifetime<...>` | 1 |
+| lifetime on a by-value parameter | `syntax/x16_lt_on_byvalue_param.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `lifetime annotation requires a reference or pointer parameter` | 1 |
+| legacy `[[vyn::lt(b)]]` with undeclared `b` | `syntax/x19_legacy_undeclared.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `[[vyn::lt(b)]]: lifetime 'b' is not declared via [[vyn::lt_def(...)]]` | 1 |
+| legacy `[[vyn::lt]]` with != 1 argument | `syntax/x21_legacy_lt_arity.vyn`, `x35` | **HIR** | `--ast`, `--hir`, `--mir` | `[[vyn::lt]] expects exactly one lifetime argument` | 1 |
+| legacy `[[vyn::lt_ret]]` with != 1 argument | `syntax/x33_legacy_lt_ret_arity2.vyn`, `x34` | **HIR** | `--ast`, `--hir`, `--mir` | `[[vyn::lt_ret]] expects exactly one lifetime argument` | 1 |
+| legacy `[[vyn::lt(a)]]` on a by-value parameter | `syntax/x36_legacy_lt_on_byvalue_param.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `[[vyn::lt]] requires a reference or pointer parameter` | 1 |
+| duplicate legacy `lt_def` | `syntax/x20_dup_legacy_ltdef.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `duplicate lifetime 'a'` | 1 |
+| native `$a` + legacy `lt_def(a)` | `syntax/x30_dup_legacy_vs_native.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `duplicate lifetime 'a'` | 1 |
+| duplicate native `lifetime<$a, $a>` | `syntax/x12_dup_native.vyn` | **PARSER** | `--lex`, `--tokens`, `--ast`, `--hir`, `--mir` | `duplicate lifetime '$a'` | 1 |
+| pointer return without a return lifetime | `syntax/x22_ptr_ret_no_lt.vyn` | **HIR** | `--ast`, `--hir`, `--mir` | `function 'f' returns a pointer but has no return lifetime <EMDASH> use \`lifetime<$a>\` and annotate the return type with $a` | 1 |
 
 `<EMDASH>` = the 3 characters `U+0253 U+00C7 U+00F6` ("`ΓÇö`"); see section 3.4.
 
@@ -149,15 +149,15 @@ Consequences (all verified):
 
 | Situation | Fixture | Result |
 |-----------|---------|--------|
-| storing a pointer to a local into a longer-lived object | `stage/s16_check_store_dangling.ivy` | only `address-of operator '&' taking raw pointer requires an unsafe block` (an `unsafe` rule, not a lifetime rule) |
-| using a value after its owner is destroyed | `stage/s8_use_after_destroy.ivy` | exit 0, nothing |
-| binding a reference to a temporary | `stage/s9_ref_to_temp.ivy` | exit 0, nothing |
-| assigning through a variable while it is borrowed | `stage/s14_assign_through_borrow.ivy` | exit 0, nothing |
+| storing a pointer to a local into a longer-lived object | `stage/s16_check_store_dangling.vyn` | only `address-of operator '&' taking raw pointer requires an unsafe block` (an `unsafe` rule, not a lifetime rule) |
+| using a value after its owner is destroyed | `stage/s8_use_after_destroy.vyn` | exit 0, nothing |
+| binding a reference to a temporary | `stage/s9_ref_to_temp.vyn` | exit 0, nothing |
+| assigning through a variable while it is borrowed | `stage/s14_assign_through_borrow.vyn` | exit 0, nothing |
 | the dangling-store check (`checkStore`) | - | practically unreachable: every way of making a `Local`-lifetime value needs `unsafe`, and `checkStore` returns early when `unsafeDepth_ > 0` |
 
 ### 2.3 Verbatim proof that the borrow errors are MIR-stage
 
-`stage/s1_ret_local_ref.ivy`:
+`stage/s1_ret_local_ref.vyn`:
 
 ```
 fn dangling_ref() -> const int32& {
@@ -166,7 +166,7 @@ fn dangling_ref() -> const int32& {
 }
 ```
 
-`ivy --hir` (exit 1) - **the HIR dump IS printed, the error comes after it**:
+`vyn --hir` (exit 1) - **the HIR dump IS printed, the error comes after it**:
 
 ```
 function dangling_ref
@@ -179,13 +179,13 @@ function dangling_ref
 ```
 (stderr)
 ```
-...stage\s1_ret_local_ref.ivy:3:5: error: returning a reference to a local variable (dangling reference)
+...stage\s1_ret_local_ref.vyn:3:5: error: returning a reference to a local variable (dangling reference)
 ```
 
-`ivy --mir` (exit 1) - **no dump at all**, only the diagnostic (the MIR build failed
+`vyn --mir` (exit 1) - **no dump at all**, only the diagnostic (the MIR build failed
 before `dumpMir`).
 
-`stage/s7_lt_mismatch.ivy` (`ivy --hir`, exit 1):
+`stage/s7_lt_mismatch.vyn` (`vyn --hir`, exit 1):
 
 ```
 function pick
@@ -198,15 +198,15 @@ function pick
 ```
 (stderr)
 ```
-...stage\s7_lt_mismatch.ivy:3:5: error: returned reference has lifetime '$b' but the function declares lifetime '$a'
+...stage\s7_lt_mismatch.vyn:3:5: error: returned reference has lifetime '$b' but the function declares lifetime '$a'
 ```
 
 ### 2.4 Verbatim proof that the lifetime-annotation errors are HIR-stage
 
-`syntax/x17_undeclared_param_lt.ivy` (`ivy --hir`, exit 1) - **diagnostics only, no dump**:
+`syntax/x17_undeclared_param_lt.vyn` (`vyn --hir`, exit 1) - **diagnostics only, no dump**:
 
 ```
-...syntax\x17_undeclared_param_lt.ivy:2:8: error: lifetime '$b' is not declared in lifetime<...>
+...syntax\x17_undeclared_param_lt.vyn:2:8: error: lifetime '$b' is not declared in lifetime<...>
 ```
 
 The same file in `--ast` mode (exit 1) prints the AST dump *and then* the diagnostic:
@@ -218,19 +218,19 @@ function
     return
       ident x
 ```
-(stderr) `...syntax\x17_undeclared_param_lt.ivy:2:8: error: lifetime '$b' is not declared in lifetime<...>`
+(stderr) `...syntax\x17_undeclared_param_lt.vyn:2:8: error: lifetime '$b' is not declared in lifetime<...>`
 
 ### 2.5 Consequence for the harness
 
-`selfhost/difftest.ps1` compares the **combined stdout+stderr** of `ivy --hir <file>`
+`selfhost/difftest.ps1` compares the **combined stdout+stderr** of `vyn --hir <file>`
 (CRLF normalised to LF) against the selfhost driver, which stops after the HIR stage.
 Therefore:
 
 * a corpus file that triggers a **MIR** diagnostic produces `HIR dump + MIR diagnostic`
   from the oracle, but only `HIR dump` from the port -> **permanent mismatch**;
 * a corpus file that triggers a **HIR** diagnostic produces `diagnostic only` from both
-  -> **match** (the port's `hirdrive.ivy` prints the diagnostics and only dumps the HIR
-  when `hd == 0`, `selfhost/hir/hirdrive.ivy:486`).
+  -> **match** (the port's `hirdrive.vyn` prints the diagnostics and only dumps the HIR
+  when `hd == 0`, `selfhost/hir/hirdrive.vyn:486`).
 
 **H4.5 corpus files must therefore be MIR-clean.**
 
@@ -238,13 +238,13 @@ Therefore:
 
 ## 3. The oracle's CLI surface
 
-`ivy --help` (`src/app/main.cpp`, `printUsage`):
+`vyn --help` (`src/app/main.cpp`, `printUsage`):
 
 ```
-usage: ivy [options] <file.ivy>
+usage: vyn [options] <file.vyn>
 
 Source files:
-  .ivy        Ivy source (only accepted extension)
+  .vyn        Vyn source (only accepted extension)
 
 options:
   --tokens   print the token stream after preprocessing (debug)
@@ -253,7 +253,7 @@ options:
   --hir      print the analyzed HIR (debug)
   --mir      print the lowered MIR with lifetime annotations (debug)
   --llvm     emit LLVM IR to stdout
-  --run      interpret the program via IvyInterpret v0.2 (MIR-based)
+  --run      interpret the program via VynInterpret v0.2 (MIR-based)
   -c         compile to native object file (.o / .obj), no linking
   (default)  compile and link to a native executable
   --crt-static  link the C runtime statically (like Rust crt-static)
@@ -273,7 +273,7 @@ Notes:
   driver in the selfhost port -> **that is H5, not H4.5**.
 * `--lex` / `--tokens` only cover the *lexer* level: the `$a` token.  The lifetime
   *feature* (the `lifetime` keyword) is a keyword, and `$a` is a token of kind
-  `lifetime`; `selfhost/corpus/lexer/ident/lifetimes.ivy` already covers that (H1.1).
+  `lifetime`; `selfhost/corpus/lexer/ident/lifetimes.vyn` already covers that (H1.1).
 * `-o <file>.ll` emits LLVM IR, `-o <file>.i` emits the expanded C++ source - neither is
   useful for a lifetime corpus.
 
@@ -289,7 +289,7 @@ The source file is UTF-8 (`E2 80 94`), but the MSVC toolchain reads the source a
 CE 93 C3 87 C3 B6
 ```
 
-Measured with `ivy --hir syntax/x22_ptr_ret_no_lt.ivy` (stderr hex dump, the only
+Measured with `vyn --hir syntax/x22_ptr_ret_no_lt.vyn` (stderr hex dump, the only
 non-ASCII run in the line):
 
 ```
@@ -297,18 +297,18 @@ non-ASCII run in the line):
 ```
 
 **Good news:** the selfhost port is compiled by the same toolchain through the same
-`.ivy -> .cpp -> .exe` path, so writing the **em dash** (U+2014) literally into the
-`.ivy` source reproduces the *exact same bytes*.  Measured proof
-(`enc/emdash.ivy` vs `enc/gammanai.ivy`):
+`.vyn -> .cpp -> .exe` path, so writing the **em dash** (U+2014) literally into the
+`.vyn` source reproduces the *exact same bytes*.  Measured proof
+(`enc/emdash.vyn` vs `enc/gammanai.vyn`):
 
-| `.ivy` source bytes | program output bytes |
+| `.vyn` source bytes | program output bytes |
 |---------------------|----------------------|
 | `41 E2 80 94 42` (em dash) | `41 CE 93 C3 87 C3 B6 42`  <- **matches the oracle** |
 | `41 CE 93 C3 87 C3 B6 42` (literal `ΓÇö`) | `41 E2 95 AC C3 B4 E2 94 9C C3 A7 E2 94 9C E2 95 A2 42` <- does NOT match |
 
 => **Instruction for the implementer:** put the real em dash `—` (UTF-8, no BOM) in the
-`.ivy` source of the diagnostic message; do **not** paste the mojibake.  The existing
-`selfhost/*.ivy` files are already UTF-8 with a few non-ASCII bytes in comments, so this
+`.vyn` source of the diagnostic message; do **not** paste the mojibake.  The existing
+`selfhost/*.vyn` files are already UTF-8 with a few non-ASCII bytes in comments, so this
 is consistent with the repo.  Verify with `difftest.ps1`, which compares raw bytes
 (after CRLF normalisation).
 
@@ -323,62 +323,62 @@ normalises `\r\n` -> `\n`, so this does not matter for the harness.
 
 | Syntax | Accepted? | `--ast` dump | `--hir` dump | Fixture |
 |--------|-----------|--------------|--------------|---------|
-| `lifetime<$a>` prefix before a `fn` | **yes** | invisible | `  lifetimes: a` | `syntax/x24_lt_trailing_fn.ivy` |
-| `lifetime<$a>` prefix before a C-style leading return | **yes** | invisible | `  lifetimes: a` | `syntax/x01_lt_prefix_leading_ret.ivy` |
-| `lifetime<$a, $b>` prefix | **yes** | invisible | `  lifetimes: a b` | `syntax/x02_lt_two_trailing_fn.ivy` |
-| `lifetime<>` (empty list) | **yes** (no-op) | invisible | *nothing* | `syntax/x03_lt_empty.ivy` |
-| `lifetime<$a, $b, $c, $d>` | **yes** | invisible | `  lifetimes: a b c d` | `bug/b07_lt_deep_nesting.ivy` |
-| `lifetime<$a> constexpr fn f() ...` | **yes** | invisible | `  lifetimes: a` | `syntax/x23_lt_constexpr.ivy` |
+| `lifetime<$a>` prefix before a `fn` | **yes** | invisible | `  lifetimes: a` | `syntax/x24_lt_trailing_fn.vyn` |
+| `lifetime<$a>` prefix before a C-style leading return | **yes** | invisible | `  lifetimes: a` | `syntax/x01_lt_prefix_leading_ret.vyn` |
+| `lifetime<$a, $b>` prefix | **yes** | invisible | `  lifetimes: a b` | `syntax/x02_lt_two_trailing_fn.vyn` |
+| `lifetime<>` (empty list) | **yes** (no-op) | invisible | *nothing* | `syntax/x03_lt_empty.vyn` |
+| `lifetime<$a, $b, $c, $d>` | **yes** | invisible | `  lifetimes: a b c d` | `bug/b07_lt_deep_nesting.vyn` |
+| `lifetime<$a> constexpr fn f() ...` | **yes** | invisible | `  lifetimes: a` | `syntax/x23_lt_constexpr.vyn` |
 | `lifetime<$a> consteval fn f() ...` | **yes** (same path as constexpr) | invisible | `  lifetimes: a` | UNKNOWN (not probed separately) |
-| `lifetime<$a> [[ivy::lt_ret(a)]] fn f(...) ...` | **yes** | `function [[ivy::lt_ret(a)]]` | `  lifetimes: a` + `  return lifetime: a` | `syntax/x32_lt_before_attrs.ivy` |
-| `lifetime<$a> template<typename T> fn f(...)` | **NO - oracle bug**, see 8.4 | - | - | `syntax/x10_lt_on_template.ivy` |
-| `lifetime<$a> struct S { ... }` | **no** | - | parse error | `syntax/x09_lt_on_struct.ivy` |
-| `lifetime<$a> enum E { A }` | **no** | - | parse error | `syntax/x28_lt_on_enum.ivy` |
-| `lifetime<$a>` inside `extern "C" { ... }` | **no** | - | parse error | `syntax/x43_extern_c_with_lt.ivy` |
-| `lifetime<$a>` followed by nothing | **no** | - | parse error | `bug/b05_lt_then_nothing.ivy` |
+| `lifetime<$a> [[vyn::lt_ret(a)]] fn f(...) ...` | **yes** | `function [[vyn::lt_ret(a)]]` | `  lifetimes: a` + `  return lifetime: a` | `syntax/x32_lt_before_attrs.vyn` |
+| `lifetime<$a> template<typename T> fn f(...)` | **NO - oracle bug**, see 8.4 | - | - | `syntax/x10_lt_on_template.vyn` |
+| `lifetime<$a> struct S { ... }` | **no** | - | parse error | `syntax/x09_lt_on_struct.vyn` |
+| `lifetime<$a> enum E { A }` | **no** | - | parse error | `syntax/x28_lt_on_enum.vyn` |
+| `lifetime<$a>` inside `extern "C" { ... }` | **no** | - | parse error | `syntax/x43_extern_c_with_lt.vyn` |
+| `lifetime<$a>` followed by nothing | **no** | - | parse error | `bug/b05_lt_then_nothing.vyn` |
 | parameter lifetime `const int32& $a x` | **yes** | invisible | `x [lt:a]` | `syntax/x01` |
-| parameter lifetime `int32* $a p` | **yes** (but a raw pointer param needs `unsafe`) | invisible | `p [lt:a]` (plus an `unsafe` error) | `syntax/x29_lt_param_ptr.ivy` |
-| parameter lifetime on a **by-value** param `int32 $a x` | **no** | - | HIR error | `syntax/x16_lt_on_byvalue_param.ivy` |
-| return lifetime `-> const int32& $a` (trailing form) | **yes** | invisible | `  return lifetime: a` | `syntax/x05_ret_lt_trailing.ivy` |
-| return lifetime `const int32& $a f(...)` (leading form) | **yes** | invisible | `  return lifetime: a` | `syntax/x06_ret_lt_leading.ivy` |
-| return lifetime on a **by-value** return type `-> int32 $a` | **yes** (no check!) | invisible | `  return lifetime: a` | `syntax/x38_lt_ret_on_byvalue_return.ivy` |
-| `'a` (Rust style) | **no** - lexes as an unterminated char literal | - | lexer error | `bug/b03_apos_a.ivy` |
-| `'static` | **no** | - | lexer error | `bug/b04_apos_static.ivy` |
-| `lifetime<'a>` | **no** | - | lexer error | `syntax/x08_lt_apos_a.ivy` |
-| `lifetime<'static>` | **no** | - | lexer error | `syntax/x07_static_kw.ivy` |
-| legacy `[[ivy::lt_def(a)]]` on a function | **yes** | `function [[ivy::lt_def(a)]]` | `  lifetimes: a` | `syntax/x11_legacy_all.ivy` |
-| legacy `[[ivy::lt_def(a, b)]]` on a function | **yes** (multi-arg!) | `function [[ivy::lt_def(a, b)]]` | `  lifetimes: a b` | `syntax/x37_legacy_lt_def_two_args.ivy` |
-| legacy `[[ivy::lt_ret(a)]]` on a function | **yes** | `function .[[ivy::lt_ret(a)]]` | `  return lifetime: a` | `syntax/x11_legacy_all.ivy` |
-| legacy `[[ivy::lt(a)]]` on a **parameter** (after the name) | **yes** | `f(const int32_t x [[ivy::lt(a)]])` | `x [lt:a]` | `syntax/x11_legacy_all.ivy` |
-| legacy `[[ivy::lt(a)]]` on a **function** | **no** | - | parse error `unknown Ivy attribute 'ivy::lt' in this position` | `syntax/x25_legacy_lt_on_fn.ivy` |
-| legacy `[[ivy::lt_def(a)]]` on a **parameter** | **no** | - | parse error `unknown Ivy attribute 'ivy::lt_def' in this position` | `syntax/x26_legacy_ltdef_on_param.ivy` |
+| parameter lifetime `int32* $a p` | **yes** (but a raw pointer param needs `unsafe`) | invisible | `p [lt:a]` (plus an `unsafe` error) | `syntax/x29_lt_param_ptr.vyn` |
+| parameter lifetime on a **by-value** param `int32 $a x` | **no** | - | HIR error | `syntax/x16_lt_on_byvalue_param.vyn` |
+| return lifetime `-> const int32& $a` (trailing form) | **yes** | invisible | `  return lifetime: a` | `syntax/x05_ret_lt_trailing.vyn` |
+| return lifetime `const int32& $a f(...)` (leading form) | **yes** | invisible | `  return lifetime: a` | `syntax/x06_ret_lt_leading.vyn` |
+| return lifetime on a **by-value** return type `-> int32 $a` | **yes** (no check!) | invisible | `  return lifetime: a` | `syntax/x38_lt_ret_on_byvalue_return.vyn` |
+| `'a` (Rust style) | **no** - lexes as an unterminated char literal | - | lexer error | `bug/b03_apos_a.vyn` |
+| `'static` | **no** | - | lexer error | `bug/b04_apos_static.vyn` |
+| `lifetime<'a>` | **no** | - | lexer error | `syntax/x08_lt_apos_a.vyn` |
+| `lifetime<'static>` | **no** | - | lexer error | `syntax/x07_static_kw.vyn` |
+| legacy `[[vyn::lt_def(a)]]` on a function | **yes** | `function [[vyn::lt_def(a)]]` | `  lifetimes: a` | `syntax/x11_legacy_all.vyn` |
+| legacy `[[vyn::lt_def(a, b)]]` on a function | **yes** (multi-arg!) | `function [[vyn::lt_def(a, b)]]` | `  lifetimes: a b` | `syntax/x37_legacy_lt_def_two_args.vyn` |
+| legacy `[[vyn::lt_ret(a)]]` on a function | **yes** | `function .[[vyn::lt_ret(a)]]` | `  return lifetime: a` | `syntax/x11_legacy_all.vyn` |
+| legacy `[[vyn::lt(a)]]` on a **parameter** (after the name) | **yes** | `f(const int32_t x [[vyn::lt(a)]])` | `x [lt:a]` | `syntax/x11_legacy_all.vyn` |
+| legacy `[[vyn::lt(a)]]` on a **function** | **no** | - | parse error `unknown Vyn attribute 'vyn::lt' in this position` | `syntax/x25_legacy_lt_on_fn.vyn` |
+| legacy `[[vyn::lt_def(a)]]` on a **parameter** | **no** | - | parse error `unknown Vyn attribute 'vyn::lt_def' in this position` | `syntax/x26_legacy_ltdef_on_param.vyn` |
 
 Legacy attribute position rules (`src/parsing/parser.cpp`):
 * on a function the allow-list is `{"lt_def","lt_ret"}` (lines 2038 and 2122);
 * on a parameter the allow-list is `{"lt"}` (line 2243) and the attribute must come
   **after** the parameter name (line 2240: `attribute must follow the parameter name`);
-* `[[ivy::lt(a)]]` on an **unnamed** parameter -> `error: attribute must follow the
+* `[[vyn::lt(a)]]` on an **unnamed** parameter -> `error: attribute must follow the
   parameter name` (parser.cpp:2240).  **UNKNOWN**: not probed as a separate fixture.
 
 ### 4.2 Native vs legacy precedence (measured, `src/hir/hir_builder.cpp:217-262`)
 
 * **Declared list**: native names first, then the legacy `lt_def` names appended.
-  `syntax/x27_native_and_legacy.ivy` (`lifetime<$a>` + `lt_def(b)`) -> `  lifetimes: a b`.
-* **Return lifetime**: the **legacy `[[ivy::lt_ret(x)]]` WINS** over the native `$a`.
+  `syntax/x27_native_and_legacy.vyn` (`lifetime<$a>` + `lt_def(b)`) -> `  lifetimes: a b`.
+* **Return lifetime**: the **legacy `[[vyn::lt_ret(x)]]` WINS** over the native `$a`.
   The code sets `fn.returnLifetime` from the legacy attribute inside the attribute loop
   (line 246) and only falls back to `af.returnLifetime` when it is still empty
   (line 252).  **The source comment at line 244 claims the opposite - the code is
-  authoritative.**  Measured: `syntax/x27_native_and_legacy.ivy` -> `  return lifetime: b`
+  authoritative.**  Measured: `syntax/x27_native_and_legacy.vyn` -> `  return lifetime: b`
   (not `a`), and the MIR stage then reports
   `returned reference has lifetime '$a' but the function declares lifetime '$b'`.
-* **Parameter lifetime**: the **native `$a` WINS** over the legacy `[[ivy::lt(x)]]`
-  (line 266 short-circuits the legacy path).  Measured: `syntax/x40_param_native_and_legacy_diff.ivy`
+* **Parameter lifetime**: the **native `$a` WINS** over the legacy `[[vyn::lt(x)]]`
+  (line 266 short-circuits the legacy path).  Measured: `syntax/x40_param_native_and_legacy_diff.vyn`
   (native `$a` + legacy `lt(b)`) -> `x [lt:a]`.
 * **Duplicates**: a native `$a` + a legacy `lt_def(a)` is a *duplicate* (native is added
   first) and reports the **legacy** wording `duplicate lifetime 'a'` (no `$`).
-  `syntax/x30_dup_legacy_vs_native.ivy`, `syntax/x39_param_lt_and_legacy_same.ivy`.
+  `syntax/x30_dup_legacy_vs_native.vyn`, `syntax/x39_param_lt_and_legacy_same.vyn`.
   A duplicate *native* name is caught earlier, by the **parser**:
-  `duplicate lifetime '$a'` (with `$`).  `syntax/x12_dup_native.ivy` -> `1:16`.
+  `duplicate lifetime '$a'` (with `$`).  `syntax/x12_dup_native.vyn` -> `1:16`.
   The equivalent check in `hir_builder.cpp:223` is therefore dead code.
 
 ---
@@ -412,11 +412,11 @@ Rules, all measured:
 * The `lifetimes:` and `return lifetime:` lines come **after** the
   `return <type>(<params>)` line and **before** the body.
 * A function with a lifetime but no parameters still prints `  lifetimes: a`
-  (`syntax/x31_lt_ret_only.ivy`).
+  (`syntax/x31_lt_ret_only.vyn`).
 
 ### 5.1 Verbatim dumps - lifetime annotations
 
-**`syntax/x01_lt_prefix_leading_ret.ivy`** - leading return form, one lifetime, two params:
+**`syntax/x01_lt_prefix_leading_ret.vyn`** - leading return form, one lifetime, two params:
 
 ```
 lifetime<$a>
@@ -425,7 +425,7 @@ const int32& $a first(const int32& $a x, const int32& $a y) {
 }
 ```
 
-`ivy --ast` (exit 0) - **no lifetime information at all**:
+`vyn --ast` (exit 0) - **no lifetime information at all**:
 
 ```
 function 
@@ -435,7 +435,7 @@ function
       ident x
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function first
@@ -447,7 +447,7 @@ function first
       ident x
 ```
 
-`ivy --mir` (exit 0) - note the **space** in `[lt: a]` and the `block 0` header:
+`vyn --mir` (exit 0) - note the **space** in `[lt: a]` and the `block 0` header:
 
 ```
 function first
@@ -459,7 +459,7 @@ function first
       ident x [lt: a]
 ```
 
-**`syntax/x02_lt_two_trailing_fn.ivy`** - two lifetimes, `fn` trailing form:
+**`syntax/x02_lt_two_trailing_fn.vyn`** - two lifetimes, `fn` trailing form:
 
 ```
 lifetime<$a, $b>
@@ -468,7 +468,7 @@ fn select_a(const int32& $a x, const int32& $b y) -> const int32& $a {
 }
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function select_a
@@ -480,7 +480,7 @@ function select_a
       ident x
 ```
 
-**`syntax/x04_param_lt_only.ivy`** - parameter lifetime, by-value return (no return lifetime):
+**`syntax/x04_param_lt_only.vyn`** - parameter lifetime, by-value return (no return lifetime):
 
 ```
 lifetime<$a>
@@ -489,7 +489,7 @@ fn f(const int32& $a x) -> int32 {
 }
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function f
@@ -500,27 +500,27 @@ function f
       int 1
 ```
 
-**`syntax/x11_legacy_all.ivy`** - the legacy attributes produce exactly the same HIR:
+**`syntax/x11_legacy_all.vyn`** - the legacy attributes produce exactly the same HIR:
 
 ```
-[[ivy::lt_def(a)]]
-[[ivy::lt_ret(a)]]
-fn f(const int32& x [[ivy::lt(a)]]) -> const int32& {
+[[vyn::lt_def(a)]]
+[[vyn::lt_ret(a)]]
+fn f(const int32& x [[vyn::lt(a)]]) -> const int32& {
     return x;
 }
 ```
 
-`ivy --ast` (exit 0) - the legacy attributes **are** visible:
+`vyn --ast` (exit 0) - the legacy attributes **are** visible:
 
 ```
-function [[ivy::lt_def(a)]][[ivy::lt_ret(a)]]
-  return const int32_t f(const int32_t x [[ivy::lt(a)]])
+function [[vyn::lt_def(a)]][[vyn::lt_ret(a)]]
+  return const int32_t f(const int32_t x [[vyn::lt(a)]])
   block
     return
       ident x
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function f
@@ -532,7 +532,7 @@ function f
       ident x
 ```
 
-**`syntax/x23_lt_constexpr.ivy`** - `lifetime<$a> constexpr fn f() -> int32 { return 1; }`:
+**`syntax/x23_lt_constexpr.vyn`** - `lifetime<$a> constexpr fn f() -> int32 { return 1; }`:
 
 ```
 function f
@@ -543,18 +543,18 @@ function f
       int 1
 ```
 
-**`syntax/x27_native_and_legacy.ivy`** - the legacy return lifetime wins:
+**`syntax/x27_native_and_legacy.vyn`** - the legacy return lifetime wins:
 
 ```
 lifetime<$a>
-[[ivy::lt_ret(b)]]
-[[ivy::lt_def(b)]]
+[[vyn::lt_ret(b)]]
+[[vyn::lt_def(b)]]
 fn f(const int32& $a x) -> const int32& $a {
     return x;
 }
 ```
 
-`ivy --hir` (exit 1 - the dump is printed, then a **MIR** diagnostic):
+`vyn --hir` (exit 1 - the dump is printed, then a **MIR** diagnostic):
 
 ```
 function f
@@ -567,12 +567,12 @@ function f
 ```
 (stderr)
 ```
-...syntax\x27_native_and_legacy.ivy:5:5: error: returned reference has lifetime '$a' but the function declares lifetime '$b'
+...syntax\x27_native_and_legacy.vyn:5:5: error: returned reference has lifetime '$a' but the function declares lifetime '$b'
 ```
 
 => **do not put this shape in the H4.5 corpus** (MIR diagnostic).
 
-**`syntax/x31_lt_ret_only.ivy`** - a return lifetime with no parameters and no
+**`syntax/x31_lt_ret_only.vyn`** - a return lifetime with no parameters and no
 parameters to bind to; the oracle accepts it silently:
 
 ```
@@ -582,7 +582,7 @@ fn f() -> const int32& $a {
 }
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function f
@@ -594,16 +594,16 @@ function f
       int 0
 ```
 
-**`syntax/x37_legacy_lt_def_two_args.ivy`** - the legacy `lt_def` accepts several names:
+**`syntax/x37_legacy_lt_def_two_args.vyn`** - the legacy `lt_def` accepts several names:
 
 ```
-[[ivy::lt_def(a, b)]]
-fn f(const int32& x [[ivy::lt(a)]]) -> const int32& {
+[[vyn::lt_def(a, b)]]
+fn f(const int32& x [[vyn::lt(a)]]) -> const int32& {
     return x;
 }
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function f
@@ -614,17 +614,17 @@ function f
       ident x
 ```
 
-**`syntax/x40_param_native_and_legacy_diff.ivy`** - the native parameter lifetime wins
+**`syntax/x40_param_native_and_legacy_diff.vyn`** - the native parameter lifetime wins
 over the legacy one:
 
 ```
 lifetime<$a, $b>
-fn f(const int32& $a x [[ivy::lt(b)]]) -> int32 {
+fn f(const int32& $a x [[vyn::lt(b)]]) -> int32 {
     return 1;
 }
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function f
@@ -635,7 +635,7 @@ function f
       int 1
 ```
 
-**`syntax/x41_lt_only_param_no_ret.ivy`** - the same lifetime on two parameters:
+**`syntax/x41_lt_only_param_no_ret.vyn`** - the same lifetime on two parameters:
 
 ```
 lifetime<$a>
@@ -644,7 +644,7 @@ fn f(const int32& $a x, const int32& $a y) -> int32 {
 }
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function f
@@ -655,7 +655,7 @@ function f
       int 1
 ```
 
-**`syntax/x03_lt_empty.ivy`** - `lifetime<>` is accepted and produces **nothing**:
+**`syntax/x03_lt_empty.vyn`** - `lifetime<>` is accepted and produces **nothing**:
 
 ```
 function noop
@@ -699,8 +699,8 @@ A `__ret` temp is created **iff all** of these hold:
 scope stack `scopes_`), the candidates are `__ret0`, `__ret1`, `__ret2`, ... in order
 (`while (nameTaken(base)) base = "__ret" + std::to_string(n++);`).  The collision check
 only looks at `scopes_` (locals), **not** at previously synthesized names and **not** at
-sibling scopes that were already popped.  Measured: `ret/r03_local_named_ret.ivy` (a
-local literally named `__ret`) -> the temp is `__ret0`; `ret/r05_sibling_scopes.ivy`
+sibling scopes that were already popped.  Measured: `ret/r03_local_named_ret.vyn` (a
+local literally named `__ret`) -> the temp is `__ret0`; `ret/r05_sibling_scopes.vyn`
 (two `return`s in two sibling scopes) -> **both** temps are named `__ret`.
 
 ### 6.3 Dump shape and ordering
@@ -745,7 +745,7 @@ after:   block { decl __ret = <expr> ; <dtor calls> ; return ident __ret }
 All of these use this prelude:
 
 ```
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 struct Res {
     int32 v;
@@ -756,7 +756,7 @@ struct Res {
 };
 ```
 
-**`ret/r01_nontrivial.ivy`** - the canonical case (`return a + 1;` with a dtor local):
+**`ret/r01_nontrivial.vyn`** - the canonical case (`return a + 1;` with a dtor local):
 
 ```
 fn pick(int32 a) -> int32 {
@@ -765,7 +765,7 @@ fn pick(int32 a) -> int32 {
 }
 ```
 
-`ivy --hir` (exit 0):
+`vyn --hir` (exit 0):
 
 ```
 function Res::Res
@@ -800,7 +800,7 @@ function pick
         ident __ret
 ```
 
-**`ret/r02_plain_local.ivy`** - `return q;` where `q` is an `int32` local -> **no temp**
+**`ret/r02_plain_local.vyn`** - `return q;` where `q` is an `int32` local -> **no temp**
 (only the dtor compound):
 
 ```
@@ -823,7 +823,7 @@ function pick
         ident q
 ```
 
-**`ret/r03_local_named_ret.ivy`** - a local named `__ret` -> the temp is `__ret0`:
+**`ret/r03_local_named_ret.vyn`** - a local named `__ret` -> the temp is `__ret0`:
 
 ```
 function pick
@@ -849,7 +849,7 @@ function pick
         ident __ret0
 ```
 
-**`ret/r04_widen.ivy`** - `fn widen(int32 a) -> int64 { Res r(1); return a; }` -> the temp
+**`ret/r04_widen.vyn`** - `fn widen(int32 a) -> int64 { Res r(1); return a; }` -> the temp
 type is the **expression's** type, not the return type (see 8.2):
 
 ```
@@ -872,7 +872,7 @@ function widen
         ident __ret
 ```
 
-**`ret/r05_sibling_scopes.ivy`** - two `return`s in two sibling scopes -> two temps,
+**`ret/r05_sibling_scopes.vyn`** - two `return`s in two sibling scopes -> two temps,
 **both named `__ret`**:
 
 ```
@@ -912,7 +912,7 @@ function pick
         ident __ret
 ```
 
-**`ret/r06_nested_scope.ivy`** - a `return` inside a nested block: the outer scope's
+**`ret/r06_nested_scope.vyn`** - a `return` inside a nested block: the outer scope's
 destructor is emitted **twice** (see 8.5):
 
 ```
@@ -943,7 +943,7 @@ function pick
         ident r
 ```
 
-**`ret/r07_same_scope_two_returns.ivy`** - two `return`s in the **same** scope (a
+**`ret/r07_same_scope_two_returns.vyn`** - two `return`s in the **same** scope (a
 `switch`): the second one loses both the destructor and the temp (see 8.6):
 
 ```
@@ -977,7 +977,7 @@ function pick
             int 1
 ```
 
-**`ret/r08_ref_return.ivy`** - reference return type -> **no temp** (`byValue` is false),
+**`ret/r08_ref_return.vyn`** - reference return type -> **no temp** (`byValue` is false),
 but the dtor compound is still there:
 
 ```
@@ -998,7 +998,7 @@ function pick
         ident x
 ```
 
-**`ret/r11_struct_by_value.ivy`** - `fn make() -> Res { Res r(1); return r; }` -> **no
+**`ret/r11_struct_by_value.vyn`** - `fn make() -> Res { Res r(1); return r; }` -> **no
 compound at all** (NRVO: `r` is in `returnedLocals_`, so no destructor runs):
 
 ```
@@ -1015,7 +1015,7 @@ function make
       ident r
 ```
 
-**`ret/r13_local_only_dtor.ivy`** - `return a;` (a parameter) -> no temp:
+**`ret/r13_local_only_dtor.vyn`** - `return a;` (a parameter) -> no temp:
 
 ```
 function pick
@@ -1035,7 +1035,7 @@ function pick
         ident a
 ```
 
-**`ret/r14_two_dtors.ivy`** - two dtor locals -> the temp first, then the destructors in
+**`ret/r14_two_dtors.vyn`** - two dtor locals -> the temp first, then the destructors in
 reverse declaration order (`s` then `r`):
 
 ```
@@ -1069,7 +1069,7 @@ function pick
         ident __ret
 ```
 
-**`ret/r15_return_literal.ivy`** - `return 42;` -> the temp type is `int` (the literal's
+**`ret/r15_return_literal.vyn`** - `return 42;` -> the temp type is `int` (the literal's
 HIR type), **not** `int32_t`:
 
 ```
@@ -1092,7 +1092,7 @@ function pick
         ident __ret
 ```
 
-**`ret/r16_return_call.ivy`** - `return g(a);` -> the temp holds the call:
+**`ret/r16_return_call.vyn`** - `return g(a);` -> the temp holds the call:
 
 ```
 function pick
@@ -1115,7 +1115,7 @@ function pick
         ident __ret
 ```
 
-**`ret/r17_ref_expr_byvalue_return.ivy`** - `fn pick(const int32& x) -> int32 { Res r(1);
+**`ret/r17_ref_expr_byvalue_return.vyn`** - `fn pick(const int32& x) -> int32 { Res r(1);
 return x; }` -> the temp keeps the **reference** type:
 
 ```
@@ -1138,7 +1138,7 @@ function pick
         ident __ret
 ```
 
-**`ret/r19_struct_expr_return.ivy`** - `fn pick() -> Res { Res r(1); Res s(2); return s; }`
+**`ret/r19_struct_expr_return.vyn`** - `fn pick() -> Res { Res r(1); Res s(2); return s; }`
 -> `s` is NRVO'd (no dtor), `r`'s dtor runs, and there is **no temp** (`s`'s base == the
 return type's base):
 
@@ -1166,10 +1166,10 @@ function pick
         ident s
 ```
 
-**`ret/r18_for_scope_dtor.ivy`** - a `return` inside a `for` body: the temp compound is
+**`ret/r18_for_scope_dtor.vyn`** - a `return` inside a `for` body: the temp compound is
 nested inside the loop body, the destructor runs once.
 
-**`ret/r10_no_dtor.ivy`** / **`ret/r20_no_dtor_nontrivial.ivy`** - a struct **without** a
+**`ret/r10_no_dtor.vyn`** / **`ret/r20_no_dtor_nontrivial.vyn`** - a struct **without** a
 destructor -> no compound, no temp, the `return` stays plain:
 
 ```
@@ -1183,7 +1183,7 @@ function pick
         int 1
 ```
 
-### 6.6 MIR view of the temp (`ret/r01_nontrivial.ivy`, `ivy --mir`)
+### 6.6 MIR view of the temp (`ret/r01_nontrivial.vyn`, `vyn --mir`)
 
 ```
 function pick
@@ -1227,7 +1227,7 @@ fixed order; the port must reproduce it exactly:
 7. body errors (e.g. cannot return value of type 'int' from function returning 'int32_t*')
 ```
 
-Measured, `order/o1.ivy`:
+Measured, `order/o1.vyn`:
 
 ```
 lifetime<$a>
@@ -1236,15 +1236,15 @@ fn bad(int32 $a p, const int32& $b q) -> const int32& $c {
 }
 ```
 
-`ivy --hir` (exit 1, no dump):
+`vyn --hir` (exit 1, no dump):
 
 ```
-...order\o1.ivy:2:1: error: return lifetime '$c' is not declared in lifetime<...>
-...order\o1.ivy:2:8: error: lifetime annotation requires a reference or pointer parameter
-...order\o1.ivy:2:20: error: lifetime '$b' is not declared in lifetime<...>
+...order\o1.vyn:2:1: error: return lifetime '$c' is not declared in lifetime<...>
+...order\o1.vyn:2:8: error: lifetime annotation requires a reference or pointer parameter
+...order\o1.vyn:2:20: error: lifetime '$b' is not declared in lifetime<...>
 ```
 
-Measured, `order/o3.ivy` (two parameter errors, in source order):
+Measured, `order/o3.vyn` (two parameter errors, in source order):
 
 ```
 lifetime<$a>
@@ -1254,12 +1254,12 @@ fn bad3(const int32& $b x, const int32& $c y) -> const int32& $d {
 ```
 
 ```
-...order\o3.ivy:2:1: error: return lifetime '$d' is not declared in lifetime<...>
-...order\o3.ivy:2:9: error: lifetime '$b' is not declared in lifetime<...>
-...order\o3.ivy:2:28: error: lifetime '$c' is not declared in lifetime<...>
+...order\o3.vyn:2:1: error: return lifetime '$d' is not declared in lifetime<...>
+...order\o3.vyn:2:9: error: lifetime '$b' is not declared in lifetime<...>
+...order\o3.vyn:2:28: error: lifetime '$c' is not declared in lifetime<...>
 ```
 
-Measured, `order/o2.ivy` (the pointer-return rule comes **after** the parameter loop):
+Measured, `order/o2.vyn` (the pointer-return rule comes **after** the parameter loop):
 
 ```
 fn bad2(int32 $a p) -> int32* {
@@ -1268,10 +1268,10 @@ fn bad2(int32 $a p) -> int32* {
 ```
 
 ```
-...order\o2.ivy:1:1: error: raw pointer return type requires an unsafe block
-...order\o2.ivy:1:9: error: lifetime '$a' is not declared in lifetime<...>
-...order\o2.ivy:1:1: error: function 'bad2' returns a pointer but has no return lifetime - use `lifetime<$a>` and annotate the return type with $a
-...order\o2.ivy:2:5: error: cannot return value of type 'int' from function returning 'int32_t*'
+...order\o2.vyn:1:1: error: raw pointer return type requires an unsafe block
+...order\o2.vyn:1:9: error: lifetime '$a' is not declared in lifetime<...>
+...order\o2.vyn:1:1: error: function 'bad2' returns a pointer but has no return lifetime - use `lifetime<$a>` and annotate the return type with $a
+...order\o2.vyn:2:5: error: cannot return value of type 'int' from function returning 'int32_t*'
 ```
 
 (the 4th line is a body error; note the em dash in the 3rd line - see 3.4.)
@@ -1290,19 +1290,19 @@ struct Lifetime {                              // line 235
 struct Param {
     Type type;
     std::string_view name;
-    std::string_view lifetime;                 // line 243  - native $a / [[ivy::lt(a)]]
-    const ivy::Expr* defaultValue;
+    std::string_view lifetime;                 // line 243  - native $a / [[vyn::lt(a)]]
+    const vyn::Expr* defaultValue;
     SourceLoc loc;
 };
 struct Function {
     ...
-    std::vector<Lifetime> lifetimes;            // line 256  - lifetime<$a> / [[ivy::lt_def(a)]]
-    std::string_view returnLifetime;            // line 257  - -> T $a / [[ivy::lt_ret(a)]]
+    std::vector<Lifetime> lifetimes;            // line 256  - lifetime<$a> / [[vyn::lt_def(a)]]
+    std::string_view returnLifetime;            // line 257  - -> T $a / [[vyn::lt_ret(a)]]
     ...
 };
 ```
 
-* `hir::Type` is an alias of `ivy::Type` (`hir.h:14`) and has **no** lifetime field.
+* `hir::Type` is an alias of `vyn::Type` (`hir.h:14`) and has **no** lifetime field.
 * `dumpHirType()` (`src/app/main.cpp:360`) prints only `const` / `unsigned` / base /
   `*` / `&` - **no lifetime**.
 * The HIR builder computes **no** lifetime for expressions.  An `ident` that refers to a
@@ -1343,7 +1343,7 @@ Consequence: the "returned reference has lifetime '$X' but the function declares
 
 ### 8.2 HIR: the `__ret` temp type is the *expression* type, not the return type
 
-`ret/r04_widen.ivy`: `fn widen(int32 a) -> int64 { Res r(1); return a; }` ->
+`ret/r04_widen.vyn`: `fn widen(int32 a) -> int64 { Res r(1); return a; }` ->
 
 ```
     block
@@ -1354,7 +1354,7 @@ Consequence: the "returned reference has lifetime '$X' but the function declares
 The function returns `int64_t` but the returned value is `int32_t`.  Pre-existing for
 `return a;`, but the `__ret` lowering makes it **visible in the dump**.
 
-The same applies to `ret/r17_ref_expr_byvalue_return.ivy`, where the temp type is
+The same applies to `ret/r17_ref_expr_byvalue_return.vyn`, where the temp type is
 `const int32_t&` while the function returns `int32_t`.
 
 ### 8.3 HIR: `return <local>` with a different base type creates a temp
@@ -1370,18 +1370,18 @@ as transferred.
 `parseTemplateParams()`, which **also** does `expect(TokenKind::Lt, "expected '<' to
 start template parameter list")` (parser.cpp:1649, whose comment wrongly claims "the
 leading `<` has NOT been consumed yet").  The `<` is therefore consumed twice.
-Observed (`syntax/x10_lt_on_template.ivy`):
+Observed (`syntax/x10_lt_on_template.vyn`):
 
 ```
-...syntax\x10_lt_on_template.ivy:2:10: error: expected '<' to start template parameter list
-...syntax\x10_lt_on_template.ivy:2:20: error: expected template parameter name
-...syntax\x10_lt_on_template.ivy:5:1: error: expected '>' to close template parameter list
+...syntax\x10_lt_on_template.vyn:2:10: error: expected '<' to start template parameter list
+...syntax\x10_lt_on_template.vyn:2:20: error: expected template parameter name
+...syntax\x10_lt_on_template.vyn:5:1: error: expected '>' to close template parameter list
 ```
 
 => **Do not put `lifetime<...>` on a template function in the corpus.**
 
 **Audit H10.17 (2026-11-28):** the port does **not** fix this - it reproduces the
-oracle on purpose.  `selfhost/parsing/parser.ivy` (the `lifetime<...> template`
+oracle on purpose.  `selfhost/parsing/parser.vyn` (the `lifetime<...> template`
 branch) calls `expect("<")` and then `parse_template_params()`, which consumes a
 `<` again, so `lifetime<$a> template<typename T> fn` prints exactly the three
 errors above at `2:10`, `2:20` and `5:1`.  That makes B-P5 class **A**
@@ -1394,7 +1394,7 @@ When a `return` inside a nested block triggers the dtor compound, `emitDtorCalls
 *all* scopes down to `dtorBaseline_` and emits the outer scope's destructor inside the
 compound, but only `dtorStacks_.back()` (the innermost scope) is cleared afterwards
 (hir_builder.cpp:1836-1839).  The outer scope's destructor is therefore emitted **again**
-at function-scope exit.  See the dump of `ret/r06_nested_scope.ivy` in 6.5: the
+at function-scope exit.  See the dump of `ret/r06_nested_scope.vyn` in 6.5: the
 `call 'Res::~Res'` for `r` appears twice.
 
 (The interpreter executes it only once - the `return` short-circuits the rest of the
@@ -1405,27 +1405,27 @@ function - but the HIR contains the duplicate call.  Native codegen may double-f
 `buildReturn()` clears **only the innermost** scope's dtor list
 (`dtorStacks_.back().clear()`).  Consequence: a *second* `return` in the **same** scope
 finds an empty dtor list and therefore emits **neither the destructor calls nor the
-`__ret` temp**.  See `ret/r07_same_scope_two_returns.ivy` (the `default` branch has no
-dtor and no temp) and `ret/r21_temp_then_early_return.ivy` (the `if` branch gets the
+`__ret` temp**.  See `ret/r07_same_scope_two_returns.vyn` (the `default` branch has no
+dtor and no temp) and `ret/r21_temp_then_early_return.vyn` (the `if` branch gets the
 temp, the fall-through `return` gets a second temp because it is in a *sibling* scope).
 Reproduce the code, not the intent.
 
 ### 8.7 Borrow-checker gaps
 
-**Fixed in H10.3** (`selfhost/mir/mir_builder.ivy`); the oracle behaviour below
+**Fixed in H10.3** (`selfhost/mir/mir_builder.vyn`); the oracle behaviour below
 is what the port reproduced before H10.3, kept for the historical record.
 
 * Writing through a variable while it is borrowed is **not** diagnosed
-  (`stage/s14_assign_through_borrow.ivy` -> exit 0).
+  (`stage/s14_assign_through_borrow.vyn` -> exit 0).
 * Using a value after its owner was destroyed is **not** diagnosed
-  (`stage/s8_use_after_destroy.ivy` -> exit 0).
+  (`stage/s8_use_after_destroy.vyn` -> exit 0).
 * Binding a reference to a temporary is **not** diagnosed
-  (`stage/s9_ref_to_temp.ivy` -> exit 0).
+  (`stage/s9_ref_to_temp.vyn` -> exit 0).
 * `checkStore` (the dangling store) is practically unreachable outside `unsafe`,
   because every way of producing a `Local`-lifetime value (`&local`, raw pointer locals)
   requires `unsafe`, which disables the check.
 * `unsafe` disables **all** of the borrow/lifetime checks
-  (`stage/s17_borrow_in_unsafe.ivy` -> exit 0).
+  (`stage/s17_borrow_in_unsafe.vyn` -> exit 0).
 
 H10.3 closes the first three:
 
@@ -1444,27 +1444,27 @@ H10.3 closes the first three:
   errors at the binding site.
 * `unsafe` remains the escape hatch for both checks, and `checkStore` keeps its
   `unsafe` bypass: the self-host runtime itself binds `&<local>` to an
-  out-parameter inside `unsafe` (`mir/interpreter.ivy`:
+  out-parameter inside `unsafe` (`mir/interpreter.vyn`:
   `lenptr.p = &dec_len;`), so rejecting it would reject the compiler's own
   source.  The exception is pinned by
-  `corpus/mir/lifetime/h10_H19_unsafe_escape.ivy`.
+  `corpus/mir/lifetime/h10_H19_unsafe_escape.vyn`.
 
 ### 8.8 The AST dump is lossy
 
 `dumpAst` (`src/app/main.cpp:331-356`) prints `fn.attrs` and `param.attrs` but **not**
 `declaredLifetimes`, `returnLifetime` or `param.lifetime`.  Native `$a` syntax is
 therefore invisible in the `--ast` dump.  The existing AST corpus
-(`selfhost/corpus/parser/decl/11_lifetime.ivy`) only covers
+(`selfhost/corpus/parser/decl/11_lifetime.vyn`) only covers
 `lifetime<$a> fn f() -> const int32& $a;` and therefore does **not** exercise this.
 
 ### 8.9 The legacy return-lifetime precedence contradicts its own comment
 
-See 4.2: the legacy `[[ivy::lt_ret(x)]]` wins over the native `$a`, although
+See 4.2: the legacy `[[vyn::lt_ret(x)]]` wins over the native `$a`, although
 `hir_builder.cpp:244` says the opposite.  Reproduce the **code**, not the comment.
 
 ### 8.10 The em dash is mojibake in the oracle's output
 
-See 3.4.  Write the real em dash into the `.ivy` source; the toolchain reproduces the
+See 3.4.  Write the real em dash into the `.vyn` source; the toolchain reproduces the
 oracle's bytes exactly.
 
 ### 8.11 Crash-prone inputs
@@ -1474,15 +1474,15 @@ produced a clean diagnostic and exit 1 (or 0):
 
 | Input | Fixture | Result |
 |-------|---------|--------|
-| `lifetime<$>` | `bug/b01_lt_dollar_only.ivy` | lexer: `unexpected character` |
-| `lifetime<a>` | `syntax/x14_lt_no_dollar.ivy` | parser: `expected a lifetime variable ($name) in lifetime<...>` |
-| `lifetime<$a` (unterminated) | `syntax/x15_lt_unterminated.ivy` | parser: `expected '>' to close lifetime<...>` |
-| `lifetime<$a<$b>>` | `bug/b08_lt_nested_angle.ivy` | parser: `expected '>' to close lifetime<...>` |
-| `fn f() -> $a` | `bug/b02_ret_lifetime_alone.ivy` | parser: `expected a type (void, bool, int8, ...)` |
-| `const int32& $ x` | `bug/b09_param_lt_only_dollar.ivy` | lexer: `unexpected character` |
-| `lifetime<$a> struct S {...}` | `syntax/x09_lt_on_struct.ivy` | parser: `expected a function declaration after lifetime<...>` |
-| `lifetime<$a> enum E { A }` | `syntax/x28_lt_on_enum.ivy` | parser: `expected a function declaration after lifetime<...>` |
-| `lifetime<$a>` (EOF) | `bug/b05_lt_then_nothing.ivy` | parser: `expected a function declaration after lifetime<...>` (at `0:0`!) |
+| `lifetime<$>` | `bug/b01_lt_dollar_only.vyn` | lexer: `unexpected character` |
+| `lifetime<a>` | `syntax/x14_lt_no_dollar.vyn` | parser: `expected a lifetime variable ($name) in lifetime<...>` |
+| `lifetime<$a` (unterminated) | `syntax/x15_lt_unterminated.vyn` | parser: `expected '>' to close lifetime<...>` |
+| `lifetime<$a<$b>>` | `bug/b08_lt_nested_angle.vyn` | parser: `expected '>' to close lifetime<...>` |
+| `fn f() -> $a` | `bug/b02_ret_lifetime_alone.vyn` | parser: `expected a type (void, bool, int8, ...)` |
+| `const int32& $ x` | `bug/b09_param_lt_only_dollar.vyn` | lexer: `unexpected character` |
+| `lifetime<$a> struct S {...}` | `syntax/x09_lt_on_struct.vyn` | parser: `expected a function declaration after lifetime<...>` |
+| `lifetime<$a> enum E { A }` | `syntax/x28_lt_on_enum.vyn` | parser: `expected a function declaration after lifetime<...>` |
+| `lifetime<$a>` (EOF) | `bug/b05_lt_then_nothing.vyn` | parser: `expected a function declaration after lifetime<...>` (at `0:0`!) |
 | `'a` / `'static` | `bug/b03`, `bug/b04` | lexer: `unterminated character literal` |
 
 **UNKNOWN:** whether a lifetime input can crash the oracle.  No fuzzing was performed;
@@ -1492,13 +1492,13 @@ Note: the **lexer** diagnostics use a different format from the parser's: the pa
 **quoted and backslash-escaped**, e.g.
 
 ```
-"C:\\Users\\ASUS\\AppData\\Local\\Temp\\opencode\\h45recon\\v2\\bug\\b01_lt_dollar_only.ivy":1:10: error: unexpected character
+"C:\\Users\\ASUS\\AppData\\Local\\Temp\\opencode\\h45recon\\v2\\bug\\b01_lt_dollar_only.vyn":1:10: error: unexpected character
 ```
 
 while the parser / HIR / MIR diagnostics use the plain path:
 
 ```
-C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\bug\b01_lt_dollar_only.ivy:1:10: error: unexpected character
+C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\bug\b01_lt_dollar_only.vyn:1:10: error: unexpected character
 ```
 
 ---
@@ -1508,9 +1508,9 @@ C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\bug\b01_lt_dollar_only.ivy
 Measured with the freshly built port (`hirdrive.exe` / `astdrive.exe` built from
 `selfhost/{parsing,hir}`) over all 95 fixtures.  `GAP_hir.txt` / `GAP_ast.txt`.
 
-**The port has NO lifetime support at all.**  `grep -n lifetime selfhost/parsing/ast.ivy
-selfhost/hir/hir.ivy selfhost/hir/hir_builder.ivy selfhost/hir/hirdrive.ivy` returns
-**nothing**.  Only `selfhost/parsing/parser.ivy` mentions lifetimes, and only to *skip*
+**The port has NO lifetime support at all.**  `grep -n lifetime selfhost/parsing/ast.vyn
+selfhost/hir/hir.vyn selfhost/hir/hir_builder.vyn selfhost/hir/hirdrive.vyn` returns
+**nothing**.  Only `selfhost/parsing/parser.vyn` mentions lifetimes, and only to *skip*
 them.
 
 `--hir` differential over the 98 fixtures (95 probes + 3 `enc/` ones): **26 identical /
@@ -1520,17 +1520,17 @@ fixture that does **not** use a lifetime annotation (or that only trips a *lexer
 whose path format differs between the oracle and the port).  **Every** fixture that uses
 a lifetime annotation is currently different.
 
-### 9.1 Parser gaps (`selfhost/parsing/parser.ivy`)
+### 9.1 Parser gaps (`selfhost/parsing/parser.vyn`)
 
 | # | Gap | Evidence |
 |---|-----|----------|
 | P1 | `parse_lifetime_decl()` (line 1739) **discards the names** - it never records them.  The C++ version returns a `std::vector<std::string_view>`. | `syntax/x01` .. `x07`, `x23`, `x24`, `bug/b07`: the port prints no `lifetimes:` line |
-| P2 | `parse_lifetime_decl()` has **no duplicate check** (`duplicate lifetime '$a'`). | `syntax/x12_dup_native.ivy`: the oracle errors, the port prints an AST/HIR dump |
-| P3 | `parse_lifetime_decl()` is **missing the `else break;`** after a non-comma lifetime (C++ parser.cpp:622-626).  Consequence: `lifetime<$a` (unterminated) produces `expected a lifetime variable ($name) in lifetime<...>` in the port but `expected '>' to close lifetime<...>` in the oracle. | `syntax/x15_lt_unterminated.ivy`, `bug/b08_lt_nested_angle.ivy` |
+| P2 | `parse_lifetime_decl()` has **no duplicate check** (`duplicate lifetime '$a'`). | `syntax/x12_dup_native.vyn`: the oracle errors, the port prints an AST/HIR dump |
+| P3 | `parse_lifetime_decl()` is **missing the `else break;`** after a non-comma lifetime (C++ parser.cpp:622-626).  Consequence: `lifetime<$a` (unterminated) produces `expected a lifetime variable ($name) in lifetime<...>` in the port but `expected '>' to close lifetime<...>` in the oracle. | `syntax/x15_lt_unterminated.vyn`, `bug/b08_lt_nested_angle.vyn` |
 | P4 | `parse_lifetime_decl()` does not implement the "what follows" dispatch of `src/parsing/parser.cpp:755-841`: no `constexpr`/`consteval` branch, no `template` branch, no `fn` branch, and no `expected a function declaration after lifetime<...>` check. | `syntax/x23` (constexpr), `x32` (attrs then fn), `x09`/`x28`/`bug/b05` (the "expected a function declaration" message) |
 | P5 | `parse_params()` (line 1783) **discards** the native `$a` parameter lifetime. | `syntax/x01` .. `x07` etc.: the port prints no `[lt:a]` |
 | P6 | `parse_function()` (line 3024) and `parse_fn_trailing()` (line 3073) **discard** the native `$a` return lifetime. | `syntax/x05`, `x06`: the port prints no `return lifetime:` |
-| P7 | **BUG**: in `parse_fn_trailing()` the variable `a_end` is captured **after** `parse_params()` (line 3077), so the function-level attribute allow-list (`validate_list(all, "lt_def", "lt_ret")`, line 3081) wrongly includes the **parameters'** attributes.  Result: `fn f(const int32& x [[ivy::lt(a)]]) -> const int32& { . }` is rejected with `unknown Ivy attribute 'ivy::lt' in this position` by the port, while the oracle accepts it.  The **leading** form (`parse_function`, line 3028) is unaffected because it captures `a_end` before `parse_params()`. | `syntax/x11`, `x19`, `x20`, `x21` (all use the `fn` trailing form) - the port errors where the oracle does not |
+| P7 | **BUG**: in `parse_fn_trailing()` the variable `a_end` is captured **after** `parse_params()` (line 3077), so the function-level attribute allow-list (`validate_list(all, "lt_def", "lt_ret")`, line 3081) wrongly includes the **parameters'** attributes.  Result: `fn f(const int32& x [[vyn::lt(a)]]) -> const int32& { . }` is rejected with `unknown Vyn attribute 'vyn::lt' in this position` by the port, while the oracle accepts it.  The **leading** form (`parse_function`, line 3028) is unaffected because it captures `a_end` before `parse_params()`. | `syntax/x11`, `x19`, `x20`, `x21` (all use the `fn` trailing form) - the port errors where the oracle does not |
 
 **P7 is a pre-existing bug that must be fixed for H4.5** if the corpus contains a
 legacy parameter lifetime in the `fn` trailing form.  It can be avoided by using the
@@ -1542,16 +1542,16 @@ C-style leading form in the corpus, but fixing it is cheap: move
 
 | # | Gap | Where |
 |---|-----|-------|
-| A1 | `AParam` has **no** `lifetime` field. | `selfhost/parsing/ast.ivy:97` |
-| A2 | `AFunction` has **no** declared-lifetime list and **no** `return_lifetime` field. | `selfhost/parsing/ast.ivy:111` |
-| A3 | `HParam` has **no** `lifetime` field. | `selfhost/hir/hir.ivy:56` |
-| A4 | `HFunction` has **no** lifetime list and **no** `return_lifetime` field. | `selfhost/hir/hir.ivy:64` |
-| A5 | `hir_builder.ivy` has **no** `lowerLifetimeAttributes()` / `lowerParamAttribute()` equivalent. | `selfhost/hir/hir_builder.ivy` |
-| A6 | `hirdrive.ivy`'s `emit()` (line 371) prints the function header but has no `lifetimes:` / `return lifetime:` lines and no ` [lt:X]` suffix. | `selfhost/hir/hirdrive.ivy:371-402` |
+| A1 | `AParam` has **no** `lifetime` field. | `selfhost/parsing/ast.vyn:97` |
+| A2 | `AFunction` has **no** declared-lifetime list and **no** `return_lifetime` field. | `selfhost/parsing/ast.vyn:111` |
+| A3 | `HParam` has **no** `lifetime` field. | `selfhost/hir/hir.vyn:56` |
+| A4 | `HFunction` has **no** lifetime list and **no** `return_lifetime` field. | `selfhost/hir/hir.vyn:64` |
+| A5 | `hir_builder.vyn` has **no** `lowerLifetimeAttributes()` / `lowerParamAttribute()` equivalent. | `selfhost/hir/hir_builder.vyn` |
+| A6 | `hirdrive.vyn`'s `emit()` (line 371) prints the function header but has no `lifetimes:` / `return lifetime:` lines and no ` [lt:X]` suffix. | `selfhost/hir/hirdrive.vyn:371-402` |
 
 ### 9.3 Missing machinery for the `__ret` lowering (all of it)
 
-`selfhost/hir/hir_builder.ivy` contains **no** dtor tracking, **no** dtor emission, **no**
+`selfhost/hir/hir_builder.vyn` contains **no** dtor tracking, **no** dtor emission, **no**
 NRVO / `returnedLocals_`, **no** `synthesizedNames_`, and **no** struct construction.
 Measured: the port rejects `Res r(1);` with
 
@@ -1590,11 +1590,11 @@ emission really belongs with the MIR/codegen work).
 
 ### 10.2 What H4.5 has to change in the port
 
-1. **`selfhost/parsing/ast.ivy`**
+1. **`selfhost/parsing/ast.vyn`**
    * `AParam`: add `const char* lifetime;` (native `$a`, stored **without** the `$`).
    * `AFunction`: add a declared-lifetime list (`const char**` + count) and
      `const char* return_lifetime;`.
-2. **`selfhost/parsing/parser.ivy`**
+2. **`selfhost/parsing/parser.vyn`**
    * `parse_lifetime_decl()` must **collect** the names, implement the **duplicate check**
      (`duplicate lifetime '$a'` at the token *after* the duplicate - see the oracle's
      column), and add the missing `else break;`.
@@ -1605,55 +1605,55 @@ emission really belongs with the MIR/codegen work).
    * `parse_function()` / `parse_fn_trailing()` must store the return `$a` into
      `AFunction.return_lifetime`.
    * **Fix P7** (the `a_end` capture order in `parse_fn_trailing`).
-3. **`selfhost/hir/hir.ivy`**
+3. **`selfhost/hir/hir.vyn`**
    * `HParam`: add `const char* lifetime;`
    * `HFunction`: add the lifetime-name list + `const char* return_lifetime;`
-4. **`selfhost/hir/hir_builder.ivy`**
+4. **`selfhost/hir/hir_builder.vyn`**
    * port `lowerLifetimeAttributes()` and `lowerParamAttribute()` **verbatim**, including
      the native-first / legacy-second ordering, the legacy-wins return-lifetime
      precedence (4.2) and the exact diagnostics + source locations.
    * add the pointer-return rule (`function 'f' returns a pointer but has no return
      lifetime ...`) - it needs the em dash (see 3.4).
-5. **`selfhost/hir/hirdrive.ivy`**
+5. **`selfhost/hir/hirdrive.vyn`**
    * in `emit()`: print `  lifetimes: a b` and `  return lifetime: X` after the
      `return <type>(<params>)` line, and ` [lt:X]` after each parameter name.
 6. **New corpus** `selfhost/corpus/hir/borrow/` (see 10.3).
 
 ### 10.3 Recommended H4.5 corpus (`selfhost/corpus/hir/borrow/`)
 
-**16 core files** (one rule per file) - all verified MIR-clean, i.e. `ivy --mir` exits 0
+**16 core files** (one rule per file) - all verified MIR-clean, i.e. `vyn --mir` exits 0
 or reports the *same* HIR/parser error as `--hir`:
 
 | # | file | rule it pins down | expected `--hir` |
 |---|------|-------------------|-----------------|
-| 01 | `01_lt_decl_param.ivy` | `lifetime<$a>` + one param with `$a` | `lifetimes: a` + `x [lt:a]` |
-| 02 | `02_lt_two_lifetimes.ivy` | `lifetime<$a, $b>` + two params | `lifetimes: a b`, two `[lt:.]` |
-| 03 | `03_lt_return_lifetime.ivy` | return lifetime `-> const int32& $a` | `return lifetime: a` |
-| 04 | `04_lt_leading_return_form.ivy` | the C-style leading return form | same HIR as 03 |
-| 05 | `05_lt_trailing_fn_form.ivy` | the `fn f(...) -> T` form | same HIR as 03 |
-| 06 | `06_lt_empty_list.ivy` | `lifetime<>` | **no** `lifetimes:` line |
-| 07 | `07_lt_constexpr.ivy` | `lifetime<$a> constexpr fn f()` | `lifetimes: a` |
-| 08 | `08_lt_no_params.ivy` | `lifetime<$a>` on a function with no params | `lifetimes: a` only |
-| 09 | `09_param_lt_byvalue_return.ivy` | param lifetime, by-value return | `lifetimes: a`, **no** `return lifetime:` |
-| 10 | `10_legacy_lt_def.ivy` | `[[ivy::lt_def(a)]]` | same HIR as the native form |
-| 11 | `11_legacy_lt_ret.ivy` | `[[ivy::lt_ret(a)]]` | `return lifetime: a` |
-| 12 | `12_legacy_lt_param.ivy` | `[[ivy::lt(a)]]` on a parameter | `x [lt:a]` |
-| 13 | `13_lt_two_params_one_lt.ivy` | the same lifetime on two params | two `[lt:a]`, one `lifetimes: a` |
-| 14 | `e_01_undeclared_param_lt.ivy` | HIR error 1 | `lifetime '$b' is not declared in lifetime<...>` |
-| 15 | `e_02_undeclared_ret_lt.ivy` | HIR error 2 | `return lifetime '$b' is not declared in lifetime<...>` |
-| 16 | `e_03_lt_on_byvalue_param.ivy` | HIR error 3 | `lifetime annotation requires a reference or pointer parameter` |
+| 01 | `01_lt_decl_param.vyn` | `lifetime<$a>` + one param with `$a` | `lifetimes: a` + `x [lt:a]` |
+| 02 | `02_lt_two_lifetimes.vyn` | `lifetime<$a, $b>` + two params | `lifetimes: a b`, two `[lt:.]` |
+| 03 | `03_lt_return_lifetime.vyn` | return lifetime `-> const int32& $a` | `return lifetime: a` |
+| 04 | `04_lt_leading_return_form.vyn` | the C-style leading return form | same HIR as 03 |
+| 05 | `05_lt_trailing_fn_form.vyn` | the `fn f(...) -> T` form | same HIR as 03 |
+| 06 | `06_lt_empty_list.vyn` | `lifetime<>` | **no** `lifetimes:` line |
+| 07 | `07_lt_constexpr.vyn` | `lifetime<$a> constexpr fn f()` | `lifetimes: a` |
+| 08 | `08_lt_no_params.vyn` | `lifetime<$a>` on a function with no params | `lifetimes: a` only |
+| 09 | `09_param_lt_byvalue_return.vyn` | param lifetime, by-value return | `lifetimes: a`, **no** `return lifetime:` |
+| 10 | `10_legacy_lt_def.vyn` | `[[vyn::lt_def(a)]]` | same HIR as the native form |
+| 11 | `11_legacy_lt_ret.vyn` | `[[vyn::lt_ret(a)]]` | `return lifetime: a` |
+| 12 | `12_legacy_lt_param.vyn` | `[[vyn::lt(a)]]` on a parameter | `x [lt:a]` |
+| 13 | `13_lt_two_params_one_lt.vyn` | the same lifetime on two params | two `[lt:a]`, one `lifetimes: a` |
+| 14 | `e_01_undeclared_param_lt.vyn` | HIR error 1 | `lifetime '$b' is not declared in lifetime<...>` |
+| 15 | `e_02_undeclared_ret_lt.vyn` | HIR error 2 | `return lifetime '$b' is not declared in lifetime<...>` |
+| 16 | `e_03_lt_on_byvalue_param.vyn` | HIR error 3 | `lifetime annotation requires a reference or pointer parameter` |
 
 **7 optional extras** (each one rule; they need extra parser work):
 
 | # | file | rule | expected |
 |---|------|------|----------|
-| 17 | `e_04_legacy_undeclared.ivy` | legacy `lt(b)` with `b` undeclared | `[[ivy::lt(b)]]: lifetime 'b' is not declared via [[ivy::lt_def(...)]]` |
-| 18 | `e_05_legacy_lt_arity.ivy` | `[[ivy::lt(a, b)]]` | `[[ivy::lt]] expects exactly one lifetime argument` |
-| 19 | `e_06_legacy_lt_ret_arity.ivy` | `[[ivy::lt_ret(a, b)]]` | `[[ivy::lt_ret]] expects exactly one lifetime argument` |
-| 20 | `e_07_legacy_lt_on_byvalue_param.ivy` | `[[ivy::lt(a)]]` on a by-value param | `[[ivy::lt]] requires a reference or pointer parameter` |
-| 21 | `e_08_dup_legacy_ltdef.ivy` | two `lt_def(a)` | `duplicate lifetime 'a'` |
-| 22 | `e_09_dup_native.ivy` | `lifetime<$a, $a>` | `duplicate lifetime '$a'` (parser error) |
-| 23 | `e_10_dup_native_vs_legacy.ivy` | native `$a` + legacy `lt_def(a)` | `duplicate lifetime 'a'` |
+| 17 | `e_04_legacy_undeclared.vyn` | legacy `lt(b)` with `b` undeclared | `[[vyn::lt(b)]]: lifetime 'b' is not declared via [[vyn::lt_def(...)]]` |
+| 18 | `e_05_legacy_lt_arity.vyn` | `[[vyn::lt(a, b)]]` | `[[vyn::lt]] expects exactly one lifetime argument` |
+| 19 | `e_06_legacy_lt_ret_arity.vyn` | `[[vyn::lt_ret(a, b)]]` | `[[vyn::lt_ret]] expects exactly one lifetime argument` |
+| 20 | `e_07_legacy_lt_on_byvalue_param.vyn` | `[[vyn::lt(a)]]` on a by-value param | `[[vyn::lt]] requires a reference or pointer parameter` |
+| 21 | `e_08_dup_legacy_ltdef.vyn` | two `lt_def(a)` | `duplicate lifetime 'a'` |
+| 22 | `e_09_dup_native.vyn` | `lifetime<$a, $a>` | `duplicate lifetime '$a'` (parser error) |
+| 23 | `e_10_dup_native_vs_legacy.vyn` | native `$a` + legacy `lt_def(a)` | `duplicate lifetime 'a'` |
 
 Run with:
 
@@ -1697,14 +1697,14 @@ powershell -File selfhost/difftest.ps1 -Dir selfhost/corpus/hir/borrow -Kinds al
 **Q1 - Which stage owns borrow/lifetime errors?**
 HIR owns *annotation validation* only (section 2.2, 10 messages).  The borrow checker,
 the return-lifetime verifier, the dangling-store checker and all lifetime *inference*
-live in **MIR** (`src/mir/mir_builder.cpp`).  Because `ivy --hir` runs the whole pipeline,
+live in **MIR** (`src/mir/mir_builder.cpp`).  Because `vyn --hir` runs the whole pipeline,
 MIR diagnostics still surface in `--hir` mode on stderr, after the HIR dump, exit 1; HIR
 diagnostics surface *instead of* the dump, exit 1.
 
 **Q2 - Lifetime syntax.**
 `lifetime<$a, $b>` prefix; `$a` between a parameter's type and its name; `$a` after the
-return type; the legacy `[[ivy::lt_def(a)]]` / `[[ivy::lt_ret(a)]]` / `[[ivy::lt(a)]]`.
-`'a` / `'static` / `lifetime<'a>` are **not** Ivy syntax.  Full table in section 4.1.
+return type; the legacy `[[vyn::lt_def(a)]]` / `[[vyn::lt_ret(a)]]` / `[[vyn::lt(a)]]`.
+`'a` / `'static` / `lifetime<'a>` are **not** Vyn syntax.  Full table in section 4.1.
 
 **Q3 - HIR dump of lifetimes.**
 `  lifetimes: a b` (only when non-empty, declaration order, native names first),
@@ -1747,16 +1747,16 @@ All under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\`.
 
 | Path | Contents |
 |------|----------|
-| `stage/s01..s18*.ivy` | stage ownership: dangling return, lifetime mismatch, unknown lifetime, the three borrow conflicts, use-after-destroy, ref-to-temp, borrow-in-unsafe, borrow-scope-release, ptr-return |
-| `syntax/x01..x44*.ivy` | the whole lifetime syntax surface, accepted and rejected, native and legacy, plus the precedence cases |
-| `ret/r01..r22*.ivy` | the `__ret` lowering: non-trivial, plain local, name collision, widening, sibling scopes, nested scope, same-scope double return, ref return, void return, no dtor, struct by value, ptr return, literal, call, reference expression, for-scope, two dtors, struct expression, early return |
-| `bug/b01..b09*.ivy` | malformed lifetime input (no crashes) |
-| `order/o1..o3*.ivy` | multi-diagnostic ordering inside one function (section 6.7) |
+| `stage/s01..s18*.vyn` | stage ownership: dangling return, lifetime mismatch, unknown lifetime, the three borrow conflicts, use-after-destroy, ref-to-temp, borrow-in-unsafe, borrow-scope-release, ptr-return |
+| `syntax/x01..x44*.vyn` | the whole lifetime syntax surface, accepted and rejected, native and legacy, plus the precedence cases |
+| `ret/r01..r22*.vyn` | the `__ret` lowering: non-trivial, plain local, name collision, widening, sibling scopes, nested scope, same-scope double return, ref return, void return, no dtor, struct by value, ptr return, literal, call, reference expression, for-scope, two dtors, struct expression, early return |
+| `bug/b01..b09*.vyn` | malformed lifetime input (no crashes) |
+| `order/o1..o3*.vyn` | multi-diagnostic ordering inside one function (section 6.7) |
 | `TRANSCRIPT.txt` | every fixture x 5 modes, stdout + stderr + exit code (the master record) |
 | `SYNTAX.txt`, `RET.txt`, `STAGE.txt`, `X3.txt`, `X4.txt`, `R1.txt`, `R2.txt`, `S1.txt` | the extracted `--ast` / `--hir` / `--mir` dumps |
 | `GAP_hir.txt`, `GAP_ast.txt` | the oracle-vs-selfhost differential (26/98 identical in `--hir`, 52/95 in `--ast` before any port change) |
 | `port/` | the freshly built selfhost modules + `astdrive.exe` + `hirdrive.exe` |
-| `enc/emdash.ivy`, `enc/gammanai.ivy`, `enc/hyphen.ivy` | the em-dash encoding experiment (section 3.4) |
+| `enc/emdash.vyn`, `enc/gammanai.vyn`, `enc/hyphen.vyn` | the em-dash encoding experiment (section 3.4) |
 | `gen2.ps1`, `gen3.ps1`, `run.ps1`, `extract.ps1`, `gap.ps1`, `buildport.ps1`, `msgs2.ps1` | the scripts that produced all of the above |
 
 ---
@@ -1764,11 +1764,11 @@ All under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\`.
 # Phase 2 findings - lifetime syntax + AST retention
 
 **Milestone:** H4.5 (Borrow / lifetime check), phase 2/5 (lifetime syntax + AST retention).
-**Repo:** `D:\project\Ivy\ivyc`  (drive **D:**).
+**Repo:** `D:\project\Vyn\ivyc`  (drive **D:**).
 **HEAD at time of writing:** `17c68cf` (unchanged - nothing was committed).
-**Files changed by this phase:** `selfhost/parsing/ast.ivy`,
-`selfhost/parsing/parser.ivy`, `selfhost/hir/hir_builder.ivy` (initialisation only)
-and this file.  `selfhost/parsing/astdrive.ivy` was **not** changed (the `--ast`
+**Files changed by this phase:** `selfhost/parsing/ast.vyn`,
+`selfhost/parsing/parser.vyn`, `selfhost/hir/hir_builder.vyn` (initialisation only)
+and this file.  `selfhost/parsing/astdrive.vyn` was **not** changed (the `--ast`
 dump is byte-identical without any change to the dumper).
 
 Phase 2 owns the *syntax* and the *AST retention* only.  The HIR lowering
@@ -1783,21 +1783,21 @@ diagnostics and the borrow checker are **phase 3+** and are still missing.
 PS> Get-Location
     Path
     ----
-D:\project\Ivy\ivyc
+D:\project\Vyn\ivyc
 
 PS> git rev-parse --show-toplevel
-D:/project/Ivy/ivyc
+D:/project/Vyn/ivyc
 ```
 
 Both point at the repository on drive **D:**.  All shell commands were run with
-`workdir = D:\project\Ivy\ivyc`; no `cd` was used.  `C:` was used only for the
+`workdir = D:\project\Vyn\ivyc`; no `cd` was used.  `C:` was used only for the
 scratch fixtures under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45f2\`.
 
 ---
 
 ## 1. The AST layout phase 3 can rely on
 
-`selfhost/parsing/ast.ivy` gained four new records and three new fields per
+`selfhost/parsing/ast.vyn` gained four new records and three new fields per
 function/parameter.  **The layout is final; phase 3 must not need a further
 parser change.**
 
@@ -1806,7 +1806,7 @@ parser change.**
 ```c
 // One lifetime name.  `name` is the lifetime name without the leading `$`
 // (native `lifetime<$a>`) or without the attribute brackets (legacy
-// `[[ivy::lt_def(a)]]`).
+// `[[vyn::lt_def(a)]]`).
 export struct ALifetime {
     const char* name;          // 8 bytes
 };
@@ -1819,8 +1819,8 @@ export struct ALifetimeList {
     long n;                    // 16 bytes
 };
 
-// A legacy lifetime annotation: `[[ivy::lt(x)]]` on a parameter,
-// `[[ivy::lt_ret(x)]]` or `[[ivy::lt_def(a, b)]]` on a function.
+// A legacy lifetime annotation: `[[vyn::lt(x)]]` on a parameter,
+// `[[vyn::lt_ret(x)]]` or `[[vyn::lt_def(a, b)]]` on a function.
 // `kind` is 1 for `lt`, 2 for `lt_ret` and 3 for `lt_def`.
 // `args` are the annotation's arguments in source order; `line`/`col` locate
 // the attribute (the oracle's `Attribute::loc`).
@@ -1845,15 +1845,15 @@ export struct ALegacyLifetimeList {
 | Record | Field | Meaning |
 |--------|-------|---------|
 | `AParam` (128 bytes) | `ALifetimeList lt_names` | the **native** `$a` of the parameter.  `items == NULL` && `n == 0` => no native lifetime; `n == 1` => the name is `lt_names.items[0].name` (without the `$`). |
-| `AParam` | `ALegacyLifetimeList legacy_lts` | the **`[[ivy::lt(x)]]`** annotations of the parameter, in attribute order; every record has `kind == 1`. |
+| `AParam` | `ALegacyLifetimeList legacy_lts` | the **`[[vyn::lt(x)]]`** annotations of the parameter, in attribute order; every record has `kind == 1`. |
 | `AFunction` (200 bytes) | `ALifetimeList lt_names` | the **native** `lifetime<$a, $b>` declaration, in declaration order.  `items == NULL` => no `lifetime<...>` prefix at all; `items != NULL` && `n == 0` => `lifetime<>`. |
 | `AFunction` | `ALifetimeList ret_lts` | the **native** `$a` of the return type (0 or 1 entries). |
-| `AFunction` | `ALegacyLifetimeList legacy_lts` | the **`[[ivy::lt_ret(x)]]`** (`kind == 2`) and **`[[ivy::lt_def(a, b)]]`** (`kind == 3`) annotations, in attribute order. |
+| `AFunction` | `ALegacyLifetimeList legacy_lts` | the **`[[vyn::lt_ret(x)]]`** (`kind == 2`) and **`[[vyn::lt_def(a, b)]]`** (`kind == 3`) annotations, in attribute order. |
 
 **"absent" vs "empty".**  Every lifetime list distinguishes the two: a NULL
 `items` means *the annotation is not there*, a non-NULL `items` with `n == 0`
 means *the annotation is there but carries no name* (e.g. `lifetime<>`).  The
-port deliberately avoids a NULL `const char*` for a single name because Ivy
+port deliberately avoids a NULL `const char*` for a single name because Vyn
 rejects a NULL pointer literal outside an `unsafe` block and because a
 `const char*` cannot distinguish "" from "not set".
 
@@ -1876,10 +1876,10 @@ splits it on `", "` and stores the individual names in
 attribute text - it only has to look at `args.n` for the arity errors.
 
 The arity / duplicate / "not declared" checks stay in the HIR stage (phase 3):
-`[[ivy::lt]] expects exactly one lifetime argument`,
-`[[ivy::lt_ret]] expects exactly one lifetime argument`,
-`[[ivy::lt]] requires a reference or pointer parameter`,
-`[[ivy::lt(x)]]: lifetime 'x' is not declared via [[ivy::lt_def(...)]]`,
+`[[vyn::lt]] expects exactly one lifetime argument`,
+`[[vyn::lt_ret]] expects exactly one lifetime argument`,
+`[[vyn::lt]] requires a reference or pointer parameter`,
+`[[vyn::lt(x)]]: lifetime 'x' is not declared via [[vyn::lt_def(...)]]`,
 `duplicate lifetime 'x'`, `lifetime '$x' is not declared in lifetime<...>`,
 `return lifetime '$x' is not declared in lifetime<...>`.
 
@@ -1917,28 +1917,28 @@ AField      = type(48) name(8) line(8) col(8)                       = 72  (uncha
 
 | file:line | allocation | old | new |
 |------------|-----------|-----|-----|
-| `selfhost/parsing/parser.ivy:284` | `this.fpool_ = (AFunction*) __ivy_alloc(this.fn_cap_ * N)` | 152 | **200** |
-| `selfhost/parsing/parser.ivy:286` | `this.ppool_ = (AParam*) __ivy_alloc(this.pp_cap_ * N)` | 96 | **128** |
-| `selfhost/parsing/parser.ivy:308` | `this.mpool_ = (AFunction*) __ivy_alloc(this.m_cap_ * N)` | 152 | **200** |
-| `selfhost/parsing/parser.ivy:314` | `this.ltpool_ = (ALifetime*) __ivy_alloc(this.lt_cap_ * N)` | - | **8** (new pool) |
-| `selfhost/parsing/parser.ivy:315` | `this.llpool_ = (ALegacyLifetime*) __ivy_alloc(this.ll_cap_ * N)` | - | **40** (new pool) |
+| `selfhost/parsing/parser.vyn:284` | `this.fpool_ = (AFunction*) __vyn_alloc(this.fn_cap_ * N)` | 152 | **200** |
+| `selfhost/parsing/parser.vyn:286` | `this.ppool_ = (AParam*) __vyn_alloc(this.pp_cap_ * N)` | 96 | **128** |
+| `selfhost/parsing/parser.vyn:308` | `this.mpool_ = (AFunction*) __vyn_alloc(this.m_cap_ * N)` | 152 | **200** |
+| `selfhost/parsing/parser.vyn:314` | `this.ltpool_ = (ALifetime*) __vyn_alloc(this.lt_cap_ * N)` | - | **8** (new pool) |
+| `selfhost/parsing/parser.vyn:315` | `this.llpool_ = (ALegacyLifetime*) __vyn_alloc(this.ll_cap_ * N)` | - | **40** (new pool) |
 
-The size comment at the top of `parser.ivy` was updated accordingly
+The size comment at the top of `parser.vyn` was updated accordingly
 (`AAttr 40, AParam 128, AFunction 200, AExpr 168, AStruct 96,
 ATemplateParam 96, AConcept 48, AType 48, ALifetime 8, ALegacyLifetime 40`).
 
-### 2.3 `selfhost/hir/hir_builder.ivy` - NO stride change
+### 2.3 `selfhost/hir/hir_builder.vyn` - NO stride change
 
-The task asked for the `AFunction`/`AParam` pools in `hir_builder.ivy` to be
-checked: **there is no such pool**.  `hir_builder.ivy` allocates
+The task asked for the `AFunction`/`AParam` pools in `hir_builder.vyn` to be
+checked: **there is no such pool**.  `hir_builder.vyn` allocates
 
-* `AStruct*` pools (`__ivy_alloc(this.spc_cap_ * 96)`, line 390) and
-* `AField*` pools (`__ivy_alloc(nf * 72)`, line 6338),
+* `AStruct*` pools (`__vyn_alloc(this.spc_cap_ * 96)`, line 390) and
+* `AField*` pools (`__vyn_alloc(nf * 72)`, line 6338),
 
 and it only ever *copies* `AFunction`/`AParam` records by value
 (`AFunction mf = sd.methods[j];`).  `AStruct` holds an `AFunction*` (a
 pointer), so its size does not depend on `sizeof(AFunction)`; `AField` does not
-contain an `AParam` either.  **No stride constant in `hir_builder.ivy` had to
+contain an `AParam` either.  **No stride constant in `hir_builder.vyn` had to
 change**, and the file was touched only to initialise the two new `AParam`
 fields in `get_param()` (the only place that creates an `AParam` that is not
 immediately overwritten).
@@ -1957,14 +1957,14 @@ pool, so the function's attribute range `[a_start, a_end)` also contained the
 `{"lt_def", "lt_ret"}`, so a parameter attribute was rejected:
 
 ```
-$ ivy --ast x11_legacy_all.ivy          # the oracle
-function [[ivy::lt_def(a)]][[ivy::lt_ret(a)]]
-  return const int32_t f(const int32_t x [[ivy::lt(a)]])
+$ vyn --ast x11_legacy_all.vyn          # the oracle
+function [[vyn::lt_def(a)]][[vyn::lt_ret(a)]]
+  return const int32_t f(const int32_t x [[vyn::lt(a)]])
   block
     return
       ident x
-$ astdrive x11_legacy_all.ivy            # the port, before this phase
-x11_legacy_all.ivy:3:21: error: unknown Ivy attribute 'ivy::lt' in this position
+$ astdrive x11_legacy_all.vyn            # the port, before this phase
+x11_legacy_all.vyn:3:21: error: unknown Vyn attribute 'vyn::lt' in this position
 ```
 
 **After.**  The function's attribute list is now built explicitly: the
@@ -1973,7 +1973,7 @@ return type, so the list is exactly *caller + mid* - the same list the oracle
 validates (`src/parsing/parser.cpp:2118-2122`).  The parameter attributes stay
 in their own list and are validated with the parameter allow-list
 (`{"lt"}`).  The port now prints the oracle's dump byte for byte and accepts
-`fn f(const int32& x [[ivy::lt(a)]]) -> const int32& { ... }`.
+`fn f(const int32& x [[vyn::lt(a)]]) -> const int32& { ... }`.
 
 The same fix also repaired the *AST dump* of the function attributes: before,
 `f.attrs`/`f.nattrs` also spanned the parameter attributes.
@@ -1983,13 +1983,13 @@ The same fix also repaired the *AST dump* of the function attributes: before,
 **Before.**
 
 ```
-$ ivy --ast x15_lt_unterminated.ivy      # the oracle
-x15_lt_unterminated.ivy:2:1: error: expected '>' to close lifetime<...>
-x15_lt_unterminated.ivy:2:4: error: expected a function declaration after lifetime<...>
-x15_lt_unterminated.ivy:4:1: error: expected a type (void, bool, int8, ...)
-$ astdrive x15_lt_unterminated.ivy        # the port, before this phase
-x15_lt_unterminated.ivy:2:1: error: expected a lifetime variable ($name) in lifetime<...>
-x15_lt_unterminated.ivy:4:1: error: expected a type (void, bool, ...)
+$ vyn --ast x15_lt_unterminated.vyn      # the oracle
+x15_lt_unterminated.vyn:2:1: error: expected '>' to close lifetime<...>
+x15_lt_unterminated.vyn:2:4: error: expected a function declaration after lifetime<...>
+x15_lt_unterminated.vyn:4:1: error: expected a type (void, bool, int8, ...)
+$ astdrive x15_lt_unterminated.vyn        # the port, before this phase
+x15_lt_unterminated.vyn:2:1: error: expected a lifetime variable ($name) in lifetime<...>
+x15_lt_unterminated.vyn:4:1: error: expected a type (void, bool, ...)
 ```
 
 **After.**  `parse_lifetime_decl` now breaks out of the loop when the next
@@ -2022,11 +2022,11 @@ oracle exactly.
 
 The oracle rejects an attribute on an *unnamed* parameter
 (`src/parsing/parser.cpp:2237-2241`); the port accepted it silently.  The rule
-is now implemented (`parser.ivy`, `parse_params`):
+is now implemented (`parser.vyn`, `parse_params`):
 
 ```
-$ ivy --ast attrname.ivy       # oracle and port, identical
-attrname.ivy:1:19: error: attribute must follow the parameter name
+$ vyn --ast attrname.vyn       # oracle and port, identical
+attrname.vyn:1:19: error: attribute must follow the parameter name
 ```
 
 ### 4.2 `Function::loc` now matches the oracle
@@ -2040,8 +2040,8 @@ columns.  `parse_function` / `parse_fn_trailing` now receive the declaration
 position (`dline`/`dcol`) from the dispatch.  Verified:
 
 ```
-$ ivy --hir loc1.ivy     # fn f() -> int32 { int32 a = 1; }
-loc1.ivy:1:1: error: function 'f' may reach the end without returning a value
+$ vyn --hir loc1.vyn     # fn f() -> int32 { int32 a = 1; }
+loc1.vyn:1:1: error: function 'f' may reach the end without returning a value
 ```
 
 (the port reported `1:4` before this phase).  Phase 3 needs this: the
@@ -2056,17 +2056,17 @@ The port's attribute allow-lists are now exactly the oracle's:
 
 | attribute | position | oracle | port (phase 2) |
 |-----------|----------|--------|----------------|
-| `[[ivy::lt_def(a)]]` | function | accepted | accepted |
-| `[[ivy::lt_def(a, b)]]` | function | accepted (declares `a` and `b`) | accepted |
-| `[[ivy::lt_ret(a)]]` | function | accepted | accepted |
-| `[[ivy::lt(a)]]` | function | **rejected**: `unknown Ivy attribute 'ivy::lt' in this position` | rejected, same text and position |
-| `[[ivy::lt_def(a)]]` | parameter | **rejected**: `unknown Ivy attribute 'ivy::lt_def' in this position` | rejected, same text and position |
-| `[[ivy::lt(a)]]` | parameter, after the name | accepted | accepted |
-| `[[ivy::lt(a)]]` | parameter, before the name | **rejected**: `attribute must follow the parameter name` | rejected (new in this phase) |
-| `[[ivy::lt]]` / `[[ivy::lt()]]` | parameter | accepted by the parser; the HIR stage reports `[[ivy::lt]] expects exactly one lifetime argument` | accepted by the parser (HIR = phase 3) |
-| `[[ivy::lt(a, b)]]` | parameter | accepted by the parser; the HIR stage reports the arity error | accepted by the parser (HIR = phase 3) |
-| `[[ivy::lt_ret]]` / `[[ivy::lt_ret(a, b)]]` | function | accepted by the parser; the HIR stage reports the arity error | accepted by the parser (HIR = phase 3) |
-| `[[ivy::lt(...)]]` | statement | **rejected**: `unknown Ivy attribute 'ivy::lt' in this position` | rejected (the statement allow-list is empty) |
+| `[[vyn::lt_def(a)]]` | function | accepted | accepted |
+| `[[vyn::lt_def(a, b)]]` | function | accepted (declares `a` and `b`) | accepted |
+| `[[vyn::lt_ret(a)]]` | function | accepted | accepted |
+| `[[vyn::lt(a)]]` | function | **rejected**: `unknown Vyn attribute 'vyn::lt' in this position` | rejected, same text and position |
+| `[[vyn::lt_def(a)]]` | parameter | **rejected**: `unknown Vyn attribute 'vyn::lt_def' in this position` | rejected, same text and position |
+| `[[vyn::lt(a)]]` | parameter, after the name | accepted | accepted |
+| `[[vyn::lt(a)]]` | parameter, before the name | **rejected**: `attribute must follow the parameter name` | rejected (new in this phase) |
+| `[[vyn::lt]]` / `[[vyn::lt()]]` | parameter | accepted by the parser; the HIR stage reports `[[vyn::lt]] expects exactly one lifetime argument` | accepted by the parser (HIR = phase 3) |
+| `[[vyn::lt(a, b)]]` | parameter | accepted by the parser; the HIR stage reports the arity error | accepted by the parser (HIR = phase 3) |
+| `[[vyn::lt_ret]]` / `[[vyn::lt_ret(a, b)]]` | function | accepted by the parser; the HIR stage reports the arity error | accepted by the parser (HIR = phase 3) |
+| `[[vyn::lt(...)]]` | statement | **rejected**: `unknown Vyn attribute 'vyn::lt' in this position` | rejected (the statement allow-list is empty) |
 
 The native syntax matrix:
 
@@ -2087,13 +2087,13 @@ The native syntax matrix:
 
 ## 6. The `--ast` dump is unchanged
 
-`selfhost/parsing/astdrive.ivy` was **not** modified: the new fields are not
+`selfhost/parsing/astdrive.vyn` was **not** modified: the new fields are not
 printed, exactly like the oracle (which is lossy about lifetimes, section 8.8
 of the phase-1 notes).
 
 **Method.**  Every fixture of the recon corpus
-(`C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\`, 101 `.ivy` files)
-was run through `ivy --ast <file>` and through the freshly built `astdrive.exe`
+(`C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\`, 101 `.vyn` files)
+was run through `vyn --ast <file>` and through the freshly built `astdrive.exe`
 and the *combined stdout + stderr* of the two was compared (the same method as
 the recon's `gap.ps1`; the driver's `=== path ===` marker line is stripped and
 the C++ `std::filesystem` path rendering - which escapes the backslashes of an
@@ -2107,7 +2107,7 @@ The 38 remaining differences are **not** lifetime-syntax differences:
 
 | # | kind | fixtures | owner |
 |---|------|----------|-------|
-| 6 | the lexer diagnostic prints the path with unescaped backslashes (`lexer.ivy`, not in this phase's scope; the message, the line and the column are identical - with a *relative* path the outputs are byte-identical) | `b01`, `b03`, `b04`, `b09`, `x07`, `x08` | pre-existing (lexer) |
+| 6 | the lexer diagnostic prints the path with unescaped backslashes (`lexer.vyn`, not in this phase's scope; the message, the line and the column are identical - with a *relative* path the outputs are byte-identical) | `b01`, `b03`, `b04`, `b09`, `x07`, `x08` | pre-existing (lexer) |
 | 1 | the oracle's own bug: `lifetime<$a> template<...> fn` consumes the `<` twice (`src/parsing/parser.cpp:789` + `parseTemplateParams`) and reports three errors; the port reports `expected a function declaration after lifetime<...>` instead.  **Deliberately not reproduced** (the phase-1 notes say: do not put `lifetime<...>` on a template function in the corpus) | `x10` | deliberate |
 | 27 | the HIR/MIR-stage lifetime diagnostics (the `--ast` mode of the oracle runs the *whole* pipeline, so the HIR diagnostics are printed after the AST dump) | `x16`-`x22`, `x27`, `x29`, `x30`, `x33`-`x36`, `x39`, `x42`, `x44`, `o1`-`o3`, `s2`, `s4`-`s7`, `s11`, `s13`, `s15`, `s16`, `r12` | **phase 3+** |
 | 4 | the MIR-stage borrow diagnostics | `s1`, `s4`, `s5`, `s6` | phase 5 (MIR) |
@@ -2116,15 +2116,15 @@ For every lifetime fixture the **AST dump itself** is now byte-identical to
 the oracle, including the legacy attributes:
 
 ```
-$ ivy --ast x11_legacy_all.ivy        # oracle == port
-function [[ivy::lt_def(a)]][[ivy::lt_ret(a)]]
-  return const int32_t f(const int32_t x [[ivy::lt(a)]])
+$ vyn --ast x11_legacy_all.vyn        # oracle == port
+function [[vyn::lt_def(a)]][[vyn::lt_ret(a)]]
+  return const int32_t f(const int32_t x [[vyn::lt(a)]])
   block
     return
       ident x
 ```
 
-`selfhost/corpus/parser/decl/11_lifetime.ivy` is part of the `decl` suite and
+`selfhost/corpus/parser/decl/11_lifetime.vyn` is part of the `decl` suite and
 passes.
 
 The `--hir` path is of course still different for the lifetime fixtures
@@ -2133,7 +2133,7 @@ HIR yet.  That is phase 3.
 
 ---
 
-## 7. Verification (all run from `D:\project\Ivy\ivyc`)
+## 7. Verification (all run from `D:\project\Vyn\ivyc`)
 
 Parser suites (`-Kinds all -Oracle --ast -Modules token,lexer,preprocessor,ast,parser
 -Driver astdrive`):
@@ -2170,8 +2170,8 @@ Preprocessor suites (`-Oracle --tokens -Modules token,lexer,preprocessor -Driver
 ## 8. What phase 3 has to do
 
 1. **Port `lowerLifetimeAttributes` / `lowerParamAttribute`**
-   (`src/hir/hir_builder.cpp:217-305`) into `hir_builder.ivy` and add the
-   lifetime fields to `HFunction` / `HParam` (`selfhost/hir/hir.ivy` - not
+   (`src/hir/hir_builder.cpp:217-305`) into `hir_builder.vyn` and add the
+   lifetime fields to `HFunction` / `HParam` (`selfhost/hir/hir.vyn` - not
    touched by this phase).
 2. Apply the precedence with the data of section 1.3:
    * declared list = native names first, then the legacy `lt_def` names;
@@ -2186,10 +2186,10 @@ Preprocessor suites (`-Oracle --tokens -Modules token,lexer,preprocessor -Driver
    * the attribute's own position for the legacy ones - available in
      `ALegacyLifetime.line/col`.
 4. Print `  lifetimes: a b`, `  return lifetime: X` and the ` [lt:X]` parameter
-   suffix in `hirdrive.ivy` (the dump format is in section 5 of the phase-1
+   suffix in `hirdrive.vyn` (the dump format is in section 5 of the phase-1
    notes: **no space** after `lt:`).
 5. Remember the em dash of `function 'f' returns a pointer but has no return
-   lifetime - use the real U+2014 character in the `.ivy` source (section 3.4
+   lifetime - use the real U+2014 character in the `.vyn` source (section 3.4
    of the phase-1 notes).
 
 ## 9. Divergences from the phase-1 notes
@@ -2200,7 +2200,7 @@ Preprocessor suites (`-Oracle --tokens -Modules token,lexer,preprocessor -Driver
 | 2 | P4 ("the post-`lifetime<...>` dispatch is missing") is now **implemented** except for the `template` branch, which is the oracle's own double-`<` bug (section 6). |
 | 3 | P7 is **fixed** (section 3.1). |
 | 4 | The phase-1 notes did not mention that the port's `Function::loc` differed from the oracle's for the `fn` trailing form; it is now aligned (section 4.2). |
-| 5 | The phase-1 notes listed `[[ivy::lt(a)]]` on an unnamed parameter as "UNKNOWN - not probed".  The oracle rejects it with `attribute must follow the parameter name`; the port now does the same (section 4.1). |
+| 5 | The phase-1 notes listed `[[vyn::lt(a)]]` on an unnamed parameter as "UNKNOWN - not probed".  The oracle rejects it with `attribute must follow the parameter name`; the port now does the same (section 4.1). |
 | 6 | `AAttr.args` is a *joined* string in the port, not a `std::vector` like in the oracle.  The parser splits it for the lifetime attributes; a *non-lifetime* attribute with a `", "` inside a string argument would still be mis-split - irrelevant for H4.5. |
 | 7 | The port's `parse_attrs` accepts any token as an attribute argument, the oracle only Identifier/Integer/Float/String/Keyword (`expected attribute argument`).  Pre-existing, irrelevant for the lifetime attributes. |
 
@@ -2210,10 +2210,10 @@ Preprocessor suites (`-Oracle --tokens -Modules token,lexer,preprocessor -Driver
 
 **Milestone:** H4.5 (Borrow / lifetime check), phase 3/5 (lifetime lowering into the
 HIR + the HIR-stage lifetime diagnostics).
-**Repo:** `D:\project\Ivy\ivyc`  (drive **D:**).
+**Repo:** `D:\project\Vyn\ivyc`  (drive **D:**).
 **HEAD at time of writing:** `17c68cf` (unchanged - nothing was committed).
-**Files changed by this phase:** `selfhost/hir/hir.ivy`, `selfhost/hir/hir_builder.ivy`,
-`selfhost/hir/hirdrive.ivy` and this file.  `selfhost/parsing/**` was **not**
+**Files changed by this phase:** `selfhost/hir/hir.vyn`, `selfhost/hir/hir_builder.vyn`,
+`selfhost/hir/hirdrive.vyn` and this file.  `selfhost/parsing/**` was **not**
 touched (phase 2 owns it).
 
 Phase 3 owns the *lowering* of the lifetime annotations into the HIR and the ten
@@ -2229,14 +2229,14 @@ belong to H5 / a separate RAII milestone).
 PS> Get-Location
     Path
     ----
-D:\project\Ivy\ivyc
+D:\project\Vyn\ivyc
 
 PS> git rev-parse --show-toplevel
-D:/project/Ivy/ivyc
+D:/project/Vyn/ivyc
 ```
 
 Both point at the repository on drive **D:**.  All shell commands were run with
-`workdir = D:\project\Ivy\ivyc`; no `cd` was used.  `C:` was used only for the
+`workdir = D:\project\Vyn\ivyc`; no `cd` was used.  `C:` was used only for the
 scratch fixtures under `C:\Users\ASUS\AppData\Local\Temp\opencode\h45f3\`.
 
 ---
@@ -2249,17 +2249,17 @@ The port mirrors `lowerLifetimeAttributes` (`src/hir/hir_builder.cpp:217`) and
 ### 1.1 The declared lifetime list of a function
 
 `HirBuilder::lower_lifetime_attributes(AFunction af)`
-(`selfhost/hir/hir_builder.ivy:2681`):
+(`selfhost/hir/hir_builder.vyn:2681`):
 
 1. the **native** `lifetime<$a, $b>` names, in declaration order; a name that is
    already in the list is a duplicate (`duplicate lifetime '$a'`, at the
    function's declaration location - dead code, the parser rejects the duplicate
    first);
-2. the **legacy** `[[ivy::lt_def(a, b)]]` names, in attribute order; a name that
+2. the **legacy** `[[vyn::lt_def(a, b)]]` names, in attribute order; a name that
    is already in the list is a duplicate (`duplicate lifetime 'a'`, at the
    *attribute's* location);
-3. the **legacy** `[[ivy::lt_ret(x)]]` attributes: an attribute with a number of
-   arguments other than one is an error (`[[ivy::lt_ret]] expects exactly one
+3. the **legacy** `[[vyn::lt_ret(x)]]` attributes: an attribute with a number of
+   arguments other than one is an error (`[[vyn::lt_ret]] expects exactly one
    lifetime argument`, at the attribute's location) and is skipped; otherwise it
    sets the return lifetime **only if the return lifetime is still unset**, so
    the **first** `lt_ret` wins;
@@ -2276,7 +2276,7 @@ The result is stored in the HIR function record as a run of names in the
 ### 1.2 The lifetime of a parameter
 
 `HirBuilder::lower_param_attribute(long lt_start, long lt_n, AParam ap)`
-(`selfhost/hir/hir_builder.ivy:2751`):
+(`selfhost/hir/hir_builder.vyn:2751`):
 
 1. the **native** `$a` wins over the legacy form (the oracle short-circuits the
    legacy path);
@@ -2285,14 +2285,14 @@ The result is stored in the HIR function record as a run of names in the
    * declared but the parameter is neither a reference nor a pointer ->
      `lifetime annotation requires a reference or pointer parameter` at the
      **parameter's type token**, and the parameter gets no lifetime;
-2. otherwise the **legacy** `[[ivy::lt(x)]]` attributes, in attribute order:
+2. otherwise the **legacy** `[[vyn::lt(x)]]` attributes, in attribute order:
    * an attribute with a number of arguments other than one ->
-     `[[ivy::lt]] expects exactly one lifetime argument` at the **attribute's
+     `[[vyn::lt]] expects exactly one lifetime argument` at the **attribute's
      own location**, and the next attribute is tried;
-   * the name is not declared -> `[[ivy::lt(b)]]: lifetime 'b' is not declared
-     via [[ivy::lt_def(...)]]` at the **attribute's own location**, and the next
+   * the name is not declared -> `[[vyn::lt(b)]]: lifetime 'b' is not declared
+     via [[vyn::lt_def(...)]]` at the **attribute's own location**, and the next
      attribute is tried;
-   * the parameter is neither a reference nor a pointer -> `[[ivy::lt]]
+   * the parameter is neither a reference nor a pointer -> `[[vyn::lt]]
      requires a reference or pointer parameter` at the **attribute's own
      location**, and the next attribute is tried;
    * otherwise the attribute provides the lifetime and the loop stops.
@@ -2343,7 +2343,7 @@ the same as the oracle's `if (!fn->lifetimes.empty())`.
 
 ## 2. The HIR model
 
-`selfhost/hir/hir.ivy`:
+`selfhost/hir/hir.vyn`:
 
 ```c
 export struct HParam {
@@ -2376,7 +2376,7 @@ and `HUnit` gained the pool the lifetime names live in:
     long lt_n;
 ```
 
-* `lifetime` is a **keyword** in Ivy, so the parameter field cannot be called
+* `lifetime` is a **keyword** in Vyn, so the parameter field cannot be called
   `lifetime`; it is called `lt`.
 * The names themselves are owned by the parser (they are interned there), so
   the pool only holds their addresses - the same idiom the port already uses
@@ -2398,14 +2398,14 @@ HUnit     = ... + ltnames(8) lt_n(8)                                = +16
 
 | file:line | allocation | old | new |
 |------------|-----------|-----|-----|
-| `selfhost/hir/hir_builder.ivy:275` | `this.u.fns = (HFunction*) __ivy_alloc(this.u.fn_cap * N)` | 96 | **120** |
-| `selfhost/hir/hir_builder.ivy:284` | `this.u.params = (HParam*) __ivy_alloc(this.u.p_cap * N)` | 80 | **88** |
+| `selfhost/hir/hir_builder.vyn:275` | `this.u.fns = (HFunction*) __vyn_alloc(this.u.fn_cap * N)` | 96 | **120** |
+| `selfhost/hir/hir_builder.vyn:284` | `this.u.params = (HParam*) __vyn_alloc(this.u.p_cap * N)` | 80 | **88** |
 
 No other stride changed:
 
-* `selfhost/parsing/parser.ivy` - untouched by this phase (phase 2 already
+* `selfhost/parsing/parser.vyn` - untouched by this phase (phase 2 already
   re-derived the `AParam`/`AFunction` strides);
-* `selfhost/hir/hir_builder.ivy` has no `AFunction`/`AParam` pool: it copies
+* `selfhost/hir/hir_builder.vyn` has no `AFunction`/`AParam` pool: it copies
   the records by value (`AFunction mf = sd.methods[j];`), and the `AStruct`
   (96) and `AField` (72) pools hold no `AFunction`/`AParam` by value;
 * the new pools are `ltnm_` (`long*`, 8 bytes per entry) and `pltn_` (`long*`,
@@ -2415,7 +2415,7 @@ No other stride changed:
 
 ## 3. The dump format
 
-`selfhost/hir/hirdrive.ivy`, `HDumper::emit` (line 372).  The line order is the
+`selfhost/hir/hirdrive.vyn`, `HDumper::emit` (line 372).  The line order is the
 oracle's `dumpHir` (`src/app/main.cpp:577`):
 
 ```
@@ -2449,10 +2449,10 @@ The ten messages, their exact text and the location rule:
 | 1 | `lifetime '$b' is not declared in lifetime<...>` | the **parameter's type token** |
 | 2 | `return lifetime '$b' is not declared in lifetime<...>` | the **function declaration start token** |
 | 3 | `lifetime annotation requires a reference or pointer parameter` | the **parameter's type token** |
-| 4 | `[[ivy::lt(b)]]: lifetime 'b' is not declared via [[ivy::lt_def(...)]]` | the **attribute's own location** |
-| 5 | `[[ivy::lt]] expects exactly one lifetime argument` | the **attribute's own location** |
-| 6 | `[[ivy::lt_ret]] expects exactly one lifetime argument` | the **attribute's own location** |
-| 7 | `[[ivy::lt]] requires a reference or pointer parameter` | the **attribute's own location** |
+| 4 | `[[vyn::lt(b)]]: lifetime 'b' is not declared via [[vyn::lt_def(...)]]` | the **attribute's own location** |
+| 5 | `[[vyn::lt]] expects exactly one lifetime argument` | the **attribute's own location** |
+| 6 | `[[vyn::lt_ret]] expects exactly one lifetime argument` | the **attribute's own location** |
+| 7 | `[[vyn::lt]] requires a reference or pointer parameter` | the **attribute's own location** |
 | 8 | `duplicate lifetime 'a'` (the legacy `lt_def`) | the **attribute's own location** |
 | 9 | `duplicate lifetime '$a'` (the native declaration) | the **function declaration start token** |
 | 10 | ``function 'f' returns a pointer but has no return lifetime — use `lifetime<$a>` and annotate the return type with $a`` | the **function declaration start token** |
@@ -2477,16 +2477,16 @@ The port reproduces the oracle's order exactly
 
 ```
 1. duplicate lifetime 'a'                (the legacy lt_def, in lowerLifetimeAttributes)
-2. [[ivy::lt_ret]] expects exactly one lifetime argument
+2. [[vyn::lt_ret]] expects exactly one lifetime argument
 3. return lifetime '$X' is not declared in lifetime<...>
 4. return type 'nullptr_t' requires an unsafe block
 5. raw pointer return type requires an unsafe block
 6. parameter errors, in SOURCE ORDER, per parameter:
      lifetime '$X' is not declared in lifetime<...>
      lifetime annotation requires a reference or pointer parameter
-     [[ivy::lt]] expects exactly one lifetime argument
-     [[ivy::lt(x)]]: lifetime 'x' is not declared via [[ivy::lt_def(...)]]
-     [[ivy::lt]] requires a reference or pointer parameter
+     [[vyn::lt]] expects exactly one lifetime argument
+     [[vyn::lt(x)]]: lifetime 'x' is not declared via [[vyn::lt_def(...)]]
+     [[vyn::lt]] requires a reference or pointer parameter
      parameter type 'nullptr_t' requires an unsafe block
      raw pointer parameter type requires an unsafe block
 7. function 'f' returns a pointer but has no return lifetime ...
@@ -2532,7 +2532,7 @@ re-encodes them as UTF-8: the raw bytes `E2 80 94` are decoded as CP437 into
 The **raw** bytes of the oracle's stderr are the plain UTF-8 em dash:
 
 ```
-PS> ivy --hir syntax\x22_ptr_ret_no_lt.ivy 2> e.txt
+PS> vyn --hir syntax\x22_ptr_ret_no_lt.vyn 2> e.txt
 PS> (byte dump of e.txt)
 ... 20 6E 6F 20 72 65 74 75 72 6E 20 6C 69 66 65 74 69 6D 65 20 E2 80 94 20 75 73 65 ...
 ```
@@ -2543,7 +2543,7 @@ program* (the runtime re-encodes the string with the console code page), not
 the diagnostic path.  The oracle's diagnostic printer writes the raw bytes.
 
 The port therefore writes the **real em dash** (U+2014, UTF-8, no BOM) into the
-`.ivy` source, exactly as the phase-1 notes recommended, and the result is
+`.vyn` source, exactly as the phase-1 notes recommended, and the result is
 byte-identical to the oracle:
 
 ```
@@ -2552,23 +2552,23 @@ PS> oracle stderr  vs  port stdout (the driver's marker line stripped)
 BYTE-IDENTICAL: True
 ```
 
-(524 bytes compared byte by byte for `syntax/x22_ptr_ret_no_lt.ivy`.)
+(524 bytes compared byte by byte for `syntax/x22_ptr_ret_no_lt.vyn`.)
 
-The em dash is at `selfhost/hir/hir_builder.ivy:2668` (in `err_ptr_ret_no_lt`,
-`selfhost/hir/hir_builder.ivy:2664`):
+The em dash is at `selfhost/hir/hir_builder.vyn:2668` (in `err_ptr_ret_no_lt`,
+`selfhost/hir/hir_builder.vyn:2664`):
 
 ```c
         this.db_put("' returns a pointer but has no return lifetime — ");
 ```
 
-The file is UTF-8 without a BOM; the `.ivy` -> `.cpp` -> `.obj` path keeps the
+The file is UTF-8 without a BOM; the `.vyn` -> `.cpp` -> `.obj` path keeps the
 bytes (verified: the generated `.i` and the `.obj` both contain `E2 80 94`).
 
 ---
 
 ## 7. The fixtures that were validated
 
-### 7.1 The recon corpus (101 `.ivy` files)
+### 7.1 The recon corpus (101 `.vyn` files)
 
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h45recon\v2\` - the oracle's
 `--hir` output and the port's output were compared (stdout + stderr, CRLF
@@ -2581,9 +2581,9 @@ normalised, the driver's `=== path ===` marker stripped):
 **34 of the 68** probes that used to differ now match, and they are exactly the
 HIR-stage lifetime ones:
 
-* `bug/b07_lt_deep_nesting.ivy`
-* `order/o1.ivy`, `order/o2.ivy`, `order/o3.ivy`
-* `stage/s2_ptr_ret_no_lt.ivy`
+* `bug/b07_lt_deep_nesting.vyn`
+* `order/o1.vyn`, `order/o2.vyn`, `order/o3.vyn`
+* `stage/s2_ptr_ret_no_lt.vyn`
 * `syntax/x01, x02, x04, x05, x06, x11, x16, x17, x18, x19, x20, x21, x22,
   x23, x24, x30, x31, x32, x33, x34, x35, x36, x37, x38, x39, x40, x41, x42,
   x44` (29 files)
@@ -2605,56 +2605,56 @@ byte-identical to the oracle except `p02` (the MIR diagnostic only):
 
 | file | rule it pins down | result |
 |------|-------------------|--------|
-| `p01_native_and_legacy_list.ivy` | the declared list: native first, then the legacy `lt_def` | `lifetimes: a b` |
-| `p02_legacy_ret_wins.ivy` | the legacy `lt_ret` beats the native `$a` | `return lifetime: b` (the MIR error is out of scope) |
-| `p03_native_param_wins.ivy` | the native `$a` beats the legacy `lt` | `x [lt:a]` |
-| `p04_empty_lt_list.ivy` | `lifetime<>` | no `lifetimes:` line |
-| `p05_empty_lt_list_with_param.ivy` | `lifetime<>` + a param `$a` | `lifetime '$a' is not declared in lifetime<...>` |
-| `p06_lt_on_byvalue_param.ivy` | a lifetime on a by-value parameter | `lifetime annotation requires a reference or pointer parameter` |
-| `p07_lt_no_params.ivy` | a lifetime on a function without parameters | `lifetimes: a` + `return lifetime: a` |
-| `p08_multi_diag.ivy` | three diagnostics in one function | the oracle's order |
-| `p09_dup_native_legacy.ivy` | a native `$a` + a legacy `lt_def(a)` | `duplicate lifetime 'a'` |
-| `p10_method_param_lt.ivy` | a native param lifetime in a method | a parser error (identical) |
-| `p11_decl_only.ivy` | a declaration-only function with lifetimes | the dump + `(declaration only)` |
-| `p12_ptr_ret_with_lt.ivy` | a pointer return with a return lifetime | only the `unsafe` errors |
-| `p13_legacy_all_forms.ivy` | `lt_def(a, b)` + `lt_ret(a)` + two `lt` params | `lifetimes: a b` |
-| `p14_legacy_lt_arity2.ivy` | `[[ivy::lt(a, b)]]` | `[[ivy::lt]] expects exactly one lifetime argument` |
-| `p15_legacy_lt_arity0.ivy` | `[[ivy::lt]]` | `[[ivy::lt]] expects exactly one lifetime argument` |
-| `p16_legacy_lt_ret_arity2.ivy` | `[[ivy::lt_ret(a, b)]]` | `[[ivy::lt_ret]] expects exactly one lifetime argument` |
-| `p17_legacy_lt_on_byvalue.ivy` | `[[ivy::lt(a)]]` on a by-value parameter | `[[ivy::lt]] requires a reference or pointer parameter` |
-| `p18_legacy_undeclared.ivy` | `[[ivy::lt(b)]]` with `b` undeclared | `[[ivy::lt(b)]]: lifetime 'b' is not declared via [[ivy::lt_def(...)]]` |
-| `p19_ptr_ret_no_lt.ivy` | a pointer return without a return lifetime | the em-dash diagnostic |
-| `p20_order_ptr_and_lt.ivy` | the pointer-return rule vs the parameter errors | the oracle's order |
-| `p21_two_params_one_lt.ivy` | the same lifetime on two parameters | two `[lt:a]` |
-| `p22_lt_ret_on_byvalue_return.ivy` | a return lifetime on a by-value return | `return lifetime: a` |
-| `p23_constexpr_lt.ivy` | `lifetime<$a> constexpr fn` | `lifetimes: a` |
-| `p24_lt_leading_form.ivy` | the C-style leading return form | the same HIR as the trailing form |
-| `p25_legacy_dup_ltdef.ivy` | two `lt_def(a)` | `duplicate lifetime 'a'` |
-| `p26_undeclared_ret_lt.ivy` | an undeclared return lifetime | `return lifetime '$b' is not declared in lifetime<...>` |
-| `p27_undeclared_param_lt.ivy` | an undeclared parameter lifetime | `lifetime '$b' is not declared in lifetime<...>` |
-| `p28_lt_before_attrs.ivy` | `lifetime<...>` before `[[ivy::lt_ret(a)]]` | the same HIR as the other forms |
-| `p29_lt_def_and_native_same_name.ivy` | different names in the native and the legacy list | `lifetimes: b a` |
-| `p30_extern_c_decl.ivy` | `lifetime<...>` inside `extern "C"` | a parser error (identical) |
-| `p31_method_legacy_param_lt.ivy` | a legacy `lt_def` before a struct | a parser error (identical) |
-| `p32_empty_lt_and_legacy.ivy` | `lifetime<>` + `lt_def(a)` | `lifetimes: a` |
-| `p33_ctor_param_lt.ivy` | a constructor with a param lifetime | `lifetime '$a' is not declared in lifetime<...>` (a method has no lifetime list) |
-| `p34_two_lifetimes_two_params.ivy` | two lifetimes, two parameters | `lifetimes: a b`, two `[lt:]` |
-| `p35_lt_ret_only_native.ivy` | a return lifetime only | `return lifetime: a` |
-| `p36_two_legacy_lt_ret.ivy` | two `lt_ret` attributes | the **first** one wins |
-| `p37_param_two_legacy_lt.ivy` | two `lt` attributes on a parameter | the **first** one wins |
-| `p38_decl_only_ptr_ret.ivy` | a declaration-only pointer return | no error |
-| `p39_extern_c_param_lt.ivy` | a native param lifetime in `extern "C"` | a parser error (identical) |
-| `p40_extern_c_legacy_lt.ivy` | a legacy `lt_def` before `extern "C"` | a parser error (identical) |
-| `p41_interleave_tpl_and_lt.ivy` | a template-id parameter type + a lifetime error | the oracle's interleaved order |
-| `p42_interleave_tpl_only.ivy` | a template-id parameter type alone | identical |
-| `p43_tpl_param_lt.ivy` | a lifetime on a template-id parameter | `lifetime annotation requires a reference or pointer parameter` |
+| `p01_native_and_legacy_list.vyn` | the declared list: native first, then the legacy `lt_def` | `lifetimes: a b` |
+| `p02_legacy_ret_wins.vyn` | the legacy `lt_ret` beats the native `$a` | `return lifetime: b` (the MIR error is out of scope) |
+| `p03_native_param_wins.vyn` | the native `$a` beats the legacy `lt` | `x [lt:a]` |
+| `p04_empty_lt_list.vyn` | `lifetime<>` | no `lifetimes:` line |
+| `p05_empty_lt_list_with_param.vyn` | `lifetime<>` + a param `$a` | `lifetime '$a' is not declared in lifetime<...>` |
+| `p06_lt_on_byvalue_param.vyn` | a lifetime on a by-value parameter | `lifetime annotation requires a reference or pointer parameter` |
+| `p07_lt_no_params.vyn` | a lifetime on a function without parameters | `lifetimes: a` + `return lifetime: a` |
+| `p08_multi_diag.vyn` | three diagnostics in one function | the oracle's order |
+| `p09_dup_native_legacy.vyn` | a native `$a` + a legacy `lt_def(a)` | `duplicate lifetime 'a'` |
+| `p10_method_param_lt.vyn` | a native param lifetime in a method | a parser error (identical) |
+| `p11_decl_only.vyn` | a declaration-only function with lifetimes | the dump + `(declaration only)` |
+| `p12_ptr_ret_with_lt.vyn` | a pointer return with a return lifetime | only the `unsafe` errors |
+| `p13_legacy_all_forms.vyn` | `lt_def(a, b)` + `lt_ret(a)` + two `lt` params | `lifetimes: a b` |
+| `p14_legacy_lt_arity2.vyn` | `[[vyn::lt(a, b)]]` | `[[vyn::lt]] expects exactly one lifetime argument` |
+| `p15_legacy_lt_arity0.vyn` | `[[vyn::lt]]` | `[[vyn::lt]] expects exactly one lifetime argument` |
+| `p16_legacy_lt_ret_arity2.vyn` | `[[vyn::lt_ret(a, b)]]` | `[[vyn::lt_ret]] expects exactly one lifetime argument` |
+| `p17_legacy_lt_on_byvalue.vyn` | `[[vyn::lt(a)]]` on a by-value parameter | `[[vyn::lt]] requires a reference or pointer parameter` |
+| `p18_legacy_undeclared.vyn` | `[[vyn::lt(b)]]` with `b` undeclared | `[[vyn::lt(b)]]: lifetime 'b' is not declared via [[vyn::lt_def(...)]]` |
+| `p19_ptr_ret_no_lt.vyn` | a pointer return without a return lifetime | the em-dash diagnostic |
+| `p20_order_ptr_and_lt.vyn` | the pointer-return rule vs the parameter errors | the oracle's order |
+| `p21_two_params_one_lt.vyn` | the same lifetime on two parameters | two `[lt:a]` |
+| `p22_lt_ret_on_byvalue_return.vyn` | a return lifetime on a by-value return | `return lifetime: a` |
+| `p23_constexpr_lt.vyn` | `lifetime<$a> constexpr fn` | `lifetimes: a` |
+| `p24_lt_leading_form.vyn` | the C-style leading return form | the same HIR as the trailing form |
+| `p25_legacy_dup_ltdef.vyn` | two `lt_def(a)` | `duplicate lifetime 'a'` |
+| `p26_undeclared_ret_lt.vyn` | an undeclared return lifetime | `return lifetime '$b' is not declared in lifetime<...>` |
+| `p27_undeclared_param_lt.vyn` | an undeclared parameter lifetime | `lifetime '$b' is not declared in lifetime<...>` |
+| `p28_lt_before_attrs.vyn` | `lifetime<...>` before `[[vyn::lt_ret(a)]]` | the same HIR as the other forms |
+| `p29_lt_def_and_native_same_name.vyn` | different names in the native and the legacy list | `lifetimes: b a` |
+| `p30_extern_c_decl.vyn` | `lifetime<...>` inside `extern "C"` | a parser error (identical) |
+| `p31_method_legacy_param_lt.vyn` | a legacy `lt_def` before a struct | a parser error (identical) |
+| `p32_empty_lt_and_legacy.vyn` | `lifetime<>` + `lt_def(a)` | `lifetimes: a` |
+| `p33_ctor_param_lt.vyn` | a constructor with a param lifetime | `lifetime '$a' is not declared in lifetime<...>` (a method has no lifetime list) |
+| `p34_two_lifetimes_two_params.vyn` | two lifetimes, two parameters | `lifetimes: a b`, two `[lt:]` |
+| `p35_lt_ret_only_native.vyn` | a return lifetime only | `return lifetime: a` |
+| `p36_two_legacy_lt_ret.vyn` | two `lt_ret` attributes | the **first** one wins |
+| `p37_param_two_legacy_lt.vyn` | two `lt` attributes on a parameter | the **first** one wins |
+| `p38_decl_only_ptr_ret.vyn` | a declaration-only pointer return | no error |
+| `p39_extern_c_param_lt.vyn` | a native param lifetime in `extern "C"` | a parser error (identical) |
+| `p40_extern_c_legacy_lt.vyn` | a legacy `lt_def` before `extern "C"` | a parser error (identical) |
+| `p41_interleave_tpl_and_lt.vyn` | a template-id parameter type + a lifetime error | the oracle's interleaved order |
+| `p42_interleave_tpl_only.vyn` | a template-id parameter type alone | identical |
+| `p43_tpl_param_lt.vyn` | a lifetime on a template-id parameter | `lifetime annotation requires a reference or pointer parameter` |
 
 **42 of the 43** new fixtures are byte-identical to the oracle; `p02` differs
 only in the MIR-stage diagnostic (its HIR dump is identical).
 
 ---
 
-## 8. Verification (all run from `D:\project\Ivy\ivyc`)
+## 8. Verification (all run from `D:\project\Vyn\ivyc`)
 
 HIR suites (`-Kinds all -Oracle --hir -Modules token,lexer,preprocessor,ast,parser,hir,hir_builder
 -ModuleDirs selfhost/parsing,selfhost/hir -DriverDir selfhost/hir -Driver hirdrive`):
@@ -2713,7 +2713,7 @@ sequentially.)
 
 | # | divergence | note |
 |---|------------|------|
-| 1 | **The em dash.**  Section 3.4 of the phase-1 notes says the oracle's diagnostics print `CE 93 C3 87 C3 B6` (the mojibake).  The **raw** bytes of the oracle's stderr are `E2 80 94` (the plain UTF-8 em dash); the mojibake only appears when the bytes are captured through a PowerShell *text* pipeline (the console code page CP437 is used to decode them).  The port writes the real em dash into the `.ivy` source and is byte-identical to the oracle (section 6).  The recommendation of the notes ("put the real em dash into the source") is **correct** and was followed. |
+| 1 | **The em dash.**  Section 3.4 of the phase-1 notes says the oracle's diagnostics print `CE 93 C3 87 C3 B6` (the mojibake).  The **raw** bytes of the oracle's stderr are `E2 80 94` (the plain UTF-8 em dash); the mojibake only appears when the bytes are captured through a PowerShell *text* pipeline (the console code page CP437 is used to decode them).  The port writes the real em dash into the `.vyn` source and is byte-identical to the oracle (section 6).  The recommendation of the notes ("put the real em dash into the source") is **correct** and was followed. |
 | 2 | The phase-1 notes do not mention that the oracle's **parameter** diagnostics are reported at the parameter's **type** token while the function-level ones use the declaration start token.  Phase 2 aligned `Function::loc`; phase 3 confirmed the parameter rule (`AParam.line/col` is the type token) and the attribute rule (`ALegacyLifetime.line/col` is the `[[`). |
 | 3 | The phase-1 notes list the diagnostic order of section 6.7 but do not say that the oracle's **`unsafe`** diagnostics are interleaved with the lifetime ones.  Phase 3 had to implement three more `unsafe` diagnostics (`return type 'nullptr_t' ...`, `raw pointer return type ...`, `parameter type 'nullptr_t' ...`) to reproduce the order. |
 | 4 | The phase-1 notes do not say that the **`raw pointer parameter type requires an unsafe block`** diagnostic of the port was emitted in the wrong place (it was emitted for all the parameters before any lifetime diagnostic).  It is now emitted per parameter, right after that parameter's lifetime diagnostic, like the oracle. |
@@ -2738,13 +2738,13 @@ sequentially.)
 
 **Milestone:** H4.5 (Borrow / lifetime check), phase 4/5 (the official corpus +
 bookkeeping).
-**Repo:** `D:\project\Ivy\ivyc`  (drive **D:**).
+**Repo:** `D:\project\Vyn\ivyc`  (drive **D:**).
 **HEAD at time of writing:** `17c68cf` (unchanged - nothing was committed).
 **Files changed by this phase:** `selfhost/corpus/hir/borrow/**` (new, 44
 files - historical, the corpus has 45 files today), `selfhost/difftest.ps1`
 (header comment only, **no behaviour change**), `PLAN.md` and this file.
 **No production code was touched**:
-`selfhost/hir/{hir,hir_builder,hirdrive}.ivy` and `selfhost/parsing/**` are
+`selfhost/hir/{hir,hir_builder,hirdrive}.vyn` and `selfhost/parsing/**` are
 exactly as phase 3 left them.
 
 Phase 4 changes **no lifetime semantics**.  It only turns the validated
@@ -2758,7 +2758,7 @@ fixtures of phases 1-3 into the official corpus and does the bookkeeping.
 >   both sides as raw bytes, so the em dash is compared as the real UTF-8
 >   bytes (`E2 80 94`) on both sides (see section 3.3);
 > * the H4.5 corpus `selfhost/corpus/hir/borrow/` has **45** files today
->   (phase 4 committed all 45 of them, `e_13_lifetime_then_template.ivy`
+>   (phase 4 committed all 45 of them, `e_13_lifetime_then_template.vyn`
 >   included; the notes draft was written when the corpus still had 44).
 
 ---
@@ -2769,14 +2769,14 @@ fixtures of phases 1-3 into the official corpus and does the bookkeeping.
 PS> Get-Location
     Path
     ----
-D:\project\Ivy\ivyc
+D:\project\Vyn\ivyc
 
 PS> git rev-parse --show-toplevel
-D:/project/Ivy/ivyc
+D:/project/Vyn/ivyc
 ```
 
 Both point at the repository on drive **D:** (`Test-Path C:\project` is
-`False`).  All shell commands were run with `workdir = D:\project\Ivy\ivyc`;
+`False`).  All shell commands were run with `workdir = D:\project\Vyn\ivyc`;
 no `cd` was used.  `C:` was used only for the scratch fixtures under
 `C:\Users\ASUS\AppData\Local\Temp\opencode\h45f4\`.
 
@@ -2792,10 +2792,10 @@ marks the error cases.
 
 | file | rule | expected `--hir` |
 |------|------|------------------|
-| `01_param_lt_ref.ivy` | a native `$a` on a **reference** parameter, the name is declared | `lifetimes: a` + `x [lt:a]` |
-| `01_param_lt_ptr.ivy` | a native `$a` on a **pointer** parameter (a *declaration only* function, so the `unsafe` rule does not fire) | `lifetimes: a` + `p [lt:a]` |
-| `01_param_lt_shared.ivy` | one lifetime shared by **two** parameters | two ` [lt:a]`, one `lifetimes: a` |
-| `01_param_lt_leading_form.ivy` | the **C-style leading** declaration form takes a parameter lifetime | `x [lt:a]` + `return lifetime: a` |
+| `01_param_lt_ref.vyn` | a native `$a` on a **reference** parameter, the name is declared | `lifetimes: a` + `x [lt:a]` |
+| `01_param_lt_ptr.vyn` | a native `$a` on a **pointer** parameter (a *declaration only* function, so the `unsafe` rule does not fire) | `lifetimes: a` + `p [lt:a]` |
+| `01_param_lt_shared.vyn` | one lifetime shared by **two** parameters | two ` [lt:a]`, one `lifetimes: a` |
+| `01_param_lt_leading_form.vyn` | the **C-style leading** declaration form takes a parameter lifetime | `x [lt:a]` + `return lifetime: a` |
 
 The **by-value** parameter and the **undeclared** name are error cases and
 live in the `e_` group (`e_03`, `e_01`).
@@ -2804,10 +2804,10 @@ live in the `e_` group (`e_03`, `e_01`).
 
 | file | rule | expected `--hir` |
 |------|------|------------------|
-| `02_lt_list_single.ivy` | `lifetime<$a>` declares one name | `lifetimes: a` |
-| `02_lt_list_multiple.ivy` | `lifetime<$a, $b>` declares two names, in order | `lifetimes: a b` |
-| `02_lt_list_empty.ivy` | `lifetime<>` declares nothing | **no** `lifetimes:` line |
-| `02_lt_list_used_by_params.ivy` | the declared names are used by the parameters | `lifetimes: a b`, `x [lt:a]`, `y [lt:b]` |
+| `02_lt_list_single.vyn` | `lifetime<$a>` declares one name | `lifetimes: a` |
+| `02_lt_list_multiple.vyn` | `lifetime<$a, $b>` declares two names, in order | `lifetimes: a b` |
+| `02_lt_list_empty.vyn` | `lifetime<>` declares nothing | **no** `lifetimes:` line |
+| `02_lt_list_used_by_params.vyn` | the declared names are used by the parameters | `lifetimes: a b`, `x [lt:a]`, `y [lt:b]` |
 
 The **duplicated** name is a parser diagnostic and lives in the `e_` group
 (`e_09`).
@@ -2816,10 +2816,10 @@ The **duplicated** name is a parser diagnostic and lives in the `e_` group
 
 | file | rule | expected `--hir` |
 |------|------|------------------|
-| `03_ret_lt_ref.ivy` | `-> const int32& $a` (the trailing form) | `return lifetime: a` |
-| `03_ret_lt_leading_form.ivy` | the leading form `const int32& $a f(...)` | the same HIR |
-| `03_ret_lt_by_value.ivy` | a return lifetime on a **by-value** return type is accepted (the oracle does not check it) | `return lifetime: a` |
-| `03_ret_lt_ptr_return.ivy` | a **pointer** return type with a return lifetime (declaration only) | `return lifetime: a` |
+| `03_ret_lt_ref.vyn` | `-> const int32& $a` (the trailing form) | `return lifetime: a` |
+| `03_ret_lt_leading_form.vyn` | the leading form `const int32& $a f(...)` | the same HIR |
+| `03_ret_lt_by_value.vyn` | a return lifetime on a **by-value** return type is accepted (the oracle does not check it) | `return lifetime: a` |
+| `03_ret_lt_ptr_return.vyn` | a **pointer** return type with a return lifetime (declaration only) | `return lifetime: a` |
 
 The **undeclared** return lifetime and the "**no `lifetime<...>` at all**"
 case are error cases and live in the `e_` group (`e_02`,
@@ -2830,11 +2830,11 @@ case are error cases and live in the `e_` group (`e_02`,
 
 | file | rule | expected `--hir` |
 |------|------|------------------|
-| `04_legacy_lt_def.ivy` | `[[ivy::lt_def(a)]]` declares a name | `lifetimes: a` |
-| `04_legacy_lt_def_multi.ivy` | `[[ivy::lt_def(a, b)]]` declares several names | `lifetimes: a b` |
-| `04_legacy_lt_ret.ivy` | `[[ivy::lt_ret(a)]]` sets the return lifetime | `return lifetime: a` |
-| `04_legacy_lt_param.ivy` | `[[ivy::lt(a)]]` on a parameter (after the name) | `x [lt:a]` |
-| `04_legacy_all_forms.ivy` | the three legacy attributes together | the same HIR as the native form |
+| `04_legacy_lt_def.vyn` | `[[vyn::lt_def(a)]]` declares a name | `lifetimes: a` |
+| `04_legacy_lt_def_multi.vyn` | `[[vyn::lt_def(a, b)]]` declares several names | `lifetimes: a b` |
+| `04_legacy_lt_ret.vyn` | `[[vyn::lt_ret(a)]]` sets the return lifetime | `return lifetime: a` |
+| `04_legacy_lt_param.vyn` | `[[vyn::lt(a)]]` on a parameter (after the name) | `x [lt:a]` |
+| `04_legacy_all_forms.vyn` | the three legacy attributes together | the same HIR as the native form |
 
 The **arity error**, the **undeclared** name and the **by-value parameter**
 error are error cases and live in the `e_` group (`e_05`, `e_06`, `e_04`,
@@ -2844,13 +2844,13 @@ error are error cases and live in the `e_` group (`e_05`, `e_06`, `e_04`,
 
 | file | rule | expected `--hir` |
 |------|------|------------------|
-| `05_prec_declared_list_native_first.ivy` | the declared list = the **native** names first, then the legacy `lt_def` names | `lifetimes: a b` |
-| `05_prec_param_native_wins.ivy` | on a parameter the **native** `$a` wins over the legacy `lt` | `x [lt:a]` |
-| `05_prec_return_legacy_wins.ivy` | on the return the **legacy** `lt_ret` wins over the native `$a` | `return lifetime: b` |
-| `05_prec_empty_list_and_legacy.ivy` | an empty native list + a legacy `lt_def` | `lifetimes: a` |
-| `05_prec_dup_native_and_legacy.ivy` | the same name in the native and the legacy list is a **duplicate** | `duplicate lifetime 'a'` |
+| `05_prec_declared_list_native_first.vyn` | the declared list = the **native** names first, then the legacy `lt_def` names | `lifetimes: a b` |
+| `05_prec_param_native_wins.vyn` | on a parameter the **native** `$a` wins over the legacy `lt` | `x [lt:a]` |
+| `05_prec_return_legacy_wins.vyn` | on the return the **legacy** `lt_ret` wins over the native `$a` | `return lifetime: b` |
+| `05_prec_empty_list_and_legacy.vyn` | an empty native list + a legacy `lt_def` | `lifetimes: a` |
+| `05_prec_dup_native_and_legacy.vyn` | the same name in the native and the legacy list is a **duplicate** | `duplicate lifetime 'a'` |
 
-`05_prec_return_legacy_wins.ivy` is the **re-shaped** version of the recon's
+`05_prec_return_legacy_wins.vyn` is the **re-shaped** version of the recon's
 `syntax/x27` / phase 3's `p02`: those two return a **reference** whose
 lifetime does not match the declared one, so the **MIR** stage reports
 `returned reference has lifetime '$a' but the function declares lifetime
@@ -2863,12 +2863,12 @@ and still pins the "the legacy `lt_ret` wins" rule.
 
 | file | rule | expected `--hir` |
 |------|------|------------------|
-| `06_dump_fn_lifetimes_and_params.ivy` | all three dump items at once | `lifetimes: a b` + `return lifetime: a` + two ` [lt:]` |
-| `06_dump_method_param_lt.ivy` | a **method** has no declared lifetime list, so a parameter lifetime is never declared | `lifetime '$a' is not declared in lifetime<...>` |
-| `06_dump_template_fn.ivy` | a **function template** is not lowered at all (the oracle returns early in `buildSignature`) | only `pick` is dumped, `apply` produces nothing |
-| `06_dump_prototype_only.ivy` | a **prototype only** function | `(declaration only)` |
-| `06_dump_extern_c.ivy` | an `extern "C"` block with the legacy attributes | `function g [extern "C"]` + `lifetimes: a` + `x [lt:a]` + `(declaration only)` |
-| `06_dump_constexpr.ivy` | `lifetime<$a> constexpr fn f()` | `lifetimes: a` |
+| `06_dump_fn_lifetimes_and_params.vyn` | all three dump items at once | `lifetimes: a b` + `return lifetime: a` + two ` [lt:]` |
+| `06_dump_method_param_lt.vyn` | a **method** has no declared lifetime list, so a parameter lifetime is never declared | `lifetime '$a' is not declared in lifetime<...>` |
+| `06_dump_template_fn.vyn` | a **function template** is not lowered at all (the oracle returns early in `buildSignature`) | only `pick` is dumped, `apply` produces nothing |
+| `06_dump_prototype_only.vyn` | a **prototype only** function | `(declaration only)` |
+| `06_dump_extern_c.vyn` | an `extern "C"` block with the legacy attributes | `function g [extern "C"]` + `lifetimes: a` + `x [lt:a]` + `(declaration only)` |
+| `06_dump_constexpr.vyn` | `lifetime<$a> constexpr fn f()` | `lifetimes: a` |
 
 A **native** lifetime inside an `extern "C"` block is a *parser* error
 (`syntax/x43`, `p30`, `p39`, `p40`), so the extern "C" shape uses the
@@ -2876,28 +2876,28 @@ legacy attributes, which the oracle accepts inside the block.
 
 ### 1.7 `e_` - the HIR-stage error cases (the 10 diagnostics)
 
-Every `e_` file was run through `ivy --hir` individually and checked to
+Every `e_` file was run through `vyn --hir` individually and checked to
 produce the **intended** diagnostic.  The oracle's output is quoted verbatim
 (the path is the corpus-relative one, exactly as the harness runs it).
 
 | file | # | diagnostic (verbatim) |
 |------|---|-----------------------|
-| `e_01_undeclared_param_lt.ivy` | 1 | `2:6: error: lifetime '$b' is not declared in lifetime<...>` |
-| `e_01_lt_list_empty_with_param.ivy` | 1 | `2:6: error: lifetime '$a' is not declared in lifetime<...>` (an **empty** list declares nothing) |
-| `e_02_undeclared_ret_lt.ivy` | 2 | `2:1: error: return lifetime '$b' is not declared in lifetime<...>` |
-| `e_02_undeclared_ret_lt_no_list.ivy` | 2 | `1:1: error: return lifetime '$b' is not declared in lifetime<...>` (there is **no** `lifetime<...>` at all) |
-| `e_03_lt_on_byvalue_param.ivy` | 3 | `2:6: error: lifetime annotation requires a reference or pointer parameter` |
-| `e_04_legacy_undeclared.ivy` | 4 | `2:21: error: [[ivy::lt(b)]]: lifetime 'b' is not declared via [[ivy::lt_def(...)]]` |
-| `e_05_legacy_lt_arity2.ivy` | 5 | `2:21: error: [[ivy::lt]] expects exactly one lifetime argument` (2 arguments) |
-| `e_05_legacy_lt_arity0.ivy` | 5 | `2:21: error: [[ivy::lt]] expects exactly one lifetime argument` (0 arguments) |
-| `e_06_legacy_lt_ret_arity2.ivy` | 6 | `2:1: error: [[ivy::lt_ret]] expects exactly one lifetime argument` (2 arguments) |
-| `e_06_legacy_lt_ret_arity0.ivy` | 6 | `2:1: error: [[ivy::lt_ret]] expects exactly one lifetime argument` (0 arguments) |
-| `e_07_legacy_lt_on_byvalue_param.ivy` | 7 | `2:14: error: [[ivy::lt]] requires a reference or pointer parameter` |
-| `e_08_duplicate_legacy_ltdef.ivy` | 8 | `2:1: error: duplicate lifetime 'a'` |
-| `e_09_duplicate_native.ivy` | 9 | `1:16: error: duplicate lifetime '$a'` (the **parser** rejects it first; the HIR builder's copy of the rule is dead code) |
-| `e_10_ptr_ret_no_lt.ivy` | 10 | `1:1: error: function 'f' returns a pointer but has no return lifetime - use `lifetime<$a>` and annotate the return type with $a` |
-| `e_11_diag_order.ivy` | - | the **order** of the diagnostics inside one function: `2:1 return lifetime '$c' ...`, `2:8 lifetime annotation requires ...`, `2:20 lifetime '$b' ...` |
-| `e_12_tpl_param_lt_order.ivy` | - | the **interleaving** of the type resolution of a template-id parameter with its lifetime diagnostic: `3:6 lifetime annotation requires ...`, `3:23 lifetime '$b' ...` |
+| `e_01_undeclared_param_lt.vyn` | 1 | `2:6: error: lifetime '$b' is not declared in lifetime<...>` |
+| `e_01_lt_list_empty_with_param.vyn` | 1 | `2:6: error: lifetime '$a' is not declared in lifetime<...>` (an **empty** list declares nothing) |
+| `e_02_undeclared_ret_lt.vyn` | 2 | `2:1: error: return lifetime '$b' is not declared in lifetime<...>` |
+| `e_02_undeclared_ret_lt_no_list.vyn` | 2 | `1:1: error: return lifetime '$b' is not declared in lifetime<...>` (there is **no** `lifetime<...>` at all) |
+| `e_03_lt_on_byvalue_param.vyn` | 3 | `2:6: error: lifetime annotation requires a reference or pointer parameter` |
+| `e_04_legacy_undeclared.vyn` | 4 | `2:21: error: [[vyn::lt(b)]]: lifetime 'b' is not declared via [[vyn::lt_def(...)]]` |
+| `e_05_legacy_lt_arity2.vyn` | 5 | `2:21: error: [[vyn::lt]] expects exactly one lifetime argument` (2 arguments) |
+| `e_05_legacy_lt_arity0.vyn` | 5 | `2:21: error: [[vyn::lt]] expects exactly one lifetime argument` (0 arguments) |
+| `e_06_legacy_lt_ret_arity2.vyn` | 6 | `2:1: error: [[vyn::lt_ret]] expects exactly one lifetime argument` (2 arguments) |
+| `e_06_legacy_lt_ret_arity0.vyn` | 6 | `2:1: error: [[vyn::lt_ret]] expects exactly one lifetime argument` (0 arguments) |
+| `e_07_legacy_lt_on_byvalue_param.vyn` | 7 | `2:14: error: [[vyn::lt]] requires a reference or pointer parameter` |
+| `e_08_duplicate_legacy_ltdef.vyn` | 8 | `2:1: error: duplicate lifetime 'a'` |
+| `e_09_duplicate_native.vyn` | 9 | `1:16: error: duplicate lifetime '$a'` (the **parser** rejects it first; the HIR builder's copy of the rule is dead code) |
+| `e_10_ptr_ret_no_lt.vyn` | 10 | `1:1: error: function 'f' returns a pointer but has no return lifetime - use `lifetime<$a>` and annotate the return type with $a` |
+| `e_11_diag_order.vyn` | - | the **order** of the diagnostics inside one function: `2:1 return lifetime '$c' ...`, `2:8 lifetime annotation requires ...`, `2:20 lifetime '$b' ...` |
+| `e_12_tpl_param_lt_order.vyn` | - | the **interleaving** of the type resolution of a template-id parameter with its lifetime diagnostic: `3:6 lifetime annotation requires ...`, `3:23 lifetime '$b' ...` |
 
 `e_10` inevitably carries the oracle's `unsafe` companion diagnostic
 (`raw pointer return type requires an unsafe block`, emitted at
@@ -2920,27 +2920,27 @@ exclusions, with the reason and the oracle evidence:
 
 ### 2.1 A MIR-stage diagnostic - never matchable (9 files)
 
-`ivy --hir` runs the whole pipeline, so these files print the **HIR dump**
+`vyn --hir` runs the whole pipeline, so these files print the **HIR dump**
 and *then* the MIR diagnostic (exit 1).  The selfhost driver stops after the
 HIR stage, so it can never reproduce the extra line.  Measured on the
 recon fixtures:
 
 | candidate | the oracle's extra line (after the HIR dump) |
 |-----------|-----------------------------------------------|
-| `syntax/x27_native_and_legacy.ivy` | `5:5: error: returned reference has lifetime '$a' but the function declares lifetime '$b'` |
-| `p02_legacy_ret_wins.ivy` | `5:5: error: returned reference has lifetime '$a' but the function declares lifetime '$b'` |
-| `stage/s1_ret_local_ref.ivy` | `3:5: error: returning a reference to a local variable (dangling reference)` |
-| `stage/s4_mut_vs_immut.ivy` | `4:5: error: cannot create a mutable reference to 'a' - it is already borrowed immutably` |
-| `stage/s5_two_mut.ivy` | `4:5: error: cannot create a second mutable reference to 'a' - only one mutable borrow at a time` |
-| `stage/s6_immut_vs_mut.ivy` | `4:5: error: cannot create an immutable reference to 'a' - it is already borrowed mutably` |
-| `stage/s7_lt_mismatch.ivy` | `3:5: error: returned reference has lifetime '$b' but the function declares lifetime '$a'` |
-| `stage/s11_unknown_lt_ret.ivy` | `3:5: returning a reference to a local variable (dangling reference)` + `7:5: returned reference has unknown lifetime; ...` |
-| `stage/s15_return_call_result.ivy` | `3:5: returning a reference to a local variable (dangling reference)` + `7:5: returned reference has unknown lifetime; ...` |
+| `syntax/x27_native_and_legacy.vyn` | `5:5: error: returned reference has lifetime '$a' but the function declares lifetime '$b'` |
+| `p02_legacy_ret_wins.vyn` | `5:5: error: returned reference has lifetime '$a' but the function declares lifetime '$b'` |
+| `stage/s1_ret_local_ref.vyn` | `3:5: error: returning a reference to a local variable (dangling reference)` |
+| `stage/s4_mut_vs_immut.vyn` | `4:5: error: cannot create a mutable reference to 'a' - it is already borrowed immutably` |
+| `stage/s5_two_mut.vyn` | `4:5: error: cannot create a second mutable reference to 'a' - only one mutable borrow at a time` |
+| `stage/s6_immut_vs_mut.vyn` | `4:5: error: cannot create an immutable reference to 'a' - it is already borrowed mutably` |
+| `stage/s7_lt_mismatch.vyn` | `3:5: error: returned reference has lifetime '$b' but the function declares lifetime '$a'` |
+| `stage/s11_unknown_lt_ret.vyn` | `3:5: returning a reference to a local variable (dangling reference)` + `7:5: returned reference has unknown lifetime; ...` |
+| `stage/s15_return_call_result.vyn` | `3:5: returning a reference to a local variable (dangling reference)` + `7:5: returned reference has unknown lifetime; ...` |
 
 The port's output for `x27`/`p02`/`s4`/`s6` was checked: the **HIR dump is
 identical**, only the MIR line is missing.  The two lifetime-relevant
 fixtures were therefore **re-shaped** into MIR-clean equivalents
-(`05_prec_return_legacy_wins.ivy`); the borrow ones belong to H5.
+(`05_prec_return_legacy_wins.vyn`); the borrow ones belong to H5.
 
 ### 2.2 The `__ret` / RAII lowering - not a lifetime feature (22 files)
 
@@ -2949,18 +2949,18 @@ oracle's HIR dump contains the `__ret` temp, and the port **cannot even
 build the fixture**:
 
 ```
-$ hirdrive ret/r01_nontrivial.ivy
-=== .../ret/r01_nontrivial.ivy ===
-.../ret/r01_nontrivial.ivy:12:11: error: undeclared identifier 'Res'
-.../ret/r01_nontrivial.ivy:12:11: error: call to undeclared function 'Res'
-.../ret/r01_nontrivial.ivy:12:5: error: cannot initialize variable 'r' of type 'Res' with a value of type 'int'
+$ hirdrive ret/r01_nontrivial.vyn
+=== .../ret/r01_nontrivial.vyn ===
+.../ret/r01_nontrivial.vyn:12:11: error: undeclared identifier 'Res'
+.../ret/r01_nontrivial.vyn:12:11: error: call to undeclared function 'Res'
+.../ret/r01_nontrivial.vyn:12:5: error: cannot initialize variable 'r' of type 'Res' with a value of type 'int'
 ```
 
 The `__ret` temp needs the whole RAII/destructor machinery (dtor tracking,
 dtor emission, NRVO / `returnedLocals_`) **and** struct construction /
 constructor injection, none of which the port has.  It is a return-evaluation
 *ordering* change, not a lifetime feature: it needs a future RAII/DTOR
-milestone (or H5).  (`r09` and `r12` are additionally broken Ivy source -
+milestone (or H5).  (`r09` and `r12` are additionally broken Vyn source -
 they only produce parser / `unsafe` diagnostics.)
 
 ### 2.3 A parser- or lexer-level rejection of the lifetime syntax (16 files)
@@ -2971,19 +2971,19 @@ the `parser/err` suite (and the `lexer/err` suite for the lexer ones).
 
 | candidate | the oracle's diagnostic |
 |-----------|--------------------------|
-| `syntax/x07_static_kw.ivy`, `syntax/x08_lt_apos_a.ivy` | lexer: `unterminated character literal` (the oracle prints the path **quoted and backslash-escaped** - a pre-existing lexer difference) |
-| `bug/b01_lt_dollar_only.ivy`, `bug/b03_apos_a.ivy`, `bug/b04_apos_static.ivy`, `bug/b09_param_lt_only_dollar.ivy` | the same lexer diagnostics (same path-format difference) |
-| `syntax/x09_lt_on_struct.ivy`, `syntax/x28_lt_on_enum.ivy`, `bug/b05_lt_then_nothing.ivy` | parser: `expected a function declaration after lifetime<...>` |
-| `syntax/x13_lt_no_lt.ivy` | parser: `expected '<' after 'lifetime'` |
-| `syntax/x14_lt_no_dollar.ivy` | parser: `expected a lifetime variable ($name) in lifetime<...>` |
-| `syntax/x15_lt_unterminated.ivy`, `bug/b08_lt_nested_angle.ivy` | parser: `expected '>' to close lifetime<...>` |
-| `syntax/x25_legacy_lt_on_fn.ivy` | parser: `unknown Ivy attribute 'ivy::lt' in this position` |
-| `syntax/x26_legacy_ltdef_on_param.ivy` | parser: `unknown Ivy attribute 'ivy::lt_def' in this position` |
-| `syntax/x43_extern_c_with_lt.ivy`, `p30_extern_c_decl.ivy`, `p39_extern_c_param_lt.ivy`, `p40_extern_c_legacy_lt.ivy` | parser: the `extern "C"` block rejects a lifetime prefix (`expected a type ...`) |
+| `syntax/x07_static_kw.vyn`, `syntax/x08_lt_apos_a.vyn` | lexer: `unterminated character literal` (the oracle prints the path **quoted and backslash-escaped** - a pre-existing lexer difference) |
+| `bug/b01_lt_dollar_only.vyn`, `bug/b03_apos_a.vyn`, `bug/b04_apos_static.vyn`, `bug/b09_param_lt_only_dollar.vyn` | the same lexer diagnostics (same path-format difference) |
+| `syntax/x09_lt_on_struct.vyn`, `syntax/x28_lt_on_enum.vyn`, `bug/b05_lt_then_nothing.vyn` | parser: `expected a function declaration after lifetime<...>` |
+| `syntax/x13_lt_no_lt.vyn` | parser: `expected '<' after 'lifetime'` |
+| `syntax/x14_lt_no_dollar.vyn` | parser: `expected a lifetime variable ($name) in lifetime<...>` |
+| `syntax/x15_lt_unterminated.vyn`, `bug/b08_lt_nested_angle.vyn` | parser: `expected '>' to close lifetime<...>` |
+| `syntax/x25_legacy_lt_on_fn.vyn` | parser: `unknown Vyn attribute 'vyn::lt' in this position` |
+| `syntax/x26_legacy_ltdef_on_param.vyn` | parser: `unknown Vyn attribute 'vyn::lt_def' in this position` |
+| `syntax/x43_extern_c_with_lt.vyn`, `p30_extern_c_decl.vyn`, `p39_extern_c_param_lt.vyn`, `p40_extern_c_legacy_lt.vyn` | parser: the `extern "C"` block rejects a lifetime prefix (`expected a type ...`) |
 
 ### 2.4 The oracle's own bug - deliberately not reproduced (1 file)
 
-`syntax/x10_lt_on_template.ivy`: `lifetime<$a>` followed by
+`syntax/x10_lt_on_template.vyn`: `lifetime<$a>` followed by
 `template<typename T>` makes the oracle consume the `<` **twice**
 (`src/parsing/parser.cpp:789` + `parseTemplateParams`), so it reports
 `2:10 expected '<' to start template parameter list` +
@@ -2992,20 +2992,20 @@ template parameter list`.  The port reports
 `expected a function declaration after lifetime<...>` instead.  The
 phase-1 notes already decided **not** to reproduce the bug, so the shape is
 not in the corpus; the "template function" shape of the corpus
-(`06_dump_template_fn.ivy`) uses a template **without** a `lifetime<...>`
+(`06_dump_template_fn.vyn`) uses a template **without** a `lifetime<...>`
 prefix.
 
 ### 2.5 Not a lifetime rule (the `unsafe` rules, the method syntax, the template syntax) (10 files)
 
 | candidate | why it is out |
 |-----------|--------------|
-| `stage/s13_lt_on_ptr_param.ivy` | only `raw pointer parameter type requires an unsafe block` - an `unsafe` rule, not a lifetime rule |
-| `stage/s16_check_store_dangling.ivy` | only `address-of operator '&' taking raw pointer requires an unsafe block` - the `checkStore` rule is practically unreachable (it returns early inside `unsafe`) |
-| `p12_ptr_ret_with_lt.ivy` | only the two `unsafe` diagnostics; the pointer *shapes* are in the corpus as declaration-only prototypes (`01_param_lt_ptr`, `03_ret_lt_ptr_return`) |
-| `p38_decl_only_ptr_ret.ivy` | no lifetime annotation at all - it pins the declaration-only exemption, not a lifetime rule |
-| `p10_method_param_lt.ivy`, `p31_method_legacy_param_lt.ivy` | the parse error (`expected '{' for method body or ';' for a declaration`) is caused by the **trailing return form of a method** (`-> int32`), not by the lifetime: `int32 get(const int32& x) -> int32 { }` fails to parse without any lifetime.  The method shape of the corpus (`06_dump_method_param_lt.ivy`) uses the legal C-style method form. |
-| `p42_interleave_tpl_only.ivy` | a template-id parameter type without any lifetime - the parser rejects the unknown type; it is an H4.4 case |
-| `p20_order_ptr_and_lt.ivy`, `order/o2.ivy` | 4 diagnostics each (2 `unsafe` + 1 lifetime + 1 body error); the ordering is pinned by `e_11` |
+| `stage/s13_lt_on_ptr_param.vyn` | only `raw pointer parameter type requires an unsafe block` - an `unsafe` rule, not a lifetime rule |
+| `stage/s16_check_store_dangling.vyn` | only `address-of operator '&' taking raw pointer requires an unsafe block` - the `checkStore` rule is practically unreachable (it returns early inside `unsafe`) |
+| `p12_ptr_ret_with_lt.vyn` | only the two `unsafe` diagnostics; the pointer *shapes* are in the corpus as declaration-only prototypes (`01_param_lt_ptr`, `03_ret_lt_ptr_return`) |
+| `p38_decl_only_ptr_ret.vyn` | no lifetime annotation at all - it pins the declaration-only exemption, not a lifetime rule |
+| `p10_method_param_lt.vyn`, `p31_method_legacy_param_lt.vyn` | the parse error (`expected '{' for method body or ';' for a declaration`) is caused by the **trailing return form of a method** (`-> int32`), not by the lifetime: `int32 get(const int32& x) -> int32 { }` fails to parse without any lifetime.  The method shape of the corpus (`06_dump_method_param_lt.vyn`) uses the legal C-style method form. |
+| `p42_interleave_tpl_only.vyn` | a template-id parameter type without any lifetime - the parser rejects the unknown type; it is an H4.4 case |
+| `p20_order_ptr_and_lt.vyn`, `order/o2.vyn` | 4 diagnostics each (2 `unsafe` + 1 lifetime + 1 body error); the ordering is pinned by `e_11` |
 
 ### 2.6 Near-duplicates of a file that is already in the corpus
 
@@ -3015,44 +3015,44 @@ and the phase-3 `p01`..`p43` are largely pairwise identical).  The mapping:
 
 | recon / phase-3 fixture | corpus file |
 |--------------------------|-------------|
-| `x01`, `p24` | `01_param_lt_leading_form.ivy` |
-| `x29` (the pointer param + the `unsafe` rule) | `01_param_lt_ptr.ivy` |
-| `x41`, `p21` | `01_param_lt_shared.ivy` |
-| `x02`, `p34` | `02_lt_list_multiple.ivy`, `02_lt_list_used_by_params.ivy` |
-| `x03`, `p04` | `02_lt_list_empty.ivy` |
-| `p05` | `e_01_lt_list_empty_with_param.ivy` |
-| `x05`, `x24` | `03_ret_lt_ref.ivy` |
-| `x06` | `03_ret_lt_leading_form.ivy` |
-| `x38`, `p22` | `03_ret_lt_by_value.ivy` |
-| `p35` | `03_ret_lt_ptr_return.ivy` |
-| `x11`, `p13` | `04_legacy_all_forms.ivy` |
-| `x37` | `04_legacy_lt_def_multi.ivy` |
-| `p36` (two `lt_ret`), `p37` (two `lt`) | `05_prec_return_legacy_wins.ivy`, `04_legacy_lt_param.ivy` |
-| `p01`, `p29` | `05_prec_declared_list_native_first.ivy` |
-| `p32` | `05_prec_empty_list_and_legacy.ivy` |
-| `x30`, `p09`, `x39` | `05_prec_dup_native_and_legacy.ivy` |
-| `p23`, `x23` | `06_dump_constexpr.ivy` |
-| `p33` (the constructor variant of the method rule) | `06_dump_method_param_lt.ivy` |
-| `p11` | `06_dump_prototype_only.ivy` |
-| `x12` | `e_09_duplicate_native.ivy` |
-| `x16`, `p06`, `p43` | `e_03_lt_on_byvalue_param.ivy` |
-| `x17`, `p27` | `e_01_undeclared_param_lt.ivy` |
-| `x18`, `x42`, `p26` | `e_02_undeclared_ret_lt.ivy` |
-| `x19`, `p18` | `e_04_legacy_undeclared.ivy` |
-| `x21`, `p14` | `e_05_legacy_lt_arity2.ivy` |
-| `x35`, `p15` | `e_05_legacy_lt_arity0.ivy` |
-| `x33`, `p16` | `e_06_legacy_lt_ret_arity2.ivy` |
-| `x34` | `e_06_legacy_lt_ret_arity0.ivy` |
-| `x36`, `p17` | `e_07_legacy_lt_on_byvalue_param.ivy` |
-| `x20`, `p25` | `e_08_duplicate_legacy_ltdef.ivy` |
-| `x22`, `p19`, `stage/s2_ptr_ret_no_lt.ivy` | `e_10_ptr_ret_no_lt.ivy` |
-| `x04`, `x40`, `x44` | `01_param_lt_ref.ivy`, `05_prec_param_native_wins.ivy` |
-| `x31`, `p07` | `03_ret_lt_by_value.ivy` |
-| `x32`, `p28` | `05_prec_return_legacy_wins.ivy` |
-| `order/o1`, `p08` | `e_11_diag_order.ivy` |
-| `order/o3` | `e_11_diag_order.ivy` |
-| `p41` | `e_12_tpl_param_lt_order.ivy` |
-| `stage/s3`, `s3b`, `s3c`, `s10` | broken Ivy source (the `fn` trailing form is missing the `->`): parser errors, not lifetime rules |
+| `x01`, `p24` | `01_param_lt_leading_form.vyn` |
+| `x29` (the pointer param + the `unsafe` rule) | `01_param_lt_ptr.vyn` |
+| `x41`, `p21` | `01_param_lt_shared.vyn` |
+| `x02`, `p34` | `02_lt_list_multiple.vyn`, `02_lt_list_used_by_params.vyn` |
+| `x03`, `p04` | `02_lt_list_empty.vyn` |
+| `p05` | `e_01_lt_list_empty_with_param.vyn` |
+| `x05`, `x24` | `03_ret_lt_ref.vyn` |
+| `x06` | `03_ret_lt_leading_form.vyn` |
+| `x38`, `p22` | `03_ret_lt_by_value.vyn` |
+| `p35` | `03_ret_lt_ptr_return.vyn` |
+| `x11`, `p13` | `04_legacy_all_forms.vyn` |
+| `x37` | `04_legacy_lt_def_multi.vyn` |
+| `p36` (two `lt_ret`), `p37` (two `lt`) | `05_prec_return_legacy_wins.vyn`, `04_legacy_lt_param.vyn` |
+| `p01`, `p29` | `05_prec_declared_list_native_first.vyn` |
+| `p32` | `05_prec_empty_list_and_legacy.vyn` |
+| `x30`, `p09`, `x39` | `05_prec_dup_native_and_legacy.vyn` |
+| `p23`, `x23` | `06_dump_constexpr.vyn` |
+| `p33` (the constructor variant of the method rule) | `06_dump_method_param_lt.vyn` |
+| `p11` | `06_dump_prototype_only.vyn` |
+| `x12` | `e_09_duplicate_native.vyn` |
+| `x16`, `p06`, `p43` | `e_03_lt_on_byvalue_param.vyn` |
+| `x17`, `p27` | `e_01_undeclared_param_lt.vyn` |
+| `x18`, `x42`, `p26` | `e_02_undeclared_ret_lt.vyn` |
+| `x19`, `p18` | `e_04_legacy_undeclared.vyn` |
+| `x21`, `p14` | `e_05_legacy_lt_arity2.vyn` |
+| `x35`, `p15` | `e_05_legacy_lt_arity0.vyn` |
+| `x33`, `p16` | `e_06_legacy_lt_ret_arity2.vyn` |
+| `x34` | `e_06_legacy_lt_ret_arity0.vyn` |
+| `x36`, `p17` | `e_07_legacy_lt_on_byvalue_param.vyn` |
+| `x20`, `p25` | `e_08_duplicate_legacy_ltdef.vyn` |
+| `x22`, `p19`, `stage/s2_ptr_ret_no_lt.vyn` | `e_10_ptr_ret_no_lt.vyn` |
+| `x04`, `x40`, `x44` | `01_param_lt_ref.vyn`, `05_prec_param_native_wins.vyn` |
+| `x31`, `p07` | `03_ret_lt_by_value.vyn` |
+| `x32`, `p28` | `05_prec_return_legacy_wins.vyn` |
+| `order/o1`, `p08` | `e_11_diag_order.vyn` |
+| `order/o3` | `e_11_diag_order.vyn` |
+| `p41` | `e_12_tpl_param_lt_order.vyn` |
+| `stage/s3`, `s3b`, `s3c`, `s10` | broken Vyn source (the `fn` trailing form is missing the `->`): parser errors, not lifetime rules |
 | `stage/s8`, `s9`, `s12`, `s14`, `s17`, `s18` | exit 0, **no diagnostic at all** (the oracle does not implement use-after-destroy, ref-to-temp or assign-through-borrow) |
 
 ---
@@ -3068,7 +3068,7 @@ PS> powershell -File selfhost/difftest.ps1 -Dir selfhost/corpus/hir/borrow -Kind
 [1/4] building selfhost modules ...
 [2/4] collecting corpus ...
       files: 44
-[3/4] running C++ oracle + Ivy port ...
+[3/4] running C++ oracle + Vyn port ...
 [4/4] comparing (kinds: all) ...
 PASS: identical (filtered) output on 44 files
 ```
@@ -3126,7 +3126,7 @@ With the new suite: **25 suites, 618 files, all byte-identical.**
 **ASCII** encoding, so the em dash of diagnostic 10 is folded to `?` on
 both sides.  The comparison is still meaningful (a different number of
 non-ASCII characters would produce a different number of `?`), and the
-**raw** bytes were checked separately for `e_10_ptr_ret_no_lt.ivy`:
+**raw** bytes were checked separately for `e_10_ptr_ret_no_lt.vyn`:
 
 ```
 oracle stderr : ... 20 6C 69 66 65 74 69 6D 65 20 E2 80 94 20 75 73 65 ...

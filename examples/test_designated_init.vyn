@@ -1,0 +1,53 @@
+#pragma vyn cnumber
+
+struct Point {
+    int32 x;
+    int32 y;
+    int32 z;
+};
+
+struct Config {
+    int32 width;
+    int32 height;
+    bool visible;
+};
+
+int main() {
+    // Designated initializers — out-of-order
+    Point p = {.z = 30, .x = 10, .y = 20};
+    vyn::println(p.x);
+    vyn::println(p.y);
+    vyn::println(p.z);
+
+    // Partial designated — y omitted (zero-init)
+    Point q = {.x = 1, .z = 3};
+    vyn::println(q.x);
+    vyn::println(q.y);
+    vyn::println(q.z);
+
+    // Mixed: positional then designated
+    Point r = {1, .z = 100};
+    vyn::println(r.x);
+    vyn::println(r.y);
+    vyn::println(r.z);
+
+    // Config with bool field
+    Config c = {.visible = true, .width = 800, .height = 600};
+    vyn::println(c.width);
+    vyn::println(c.height);
+    vyn::println(c.visible);
+
+    // Empty initializer (all zero)
+    Point s = {};
+    vyn::println(s.x);
+    vyn::println(s.y);
+    vyn::println(s.z);
+
+    // Pure positional (regression test)
+    Point t = {7, 8, 9};
+    vyn::println(t.x);
+    vyn::println(t.y);
+    vyn::println(t.z);
+
+    return 0;
+}

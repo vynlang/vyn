@@ -1,5 +1,5 @@
 // Test: default member initializers — mixed scenarios
-#pragma ivy cnumber
+#pragma vyn cnumber
 
 struct Mixed {
     int a = 111;

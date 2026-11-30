@@ -1,7 +1,7 @@
-# selfhost/difftest.ps1 — feature-scoped differential test for the Ivy self-host port.
+# selfhost/difftest.ps1 — feature-scoped differential test for the Vyn self-host port.
 #
-# Compares a SUBSET of the C++ oracle `ivy --lex` against the Ivy lexer port
-# driver (selfhost/parsing/lexdrive.ivy) over a feature corpus. The subset is
+# Compares a SUBSET of the C++ oracle `vyn --lex` against the Vyn lexer port
+# driver (selfhost/parsing/lexdrive.vyn) over a feature corpus. The subset is
 # selected by token kind so each H1.x feature is verified in isolation.
 #
 # H1.1 (identifiers / keywords / lifetime): default -Kinds "identifier,keyword,lifetime".
@@ -24,12 +24,12 @@
 #   powershell -File selfhost/difftest.ps1 -Dir selfhost/corpus/lexer/trivia -Kinds all
 #   powershell -File selfhost/difftest.ps1 -Dir selfhost/corpus/lexer/err -Kinds all
 #
-# H9.2: -DriverExe <path>\ivy_selfhost.exe replaces the feature driver with the
-# real CLI (`selfhost/app/main.ivy`): nothing is built, every file runs in its
+# H9.2: -DriverExe <path>\vyn_selfhost.exe replaces the feature driver with the
+# real CLI (`selfhost/app/main.vyn`): nothing is built, every file runs in its
 # own process with the same capture as the oracle, and the exit status is
 # compared too.  The module list is then irrelevant:
 #   powershell -File selfhost/difftest.ps1 -Dir selfhost/corpus/lexer -Kinds all `
-#     -Oracle --lex -DriverExe <path>\ivy_selfhost.exe
+#     -Oracle --lex -DriverExe <path>\vyn_selfhost.exe
 #
 # Preprocessor features use the post-processing oracle (`--tokens`) and the
 # pp driver:
@@ -45,7 +45,7 @@
 #     -Kinds all -Oracle --tokens -Modules token,lexer,preprocessor -Driver ppdrive
 #   H2.6 (#line / #error / #warning): -Dir selfhost/corpus/pp/line
 #     -Kinds all -Oracle --tokens -Modules token,lexer,preprocessor -Driver ppdrive
-#   H2.7 (reject #include in .ivy): -Dir selfhost/corpus/pp/no_include
+#   H2.7 (reject #include in .vyn): -Dir selfhost/corpus/pp/no_include
 #     -Kinds all -Oracle --tokens -Modules token,lexer,preprocessor -Driver ppdrive
 #
 # Parser features use the AST oracle (`--ast`) and the ast driver:
@@ -73,7 +73,7 @@
 #     `export <decl>`, `import cpp <...>`/`"..."`, `import c`, `import name`):
 #     -Dir selfhost/corpus/parser/module -Kinds all -Oracle --ast
 #     -Modules token,lexer,preprocessor,ast,parser -Driver astdrive
-#   H3.7 (parser error cases E2/E3/E4: `[[ivy::unsafe]]` removal, `_t` suffix
+#   H3.7 (parser error cases E2/E3/E4: `[[vyn::unsafe]]` removal, `_t` suffix
 #     removal, `#include` rejection, attribute namespace/position validation):
 #     -Dir selfhost/corpus/parser/err -Kinds all -Oracle --ast
 #     -Modules token,lexer,preprocessor,ast,parser -Driver astdrive
@@ -113,14 +113,14 @@
 #     -Driver hirdrive
 #   H4.5 (borrow / lifetime check - the HIR-stage lifetime *annotations*:
 #     the native `lifetime<$a>` / `$a` syntax, the legacy
-#     `[[ivy::lt_def(...)]]` / `[[ivy::lt_ret(...)]]` / `[[ivy::lt(...)]]`
+#     `[[vyn::lt_def(...)]]` / `[[vyn::lt_ret(...)]]` / `[[vyn::lt(...)]]`
 #     attributes, their precedence, the ten HIR-stage lifetime diagnostics
 #     and the `lifetimes:` / `return lifetime:` / ` [lt:X]` dump lines):
 #     -Dir selfhost/corpus/hir/borrow -Kinds all -Oracle --hir
 #     -Modules token,lexer,preprocessor,ast,parser,hir,hir_builder
 #     -ModuleDirs selfhost/parsing,selfhost/hir -DriverDir selfhost/hir
 #     -Driver hirdrive
-#     (the corpus must stay MIR-clean: `ivy --hir` runs the whole pipeline,
+#     (the corpus must stay MIR-clean: `vyn --hir` runs the whole pipeline,
 #      so a MIR-stage diagnostic would be printed after the HIR dump and
 #      could never match the HIR-only port)
 #   H4.6 (move / use-after-move - the HIR-stage move tracking: the `move()`
@@ -133,7 +133,7 @@
 #     -Modules token,lexer,preprocessor,ast,parser,hir,hir_builder
 #     -ModuleDirs selfhost/parsing,selfhost/hir -DriverDir selfhost/hir
 #     -Driver hirdrive
-#     (the corpus must stay MIR-clean: `ivy --hir` runs the whole pipeline,
+#     (the corpus must stay MIR-clean: `vyn --hir` runs the whole pipeline,
 #      so a MIR-stage diagnostic would be printed after the HIR dump and
 #      could never match the HIR-only port)
 #
@@ -145,7 +145,7 @@
 #     -Modules token,lexer,preprocessor,ast,parser,hir,hir_builder,mir,mir_builder
 #     -ModuleDirs selfhost/parsing,selfhost/hir,selfhost/mir -DriverDir selfhost/mir
 #     -Driver mirdrive
-#     (the corpus must stay MIR-clean: `ivy --mir` prints NO dump when the MIR
+#     (the corpus must stay MIR-clean: `vyn --mir` prints NO dump when the MIR
 #      stage reports a diagnostic, so a fixture with a MIR-stage diagnostic
 #      belongs to the H5.2 corpus, not to H5.1)
 #
@@ -167,7 +167,7 @@ param(
     [string]$ModuleDirs = "",
     [string]$DriverDir  = "",
     [string]$Driver     = "lexdrive",
-    # H9.2: run the real CLI driver (`selfhost/app/main.ivy`) per file instead
+    # H9.2: run the real CLI driver (`selfhost/app/main.vyn`) per file instead
     # of building a feature driver.  The modules and the driver are then NOT
     # built; the exit status is compared as well.
     [string]$DriverExe  = "",
@@ -183,16 +183,16 @@ $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
 # H9.9: the C++ oracle no longer ships in the tree.  This parity harness needs
-# a compiler built from tag `0.5-baseline`; point IVY_ORACLE at it.
-$ivy = $env:IVY_ORACLE
-if (-not $ivy) {
-    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set IVY_ORACLE)"
+# a compiler built from tag `0.5-baseline`; point VYN_ORACLE at it.
+$vyn = $env:VYN_ORACLE
+if (-not $vyn) {
+    Write-Output "BUILD FAILED (this parity harness needs the C++ oracle: set VYN_ORACLE)"
     exit 1
 }
 $tempBase = $TempRoot
 if ($tempBase -eq "") { $tempBase = [System.IO.Path]::GetTempPath() }
-$tmp = Join-Path $tempBase "ivydiff_selfhost"
-# Fresh scratch each run: the module `.ivm` files built here must never be
+$tmp = Join-Path $tempBase "vyndiff_selfhost"
+# Fresh scratch each run: the module `.vym` files built here must never be
 # stale leftovers from a previous invocation.
 Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
@@ -216,13 +216,13 @@ if (-not (@($Modules.Split(",") | ForEach-Object { $_.Trim() }) -contains "diagn
     $Modules = "diagnostic," + $Modules
 }
 $inc = (($mds | ForEach-Object { "-I `"$_`"" }) -join " ")
-# H9.2: the modules are built into the scratch directory (their `.ivm` lands
+# H9.2: the modules are built into the scratch directory (their `.vym` lands
 # next to the object), so nothing is written into the repository; the scratch
 # directory is searched first.
 $inc = "-I `"$tmp`" " + $inc
 
 # 1. Build the port modules + driver with the C++ compiler (freshness).
-# Modules are compiled in the listed order so each dependency's .ivm exists
+# Modules are compiled in the listed order so each dependency's .vym exists
 # before its dependents.
 if ($DriverExe -ne "") {
     $port = (Resolve-Path -LiteralPath $DriverExe).Path
@@ -234,22 +234,22 @@ if ($DriverExe -ne "") {
         if ($m -eq "") { continue }
         $src = $null
         foreach ($md in $mds) {
-            $cand = Join-Path $md "$m.ivy"
+            $cand = Join-Path $md "$m.vyn"
             if (Test-Path $cand) { $src = $cand; break }
         }
         if ($src -eq $null) { Write-Output "BUILD FAILED (${m}: source not found)"; exit 1 }
         $obj = Join-Path $tmp "$m.obj"
-        cmd /c "`"$ivy`" $inc `"$src`" -c -o `"$obj`" > NUL 2>&1"
+        cmd /c "`"$vyn`" $inc `"$src`" -c -o `"$obj`" > NUL 2>&1"
         if ($LASTEXITCODE -ne 0) { Write-Output "BUILD FAILED ($m)"; exit 1 }
     }
-    $dsrc = Join-Path $DriverDir "$Driver.ivy"
-    cmd /c "`"$ivy`" $inc `"$dsrc`" -o `"$port`" > NUL 2>&1"
+    $dsrc = Join-Path $DriverDir "$Driver.vyn"
+    cmd /c "`"$vyn`" $inc `"$dsrc`" -o `"$port`" > NUL 2>&1"
     if ($LASTEXITCODE -ne 0) { Write-Output "BUILD FAILED ($Driver)"; exit 1 }
 }
 
 # 2. Corpus file list (relative, forward slashes, sorted).
 Write-Output "[2/4] collecting corpus ..."
-$files = @(Get-ChildItem "$Dir/*.ivy" -File -Recurse:$Recurse |
+$files = @(Get-ChildItem "$Dir/*.vyn" -File -Recurse:$Recurse |
     ForEach-Object { $_.FullName.Substring($repo.Length + 1) -replace "\\", "/" } |
     Sort-Object -Unique)
 if ($files.Count -eq 0) { Write-Output "no corpus files in $Dir"; exit 1 }
@@ -322,14 +322,14 @@ function Join-ByteLines($lines) {
     return ,$out.ToArray()
 }
 
-# 3a. Expected: C++ `ivy --lex` per file, filtered, marker prepended in PS.
+# 3a. Expected: C++ `vyn --lex` per file, filtered, marker prepended in PS.
 # (`--lex` has no trailing newline after its `eof` line, so per-file capture
 # avoids the next marker gluing onto it.)
-Write-Output "[3/4] running C++ oracle + Ivy port ..."
+Write-Output "[3/4] running C++ oracle + Vyn port ..."
 $exp = New-Object System.Collections.Generic.List[byte[]]
 $expExits = New-Object System.Collections.Generic.List[string]
 foreach ($f in $files) {
-    cmd /c "`"$ivy`" $inc $Oracle `"$f`" > `"$one`" 2>&1"
+    cmd /c "`"$vyn`" $inc $Oracle `"$f`" > `"$one`" 2>&1"
     $expExits.Add("$f exit=$LASTEXITCODE")
     $exp.Add([System.Text.Encoding]::ASCII.GetBytes("=== $f ==="))
     foreach ($ln in (Get-ByteLines ([System.IO.File]::ReadAllBytes($one)))) {

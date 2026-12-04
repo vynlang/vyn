@@ -603,6 +603,48 @@ bước; con số `checks`/`fixtures` tăng theo số fixture của bước đó
 stage1/2/self-link phải khác bước trước (mỗi bước đổi code). Cập nhật bảng
 này với số đo thật khi bước đó xong, giống cách I1b/I1c đã làm.
 
+
+#### Bổ sung sau I1d — vòng review trên `3039f56`
+
+Bốn model (luna, haiku, deepseek, cyber) và probe thủ công trên stage1 `i1-static-assert-ptr-sub`
+(HEAD `3039f56`) tái hiện thêm các lỗi nằm trong phạm vi I1d-7 nhưng chưa được pin
+bằng fixture I1d-7/I1d-8. Các mục dưới đây là bổ sung; chúng **không** sửa code,
+chỉ ghi nhận để làm follow-up (mục tương ứng trong `spec/dropped.md` hoặc I_NOTES).
+
+1. **static_cast/lower_cast giữa pointer kế thừa bỏ qua offset subobject** —
+   `hir_builder.vyn:7685-7688` so tên base bằng `is_base_or_derived` nhưng trả
+   operand nguyên vẹn (`emitter.vyn:3110-3112`), nên `static_cast<B*>(&d)` cho
+   `struct D : A, B` (và cả đơn kế thừa khi derived thêm vptr) để `B*` đứng
+   tại subobject `A`, đọc/writes sai byte. Ngoài ra chuỗi `ptr_depth` bị bỏ qua:
+   `static_cast<Derived**>(Base**)` được chấp nhận (chuỗi `Base** → Derived**`).
+2. **Clone specialization mất access flag** — `hir_builder.vyn:10067-10073` (copia
+   `AField` chỉ type/name/line/col), nên field `private`/`protected` của struct
+   template trở thành public sau specialization: `template <typename T> struct TB{private:T hidden;}; TB<int32> b; b.hidden = 1;` compile 0.
+3. **`.vym` mất access flag** — `module_io.vyn:331-345` ghi field chỉ `type:name`;
+   import module rồi truy cập `private` field vẫn compile 0 (`pub.vym` ≡ `priv.vym`).
+4. **Aggregate init không kiểm access** — `hir_builder.vyn:4843`: `Box b = {1,2,3}` với
+   field private/protected được chấp nhận.
+5. **Truy cập sai struct** — access check dùng struct truy cập (`sd.name`), nên
+   `D d; d.h` (h private trong B) báo `'D::h' is private`; derived struct đọc base
+   private được (đã có ghi chú trong I_NOTES, chưa lên CHANGELOG).
+6. **Method của class vẫn gọi được từ ngoài** — access label chỉ áp cho field:
+   `class C{int32 x;}; C c; c.x` → `'C::x' is private` (default-private của class có hiệu lực)
+   nhưng `class C{int32 secret(){...}}; C c; c.secret()` compile 0 run 0.
+7. **Citation sai** — `I_NOTES.md:743`, `PLAN.md:320`, `sizeof_array.vyn:3` ghi
+   `hir_builder.vyn:1563-1571` cho đo struct-trước-array; thực tế ở `:1616-1624`.
+8. **Số check sai** — ghi `13694 - 13672 = 22` nhưng các ghi chú ghi "+20 checks".
+9. **Indent 1 space** trong các block mới: `hir_builder.vyn:5785-5789, 5800-5808, 2110-2131, 4291`;
+   `parser.vyn:4408-4416`.
+10. **Whitespace-only** đổi brace tại `hir_builder.vyn:2094` (`        }` → ` }`).
+
+Đã kiểm tra lại khớp (không phải lỗi): `sizeof(int32 xs[3])` = 4 = cỡ phần tử;
+`sizeof(int32[3])` và field `int32 a[3]` parser-rejected; `max_align_t` = 16/16;
+protected cross-class/friend unimplemented; `_ZTV`/no-RTTI deliberate; store private bị
+từ chối ra 2 diagnostics; `sizeof(W ws[3])` stride đúng (không phải lỗi).
+
+Fixture pin đã tồn tại cho các mục 1-4 (xem corpus/hir) và các mục 7-10
+chỉ là sửa tài liệu (PLAN/I_NOTES) và style, không cần fixture mới.
+
 ### I2 — Đo trước khi sửa
 
 Theo [spec/ownership.md](file:///d:/project/Vyn/ivyc/spec/ownership.md) §8 mục *0.7.0 — I2*.

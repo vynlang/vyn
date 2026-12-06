@@ -17,9 +17,17 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
   không có trường nào mang nó, nên đọc/ghi field từ bất kỳ đâu vẫn compile
   và chạy.
 - **Mới**: field `private`/`protected` chỉ truy cập được trong method của
-  chính struct khai báo (`Box::peek` vẫn đọc `this.hidden` được). Ngoài
+  chính struct **truy cập qua** (`Box::peek` vẫn đọc `this.hidden` được). Ngoài
   struct: `error: 'Box::hidden' is private` / `'Box::guarded' is protected`
   (`hir/hir_builder.vyn:5806`), exit 1.
+- **Phạm vi thật**: chỉ **field** được kiểm, và chỉ theo struct mang phép
+  truy cập. Method (kể cả `private:` hay `class` mặc định private) vẫn gọi
+  được từ ngoài, và câu báo lỗi in tên struct truy cập (`D::h`) chứ không
+  phải struct khai báo (`B::h`).
+- **Bốn lỗ hổng còn lại**, ghi ở `PLAN.md` → *Bổ sung sau I1d*: spec
+  specialization bỏ `is_private`/`is_protected`, `.vym` không mang cờ access,
+  `Box b = {1,2,3}` bỏ qua kiểm, và struct dẫn xuất vẫn đọc được field
+  private của base (giới hạn có từ round 14, chưa sửa ở 0.7.0).
 - **`class` mặc định private** giống C++ (`parsing/parser.vyn:4409-4412`):
   `class Point { int32 x; }` cho `x` private, `struct` vẫn mặc định public.
 - **Cascade**: mỗi lần ghi bị từ chối sinh thêm
@@ -47,6 +55,10 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
   vẫn `static_cast: cannot convert from 'X' to 'Y'`
   (`hir/hir_builder.vyn:7636`, `:7685-7688`).
   Pin: `codegen/272_static_cast_base.vyn`.
+  **Chưa đúng khi base không ở offset 0**: phép ép chỉ kiểm quan hệ tên rồi
+  trả nguyên con trỏ (`codegen/emitter.vyn:3110-3112`), nên đa kế thừa và
+  lớp dẫn xuất có vptr cho ra con trỏ trỏ nhầm subobject; `Base** → Derived**`
+  cũng lọt qua vì `ptr_depth` không được so. Ghi ở `PLAN.md` → *Bổ sung sau I1d*.
 
 ### Giữ nguyên có chủ ý (không phải breaking)
 

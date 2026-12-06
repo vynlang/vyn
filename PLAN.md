@@ -317,7 +317,7 @@ chẩn đoán đo được nhưng không phải layout, 8 chốt phần cố ý 
 | **I1d-7b** | `static_cast<D*>(pb)` không compile khi `D : PB` | `cannot convert` ở cả struct thường lẫn spec | nhánh `static_cast` trong `build_cast` |
 | **I1d-7c** | `.` trên một con trỏ được HIR chấp nhận, emitter in GEP sai kiểu | `Cnt* p; p.v` → LLVM `invalid getelementptr indices` (`i32 0, i32 0` trên `ptr`) | `hir_builder.vyn:5626-5633`; `emitter.vyn:2685` |
 | **I1d-7d** | Method có thân nằm trong `detail::` không được mangle/emit | method `private` lồng namespace → `LNK2001: unresolved external symbol` | `hir_builder.vyn:5648-5649` + danh sách `MStruct.nmethods` |
-| **I1d-8** | Không sửa: `sizeof(A[N])` = size phần tử; `max_align_t` = 16/16 (LLVM x64) vs MSVC 8/8 | `sizeof(xs)` cho `int32 xs[3]` = 4 (dạng `sizeof(int32[3])` parser từ chối); đã ghi caveat ABI | `emitter.vyn:1349-1357`, `hir_builder.vyn:1563-1571` (thứ tự struct trước array) |
+| **I1d-8** | Không sửa: `sizeof(A[N])` = size phần tử; `max_align_t` = 16/16 (LLVM x64) vs MSVC 8/8 | `sizeof(xs)` cho `int32 xs[3]` = 4 (dạng `sizeof(int32[3])` parser từ chối); đã ghi caveat ABI | `emitter.vyn:1349-1357`, `hir_builder.vyn:1616-1624` (thứ tự struct trước array) |
 
 #### I1d-1 — Vtable của specialization trỏ hàm base
 
@@ -568,7 +568,7 @@ thay vì chờ `I6`.
 
 Ba chỗ **không** sửa trong I1d, pin bằng fixture để không ai sửa nhầm về sau:
 
-- `sizeof(A[N])` trả cỡ một phần tử (`emitter.vyn:1349-1357`, `hir_builder.vyn:1563-1571`
+- `sizeof(A[N])` trả cỡ một phần tử (`emitter.vyn:1349-1357`, `hir_builder.vyn:1616-1624`
   đều kiểm struct trước array) — sửa đúng sẽ làm `sizeof` của array field trên
   stack tăng gấp N, phải làm cùng lúc với 
   array-field layout; tách khỏi I1d.
@@ -630,9 +630,10 @@ chỉ ghi nhận để làm follow-up (mục tương ứng trong `spec/dropped.m
 6. **Method của class vẫn gọi được từ ngoài** — access label chỉ áp cho field:
    `class C{int32 x;}; C c; c.x` → `'C::x' is private` (default-private của class có hiệu lực)
    nhưng `class C{int32 secret(){...}}; C c; c.secret()` compile 0 run 0.
-7. **Citation sai** — `I_NOTES.md:743`, `PLAN.md:320`, `sizeof_array.vyn:3` ghi
-   `hir_builder.vyn:1563-1571` cho đo struct-trước-array; thực tế ở `:1616-1624`.
-8. **Số check sai** — ghi `13694 - 13672 = 22` nhưng các ghi chú ghi "+20 checks".
+7. **Citation sai** (đã sửa) — `I_NOTES.md:743`, `PLAN.md:320`, `sizeof_array.vyn:3`
+   ghi `hir_builder.vyn:1563-1571` cho đo struct-trước-array; thực tế ở `:1616-1624`.
+8. **Số check sai** (đã sửa) — `I_NOTES.md:770` ghi "+20 checks" trong khi
+   `13694 - 13672 = 22`; mỗi fixture non-link tốn 11 check (6 dump + 3 `-c` + 2 `-o`).
 9. **Indent 1 space** trong các block mới: `hir_builder.vyn:5785-5789, 5800-5808, 2110-2131, 4291`;
    `parser.vyn:4408-4416`.
 10. **Whitespace-only** đổi brace tại `hir_builder.vyn:2094` (`        }` → ` }`).
@@ -642,8 +643,11 @@ chỉ ghi nhận để làm follow-up (mục tương ứng trong `spec/dropped.m
 protected cross-class/friend unimplemented; `_ZTV`/no-RTTI deliberate; store private bị
 từ chối ra 2 diagnostics; `sizeof(W ws[3])` stride đúng (không phải lỗi).
 
-Fixture pin đã tồn tại cho các mục 1-4 (xem corpus/hir) và các mục 7-10
-chỉ là sửa tài liệu (PLAN/I_NOTES) và style, không cần fixture mới.
+Mục 7 và 8 sửa trong commit tài liệu của nhánh này cùng câu 0.7.0 ở
+`CHANGELOG.md` (siết lại phạm vi access-control và thêm caveat offset cho
+`static_cast`). Mục 9 và 10 là định dạng, làm cùng lúc với việc sửa mã.
+Sửa comment trong `sizeof_array.vyn` không làm trôi baseline: preprocessor bỏ
+comment nên `out.i` giữ nguyên (đo lại: `-Filter 'sizeof_*'` → 22 check, 0 failure).
 
 ### I2 — Đo trước khi sửa
 

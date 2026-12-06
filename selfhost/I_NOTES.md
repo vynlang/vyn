@@ -740,7 +740,7 @@ about what is reachable.
 
 - `sizeof(A[N])` is the **element** size. `sizeof_type` tests the struct
   before the array (`codegen/emitter.vyn:1349-1357`) and so does the HIR
-  `type_size` (`hir/hir_builder.vyn:1563-1571`), so `sizeof(xs)` for
+  `type_size` (`hir/hir_builder.vyn:1616-1624`), so `sizeof(xs)` for
   `int32 xs[3]` folds to 4, not 12. Only a local spelled `T name[N]` reaches
   that case: `sizeof(A[3])` is `expected ')' after sizeof type` and a struct
   field `int32 a[3]` is `expected ';' after field declaration`, so the row's
@@ -767,7 +767,8 @@ Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13694,
 failures: 0`, `GOLDEN CHECK PASS (1156 fixtures)`, `BOOTSTRAP PASS`,
 stage1/stage2/self-link identical
 `AC37335F00344BD7E7F303F5F4ACC9BA286C3F8913756CBE86459749B690ED26` (`27257344`
-bytes); two new fixtures (+20 checks), no existing record changed.
+bytes); two new fixtures (+22 checks: 6 dump + 3 `-c` + 2 `-o` per non-link
+fixture), no existing record changed.
 
 CI `selfhost-dogfood.yml` green on `c94b0fe` (runs `47123026241` and
 `47123029360`).

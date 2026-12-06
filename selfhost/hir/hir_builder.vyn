@@ -4937,8 +4937,8 @@ export struct HirBuilder {
                         fld = this.ffbuf_[k];
                     }
                     if (this.desig_eq(desig, fld.name)) {
+                        // I1d-9: the most-derived field wins, so `D::h` hides `B::h`.
                         fi = k;
-                        break;
                     }
                     k = k + 1;
                 }

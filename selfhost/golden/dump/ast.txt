@@ -18843,3 +18843,20 @@ function
       member . h
         ident d
 selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn:13:5: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn 204 1
+function 
+  return int32_t main()
+  block
+    decl D d =
+      init-list (1)
+        int 1    return
+      int 0
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn:13:5: error: 'D::h' is private
+@@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 113 0
+function 
+  return int32_t main()
+  block
+    decl D d =
+      init-list (1)
+        int 1    return
+      int 0

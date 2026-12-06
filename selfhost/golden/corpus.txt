@@ -1160,3 +1160,5 @@ selfhost/corpus/hir/type/e_63_private_inherited.vyn
 selfhost/corpus/hir/type/e_64_private_ctor_init.vyn
 selfhost/corpus/hir/type/e_65_private_structbind.vyn
 selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn
+selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn

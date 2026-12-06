@@ -30232,3 +30232,25 @@ selfhost/corpus/hir/type/e_64_private_ctor_init.vyn:10:5: error: 'B::h' is priva
 selfhost/corpus/hir/type/e_65_private_structbind.vyn:10:5: error: 'Box::hidden' is private
 @@ selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn 90 1
 selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn:13:5: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn 91 1
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn:13:5: error: 'D::h' is private
+@@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 366 0
+; LLVM IR emitted by vyn
+%struct.D = type { i32, i32 }
+
+define i32 @vyn_main() {
+%d.0 = alloca %struct.D
+br label %bb0
+bb0:
+store %struct.D zeroinitializer, ptr %d.0
+%tmp.0 = getelementptr %struct.D, ptr %d.0, i32 0, i32 1
+store i32 1, ptr %tmp.0
+ret i32 0
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+

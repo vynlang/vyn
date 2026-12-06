@@ -23107,3 +23107,16 @@ selfhost/corpus/hir/type/e_64_private_ctor_init.vyn:10:5: error: 'B::h' is priva
 selfhost/corpus/hir/type/e_65_private_structbind.vyn:10:5: error: 'Box::hidden' is private
 @@ selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn 90 1
 selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn:13:5: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn 91 1
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn:13:5: error: 'D::h' is private
+@@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 145 0
+function main
+  return int32_t()
+  block 0
+    alloca D d
+      init-list : D (2)
+        int 0 [lt: unknown]
+        int 1
+    ret
+      int 0
+

@@ -741,7 +741,7 @@ about what is reachable.
 
 - `sizeof(A[N])` is the **element** size. `sizeof_type` tests the struct
   before the array (`codegen/emitter.vyn:1349-1357`) and so does the HIR
-  `type_size` (`hir/hir_builder.vyn:1616-1624`), so `sizeof(xs)` for
+  `type_size` (`hir/hir_builder.vyn:1629-1633`), so `sizeof(xs)` for
   `int32 xs[3]` folds to 4, not 12. Only a local spelled `T name[N]` reaches
   that case: `sizeof(A[3])` is `expected ')' after sizeof type` and a struct
   field `int32 a[3]` is `expected ';' after field declaration`, so the row's
@@ -785,7 +785,7 @@ rule: the check is keyed on the struct that DECLARES the field, and
 `lookup_field` reports it in `found_in_` (`hir/hir_builder.vyn:215`,
 `:2394`), so inherited fields keep their owner's name.
 
-1. **Specialization clone.** `build_spec` copies the template's fields into a
+1. **Specialization clone.** `instantiate_struct_template` copies the template's fields into a
    fresh `AField` block but assigned only `type`/`name`/`line`/`col`
    (`:10136-10137`), so `private:` in the template was gone from the
    specialization and `TB<int32> b; b.hidden = 1;` compiled and ran. The
@@ -843,14 +843,15 @@ through the other two paths: `TB<int32> b = {1, 2}` reports
 `'TB<int32_t>::hidden' is private`, an imported `Box b = {1, 2}` reports
 `'Box::hidden'`, and a derived `D d = {1, 2, 3}` reports the base's `'B::h'`.
 
-Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13760,
-failures: 0`, `GOLDEN CHECK PASS (1162 fixtures)`, `BOOTSTRAP PASS`,
+Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13782,
+failures: 0`, `GOLDEN CHECK PASS (1164 fixtures)`, `BOOTSTRAP PASS`,
 stage1/stage2/self-link identical
-`D6D247BB8333D05B3993CF037D459C82843A225132DB2BDD0BB2F3B661C258` (`27258368`
-bytes); six new fixtures in total (`e_61`-`e_63` in the first pass,
-`e_64`-`e_66` in the review pass; +66 checks overall, +33 in this pass), no
-existing record changed and none deleted.  Measured at `1e82386` with the
-review-pass edits uncommitted; committed as `cd5f1b3`.
+`EF59A9B58D2DCEAC00296C267F38BE14D1673E6A3F23775CBD2150963B751A77` (`27258368`
+bytes); eight new fixtures in total (`e_61`-`e_63` in the first pass,
+`e_64`-`e_66` in the review pass, `e_67`/`e_68` in the second review pass;
++88 checks overall, +33 then +22), no existing record changed and none
+deleted.  Measured at `8b6f71b` with the second-pass edits uncommitted;
+committed as `1ff59df`.
 
 The blocks this round pasted into the two builders at one, two and three
 spaces now sit on the 4-space grid the rest of each file uses, and the
@@ -889,6 +890,18 @@ declaring struct (`ffown_`, filled by `flat_fields` at `:1730` and read at
 `'B::h'` instead of a lookup that found `D::h`).  Three fixtures pin them:
 `e_64_private_ctor_init`, `e_65_private_structbind`,
 `e_66_private_shadow_aggregate`.
+
+The second review pass of this round found one more way to reach a private
+field and the other direction of the same name-lookup rule: the designated
+initializer scanned the flat field list and took the FIRST entry whose name
+matched (`hir_builder.vyn:4931-4944`), and bases come first in that list, so
+`struct B{int32 h;}; struct D:B{private:int32 h;}; D d={.h=1};` wrote the
+public `B::h` and compiled, while the mirrored shape (private in `B`, public
+in `D`) was refused as `'B::h' is private`.  The scan now keeps the LAST
+match, so the aggregate's own field hides the inherited one exactly as name
+lookup does, and both directions are pinned: `e_67_designator_shadow_derived`
+reports `'D::h' is private` and `e_68_designator_shadow_base` compiles.  That
+is `PLAN.md` item 14 and costs 22 checks.
 
 What is still open is written down in `PLAN.md` (end of the `I1d-9`
 paragraph): `in_member_named` (`:4326-4331`) matches the `"<S>::"` prefix of

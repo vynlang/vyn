@@ -7,9 +7,8 @@ có fixture pin trong `selfhost/corpus/` và số đo ở `selfhost/I_NOTES.md`.
 
 Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, `I1c`, `I1d-2` và
 `I3b`) chốt ở bước `I6` của `PLAN.md` §5. Trạng thái dưới đây là trên nhánh
-`i1-review-findings` (code ở `cd5f1b3`, đo ở `1e82386` cộng phần sửa chưa
-commit): gate `13760`
-check / `1162` fixture / `314` link, `failures: 0`.
+`i1-review-findings` (code ở `1ff59df`, đo trên cây `8b6f71b` cộng bản sửa
+đó): gate `13782` check / `1164` fixture / `314` link, `failures: 0`.
 
 ### Breaking
 
@@ -37,7 +36,11 @@ check / `1162` fixture / `314` link, `failures: 0`.
   Aggregate còn báo đúng struct khai báo khi derived che tên field của base
   (`struct D:B{int32 h;}; D d = {1,2}` → `'B::h'`, không còn `'D::h'`):
   `flat_fields` ghi struct khai báo vào `ffown_` (`:1730`), phép kiểm đọc
-  từ đó (`:5001-5007`).
+  từ đó (`:5001-5007`). Designator cũng chọn field của chính struct đích chứ
+  không lấy entry đầu tiên khớp tên: `struct B{int32 h;}; struct
+  D:B{private:int32 h;}; D d={.h=1}` báo `'D::h' is private` (trước đó ghi
+  `B::h` và compile 0), còn khi `B::h` private và `D::h` public thì `{.h = 1}`
+  hợp lệ (`:4931-4944`).
 - **`class` mặc định private** giống C++ (`parsing/parser.vyn:4408-4412`):
   `class Point { int32 x; }` cho `x` private, `struct` vẫn mặc định public.
 - **Cascade**: mỗi lần ghi bị từ chối sinh thêm

@@ -4405,190 +4405,190 @@ export struct Parser {
         this.push_method(m);
     }
 
-void parse_struct_members(const char* bare, long is_class) {
- long access = 0;
- if (is_class != 0) {
- access = 1;
- }
-      unsafe {
-        while (!this.at("}") && !this.at("eof")) {
- if (this.kw("public") || this.kw("private") || this.kw("protected")) {
- long acc = 0;
- if (this.kw("private")) {
- acc = 1;
- } else if (this.kw("protected")) {
- acc = 2;
- }
- this.next();
- if (this.at(":")) {
- this.next();
- }
- access = acc;
- continue;
- }
-            long is_virtual = 0;
-            if (this.kw("virtual")) {
-                is_virtual = 1;
-                this.next();
-            }
-            // Constructor: `Name(params) [: inits] { body }`.
-            if (this.at("identifier") && this.lexeme_eq(this.peek(0).off, this.peek(0).len, bare) != 0 &&
-                this.kind_eq(this.peek(1), "(")) {
-                Token mstart = this.peek(0);
-                this.next();
-                this.next();
-                AParamList pl = this.parse_params();
-                this.expect(")", "expected ')' to close constructor parameter list");
-                long mi_start = this.mi_n_;
-                long mi_cnt = 0;
-                if (this.at(":")) {
-                    this.parse_ctor_inits();
-                    mi_cnt = this.mi_n_ - mi_start;
-                }
-                AType ret = this.empty_type();
-                ret.base = "void";
-                long body = -1;
-                if (this.at("{")) {
-                    body = this.parse_compound();
-                } else {
-                    this.expect(";", "expected '{' for constructor body or ';' for a declaration");
-                }
-                const char* qn = this.intern_join3(bare, "::", bare);
-                this.push_method_record(qn, ret, pl, body, is_virtual, 0, 0,
-                                        mstart.line, mstart.col);
-                unsafe {
-                    this.mpool_[this.m_n_ - 1].minit_start = mi_start;
-                    this.mpool_[this.m_n_ - 1].minit_n = mi_cnt;
-                }
-                continue;
-            }
-            // Destructor: `~Name() { body }`.
-            if (this.at("~") && this.kind_eq(this.peek(1), "identifier") &&
-                this.lexeme_eq(this.peek(1).off, this.peek(1).len, bare) != 0 &&
-                this.kind_eq(this.peek(2), "(")) {
-                Token mstart = this.peek(0);
-                this.next();
-                this.next();
-                this.next();
-                AParamList pl = this.parse_params();
-                this.expect(")", "expected ')' to close destructor parameter list");
-                AType ret = this.empty_type();
-                ret.base = "void";
-                long body = -1;
-                long is_pure_dtor = 0;
-                if (this.at("{")) {
-                    body = this.parse_compound();
-                } else if (this.at("=")) {
+    void parse_struct_members(const char* bare, long is_class) {
+        long access = 0;
+        if (is_class != 0) {
+            access = 1;
+        }
+        unsafe {
+            while (!this.at("}") && !this.at("eof")) {
+                if (this.kw("public") || this.kw("private") || this.kw("protected")) {
+                    long acc = 0;
+                    if (this.kw("private")) {
+                        acc = 1;
+                    } else if (this.kw("protected")) {
+                        acc = 2;
+                    }
                     this.next();
-                    this.expect("integer", "expected '0' for pure virtual destructor");
-                    this.expect(";", "expected ';' after pure virtual destructor");
-                    is_pure_dtor = 1;
-                } else {
-                    this.expect(";", "expected '{' for destructor body or ';' for a declaration");
+                    if (this.at(":")) {
+                        this.next();
+                    }
+                    access = acc;
+                    continue;
                 }
-                const char* qn = this.intern_join3(bare, "::~", bare);
-                this.push_method_record(qn, ret, pl, body, is_virtual, is_pure_dtor, 0,
-                                        mstart.line, mstart.col);
-                continue;
-            }
-            // H10.11 (P3): a member function template,
-            // `template <typename U> U get(U x) { ... }`.  The method keeps
-            // its own template parameter list; the HIR builds no body for it
-            // (member-template instantiation is T6/T7 territory), so the
-            // parameter names are popped again after the declaration.
-            if (this.kw("template")) {
-                long savedTp = this.tp_n_;
-                this.next();
-                ATemplateParamList mtpl = this.parse_template_params(true);
-                if (this.is_type_start() == 0) {
-                    this.error_at(this.peek(0), "expected a return type after 'template <...>'");
-                    this.synchronize();
+                long is_virtual = 0;
+                if (this.kw("virtual")) {
+                    is_virtual = 1;
+                    this.next();
+                }
+                // Constructor: `Name(params) [: inits] { body }`.
+                if (this.at("identifier") && this.lexeme_eq(this.peek(0).off, this.peek(0).len, bare) != 0 &&
+                    this.kind_eq(this.peek(1), "(")) {
+                    Token mstart = this.peek(0);
+                    this.next();
+                    this.next();
+                    AParamList pl = this.parse_params();
+                    this.expect(")", "expected ')' to close constructor parameter list");
+                    long mi_start = this.mi_n_;
+                    long mi_cnt = 0;
+                    if (this.at(":")) {
+                        this.parse_ctor_inits();
+                        mi_cnt = this.mi_n_ - mi_start;
+                    }
+                    AType ret = this.empty_type();
+                    ret.base = "void";
+                    long body = -1;
+                    if (this.at("{")) {
+                        body = this.parse_compound();
+                    } else {
+                        this.expect(";", "expected '{' for constructor body or ';' for a declaration");
+                    }
+                    const char* qn = this.intern_join3(bare, "::", bare);
+                    this.push_method_record(qn, ret, pl, body, is_virtual, 0, 0,
+                                            mstart.line, mstart.col);
+                    unsafe {
+                        this.mpool_[this.m_n_ - 1].minit_start = mi_start;
+                        this.mpool_[this.m_n_ - 1].minit_n = mi_cnt;
+                    }
+                    continue;
+                }
+                // Destructor: `~Name() { body }`.
+                if (this.at("~") && this.kind_eq(this.peek(1), "identifier") &&
+                    this.lexeme_eq(this.peek(1).off, this.peek(1).len, bare) != 0 &&
+                    this.kind_eq(this.peek(2), "(")) {
+                    Token mstart = this.peek(0);
+                    this.next();
+                    this.next();
+                    this.next();
+                    AParamList pl = this.parse_params();
+                    this.expect(")", "expected ')' to close destructor parameter list");
+                    AType ret = this.empty_type();
+                    ret.base = "void";
+                    long body = -1;
+                    long is_pure_dtor = 0;
+                    if (this.at("{")) {
+                        body = this.parse_compound();
+                    } else if (this.at("=")) {
+                        this.next();
+                        this.expect("integer", "expected '0' for pure virtual destructor");
+                        this.expect(";", "expected ';' after pure virtual destructor");
+                        is_pure_dtor = 1;
+                    } else {
+                        this.expect(";", "expected '{' for destructor body or ';' for a declaration");
+                    }
+                    const char* qn = this.intern_join3(bare, "::~", bare);
+                    this.push_method_record(qn, ret, pl, body, is_virtual, is_pure_dtor, 0,
+                                            mstart.line, mstart.col);
+                    continue;
+                }
+                // H10.11 (P3): a member function template,
+                // `template <typename U> U get(U x) { ... }`.  The method keeps
+                // its own template parameter list; the HIR builds no body for it
+                // (member-template instantiation is T6/T7 territory), so the
+                // parameter names are popped again after the declaration.
+                if (this.kw("template")) {
+                    long savedTp = this.tp_n_;
+                    this.next();
+                    ATemplateParamList mtpl = this.parse_template_params(true);
+                    if (this.is_type_start() == 0) {
+                        this.error_at(this.peek(0), "expected a return type after 'template <...>'");
+                        this.synchronize();
+                        this.tp_n_ = savedTp;
+                        break;
+                    }
+                    AType ftype = this.parse_type();
+                    if (!this.at("identifier")) {
+                        this.error_at(this.peek(0), "expected method name after 'template <...>'");
+                        this.synchronize();
+                        this.tp_n_ = savedTp;
+                        break;
+                    }
+                    Token nametok = this.peek(0);
+                    const char* member = this.intern_tok(this.next());
+                    this.expect("(", "expected '(' after method name");
+                    AParamList pl = this.parse_params();
+                    this.expect(")", "expected ')' to close method parameter list");
+                    long body = this.parse_method_tail();
+                    const char* qn = this.intern_join3(bare, "::", member);
+                    this.push_method_record(qn, ftype, pl, body,
+                                            is_virtual != 0 ? 1 : this.pure_virtual_,
+                                            this.pure_virtual_, this.is_override_,
+                                            nametok.line, nametok.col);
+                    unsafe {
+                        this.mpool_[this.m_n_ - 1].tpl_params = mtpl.items;
+                        this.mpool_[this.m_n_ - 1].tpl_n = mtpl.n;
+                    }
                     this.tp_n_ = savedTp;
+                    continue;
+                }
+                if (this.is_type_start() == 0) {
+                    this.error_at(this.peek(0), "expected field or method declaration in struct body");
+                    this.synchronize();
                     break;
                 }
                 AType ftype = this.parse_type();
+                if (this.kw("operator")) {
+                    Token mstart = this.peek(0);
+                    const char* op = this.skip_operator_name();
+                    if (this.cstr_len(op) == 0) {
+                        this.synchronize();
+                        break;
+                    }
+                    this.expect("(", "expected '(' after operator name");
+                    AParamList pl = this.parse_params();
+                    this.expect(")", "expected ')' to close operator parameter list");
+                    long body = this.parse_method_tail();
+                    const char* qn = this.intern_join3(bare, "::operator", op);
+                    this.push_method_record(qn, ftype, pl, body,
+                                            is_virtual != 0 ? 1 : this.pure_virtual_,
+                                            this.pure_virtual_, this.is_override_,
+                                            mstart.line, mstart.col);
+                    continue;
+                }
                 if (!this.at("identifier")) {
-                    this.error_at(this.peek(0), "expected method name after 'template <...>'");
+                    this.error_at(this.peek(0), "expected field or method name");
                     this.synchronize();
-                    this.tp_n_ = savedTp;
                     break;
                 }
                 Token nametok = this.peek(0);
                 const char* member = this.intern_tok(this.next());
-                this.expect("(", "expected '(' after method name");
-                AParamList pl = this.parse_params();
-                this.expect(")", "expected ')' to close method parameter list");
-                long body = this.parse_method_tail();
-                const char* qn = this.intern_join3(bare, "::", member);
-                this.push_method_record(qn, ftype, pl, body,
-                                        is_virtual != 0 ? 1 : this.pure_virtual_,
-                                        this.pure_virtual_, this.is_override_,
-                                        nametok.line, nametok.col);
-                unsafe {
-                    this.mpool_[this.m_n_ - 1].tpl_params = mtpl.items;
-                    this.mpool_[this.m_n_ - 1].tpl_n = mtpl.n;
+                if (this.at("(")) {
+                    this.next();
+                    AParamList pl = this.parse_params();
+                    this.expect(")", "expected ')' to close method parameter list");
+                    long body = this.parse_method_tail();
+                    const char* qn = this.intern_join3(bare, "::", member);
+                    this.push_method_record(qn, ftype, pl, body,
+                                            is_virtual != 0 ? 1 : this.pure_virtual_,
+                                            this.pure_virtual_, this.is_override_,
+                                            nametok.line, nametok.col);
+                    continue;
                 }
-                this.tp_n_ = savedTp;
-                continue;
-            }
-            if (this.is_type_start() == 0) {
-                this.error_at(this.peek(0), "expected field or method declaration in struct body");
-                this.synchronize();
-                break;
-            }
-            AType ftype = this.parse_type();
-            if (this.kw("operator")) {
-                Token mstart = this.peek(0);
-                const char* op = this.skip_operator_name();
-                if (this.cstr_len(op) == 0) {
-                    this.synchronize();
-                    break;
+                if (this.at("=")) {
+                    this.next();
+                    this.parse_expr();
                 }
-                this.expect("(", "expected '(' after operator name");
-                AParamList pl = this.parse_params();
-                this.expect(")", "expected ')' to close operator parameter list");
-                long body = this.parse_method_tail();
-                const char* qn = this.intern_join3(bare, "::operator", op);
-                this.push_method_record(qn, ftype, pl, body,
-                                        is_virtual != 0 ? 1 : this.pure_virtual_,
-                                        this.pure_virtual_, this.is_override_,
-                                        mstart.line, mstart.col);
-                continue;
+                this.expect(";", "expected ';' after field declaration");
+                AField f;
+                f.type = ftype;
+                f.name = member;
+                f.line = nametok.line;
+                f.col = nametok.col;
+                f.is_private = access == 1 ? 1 : 0;
+                f.is_protected = access == 2 ? 1 : 0;
+                this.push_field(f);
             }
-            if (!this.at("identifier")) {
-                this.error_at(this.peek(0), "expected field or method name");
-                this.synchronize();
-                break;
-            }
-            Token nametok = this.peek(0);
-            const char* member = this.intern_tok(this.next());
-            if (this.at("(")) {
-                this.next();
-                AParamList pl = this.parse_params();
-                this.expect(")", "expected ')' to close method parameter list");
-                long body = this.parse_method_tail();
-                const char* qn = this.intern_join3(bare, "::", member);
-                this.push_method_record(qn, ftype, pl, body,
-                                        is_virtual != 0 ? 1 : this.pure_virtual_,
-                                        this.pure_virtual_, this.is_override_,
-                                        nametok.line, nametok.col);
-                continue;
-            }
-            if (this.at("=")) {
-                this.next();
-                this.parse_expr();
-            }
-            this.expect(";", "expected ';' after field declaration");
-            AField f;
-            f.type = ftype;
-            f.name = member;
-            f.line = nametok.line;
-            f.col = nametok.col;
- f.is_private = access == 1 ? 1 : 0;
- f.is_protected = access == 2 ? 1 : 0;
-            this.push_field(f);
         }
-      }
     }
 
     void parse_struct(ATemplateParamList tpl) {

@@ -846,8 +846,18 @@ through the other two paths: `TB<int32> b = {1, 2}` reports
 Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13727,
 failures: 0`, `GOLDEN CHECK PASS (1159 fixtures)`, `BOOTSTRAP PASS`,
 stage1/stage2/self-link identical
-`1044582D783480A4CB17711FB48C7444136A685A3DC02B31C0ACF2B010F76042` (`27257856`
+`D019C16D2C82C3422499162C9F8E39698DA1E17B3E16FF758B83A2B50E492DA2` (`27257856`
 bytes); three new fixtures (+33 checks), no existing record changed.
+
+The blocks this round pasted into the two builders at one, two and three
+spaces now sit on the 4-space grid the rest of each file uses, and the
+whitespace-only `}` in `derives_from` is back at its own level.  That is a
+formatting change only -- `git diff -w --ignore-blank-lines` on the two files
+is empty, and the fixtures above still produce the same 13727 checks.  The
+`D019C16D...` above came from a run at `3342a0a` (the `I1d-9` commit, this
+tree uncommitted); `build.ps1:164` bakes `git_hash()` (HEAD) into the
+`--version` stamp, so any later commit moves the binary hash without moving
+the checks -- do not read a hash difference in a gate log as a layout effect.
 
 
 

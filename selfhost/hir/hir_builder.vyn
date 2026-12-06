@@ -458,30 +458,30 @@ export struct HirBuilder {
 
             long nstructs = this.pa.struct_count();
             this.ssize_ = (long*) __vyn_alloc((nstructs + 1) * 8);
- // I1c: the cycle cache is indexed by the *global* struct index, which
- // includes specialization indices `nstructs + k`; `spc_cap_` is set
- // later but is `ntoks + 16`, so size the table for both ranges.
- this.cvis_ = (long*) __vyn_alloc((nstructs + ntoks + 17) * 8);
+            // I1c: the cycle cache is indexed by the *global* struct index, which
+            // includes specialization indices `nstructs + k`; `spc_cap_` is set
+            // later but is `ntoks + 16`, so size the table for both ranges.
+            this.cvis_ = (long*) __vyn_alloc((nstructs + ntoks + 17) * 8);
             this.salign_ = (long*) __vyn_alloc((nstructs + 1) * 8);
             this.spoly_ = (long*) __vyn_alloc((nstructs + 1) * 8);
             // The allocator does not zero its memory: initialise the layout
             // tables so that a struct without a computed layout never reads
             // an undefined size or alignment.
- long li = 0;
- while (li <= nstructs) {
-  unsafe {
-   this.ssize_[li] = 0;
-   this.salign_[li] = 0;
-   this.spoly_[li] = 0;
-  }
-  li = li + 1;
- }
- // I1c: specialization slots live past `nstructs`; clear them too.
- li = 0;
- while (li <= nstructs + ntoks + 16) {
-  unsafe {
-   this.cvis_[li] = 0;
-  }
+            long li = 0;
+            while (li <= nstructs) {
+                unsafe {
+                    this.ssize_[li] = 0;
+                    this.salign_[li] = 0;
+                    this.spoly_[li] = 0;
+                }
+                li = li + 1;
+            }
+            // I1c: specialization slots live past `nstructs`; clear them too.
+            li = 0;
+            while (li <= nstructs + ntoks + 16) {
+                unsafe {
+                    this.cvis_[li] = 0;
+                }
                 li = li + 1;
             }
 
@@ -1064,16 +1064,16 @@ export struct HirBuilder {
         this.diag(line, col, this.db_end());
     }
 
- // I1c: `add_flat_fields` stops at 64 nested bases instead of
- // recursing until the compiler stack dies; say so rather than lay
- // out a truncated struct.
- void err_struct_nests_too_deep(long line, long col, const char* name) {
-  this.db_start_ = this.db_n_;
-  this.db_put("struct nesting is too deep at '");
-  this.db_put(name);
-  this.db_put("'");
-  this.diag(line, col, this.db_end());
- }
+    // I1c: `add_flat_fields` stops at 64 nested bases instead of
+    // recursing until the compiler stack dies; say so rather than lay
+    // out a truncated struct.
+    void err_struct_nests_too_deep(long line, long col, const char* name) {
+        this.db_start_ = this.db_n_;
+        this.db_put("struct nesting is too deep at '");
+        this.db_put(name);
+        this.db_put("'");
+        this.diag(line, col, this.db_end());
+    }
 
     void err_redef_struct(long line, long col, const char* name) {
         this.db_start_ = this.db_n_;
@@ -1180,21 +1180,21 @@ export struct HirBuilder {
         this.diag(line, col, "'->' requires a pointer operand");
     }
 
- void err_dot_pointer(long line, long col) {
- this.diag(line, col, "member access on a pointer uses '->', not '.'");
- }
+    void err_dot_pointer(long line, long col) {
+        this.diag(line, col, "member access on a pointer uses '->', not '.'");
+    }
 
- void err_access_member(long line, long col, const char* sname,
- const char* member, long is_protected) {
- this.db_start_ = this.db_n_;
- this.db_put("'");
- this.db_put(sname);
- this.db_put("::");
- this.db_put(member);
- this.db_put("'");
- this.db_put(is_protected != 0 ? " is protected" : " is private");
- this.diag(line, col, this.db_end());
- }
+    void err_access_member(long line, long col, const char* sname,
+        const char* member, long is_protected) {
+        this.db_start_ = this.db_n_;
+        this.db_put("'");
+        this.db_put(sname);
+        this.db_put("::");
+        this.db_put(member);
+        this.db_put("'");
+        this.db_put(is_protected != 0 ? " is protected" : " is private");
+        this.diag(line, col, this.db_end());
+    }
 
     void err_call_undeclared(long line, long col, const char* name) {
         this.db_start_ = this.db_n_;
@@ -1654,11 +1654,11 @@ export struct HirBuilder {
     // field, so the caller counts one before the walk; `depth` bounds a
     // base chain that would otherwise recurse forever.
     void add_flat_fields(long si, long depth) {
- if (depth > 64) {
-  AStruct deep = this.get_struct(si);
-  this.err_struct_nests_too_deep(deep.line, deep.col, deep.name);
-  return;
- }
+        if (depth > 64) {
+            AStruct deep = this.get_struct(si);
+            this.err_struct_nests_too_deep(deep.line, deep.col, deep.name);
+            return;
+        }
         AStruct sd = this.get_struct(si);
         long k = 0;
         while (k < sd.nbases) {
@@ -1733,24 +1733,24 @@ export struct HirBuilder {
     // of producing a diagnostic. Reaching a struct that is still on the
     // current path is the cycle.
     void walk_by_value(long si) {
- long st = 0;
- unsafe {
-  st = this.cvis_[si];
- }
- // I1c: 1 means "on the current path" for every edge kind. A base
- // that reaches a struct still on the path is the same cycle as a
- // field edge; 2 means "finished" and is a diamond, not a cycle.
- if (st == 2) {
-  return;
- }
- if (st == 1) {
-  AStruct cyc = this.get_struct(si);
-  this.err_struct_contains_itself(cyc.line, cyc.col, cyc.name);
-  return;
- }
- unsafe {
-  this.cvis_[si] = 1;
- }
+        long st = 0;
+        unsafe {
+            st = this.cvis_[si];
+        }
+        // I1c: 1 means "on the current path" for every edge kind. A base
+        // that reaches a struct still on the path is the same cycle as a
+        // field edge; 2 means "finished" and is a diamond, not a cycle.
+        if (st == 2) {
+            return;
+        }
+        if (st == 1) {
+            AStruct cyc = this.get_struct(si);
+            this.err_struct_contains_itself(cyc.line, cyc.col, cyc.name);
+            return;
+        }
+        unsafe {
+            this.cvis_[si] = 1;
+        }
         AStruct sd = this.get_struct(si);
         long k = 0;
         while (k < sd.nbases) {
@@ -2096,7 +2096,7 @@ export struct HirBuilder {
         long si = this.find_struct(from);
         if (si < 0) {
             return false;
- }
+        }
         AStruct sd = this.get_struct(si);
         long k = 0;
         while (k < sd.nbases) {
@@ -2109,32 +2109,32 @@ export struct HirBuilder {
         return false;
     }
 
-// I1d-7: true when `sub` is `base` itself or derives from it, directly or
-// through a chain of bases. This is the relatedness test static_cast uses
-// for the pointer-to-derived and pointer-to-base directions.
-bool is_base_or_derived(const char* sub, const char* base) {
- if (this.seq(sub, base) != 0) {
- return 1;
- }
- long si = this.find_struct(sub);
- if (si < 0) {
- return 0;
- }
- AStruct sd = this.get_struct(si);
- long k = 0;
- while (k < sd.nbases) {
- this.load_base(sd, k);
- if (this.seq(this.base_name_, base) != 0) {
- return 1;
- }
- // I1d-7: walk the base chain so a transitive base is related too.
- if (this.is_base_or_derived(this.base_name_, base) != 0) {
- return 1;
- }
- k = k + 1;
- }
- return 0;
- }
+    // I1d-7: true when `sub` is `base` itself or derives from it, directly or
+    // through a chain of bases. This is the relatedness test static_cast uses
+    // for the pointer-to-derived and pointer-to-base directions.
+    bool is_base_or_derived(const char* sub, const char* base) {
+        if (this.seq(sub, base) != 0) {
+            return 1;
+        }
+        long si = this.find_struct(sub);
+        if (si < 0) {
+            return 0;
+        }
+        AStruct sd = this.get_struct(si);
+        long k = 0;
+        while (k < sd.nbases) {
+            this.load_base(sd, k);
+            if (this.seq(this.base_name_, base) != 0) {
+                return 1;
+            }
+            // I1d-7: walk the base chain so a transitive base is related too.
+            if (this.is_base_or_derived(this.base_name_, base) != 0) {
+                return 1;
+            }
+            k = k + 1;
+        }
+        return 0;
+    }
 
     // isAssignable in hir_builder.cpp: can a value of type `from` be
     // stored in a location of type `to`?
@@ -5808,11 +5808,11 @@ bool is_base_or_derived(const char* sub, const char* base) {
             bt.ptr_depth = bt.ptr_depth - 1;
         } else {
             bt.is_ref = 0;
- if (bt.ptr_depth > 0) {
- this.err_dot_pointer(a.line, a.col);
- HExpr bad = this.failed_member(a.line, a.col);
- return this.push_expr(bad);
- }
+            if (bt.ptr_depth > 0) {
+                this.err_dot_pointer(a.line, a.col);
+                HExpr bad = this.failed_member(a.line, a.col);
+                return this.push_expr(bad);
+            }
         }
         long si = this.find_struct(bt.base);
         if (si < 0) {
@@ -7662,8 +7662,8 @@ bool is_base_or_derived(const char* sub, const char* base) {
 
     // Explicit cast (buildExpr / Expr::Cast in hir_builder.cpp).
     long build_cast(AExpr a) {
- AType target = this.resolve_template_struct_type(
- this.resolve_alias(a.type), a.line, a.col);
+        AType target = this.resolve_template_struct_type(
+            this.resolve_alias(a.type), a.line, a.col);
         long opnd = this.build_expr(a.a);
         HExpr oe;
         unsafe {
@@ -7709,12 +7709,12 @@ bool is_base_or_derived(const char* sub, const char* base) {
         if (this.is_numeric(target) && this.is_numeric(from)) {
             ok = true;
         } else if (target.ptr_depth > 0 && from.ptr_depth > 0) {
- // I1d-7: related class pointers convert in either direction
- // (single inheritance, the base lives at offset 0).
- ok = this.seq(target.base, from.base) ||
-        this.seq(target.base, "void") || this.seq(from.base, "void") ||
-        this.is_base_or_derived(from.base, target.base) ||
-        this.is_base_or_derived(target.base, from.base);
+            // I1d-7: related class pointers convert in either direction
+            // (single inheritance, the base lives at offset 0).
+            ok = this.seq(target.base, from.base) ||
+                this.seq(target.base, "void") || this.seq(from.base, "void") ||
+                this.is_base_or_derived(from.base, target.base) ||
+                this.is_base_or_derived(target.base, from.base);
         } else if (target.ptr_depth > 0 &&
                    (this.seq(from.base, "nullptr") || this.seq(from.base, "nullptr_t"))) {
             ok = true;
@@ -7766,12 +7766,12 @@ bool is_base_or_derived(const char* sub, const char* base) {
             k = k + 1;
         }
         e.an = total;
- // I1c: a template-id target (`new Box<int32>(7)`) must resolve to
- // its specialization; the unresolved name made `find_struct` fail,
- // so the vptr was never written and the arguments were stored as if
- // the pointee were a scalar.
- e.type = this.resolve_template_struct_type(this.resolve_alias(a.type),
-  a.line, a.col);
+        // I1c: a template-id target (`new Box<int32>(7)`) must resolve to
+        // its specialization; the unresolved name made `find_struct` fail,
+        // so the vptr was never written and the arguments were stored as if
+        // the pointee were a scalar.
+        e.type = this.resolve_template_struct_type(this.resolve_alias(a.type),
+            a.line, a.col);
         e.type.ptr_depth = e.type.ptr_depth + 1;
         return this.push_expr(e);
     }
@@ -9717,20 +9717,20 @@ bool is_base_or_derived(const char* sub, const char* base) {
             offset = 8;
             align = 8;
         }
- // I1c: the same flattened run `layout_struct` accumulates -- base
- // fields depth first, then the substituted own fields, with the one
- // vptr already counted above. Summing whole base subobjects here
- // (their padding, their vptr, their tail padding) made `sizeof` of a
- // specialization disagree with the `%struct.` the emitter prints.
- this.flat_off_ = offset;
- this.flat_align_ = align;
- this.add_flat_fields(gidx, 0);
- long total = this.align_up(this.flat_off_, this.flat_align_);
- align = this.flat_align_;
- // I1d-6: hand the shared cursor back to the caller (see the save
- // at the top of this layout).
- this.flat_off_ = saved_off;
- this.flat_align_ = saved_align;
+        // I1c: the same flattened run `layout_struct` accumulates -- base
+        // fields depth first, then the substituted own fields, with the one
+        // vptr already counted above. Summing whole base subobjects here
+        // (their padding, their vptr, their tail padding) made `sizeof` of a
+        // specialization disagree with the `%struct.` the emitter prints.
+        this.flat_off_ = offset;
+        this.flat_align_ = align;
+        this.add_flat_fields(gidx, 0);
+        long total = this.align_up(this.flat_off_, this.flat_align_);
+        align = this.flat_align_;
+        // I1d-6: hand the shared cursor back to the caller (see the save
+        // at the top of this layout).
+        this.flat_off_ = saved_off;
+        this.flat_align_ = saved_align;
         long k = gidx - this.pa.struct_count();
         if (k >= 0 && k < this.spc_n_) {
             unsafe {

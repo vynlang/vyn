@@ -659,7 +659,7 @@ không record nào trôi, `.vym` cũ vẫn đọc được). Hệ quả: derived
 từ chối (chặt hơn C++; kế thừa chưa được mô hình hoá). Fixture mới:
 `e_61_private_spec`, `e_62_private_aggregate`, `e_63_private_inherited`. Gate:
 `13727` check / `0` failure / `1159` fixture, `BOOTSTRAP PASS`, stage1/2/self-link
-giống nhau (`1044582D…F76042`, `27257856` byte).
+giống nhau (`D019C16D…92DA2`, `27257856` byte).
 
 ### I2 — Đo trước khi sửa
 

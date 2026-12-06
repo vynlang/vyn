@@ -197,6 +197,12 @@ export struct HirBuilder {
     AField* ffbuf_;
     long ffbuf_cap_;
     long ffn_;
+    // I1d-9: the struct that DECLARES each entry of `ffbuf_`, so the
+    // aggregate-initializer check keys on the declaring struct instead of
+    // looking the name up again (a derived struct may shadow an inherited
+    // field name).  The name goes in the `base` field of an `AType`: a raw
+    // `const char**` cannot be allocated in the subset.
+    AType* ffown_;
     long ilcap_;
     long ab_cap_;
     long unsafe_depth_;   // nesting depth of `unsafe` blocks
@@ -555,6 +561,7 @@ export struct HirBuilder {
             this.ffbuf_cap_ = total_fields + 16;
             this.ffbuf_ = (AField*) __vyn_alloc(this.ffbuf_cap_ * 88);
             this.ffn_ = 0;
+            this.ffown_ = (AType*) __vyn_alloc(this.ffbuf_cap_ * 48);
 
             this.dcap_ = ntoks + 64;
             this.dline_ = (long*) __vyn_alloc(this.dcap_ * 8);
@@ -729,6 +736,7 @@ export struct HirBuilder {
             __vyn_free(this.ilres_);
             __vyn_free(this.ilini_);
             __vyn_free(this.ffbuf_);
+            __vyn_free(this.ffown_);
             __vyn_free(this.dline_);
             __vyn_free(this.dcol_);
             __vyn_free((void*)this.dmsg_);
@@ -1719,6 +1727,7 @@ export struct HirBuilder {
             if (n < this.ffbuf_cap_) {
                 unsafe {
                     this.ffbuf_[n] = f;
+                    this.ffown_[n].base = sd.name;
                 }
             }
             this.ffn_ = n + 1;
@@ -2931,6 +2940,16 @@ export struct HirBuilder {
             return -1;
         }
         AField f = this.found_field_;
+        // I1d-9: a member initializer writes the field directly, so it
+        // runs the same check as `obj.field`.  The declaring struct comes
+        // from `lookup_field`; a derived initializer list can reach a
+        // base's field by name and has to be refused.
+        if ((f.is_private != 0 || f.is_protected != 0) &&
+            this.in_member_named(this.found_in_) == 0) {
+            this.err_access_member(line, col, this.found_in_, fname,
+                                   f.is_protected != 0 ? 1 : 0);
+            return -1;
+        }
         // `this`
         HExpr te = this.new_expr(7, line, col);
         long thissi = this.find_sym("this");
@@ -4544,6 +4563,15 @@ export struct HirBuilder {
                 fd = sd.fields[i];
             }
             AType ft = this.resolve_alias(fd.type);
+            // I1d-9: the binding reads the field directly instead of going
+            // through `build_member`, so it repeats the access check.  A
+            // structured binding only names the struct's own fields, so
+            // `sd` is the declaring struct.
+            if ((fd.is_private != 0 || fd.is_protected != 0) &&
+                this.in_member_named(sd.name) == 0) {
+                this.err_access_member(a.line, a.col, sd.name, fd.name,
+                                       fd.is_protected != 0 ? 1 : 0);
+            }
             // The base reference `__sb_N`.
             HExpr be = this.new_expr(8, a.line, a.col);
             be.type = it;
@@ -4963,14 +4991,19 @@ export struct HirBuilder {
                 tf = this.ffbuf_[target];
             }
             // I1d-9: a braced initializer writes the field directly, so it
-            // has to run the same access check as `obj.field`.  `flat_fields`
-            // copies the record, hence the extra lookup for the struct that
-            // declares it.
-            if ((tf.is_private != 0 || tf.is_protected != 0) &&
-                this.lookup_field(sd, tf.name) != 0 &&
-                this.in_member_named(this.found_in_) == 0) {
-                this.err_access_member(line, col, this.found_in_, tf.name,
-                                        tf.is_protected != 0 ? 1 : 0);
+            // runs the same access check as `obj.field`.  `flat_fields` copies
+            // the `AField` record and nothing else, so it also stores the
+            // struct that declares each flat entry (`ffown_`).  Keying the
+            // check on that entry, rather than on a second name lookup, keeps
+            // the owner right when a derived struct shadows an inherited field
+            // name: the entry written here is still the base's, and the
+            // diagnostic must say `'B::h'`.
+            unsafe {
+                if ((tf.is_private != 0 || tf.is_protected != 0) &&
+                    this.in_member_named(this.ffown_[target].base) == 0) {
+                    this.err_access_member(line, col, this.ffown_[target].base,
+                                           tf.name, tf.is_protected != 0 ? 1 : 0);
+                }
             }
             AType fieldType = this.resolve_alias(tf.type);
             long built = this.build_expr(ai);

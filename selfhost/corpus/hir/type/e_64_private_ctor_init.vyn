@@ -1,0 +1,16 @@
+// I1d-9: a constructor member initializer (`: h(5)`) desugars straight to
+// `this.h = 5` instead of going through `build_member`, so a derived
+// constructor could write a base's `private` field.  It now runs the same
+// check and reports `'B::h' is private`.
+struct B {
+    private:
+    int32 h;
+};
+struct D : B {
+    D() : h(5) {
+    }
+};
+int32 main() {
+    D d;
+    return 0;
+}

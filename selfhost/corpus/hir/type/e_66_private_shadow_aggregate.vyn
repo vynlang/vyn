@@ -1,0 +1,15 @@
+// I1d-9: the aggregate-initializer check looked its struct up by name, so
+// when a derived struct shadowed an inherited field the base's entry was
+// reported as `'D::h' is private`.  The check now uses the declaring struct
+// recorded with the flat field and reports `'B::h' is private`.
+struct B {
+    private:
+    int32 h;
+};
+struct D : B {
+    int32 h;
+};
+int32 main() {
+    D d = {1, 2};
+    return d.h;
+}

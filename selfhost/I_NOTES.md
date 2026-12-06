@@ -665,7 +665,7 @@ reproduce and its report cannot be expressed in the grammar.
    `hir/hir_builder.vyn:551`, `:10058`). `parse_struct_members(bare, is_class)`
    (`parsing/parser.vyn:4408`) starts at private for `class` and stamps each
    field (`:4587-4588`). `build_member` rejects a field outside the declaring
-   struct (`hir/hir_builder.vyn:5806`): `in_member_of` (`:4291`) compares
+   struct (`hir/hir_builder.vyn:5866`): `in_member_of` (`:4315`) compares
    `current_fn_name()` with `<struct>::`, so `Box::peek` keeps reading
    `this.hidden`, while `main` reports at `e_59_private_member.vyn:20:6`
    `'Box::hidden' is private` and then the existing failed-member cascade
@@ -677,9 +677,9 @@ reproduce and its report cannot be expressed in the grammar.
    rule accepted only the exact base name or `void`, so `static_cast<D*>(pb)`
    for `D : PB` reported `cannot convert from 'D' to 'PB'` in both directions.
    `build_cast` resolves the target through `resolve_template_struct_type`
-   (`hir/hir_builder.vyn:7636`) and accepts either direction when
-   `is_base_or_derived` (`:2110`) walks the direct base list transitively
-   (`:7685-7688`); single inheritance puts the base at offset 0, so the cast
+   (`hir/hir_builder.vyn:7697`) and accepts either direction when
+   `is_base_or_derived` (`:2124`) walks the direct base list transitively
+   (`:7744-7750`); single inheritance puts the base at offset 0, so the cast
    lowers to the operand. Unrelated pointers keep the diagnostic (`X`/`Y` and
    `B`/`M` probes). `codegen/272_static_cast_base.vyn` covers plain `PB`/`D`
    and `TB`/`TD<int32>`, up and down, and returns 0.
@@ -687,7 +687,7 @@ reproduce and its report cannot be expressed in the grammar.
 3. **`.` on a pointer** was accepted by the HIR and stopped in the emitter
    with `invalid getelementptr indices`. `build_member` now reports
    `member access on a pointer uses '->', not '.'`
-   (`hir/hir_builder.vyn:5785-5789`) and returns the failed-member node;
+   (`hir/hir_builder.vyn:5842-5848`) and returns the failed-member node;
    `hir/type/e_60_dot_on_pointer.vyn` pins one diagnostic at `p.v`.
 
 4. **Method with a body in `detail::`.** Not reproducible, and the reported
@@ -782,12 +782,12 @@ Round 14 stored `private`/`protected` on `AField` and checked it in
 translation unit. Review of `3039f56` showed three other ways to reach the
 same field, and the flag was missing on all of them. They now share one
 rule: the check is keyed on the struct that DECLARES the field, and
-`lookup_field` reports it in `found_in_` (`hir/hir_builder.vyn:204-209`,
-`:2383-2386`), so inherited fields keep their owner's name.
+`lookup_field` reports it in `found_in_` (`hir/hir_builder.vyn:215`,
+`:2394`), so inherited fields keep their owner's name.
 
 1. **Specialization clone.** `build_spec` copies the template's fields into a
    fresh `AField` block but assigned only `type`/`name`/`line`/`col`
-   (`:10096-10106`), so `private:` in the template was gone from the
+   (`:10136-10137`), so `private:` in the template was gone from the
    specialization and `TB<int32> b; b.hidden = 1;` compiled and ran. The
    clone now copies `is_private`/`is_protected` too;
    `hir/type/e_61_private_spec.vyn` pins `'TB<int32_t>::hidden' is private`
@@ -796,14 +796,14 @@ rule: the check is keyed on the struct that DECLARES the field, and
    init-list directly, never through `build_member`, so `Box b = {1, 2, 3}`
    initialized a private field. The check now runs per initializer, before
    the value is built, and reports at the declaration's position
-   (`:4965-4974`); `hir/type/e_62_private_aggregate.vyn` pins one private and
+   (`:5001-5007`); `hir/type/e_62_private_aggregate.vyn` pins one private and
    one protected diagnostic from a three-element list, with no
    failed-member cascade (the initializer is not a member access).
 3. **`.vym` interface.** The field record was `type:name`
    (`parsing/module_io.vyn:331-354`), so an exported struct lost its labels
    and every importer saw public fields. The token now ends in `#p`
    (`private`) or `#r` (`protected`), stripped by `strip_field_access`
-   (`:531-556`). A **public** field keeps the exact bytes it wrote before and
+   (`:539-558`). A **public** field keeps the exact bytes it wrote before and
    a file written before the marker existed still parses (no marker means
    public), so no frozen `.vym` record moved and the prebuilt `std/*.vym`
    interfaces stay loadable. The reverse is not supported: an older reader
@@ -819,7 +819,7 @@ rule: the check is keyed on the struct that DECLARES the field, and
 4. **Diagnostic names the declaring struct.** The message used the struct the
    access went through, so `D d; d.h` for `h` private in `B` said
    `'D::h' is private`. `build_member` now reports `'B::h' is private`
-   (`:5835`). `hir/type/e_63_private_inherited.vyn` pins both the outside
+   (`:5868`). `hir/type/e_63_private_inherited.vyn` pins both the outside
    write and the derived member's `this.h` as `'B::h' is private`.
 
 Consequence worth stating: keying the check on the declaring struct closes
@@ -843,38 +843,58 @@ through the other two paths: `TB<int32> b = {1, 2}` reports
 `'TB<int32_t>::hidden' is private`, an imported `Box b = {1, 2}` reports
 `'Box::hidden'`, and a derived `D d = {1, 2, 3}` reports the base's `'B::h'`.
 
-Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13727,
-failures: 0`, `GOLDEN CHECK PASS (1159 fixtures)`, `BOOTSTRAP PASS`,
+Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13760,
+failures: 0`, `GOLDEN CHECK PASS (1162 fixtures)`, `BOOTSTRAP PASS`,
 stage1/stage2/self-link identical
-`D019C16D2C82C3422499162C9F8E39698DA1E17B3E16FF758B83A2B50E492DA2` (`27257856`
-bytes); three new fixtures (+33 checks), no existing record changed.
+`D6D247BB8333D05B3993CF037D459C82843A225132DB2BDD0BB2F3B661C258` (`27258368`
+bytes); six new fixtures in total (`e_61`-`e_63` in the first pass,
+`e_64`-`e_66` in the review pass; +66 checks overall, +33 in this pass), no
+existing record changed and none deleted.  Measured at `1e82386` with the
+review-pass edits uncommitted; committed as `cd5f1b3`.
 
 The blocks this round pasted into the two builders at one, two and three
 spaces now sit on the 4-space grid the rest of each file uses, and the
-whitespace-only `}` in `derives_from` is back at its own level.  That is a
-formatting change only -- `git diff -w --ignore-blank-lines` on the two files
-is empty, and the fixtures above still produce the same 13727 checks.  The
-`D019C16D...` above came from a run at `3342a0a` (the `I1d-9` commit, this
-tree uncommitted); `build.ps1:164` bakes `git_hash()` (HEAD) into the
-`--version` stamp, so any later commit moves the binary hash without moving
-the checks -- do not read a hash difference in a gate log as a layout effect.
+whitespace-only `}` in `derives_from` is back at the level of its `if`.  That
+is a formatting change only -- `git diff -w --ignore-blank-lines` on the two
+files is empty, and it does not move the check count.  `build.ps1:164` bakes
+`git_hash()` (HEAD) into the `--version` stamp, so any later commit moves the
+binary hash without moving the checks -- do not read a hash difference in a
+gate log as a layout effect.
 
 Item 1 of this round (a `static_cast` between inherited pointers keeps the
 operand, so it lands on the first base subobject) is decided, not fixed: the
 conversion stays an identity like C++ (`emitter.vyn:3110-3112`), the base is
-taken to live at offset 0, and neither an offset computation nor a rejection is
-added.  The reason is that raw pointers are the only way to aim one class
-pointer at an unrelated class, and `safe` cannot hold one: declaring a pointer
-variable (`hir_builder.vyn:5042`, `:5074`), the `nullptr` literal (`:6781`), a
-dereference (`:7193`), pointer arithmetic (`:7300`), indexing (`:7571`) and
-`reinterpret_cast` (`:7680`) each `require_unsafe`.  Whatever reaches the cast
-has therefore already opted out of the guarantee, where C++'s rule is the
-expected one.  Two consequences stay open and are written down in `PLAN.md`
-item 1: casting `D*` to the second base of `struct D : A, B` still yields `A`
-(`add_flat_fields`, `hir_builder.vyn:1656-1689`, lays the bases one after the
-other), and `static_cast<Derived**>(Base**)` still converts because the test
-only compares `base`.  Offset-correct upcasting and downcasting wait for the
-multiple-base model.
+taken to live at offset 0, and neither an offset computation nor a rejection
+is added.  The first draft justified that by "`safe` cannot hold a raw
+pointer", which is wrong and is dropped here: `safe` can declare `T*` inside
+an `unsafe { }` block, and `new` (`hir_builder.vyn:7774-7810`) and `delete`
+(`:7814-7828`) are not gated at all, nor is `->` (`:5835-5841`), so a `safe`
+function can obtain and aim a pointer without opting out.  `static_cast`
+itself does not require `unsafe` (`:7744-7762`); only `reinterpret_cast` and
+the C-style cast (`:7713`) and `const_cast` (`:7732`) do.  The decision stands
+on C++ semantics, not on a safety argument.  Two consequences stay open and
+are written down in `PLAN.md` item 1: casting `D*` to the second base of
+`struct D : A, B` still yields `A` (`add_flat_fields`,
+`hir_builder.vyn:1664-1697`, lays the bases one after the other), and
+`static_cast<Derived**>(Base**)` still converts because the test only compares
+`base`; `static_cast<D*>(42)` also converts (`:7754-7755`, C++ rejects it).
+Offset-correct upcasting and downcasting wait for the multiple-base model.
+
+The review pass also closed the three write paths that still bypassed the
+check (`PLAN.md` items 11-13): a derived constructor initializer
+(`build_ctor_member_assign`, `hir_builder.vyn:2943-2952`), a structured
+binding (`build_structbind`, `:4570-4573`), and the aggregate path's
+declaring struct (`ffown_`, filled by `flat_fields` at `:1730` and read at
+`:5001-5007`, so `struct D:B{int32 h;}; D d = {1,2}` now reports the base's
+`'B::h'` instead of a lookup that found `D::h`).  Three fixtures pin them:
+`e_64_private_ctor_init`, `e_65_private_structbind`,
+`e_66_private_shadow_aggregate`.
+
+What is still open is written down in `PLAN.md` (end of the `I1d-9`
+paragraph): `in_member_named` (`:4326-4331`) matches the `"<S>::"` prefix of
+the current function name rather than an exact owner, base access specifiers
+are swallowed by the parser (`parser.vyn:4624-4645`), and no golden fixture
+crosses a real `.vym` boundary with the `#p`/`#r` markers.
 
 
 

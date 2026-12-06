@@ -548,13 +548,13 @@ ghi vào `CHANGELOG` của I6.
 `hir_builder.vyn:551`, `:10058` cùng bước 88); `parse_struct_members`
 (`parser.vyn:4408`) mặc định `class` là private và đóng dấu từng field
 (`:4587-4588`). `build_member` từ chối field ngoài struct khai báo
-(`hir_builder.vyn:5806`, `in_member_of` `:4291`): `Box::peek` vẫn đọc
+(`hir_builder.vyn:5866`, `in_member_of` `:4315`): `Box::peek` vẫn đọc
 `this.hidden`, còn `main` báo `'Box::hidden' is private` + cascade
 `left-hand side of assignment is not assignable` (`e_59`, 4 dòng cho 2 field).
 `static_cast` giữa con trỏ lớp liên quan nhận cả hai chiều qua
-`is_base_or_derived` (`:2110`, `:7685-7688`), target resolve spec (`:7636`);
+`is_base_or_derived` (`:2124`, `:7744-7750`), entry `build_cast` (`:7697`);
 con trỏ không liên quan vẫn `cannot convert` (`272` chạy 0). `.` trên con trỏ
-thành diagnostic nguồn `use '->'` (`:5785-5789`, `e_60`). Mục 4 không tái
+thành diagnostic nguồn `use '->'` (`:5842-5848`, `e_60`). Mục 4 không tái
 hiện: parser không có `namespace`, struct tên `detail` có thân virtual vẫn
 link và chạy (`273` trả 0) — ghi ở I_NOTES round 14. Access-control đầy đủ
 (`protected` cross-class, `friend`) để I1d-8. Golden: 1154 fixture, 314 link; gate
@@ -610,46 +610,76 @@ Bốn model (luna, haiku, deepseek, cyber) và probe thủ công trên stage1 `i
 (HEAD `3039f56`) tái hiện thêm các lỗi nằm trong phạm vi I1d-7 nhưng chưa được pin
 bằng fixture I1d-7/I1d-8. Mục 2-6 đã sửa ở bước `I1d-9` (xem cuối mục), mục 9-10
 là định dạng (đã dọn). Mục 1 đã có quyết định: giữ như C++, không tính offset
-(lý do ở dưới).
+(lý do ở dưới). Vòng review thứ hai (năm model, trên `3342a0a`) thêm mục 11-13 —
+ba đường ghi field còn lọt access check — đã sửa cùng nhánh này.
 
 1. **static_cast/lower_cast giữa pointer kế thừa bỏ qua offset subobject** —
-   `hir_builder.vyn:7685-7688` so tên base bằng `is_base_or_derived` nhưng trả
+   `hir_builder.vyn:7744-7750` so tên base bằng `is_base_or_derived` nhưng trả
    operand nguyên vẹn (`emitter.vyn:3110-3112`), nên `static_cast<B*>(&d)` cho
    `struct D : A, B` (và cả đơn kế thừa khi derived thêm vptr) để `B*` đứng
    tại subobject `A`, đọc/writes sai byte. Ngoài ra chuỗi `ptr_depth` bị bỏ qua:
    `static_cast<Derived**>(Base**)` được chấp nhận (chuỗi `Base** → Derived**`).
    **Quyết định (chủ dự án):** giữ đúng ngữ nghĩa C++ — phép ép không đổi địa
-   chỉ, base coi như ở offset 0; không tính offset, không từ chối. Trong `safe`
-   không cầm được con trỏ thô để lái nó sang kiểu khác: khai báo biến con trỏ
-   (`hir_builder.vyn:5042`, `:5074`), `nullptr` (`:6781`), deref (`:7193`), cộng
-   trừ con trỏ (`:7300`), index (`:7571`) và `reinterpret_cast` (`:7680`) đều
-   `require_unsafe`, nên muốn có con trỏ để ép hay dùng nó sau khi ép đều đã ở
-   trong `unsafe`. Hệ quả chấp nhận: `struct D : A, B` (parser nhận danh sách
-   base, `parser.vyn:4624-4645`; `add_flat_fields` xếp base lần lượt trên cùng
-   một con trỏ offset, `hir_builder.vyn:1656-1689`, nên `B` nằm ở offset > 0)
-   cast xuống base thứ hai vẫn trỏ vào `A`; `static_cast<Derived**>(Base**)`
-   vẫn lọt. Upcast/downcast chỉnh offset để sau, cùng lúc với mô hình kế thừa
-   nhiều base; `CHANGELOG.md` §0.7.0 giữ nguyên caveat offset.
-2. **Clone specialization mất access flag** (đã sửa) — `hir_builder.vyn:10096-10106`
+   chỉ, base coi như ở offset 0; không tính offset, không từ chối; upcast và
+   downcast để sau. Cách lý giải đầu tiên ("trong `safe` không cầm được con trỏ
+   thô nên không lách được kiểu") **sai** và đã bỏ: `safe` khai báo được `T*` là
+   nhờ `unsafe { }`, còn `new` (`hir_builder.vyn:7774-7810`) và `delete`
+   (`:7814-7828`) **không** có gate, `->` (`:5835-5841`) cũng không, nên một hàm
+   `safe` vẫn tạo và lái được con trỏ mà chưa hề opt-out (mục 15). Bản thân
+   `static_cast` giữa hai con trỏ không đòi `unsafe` (`:7744-7762`); chỉ
+   `reinterpret_cast`/C-style (`:7713`) và `const_cast` (`:7732`) mới đòi.
+   Quyết định vì thế đứng trên ngữ nghĩa C++ (identity cast, base ở offset 0)
+   chứ không trên lập luận an toàn của `safe`.
+   Hệ quả chấp nhận: `struct D : A, B` (parser nhận danh sách base,
+   `parser.vyn:4624-4645`; `add_flat_fields` xếp base lần lượt trên cùng một con
+   trỏ offset, `hir_builder.vyn:1664-1697`, nên `B` nằm ở offset > 0) cast xuống
+   base thứ hai vẫn trỏ vào `A`; `static_cast<Derived**>(Base**)` vẫn lọt; và
+   `static_cast<D*>(42)` cũng lọt (`:7754-7755` gộp mọi `int` → con trỏ, C++ từ
+   chối). Upcast/downcast chỉnh offset để sau, cùng lúc với mô hình kế thừa nhiều
+   base; `CHANGELOG.md` §0.7.0 giữ nguyên caveat offset.
+2. **Clone specialization mất access flag** (đã sửa) — `hir_builder.vyn:10136-10137`
    (copia `AField` chỉ type/name/line/col), nên field `private`/`protected` của struct
    template trở thành public sau specialization: `template <typename T> struct TB{private:T hidden;}; TB<int32> b; b.hidden = 1;` compile 0.
 3. **`.vym` mất access flag** (đã sửa) — `module_io.vyn:331-354` ghi field chỉ `type:name`;
    import module rồi truy cập `private` field vẫn compile 0 (`pub.vym` ≡ `priv.vym`).
-4. **Aggregate init không kiểm access** (đã sửa) — `hir_builder.vyn:4965-4974`: `Box b = {1,2,3}` với
+4. **Aggregate init không kiểm access** (đã sửa) — `hir_builder.vyn:5001-5007`: `Box b = {1,2,3}` với
    field private/protected được chấp nhận.
 5. **Truy cập sai struct** (đã sửa) — access check dùng struct truy cập (`sd.name`), nên
    `D d; d.h` (h private trong B) báo `'D::h' is private`; derived struct đọc base
-   private được. Nay kiểm và báo theo struct **khai báo** (`found_in_`).
+   private được. Nay kiểm và báo theo struct **khai báo** (`found_in_`). Đường
+   aggregate giữ thêm bản ghi struct khai báo của từng field phẳng (`ffown_`),
+   vì `flat_fields` chỉ copy `AField` — mục 13.
 6. **Method của class vẫn gọi được từ ngoài** (chưa sửa, ngoài phạm vi) — access label
    chỉ áp cho field: `class C{int32 x;}; C c; c.x` → `'C::x' is private` (default-private
    của class có hiệu lực) nhưng `class C{int32 secret(){...}}; C c; c.secret()` compile 0 run 0.
-7. **Citation sai** (đã sửa) — `I_NOTES.md:743`, `PLAN.md:320`, `sizeof_array.vyn:3`
-   ghi `hir_builder.vyn:1563-1571` cho đo struct-trước-array; thực tế ở `:1616-1624`.
-8. **Số check sai** (đã sửa) — `I_NOTES.md:770` ghi "+20 checks" trong khi
+7. **Citation sai** (đã sửa) — thời điểm `63c9226`, `I_NOTES.md:743`, `PLAN.md:320` và
+   comment `sizeof_array.vyn:3` ghi `hir_builder.vyn:1563-1571` cho đo
+   struct-trước-array; thực tế ở `:1629-1633` (sau khi thêm `ffown_`).
+8. **Số check sai** (đã sửa) — `I_NOTES.md:770` (thời điểm `63c9226`) ghi "+20 checks" trong khi
    `13694 - 13672 = 22`; mỗi fixture non-link tốn 11 check (6 dump + 3 `-c` + 2 `-o`).
-9. **Indent 1 space** trong các block mới: `hir_builder.vyn:5785-5789, 5800-5808, 2110-2131, 4291`;
-   `parser.vyn:4408-4416`.
-10. **Whitespace-only** đổi brace tại `hir_builder.vyn:2094` (`        }` → ` }`).
+9. **Indent 1 space** trong các block mới (đã dọn) — `hir_builder.vyn:5785-5789`,
+   `5800-5808`, `2110-2131`, `4291` (thời điểm `63c9226`; nay `:5842-5848`,
+   `:5859-5865`, `:2124-2145`, `:4315`) và `parser.vyn:4408-4416`.
+10. **Whitespace-only** đổi brace trong `derives_from` tại `hir_builder.vyn:2099`
+    (` }` 1 space → `        }` 8 space, khớp mức của `if`). Câu chữ cũ của tài
+    liệu ghi **ngược chiều** (`        }` → ` }`).
+
+11. **Ctor member-init của lớp dẫn xuất bỏ qua access** (đã sửa) — `D()` với
+    `struct B{private:int32 h;}; struct D:B{D():h(5){}}` ghi được `B::h` vì
+    `build_ctor_member_assign` (`hir_builder.vyn:2932-2952`, phép kiểm mới `:2943-2952`)
+    chỉ tra `lookup_field` rồi ghi thẳng. Nay chạy cùng phép kiểm
+    `in_member_named(found_in_)`, báo `'B::h' is private` (fixture
+    `hir/type/e_64_private_ctor_init.vyn`).
+12. **Structured binding bỏ qua access** (đã sửa) — `auto [x] = b;` đọc được field
+    private vì `build_structbind` (`:4504-4575`) tự dựng lệnh gán thay vì đi qua
+    `build_member`. Nay kiểm trên struct khai báo `sd` (`:4570-4573`), báo
+    `'Box::hidden' is private` (fixture `e_65_private_structbind.vyn`).
+13. **Aggregate báo sai struct khai báo** (đã sửa) — `build_struct_init` tra lại tên
+    field bằng `lookup_field` trên struct đích, nên với `struct D:B{int32 h;}` (D
+    che tên `h` của B) `D d = {1,2}` báo `'D::h' is private` thay vì `'B::h'`. Nay
+    `flat_fields` ghi struct khai báo vào `ffown_` (`:1726-1732`, mảng `:1664-1697`) và
+    phép kiểm dùng đúng entry đó (`:5001-5007`), báo `'B::h' is private` (fixture
+    `e_66_private_shadow_aggregate.vyn`).
 
 Đã kiểm tra lại khớp (không phải lỗi): `sizeof(int32 xs[3])` = 4 = cỡ phần tử;
 `sizeof(int32[3])` và field `int32 a[3]` parser-rejected; `max_align_t` = 16/16;
@@ -662,17 +692,35 @@ Mục 7 và 8 sửa trong commit tài liệu của nhánh này cùng câu 0.7.0 
 Sửa comment trong `sizeof_array.vyn` không làm trôi baseline: preprocessor bỏ
 comment nên `out.i` giữ nguyên (đo lại: `-Filter 'sizeof_*'` → 22 check, 0 failure).
 
-**Bước `I1d-9` — access flag đi hết mọi đường** (commit của nhánh này): phép kiểm
-tính theo struct khai báo field (`found_in_`, `hir_builder.vyn:204-209`, `:2383-2386`),
-clone specialization giữ `is_private`/`is_protected`, `build_struct_init` chạy cùng
-phép kiểm, `.vym` mang cờ ở hậu tố `#p`/`#r` (field public giữ nguyên byte nên
-không record nào trôi, `.vym` cũ vẫn đọc được). Hệ quả: derived member không còn
-đọc field private của base — breaking, ghi ở `CHANGELOG.md` §0.7.0 và
-`I_NOTES.md` §*Review round 16*. `protected` của base đọc từ lớp dẫn xuất cũng bị
+**Bước `I1d-9` — access flag đi hết mọi đường** (commit `cd5f1b3`): phép kiểm
+tính theo struct khai báo field (`found_in_`, `hir_builder.vyn:215`, `:2394`), clone
+specialization giữ `is_private`/`is_protected` (`:10136-10137`), và cả bốn đường ghi
+field đều chạy phép kiểm: `build_member` (`:5866-5869`), `build_struct_init`
+(`:5001-5007`, khoá trên `ffown_`), `build_ctor_member_assign` (`:2947-2952`),
+`build_structbind` (`:4570-4573`). `.vym` mang cờ ở hậu tố `#p`/`#r` (field public
+giữ nguyên byte nên không record nào trôi, `.vym` cũ vẫn đọc được). Hệ quả: derived
+member không còn đọc field private của base — breaking, ghi ở `CHANGELOG.md` §0.7.0
+và `I_NOTES.md` §*Review round 16*. `protected` của base đọc từ lớp dẫn xuất cũng bị
 từ chối (chặt hơn C++; kế thừa chưa được mô hình hoá). Fixture mới:
-`e_61_private_spec`, `e_62_private_aggregate`, `e_63_private_inherited`. Gate:
-`13727` check / `0` failure / `1159` fixture, `BOOTSTRAP PASS`, stage1/2/self-link
-giống nhau (`D019C16D…92DA2`, `27257856` byte).
+`e_61_private_spec`, `e_62_private_aggregate`, `e_63_private_inherited` (vòng review
+1) và `e_64_private_ctor_init`, `e_65_private_structbind`,
+`e_66_private_shadow_aggregate` (vòng review 2). Gate: `13760` check / `0` failure /
+`1162` fixture, `BOOTSTRAP PASS`, stage1/2/self-link giống nhau
+(`D6D247BB8333D05B3993CF037D459C82843A225132DB2BDD0BB2F3B661C258`, `27258368`
+byte, đo ở `1e82386` với phần sửa chưa commit).
+
+Còn hở, ghi lại và **không** sửa trong 0.7:
+
+- `in_member_named` (`hir_builder.vyn:4326-4331`) là phép so **tiền tố**
+  `"<S>::"` trên tên hàm hiện tại, không phải so khớp đầy đủ owner: mọi hàm có
+  tên bắt đầu bằng `"<S>::"` đều được coi là member của `S` (gồm cả hàm của kiểu
+  lồng trong `S`, nếu builder ghép tên như vậy — chưa đo).
+- Access specifier của **base** bị parser bỏ qua (`parser.vyn:4624-4645`), nên
+  `protected` của base hiện không có đường nào chấp nhận; mô hình kế thừa đầy đủ
+  để I1d-8.
+- Cờ `#p`/`#r` trong `.vym` chưa có fixture golden nào đi qua ranh giới module
+  thật (probe `pub.vym`/`priv.vym` trước đây là chạy tay, không nằm trong
+  `corpus.txt`).
 
 ### I2 — Đo trước khi sửa
 

@@ -1,5 +1,5 @@
 format=1
-fixtures=1164
+fixtures=1167
 modes=lex,tokens,ast,hir,mir,llvm,c,o,run,link
 interp_fixtures=24
 link_fixtures=314
@@ -839,3 +839,6 @@ provenance=selfhost/corpus/hir/type/e_65_private_structbind.vyn|expected:I1d
 provenance=selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn|expected:I1d
 provenance=selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn|expected:I1d
 provenance=selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn|expected:I1d
+provenance=selfhost/corpus/hir/type/e_69_private_method_call.vyn|expected:I1d
+provenance=selfhost/corpus/hir/type/e_70_private_method_member.vyn|expected:I1d
+provenance=selfhost/corpus/hir/type/e_71_protected_method_call.vyn|expected:I1d

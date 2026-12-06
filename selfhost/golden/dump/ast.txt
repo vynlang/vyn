@@ -18860,3 +18860,33 @@ function
       init-list (1)
         int 1    return
       int 0
+@@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 214 1
+function 
+  return int32_t main()
+  block
+    decl Box b
+    return
+      call
+        member . secret
+          ident b
+selfhost/corpus/hir/type/e_69_private_method_call.vyn:15:20: error: 'Box::secret' is private
+@@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 153 0
+function 
+  return int32_t main()
+  block
+    decl Box b
+    return
+      binary -
+        call
+          member . open
+            ident b        int 7
+@@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 220 1
+function 
+  return int32_t main()
+  block
+    decl Box b
+    return
+      call
+        member . guarded
+          ident b
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected

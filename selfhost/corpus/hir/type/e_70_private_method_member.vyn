@@ -1,0 +1,16 @@
+// I1d-10: the allowed direction of `e_69_private_method_call` -- a member of
+// the same struct calls its private method, which stays reachable.
+struct Box {
+    private:
+    int32 secret() {
+        return 7;
+    }
+    public:
+    int32 open() {
+        return this.secret();
+    }
+};
+int32 main() {
+    Box b;
+    return b.open() - 7;
+}

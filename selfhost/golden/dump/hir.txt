@@ -23755,3 +23755,31 @@ function main
     return
       int 0
 
+@@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 93 1
+selfhost/corpus/hir/type/e_69_private_method_call.vyn:15:20: error: 'Box::secret' is private
+@@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 358 0
+function Box::secret
+  return int32_t(Box& this)
+  block
+    return
+      int 7
+
+function Box::open
+  return int32_t(Box& this)
+  block
+    return
+      call 'Box::secret' : int32_t
+        this
+
+function main
+  return int32_t()
+  block
+    decl Box b
+    return
+      binary '-' : int32_t
+        call 'Box::open' : int32_t
+          ident b
+        int 7
+
+@@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected

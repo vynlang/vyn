@@ -2653,3 +2653,9 @@ selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn:13:5: error: 'B::h' i
 selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn:13:5: error: 'D::h' is private
 @@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 31 0
 vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 93 1
+selfhost/corpus/hir/type/e_69_private_method_call.vyn:15:20: error: 'Box::secret' is private
+@@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 31 0
+vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected

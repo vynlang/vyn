@@ -1,0 +1,16 @@
+// I1d-10: a `private:` method is reachable only from a member of the struct
+// that declares it.  The call below used to compile and run.
+struct Box {
+    private:
+    int32 secret() {
+        return 7;
+    }
+    public:
+    int32 open() {
+        return this.secret();
+    }
+};
+int32 main() {
+    Box b;
+    return b.secret();
+}

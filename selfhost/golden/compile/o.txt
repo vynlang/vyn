@@ -1221,3 +1221,6 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn 0 0
 @@ selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn 0 0
 @@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 0 0
+@@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 0 0
+@@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 0 0
+@@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 0 0

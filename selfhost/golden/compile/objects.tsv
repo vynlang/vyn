@@ -1162,3 +1162,6 @@ selfhost/corpus/hir/type/e_65_private_structbind.vyn	-	0	-	0
 selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn	-	0	-	0
 selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn	-	0	-	0
 selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn	06DDEDDDD9DB1D33FD9B8ADFF3C32A6B8284117C4F61A18FA3F5882E2354219F	651	-	0
+selfhost/corpus/hir/type/e_69_private_method_call.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_70_private_method_member.vyn	BA59073A90BD59DF6031C39474CAFE33927C2BDBEC13E8E8A7B69E0BB7B904BE	895	-	0
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn	-	0	-	0

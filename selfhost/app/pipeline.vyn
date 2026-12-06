@@ -328,6 +328,8 @@ export struct Cg {
         f.minit_n = 0;
         f.is_override = 0;
         f.is_pure_virtual = 0;
+        f.is_private = 0;
+        f.is_protected = 0;
         return f;
     }
 

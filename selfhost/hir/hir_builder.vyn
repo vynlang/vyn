@@ -405,7 +405,7 @@ export struct HirBuilder {
             this.rfc_ = 0;
             this.module_name_ = p.module_name();
             this.u.fn_cap = ntoks + 1024;
-            this.u.fns = (HFunction*) __vyn_alloc(this.u.fn_cap * 152);
+            this.u.fns = (HFunction*) __vyn_alloc(this.u.fn_cap * 168);
             this.u.fn_n = 0;
             this.u.ex_cap = ntoks * 8 + 16384;
             this.u.exprs = (HExpr*) __vyn_alloc(this.u.ex_cap * 152);
@@ -4149,6 +4149,12 @@ export struct HirBuilder {
         long idx = this.add_function_at(mf.name, ret, 0, mf.is_constexpr,
                                         mf.is_consteval, pstart, -1, 0, 0);
         this.finish_function(idx);
+        // I1d-10: the access label travels with the method, so a call site can
+        // tell a private method from a public one.
+        unsafe {
+            this.u.fns[idx].is_private = mf.is_private;
+            this.u.fns[idx].is_protected = mf.is_protected;
+        }
         // H6.2y: mirror buildStruct's `fn->isVirtual` / `vtableOf` flags.  A
         // destructor of a polymorphic class is virtual even without the
         // keyword, and an `override` inherits virtuality from its base.
@@ -4323,11 +4329,70 @@ export struct HirBuilder {
     // `protected` one is denied too: C++ would allow it, but access control
     // here has never modelled inheritance, and denying is the safe side
     // (`PLAN.md` §I1d-8 keeps the rule out of 0.7).
+    // I1d-10: the prefix must end at the LAST name, so a member of a nested
+    // type (`"Outer::Inner::m"`) is not a member of `Outer`.  The prefix test
+    // itself is exact: `"Boxx::m"` does not match `"Box"`.
     long in_member_named(const char* sname) {
+        long sl = this.slen(sname);
+        long i = 0;
+        unsafe {
+            const char* cur = this.current_fn_name();
+            while (i < sl) {
+                if (cur[i] != sname[i]) {
+                    return 0;
+                }
+                i = i + 1;
+            }
+            if (cur[i] != 58 || cur[i + 1] != 58) {
+                return 0;
+            }
+            i = i + 2;
+            while (cur[i] != 0) {
+                if (cur[i] == 58 && cur[i + 1] == 58) {
+                    return 0;
+                }
+                i = i + 1;
+            }
+        }
+        return 1;
+    }
+
+    // I1d-10: reject a call to a `private`/`protected` method from outside the
+    // struct that declares it.  The declaring struct is the text before the
+    // LAST "::" of the qualified name, so a specialization's mangled name
+    // ("Box<int32_t>::m") yields "Box<int32_t>".
+    void check_method_access(HFunction hf, long line, long col, const char* member) {
+        if (hf.is_private == 0 && hf.is_protected == 0) {
+            return;
+        }
+        long last = -1;
+        long i = 0;
+        unsafe {
+            while (hf.name[i] != 0) {
+                if (hf.name[i] == 58 && hf.name[i + 1] == 58) {
+                    last = i;
+                }
+                i = i + 1;
+            }
+        }
+        if (last <= 0) {
+            return;
+        }
         this.db_start_ = this.db_n_;
-        this.db_put(sname);
-        this.db_put("::");
-        return this.starts_with(this.current_fn_name(), this.db_end());
+        unsafe {
+            long k = 0;
+            while (k < last) {
+                this.db_put_char(hf.name[k]);
+                k = k + 1;
+            }
+        }
+        unsafe {
+            const char* owner = this.db_end();
+            if (this.in_member_named(owner) == 0) {
+                this.err_access_member(line, col, owner, member,
+                                       hf.is_protected != 0 ? 1 : 0);
+            }
+        }
     }
 
     // --- statements ------------------------------------------------------
@@ -6240,6 +6305,10 @@ export struct HirBuilder {
                     e.sval = hf.name;
                     e.type = hf.ret;
                     e.retlt = this.fn_retlt(hf);
+                    // I1d-10: a `private`/`protected` method is reachable only
+                    // from a member of the struct that declares it -- the same
+                    // rule the field checks apply.
+                    this.check_method_access(hf, a.line, a.col, ca.sval);
                     // H6.2y: virtual dispatch through a reference/pointer.
                     // The slot comes from the *static* type's vtable.
                     if (hf.is_virtual != 0 && was_ref_or_ptr != 0) {
@@ -10250,6 +10319,10 @@ export struct HirBuilder {
             long idx = this.add_function_at(qname, ret, 0, mf.is_constexpr,
                                             mf.is_consteval, pstart, -1, 0, 0);
             this.finish_function(idx);
+            unsafe {
+                this.u.fns[idx].is_private = mf.is_private;
+                this.u.fns[idx].is_protected = mf.is_protected;
+            }
             // I1d-1: mirror buildStruct's virtual flags for the methods of a
             // specialization. Without them MIR never puts a spec method in a
             // vtable (mir_builder.vyn:4086 requires is_virtual && vtable_of),

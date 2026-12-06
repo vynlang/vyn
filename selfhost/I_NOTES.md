@@ -859,6 +859,23 @@ tree uncommitted); `build.ps1:164` bakes `git_hash()` (HEAD) into the
 `--version` stamp, so any later commit moves the binary hash without moving
 the checks -- do not read a hash difference in a gate log as a layout effect.
 
+Item 1 of this round (a `static_cast` between inherited pointers keeps the
+operand, so it lands on the first base subobject) is decided, not fixed: the
+conversion stays an identity like C++ (`emitter.vyn:3110-3112`), the base is
+taken to live at offset 0, and neither an offset computation nor a rejection is
+added.  The reason is that raw pointers are the only way to aim one class
+pointer at an unrelated class, and `safe` cannot hold one: declaring a pointer
+variable (`hir_builder.vyn:5042`, `:5074`), the `nullptr` literal (`:6781`), a
+dereference (`:7193`), pointer arithmetic (`:7300`), indexing (`:7571`) and
+`reinterpret_cast` (`:7680`) each `require_unsafe`.  Whatever reaches the cast
+has therefore already opted out of the guarantee, where C++'s rule is the
+expected one.  Two consequences stay open and are written down in `PLAN.md`
+item 1: casting `D*` to the second base of `struct D : A, B` still yields `A`
+(`add_flat_fields`, `hir_builder.vyn:1656-1689`, lays the bases one after the
+other), and `static_cast<Derived**>(Base**)` still converts because the test
+only compares `base`.  Offset-correct upcasting and downcasting wait for the
+multiple-base model.
+
 
 
 ## I2 — measure before migrating

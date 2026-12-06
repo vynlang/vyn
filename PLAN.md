@@ -608,8 +608,9 @@ này với số đo thật khi bước đó xong, giống cách I1b/I1c đã là
 
 Bốn model (luna, haiku, deepseek, cyber) và probe thủ công trên stage1 `i1-static-assert-ptr-sub`
 (HEAD `3039f56`) tái hiện thêm các lỗi nằm trong phạm vi I1d-7 nhưng chưa được pin
-bằng fixture I1d-7/I1d-8. Mục 2-6 đã sửa ở bước `I1d-9` (xem cuối mục), mục 1 vẫn
-mở (cần chọn hướng: tính offset subobject hay từ chối), mục 9-10 là định dạng.
+bằng fixture I1d-7/I1d-8. Mục 2-6 đã sửa ở bước `I1d-9` (xem cuối mục), mục 9-10
+là định dạng (đã dọn). Mục 1 đã có quyết định: giữ như C++, không tính offset
+(lý do ở dưới).
 
 1. **static_cast/lower_cast giữa pointer kế thừa bỏ qua offset subobject** —
    `hir_builder.vyn:7685-7688` so tên base bằng `is_base_or_derived` nhưng trả
@@ -617,6 +618,18 @@ mở (cần chọn hướng: tính offset subobject hay từ chối), mục 9-10
    `struct D : A, B` (và cả đơn kế thừa khi derived thêm vptr) để `B*` đứng
    tại subobject `A`, đọc/writes sai byte. Ngoài ra chuỗi `ptr_depth` bị bỏ qua:
    `static_cast<Derived**>(Base**)` được chấp nhận (chuỗi `Base** → Derived**`).
+   **Quyết định (chủ dự án):** giữ đúng ngữ nghĩa C++ — phép ép không đổi địa
+   chỉ, base coi như ở offset 0; không tính offset, không từ chối. Trong `safe`
+   không cầm được con trỏ thô để lái nó sang kiểu khác: khai báo biến con trỏ
+   (`hir_builder.vyn:5042`, `:5074`), `nullptr` (`:6781`), deref (`:7193`), cộng
+   trừ con trỏ (`:7300`), index (`:7571`) và `reinterpret_cast` (`:7680`) đều
+   `require_unsafe`, nên muốn có con trỏ để ép hay dùng nó sau khi ép đều đã ở
+   trong `unsafe`. Hệ quả chấp nhận: `struct D : A, B` (parser nhận danh sách
+   base, `parser.vyn:4624-4645`; `add_flat_fields` xếp base lần lượt trên cùng
+   một con trỏ offset, `hir_builder.vyn:1656-1689`, nên `B` nằm ở offset > 0)
+   cast xuống base thứ hai vẫn trỏ vào `A`; `static_cast<Derived**>(Base**)`
+   vẫn lọt. Upcast/downcast chỉnh offset để sau, cùng lúc với mô hình kế thừa
+   nhiều base; `CHANGELOG.md` §0.7.0 giữ nguyên caveat offset.
 2. **Clone specialization mất access flag** (đã sửa) — `hir_builder.vyn:10096-10106`
    (copia `AField` chỉ type/name/line/col), nên field `private`/`protected` của struct
    template trở thành public sau specialization: `template <typename T> struct TB{private:T hidden;}; TB<int32> b; b.hidden = 1;` compile 0.

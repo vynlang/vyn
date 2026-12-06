@@ -903,11 +903,27 @@ lookup does, and both directions are pinned: `e_67_designator_shadow_derived`
 reports `'D::h' is private` and `e_68_designator_shadow_base` compiles.  That
 is `PLAN.md` item 14 and costs 22 checks.
 
+`PLAN.md` item 6 was the last access hole of this size, and it is closed the
+same round: the label only ever reached `AField`, so a `private:` method was
+callable from outside (`class C{int32 secret(){...}}; c.secret()` compiled
+and ran).  `AFunction` now carries `is_private`/`is_protected`
+(`ast.vyn:201-204`), `push_method_record` takes the label as its `access`
+argument (`parser.vyn:4373-4376`, five call sites inside
+`parse_struct_members`), `HFunction` copies the pair (`hir.vyn:158-161`, set
+after both `add_function_at` calls), and `check_method_access`
+(`hir_builder.vyn:4364-4396`, called at `:6311`) applies the same
+declaring-struct rule as the field checks.  `in_member_named` (`:4335-4358`)
+became exact while this was open: the `"<S>::"` prefix must be followed by a
+name that holds no further `"::"`, so a nested type's member is not a member
+of the outer struct.  Fixtures: `e_69_private_method_call` (`'C::secret' is
+private`), `e_70_private_method_member` (a member calling it, exit 0), and
+`e_71_protected_method_call` (`protected`).
+
 What is still open is written down in `PLAN.md` (end of the `I1d-9`
-paragraph): `in_member_named` (`:4326-4331`) matches the `"<S>::"` prefix of
-the current function name rather than an exact owner, base access specifiers
-are swallowed by the parser (`parser.vyn:4624-4645`), and no golden fixture
-crosses a real `.vym` boundary with the `#p`/`#r` markers.
+paragraph): the method label does not cross a `.vym` boundary (`ModMethod`
+carries no access flags, `module_io.vyn:66-75`), base access specifiers are
+swallowed by the parser (`parser.vyn:4624-4645`), and no golden fixture
+crosses a real `.vym` boundary with the `#p`/`#r` markers either.
 
 
 

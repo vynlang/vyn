@@ -653,9 +653,17 @@ của base thay vì của chính struct đích — cũng đã sửa.
    private được. Nay kiểm và báo theo struct **khai báo** (`found_in_`). Đường
    aggregate giữ thêm bản ghi struct khai báo của từng field phẳng (`ffown_`),
    vì `flat_fields` chỉ copy `AField` — mục 13.
-6. **Method của class vẫn gọi được từ ngoài** (chưa sửa, ngoài phạm vi) — access label
-   chỉ áp cho field: `class C{int32 x;}; C c; c.x` → `'C::x' is private` (default-private
-   của class có hiệu lực) nhưng `class C{int32 secret(){...}}; C c; c.secret()` compile 0 run 0.
+6. **Method của class từng gọi được từ ngoài** (đã sửa) — access label chỉ áp cho
+   field: `class C{int32 x;}; C c; c.x` → `'C::x' is private` (default-private của
+   class có hiệu lực) nhưng `class C{int32 secret(){...}}; C c; c.secret()` compile 0
+   run 0. Nay nhãn theo cả method: `AFunction` thêm `is_private`/`is_protected`
+   (`ast.vyn:201-204`), `push_method_record` nhận tham số `access` (`parser.vyn:4373-4376`),
+   `HFunction` chép lại hai cờ (`hir.vyn:158-161`, hai chỗ dựng hàm trong
+   `hir_builder.vyn`), và `check_method_access` (`hir_builder.vyn:4364-4396`, gọi ở
+   `:6311`) kiểm ngay tại chỗ gọi: `c.secret()` ngoài `C` → `'C::secret' is private`,
+   còn `this->secret()` trong member của `C` vẫn chấp nhận. Fixture:
+   `e_69_private_method_call` (từ chối), `e_70_private_method_member` (cho phép),
+   `e_71_protected_method_call` (từ chối, `protected`).
 7. **Citation sai** (đã sửa) — thời điểm `63c9226`, `I_NOTES.md:743`, `PLAN.md:320` và
    comment `sizeof_array.vyn:3` ghi `hir_builder.vyn:1563-1571` cho đo
    struct-trước-array; thực tế ở `:1629-1633` (sau khi thêm `ffown_`).
@@ -716,17 +724,18 @@ từ chối (chặt hơn C++; kế thừa chưa được mô hình hoá). Fixtur
 `e_61_private_spec`, `e_62_private_aggregate`, `e_63_private_inherited` (vòng review
 1) và `e_64_private_ctor_init`, `e_65_private_structbind`,
 `e_66_private_shadow_aggregate` (vòng review 2), `e_67_designator_shadow_derived`,
-`e_68_designator_shadow_base` (vòng review 3). Gate: `13782` check / `0` failure /
-`1164` fixture, `BOOTSTRAP PASS`, stage1/2/self-link giống nhau
-(`EF59A9B58D2DCEAC00296C267F38BE14D1673E6A3F23775CBD2150963B751A77`, `27258368`
-byte, đo ở `8b6f71b` với phần sửa chưa commit, rồi commit thành `1ff59df`).
+`e_68_designator_shadow_base` (vòng review 3), `e_69_private_method_call`,
+`e_70_private_method_member`, `e_71_protected_method_call` (mục 6). Gate: `13815`
+check / `0` failure / `1167` fixture, `BOOTSTRAP PASS`, stage1/2/self-link giống nhau
+(`C9915F1E88375F13DA0E6B961ECDC8243CFD3D7E5DE49A91AAB9ADB624855E05`, `27270144`
+byte, đo ở `87bb8c5` với phần sửa chưa commit).
 
 Còn hở, ghi lại và **không** sửa trong 0.7:
 
-- `in_member_named` (`hir_builder.vyn:4326-4331`) là phép so **tiền tố**
-  `"<S>::"` trên tên hàm hiện tại, không phải so khớp đầy đủ owner: mọi hàm có
-  tên bắt đầu bằng `"<S>::"` đều được coi là member của `S` (gồm cả hàm của kiểu
-  lồng trong `S`, nếu builder ghép tên như vậy — chưa đo).
+- Access label của **method** chỉ đi theo AST trong một đơn vị dịch: `.vym` chưa
+  cõng `is_private`/`is_protected` của `ModMethod` (`module_io.vyn:66-75`), nên
+  method `private` import từ module khác vẫn gọi được (fixture duy nhất của mục 6
+  nằm trong một file). Field thì đã có hậu tố `#p`/`#r`.
 - Access specifier của **base** bị parser bỏ qua (`parser.vyn:4624-4645`), nên
   `protected` của base hiện không có đường nào chấp nhận; mô hình kế thừa đầy đủ
   để I1d-8.

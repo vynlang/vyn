@@ -7,8 +7,8 @@ có fixture pin trong `selfhost/corpus/` và số đo ở `selfhost/I_NOTES.md`.
 
 Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, `I1c`, `I1d-2` và
 `I3b`) chốt ở bước `I6` của `PLAN.md` §5. Trạng thái dưới đây là trên nhánh
-`i1-review-findings` (code ở `1ff59df`, đo trên cây `8b6f71b` cộng bản sửa
-đó): gate `13782` check / `1164` fixture / `314` link, `failures: 0`.
+`i1-review-findings` (code ở nhánh này, đo trên cây `87bb8c5` cộng bản sửa
+đó): gate `13815` check / `1167` fixture / `314` link, `failures: 0`.
 
 ### Breaking
 
@@ -21,9 +21,11 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
   chính struct **khai báo** field (`Box::peek` vẫn đọc `this.hidden` được). Ngoài
   struct: `error: 'Box::hidden' is private` / `'Box::guarded' is protected`
   (`hir/hir_builder.vyn:5868`), exit 1.
-- **Phạm vi**: chỉ **field** được kiểm. Method (kể cả `private:` hay `class`
-  mặc định private) vẫn gọi được từ ngoài — đó là giới hạn còn lại của
-  0.7.0. Câu báo lỗi in tên struct **khai báo** field (`'B::h'`, không phải
+- **Phạm vi**: cả **field** lẫn **method**. Method `private`/`protected` (kể cả
+  `class` mặc định private) chỉ gọi được trong member của struct khai báo:
+  `class C{int32 secret(){...}}; C c; c.secret()` → `'C::secret' is private`
+  (`check_method_access`, `hir/hir_builder.vyn:4364-4396`, gọi ở `:6311`).
+  Câu báo lỗi in tên struct **khai báo** field (`'B::h'`, không phải
   `'D::h'`) và phép kiểm cũng tính theo struct đó; xem mục kế tiếp.
 - **Năm đường khác nay cùng luật** (`I1d-9`): specialization giữ cờ access
   (`TB<int32> b; b.hidden = 1` → `'TB<int32_t>::hidden' is private`),
@@ -49,7 +51,10 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
 - **Migrate**: đặt `public:` trước field cần dùng từ ngoài, hoặc thêm
   method/getter trong struct. `hir/type/57_class_field_types.vyn` phải thêm
   `public:` vì lý do này; comment trong file nói rõ.
-- **Pin**: `hir/type/e_59_private_member.vyn` — 2 field, 4 dòng, exit 1.
+- **Pin**: `hir/type/e_59_private_member.vyn` — 2 field, 4 dòng, exit 1;
+  `e_69_private_method_call.vyn` (method private gọi từ ngoài, exit 1),
+  `e_70_private_method_member.vyn` (gọi trong member, exit 0),
+  `e_71_protected_method_call.vyn` (method `protected`, exit 1).
 
 #### Method của struct dẫn xuất không còn đọc field private của base (`I1d-9`)
 
@@ -102,11 +107,12 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
 
 ### Giới hạn còn lại (đã ghi, không sửa trong 0.7.0)
 
-- Phép kiểm access nhận diện member bằng **tiền tố** tên hàm
-  (`in_member_named`, `hir/hir_builder.vyn:4326-4331`), access specifier
-  của **base** bị parser bỏ qua (`parsing/parser.vyn:4624-4645`), và cờ
-  `#p`/`#r` trong `.vym` chưa có fixture golden vắt qua ranh giới module —
-  ba giới hạn đã ghi lại, không sửa trong 0.7.0 (`PLAN.md` cuối mục `I1d-9`).
+- Access label của **method** chưa đi qua `.vym` (`ModMethod` không có
+  `is_private`/`is_protected`), nên method `private` import từ module khác
+  vẫn gọi được; access specifier của **base** bị parser bỏ qua
+  (`parsing/parser.vyn:4624-4645`); và cờ `#p`/`#r` của field trong `.vym`
+  chưa có fixture golden vắt qua ranh giới module — ba giới hạn đã ghi lại,
+  không sửa trong 0.7.0 (`PLAN.md` cuối mục `I1d-9`).
 - `static_cast` giữa hai con trỏ không đòi `unsafe` (`hir/hir_builder.vyn:7744-7762`),
   còn `new` (`:7774-7810`), `delete` (`:7814-7828`) và `->` (`:5835-5841`) chưa có
   gate nào — nên `safe` vẫn dựng và lái được con trỏ. Quyết định giữ `static_cast`

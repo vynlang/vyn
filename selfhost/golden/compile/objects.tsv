@@ -1154,3 +1154,6 @@ selfhost/corpus/hir/type/e_60_dot_on_pointer.vyn	-	0	-	0
 selfhost/corpus/codegen/273_detail_vtable.vyn	3E0D4C6ED2F73E6747562655CAE5326BB041513BACC161942418EDE73FCE56B2	1050	-	0
 selfhost/corpus/hir/type/sizeof_array.vyn	FB9C516E71E4983DB07F897378D293E217DA7E6113B7CF9276428DF6F486BD9F	1387	-	0
 selfhost/corpus/hir/type/sizeof_max_align.vyn	7110BA2EC93F39F4D5C06C5A781163C419B56E0D9F6260E2881C39296F071D87	633	-	0
+selfhost/corpus/hir/type/e_61_private_spec.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_63_private_inherited.vyn	-	0	-	0

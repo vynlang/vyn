@@ -18767,3 +18767,52 @@ function
         return
           int 4    return
       int 0
+@@ selfhost/corpus/hir/type/e_61_private_spec.vyn 761 1
+function 
+  return int32_t main()
+  block
+    decl TB b
+    expr
+      assign =
+        member . v
+          ident b        int 1    expr
+      assign =
+        member . hidden
+          ident b        int 2    expr
+      assign =
+        member . guard
+          ident b        int 3    return
+      binary -
+        member . v
+          ident b        int 1
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:6: error: 'TB<int32_t>::hidden' is private
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:6: error: 'TB<int32_t>::guard' is protected
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:5: error: left-hand side of assignment is not assignable
+@@ selfhost/corpus/hir/type/e_62_private_aggregate.vyn 366 1
+function 
+  return int32_t main()
+  block
+    decl Box x =
+      init-list (3)
+        int 1        int 2        int 3    return
+      binary -
+        member . b
+          ident x        int 3
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::a' is private
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::c' is protected
+@@ selfhost/corpus/hir/type/e_63_private_inherited.vyn 469 1
+function 
+  return int32_t main()
+  block
+    decl D d
+    expr
+      assign =
+        member . h
+          ident d        int 1    return
+      call
+        member . peek
+          ident d
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:6: error: 'B::h' is private
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:12:20: error: 'B::h' is private

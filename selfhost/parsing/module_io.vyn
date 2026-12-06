@@ -341,6 +341,15 @@ export struct VymBuf {
             this.type(f.type);
             this.ch(58);
             this.esc(f.name);
+            // I1d-9: the access label, appended so a public field keeps its
+            // bytes (`#p` = private, `#r` = protected).
+            if (f.is_private != 0) {
+                this.ch(35);
+                this.ch(112);
+            } else if (f.is_protected != 0) {
+                this.ch(35);
+                this.ch(114);
+            }
             k = k + 1;
         }
         this.ch(32);
@@ -517,6 +526,35 @@ export struct ModuleUnit {
             while (s[i] != 0) { i = i + 1; }
         }
         return i;
+    }
+
+    // I1d-9: a field record used to carry only `type:name`, so a `.vym`
+    // dropped `private`/`protected` and every importer saw public fields.
+    // The access label now rides along as a trailing `#p` (private) or `#r`
+    // (protected) on the same token: a file written before the marker existed
+    // still parses (no marker means public), and a public field keeps the
+    // exact bytes it had, so no frozen `.vym` record moves.  The reverse
+    // direction is not supported: a `.vym` with markers needs this reader,
+    // which matches how the interface is regenerated (`I_NOTES.md` §I1d-9).
+    long strip_field_access(const char* raw) {
+        unsafe {
+            char* name = (char*) raw;
+            if (name == (char*) 0) { return 0; }
+            long n = this.cstr_len(name);
+            if (n < 2) { return 0; }
+            if (name[n - 2] != 35) { return 0; }
+            char c = name[n - 1];
+            long r = 0;
+            if (c == 112) {
+                r = 1;
+            } else if (c == 114) {
+                r = 2;
+            }
+            if (r == 0) { return 0; }
+            name[n - 2] = 0;
+            return r;
+        }
+        return 0;
     }
 
     bool cstr_eq(const char* a, const char* b) {
@@ -1517,6 +1555,9 @@ export struct ModuleUnit {
             }
             fld.line = 0;
             fld.col = 0;
+            long acc = this.strip_field_access(fld.name);
+            fld.is_private = acc == 1 ? 1 : 0;
+            fld.is_protected = acc == 2 ? 1 : 0;
             this.push_field(fld);
             k = k + 1;
         }

@@ -2631,3 +2631,15 @@ vyn: '<OUT>\out.obj' generated
 vyn: '<OUT>\out.obj' generated
 @@ selfhost/corpus/hir/type/sizeof_max_align.vyn 31 0
 vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/hir/type/e_61_private_spec.vyn 401 1
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:6: error: 'TB<int32_t>::hidden' is private
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:6: error: 'TB<int32_t>::guard' is protected
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:5: error: left-hand side of assignment is not assignable
+@@ selfhost/corpus/hir/type/e_62_private_aggregate.vyn 172 1
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::a' is private
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::c' is protected
+@@ selfhost/corpus/hir/type/e_63_private_inherited.vyn 279 1
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:6: error: 'B::h' is private
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:12:20: error: 'B::h' is private

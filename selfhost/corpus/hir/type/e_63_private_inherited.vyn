@@ -1,0 +1,19 @@
+// I1d-9: `lookup_field` walks the bases, but the diagnostic used the struct
+// the access went through, so `D d; d.h` (h private in B) said
+// `'D::h' is private`.  It now names the DECLARING struct, and the check is
+// keyed on it: a derived member no longer reads a base's private field.
+// Both the outside write and `D::peek` report `'B::h' is private`.
+struct B {
+    private:
+    int32 h;
+};
+struct D : B {
+    int32 peek() {
+        return this.h;
+    }
+};
+int32 main() {
+    D d;
+    d.h = 1;
+    return d.peek();
+}

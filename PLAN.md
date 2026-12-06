@@ -608,8 +608,8 @@ này với số đo thật khi bước đó xong, giống cách I1b/I1c đã là
 
 Bốn model (luna, haiku, deepseek, cyber) và probe thủ công trên stage1 `i1-static-assert-ptr-sub`
 (HEAD `3039f56`) tái hiện thêm các lỗi nằm trong phạm vi I1d-7 nhưng chưa được pin
-bằng fixture I1d-7/I1d-8. Các mục dưới đây là bổ sung; chúng **không** sửa code,
-chỉ ghi nhận để làm follow-up (mục tương ứng trong `spec/dropped.md` hoặc I_NOTES).
+bằng fixture I1d-7/I1d-8. Mục 2-6 đã sửa ở bước `I1d-9` (xem cuối mục), mục 1 vẫn
+mở (cần chọn hướng: tính offset subobject hay từ chối), mục 9-10 là định dạng.
 
 1. **static_cast/lower_cast giữa pointer kế thừa bỏ qua offset subobject** —
    `hir_builder.vyn:7685-7688` so tên base bằng `is_base_or_derived` nhưng trả
@@ -617,19 +617,19 @@ chỉ ghi nhận để làm follow-up (mục tương ứng trong `spec/dropped.m
    `struct D : A, B` (và cả đơn kế thừa khi derived thêm vptr) để `B*` đứng
    tại subobject `A`, đọc/writes sai byte. Ngoài ra chuỗi `ptr_depth` bị bỏ qua:
    `static_cast<Derived**>(Base**)` được chấp nhận (chuỗi `Base** → Derived**`).
-2. **Clone specialization mất access flag** — `hir_builder.vyn:10067-10073` (copia
-   `AField` chỉ type/name/line/col), nên field `private`/`protected` của struct
+2. **Clone specialization mất access flag** (đã sửa) — `hir_builder.vyn:10096-10106`
+   (copia `AField` chỉ type/name/line/col), nên field `private`/`protected` của struct
    template trở thành public sau specialization: `template <typename T> struct TB{private:T hidden;}; TB<int32> b; b.hidden = 1;` compile 0.
-3. **`.vym` mất access flag** — `module_io.vyn:331-345` ghi field chỉ `type:name`;
+3. **`.vym` mất access flag** (đã sửa) — `module_io.vyn:331-354` ghi field chỉ `type:name`;
    import module rồi truy cập `private` field vẫn compile 0 (`pub.vym` ≡ `priv.vym`).
-4. **Aggregate init không kiểm access** — `hir_builder.vyn:4843`: `Box b = {1,2,3}` với
+4. **Aggregate init không kiểm access** (đã sửa) — `hir_builder.vyn:4965-4974`: `Box b = {1,2,3}` với
    field private/protected được chấp nhận.
-5. **Truy cập sai struct** — access check dùng struct truy cập (`sd.name`), nên
+5. **Truy cập sai struct** (đã sửa) — access check dùng struct truy cập (`sd.name`), nên
    `D d; d.h` (h private trong B) báo `'D::h' is private`; derived struct đọc base
-   private được (đã có ghi chú trong I_NOTES, chưa lên CHANGELOG).
-6. **Method của class vẫn gọi được từ ngoài** — access label chỉ áp cho field:
-   `class C{int32 x;}; C c; c.x` → `'C::x' is private` (default-private của class có hiệu lực)
-   nhưng `class C{int32 secret(){...}}; C c; c.secret()` compile 0 run 0.
+   private được. Nay kiểm và báo theo struct **khai báo** (`found_in_`).
+6. **Method của class vẫn gọi được từ ngoài** (chưa sửa, ngoài phạm vi) — access label
+   chỉ áp cho field: `class C{int32 x;}; C c; c.x` → `'C::x' is private` (default-private
+   của class có hiệu lực) nhưng `class C{int32 secret(){...}}; C c; c.secret()` compile 0 run 0.
 7. **Citation sai** (đã sửa) — `I_NOTES.md:743`, `PLAN.md:320`, `sizeof_array.vyn:3`
    ghi `hir_builder.vyn:1563-1571` cho đo struct-trước-array; thực tế ở `:1616-1624`.
 8. **Số check sai** (đã sửa) — `I_NOTES.md:770` ghi "+20 checks" trong khi
@@ -648,6 +648,18 @@ Mục 7 và 8 sửa trong commit tài liệu của nhánh này cùng câu 0.7.0 
 `static_cast`). Mục 9 và 10 là định dạng, làm cùng lúc với việc sửa mã.
 Sửa comment trong `sizeof_array.vyn` không làm trôi baseline: preprocessor bỏ
 comment nên `out.i` giữ nguyên (đo lại: `-Filter 'sizeof_*'` → 22 check, 0 failure).
+
+**Bước `I1d-9` — access flag đi hết mọi đường** (commit của nhánh này): phép kiểm
+tính theo struct khai báo field (`found_in_`, `hir_builder.vyn:204-209`, `:2383-2386`),
+clone specialization giữ `is_private`/`is_protected`, `build_struct_init` chạy cùng
+phép kiểm, `.vym` mang cờ ở hậu tố `#p`/`#r` (field public giữ nguyên byte nên
+không record nào trôi, `.vym` cũ vẫn đọc được). Hệ quả: derived member không còn
+đọc field private của base — breaking, ghi ở `CHANGELOG.md` §0.7.0 và
+`I_NOTES.md` §*Review round 16*. `protected` của base đọc từ lớp dẫn xuất cũng bị
+từ chối (chặt hơn C++; kế thừa chưa được mô hình hoá). Fixture mới:
+`e_61_private_spec`, `e_62_private_aggregate`, `e_63_private_inherited`. Gate:
+`13727` check / `0` failure / `1159` fixture, `BOOTSTRAP PASS`, stage1/2/self-link
+giống nhau (`1044582D…F76042`, `27257856` byte).
 
 ### I2 — Đo trước khi sửa
 

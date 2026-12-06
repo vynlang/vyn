@@ -202,6 +202,11 @@ export struct HirBuilder {
     long unsafe_depth_;   // nesting depth of `unsafe` blocks
     long has_return_;     // current function body contains a `return`
     AField found_field_;  // last field matched by lookup_field
+    // I1d-9: the struct that DECLARES the field `lookup_field` matched (a
+    // base class when the field is inherited).  The access check needs it:
+    // a specialization, an aggregate initializer and an imported `.vym` all
+    // reach the same field through a derived struct.
+    const char* found_in_;
     const char* base_name_;  // scratch: current base-class name
     long* ovl_;           // scratch: overload candidate indices
     long ovl_cap_;
@@ -2377,6 +2382,7 @@ bool is_base_or_derived(const char* sub, const char* base) {
             }
             if (this.seq(f.name, name)) {
                 this.found_field_ = f;
+                this.found_in_ = sd.name;
                 return true;
             }
             i = i + 1;
@@ -4285,15 +4291,25 @@ bool is_base_or_derived(const char* sub, const char* base) {
         return f.name;
     }
 
-// I1d-7: true when the body being built is a member of `sd`, so its own
-// private fields stay reachable. Access from derived classes is not
-// modelled yet (I1d-8).
-long in_member_of(AStruct sd) {
- this.db_start_ = this.db_n_;
- this.db_put(sd.name);
- this.db_put("::");
- return this.starts_with(this.current_fn_name(), this.db_end());
- }
+    // I1d-7: true when the body being built is a member of `sd`, so its own
+    // private fields stay reachable.
+    long in_member_of(AStruct sd) {
+        return this.in_member_named(sd.name);
+    }
+
+    // I1d-9: the same test for a struct that is only known by name -- the
+    // declaring struct of an inherited field, which `lookup_field` reports in
+    // `found_in_`.  Keyed on the DECLARING struct, so a derived member no
+    // longer reads a base's private field.  A derived member reading a
+    // `protected` one is denied too: C++ would allow it, but access control
+    // here has never modelled inheritance, and denying is the safe side
+    // (`PLAN.md` §I1d-8 keeps the rule out of 0.7).
+    long in_member_named(const char* sname) {
+        this.db_start_ = this.db_n_;
+        this.db_put(sname);
+        this.db_put("::");
+        return this.starts_with(this.current_fn_name(), this.db_end());
+    }
 
     // --- statements ------------------------------------------------------
 
@@ -4945,6 +4961,16 @@ long in_member_of(AStruct sd) {
             AField tf;
             unsafe {
                 tf = this.ffbuf_[target];
+            }
+            // I1d-9: a braced initializer writes the field directly, so it
+            // has to run the same access check as `obj.field`.  `flat_fields`
+            // copies the record, hence the extra lookup for the struct that
+            // declares it.
+            if ((tf.is_private != 0 || tf.is_protected != 0) &&
+                this.lookup_field(sd, tf.name) != 0 &&
+                this.in_member_named(this.found_in_) == 0) {
+                this.err_access_member(line, col, this.found_in_, tf.name,
+                                        tf.is_protected != 0 ? 1 : 0);
             }
             AType fieldType = this.resolve_alias(tf.type);
             long built = this.build_expr(ai);
@@ -5801,13 +5827,16 @@ long in_member_of(AStruct sd) {
             return this.push_expr(bad);
         }
         AField f = this.found_field_;
- if ((f.is_private != 0 || f.is_protected != 0) &&
- this.in_member_of(sd) == 0) {
- this.err_access_member(a.line, a.col, sd.name, a.sval,
- f.is_protected != 0 ? 1 : 0);
- HExpr bad = this.failed_member(a.line, a.col);
- return this.push_expr(bad);
- }
+        // I1d-9: the message names the struct that DECLARES the field, and
+        // the check is keyed on it too, so an inherited private field keeps
+        // its owner's name (`'B::h'`, not `'D::h'`).
+        if ((f.is_private != 0 || f.is_protected != 0) &&
+            this.in_member_named(this.found_in_) == 0) {
+            this.err_access_member(a.line, a.col, this.found_in_, a.sval,
+                                    f.is_protected != 0 ? 1 : 0);
+            HExpr bad = this.failed_member(a.line, a.col);
+            return this.push_expr(bad);
+        }
         HExpr e = this.new_expr(14, a.line, a.col);
         e.sval = a.sval;
         e.flag = a.flag;
@@ -10069,6 +10098,10 @@ long in_member_of(AStruct sd) {
                         this.substitute_type(this.resolve_alias(f.type), mbase),
                         f.line, f.col);
                     cf.name = f.name;
+                    // I1d-9: the clone used to drop them, so `TB<int32>`
+                    // read a `private` field of the template as public.
+                    cf.is_private = f.is_private;
+                    cf.is_protected = f.is_protected;
                     cf.line = f.line;
                     cf.col = f.col;
                     flds[k] = cf;

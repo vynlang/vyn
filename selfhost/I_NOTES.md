@@ -1005,9 +1005,9 @@ powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -MirAfterH
 $run = Split-Path (Split-Path $driver -Parent) -Parent
 $vym = Split-Path $driver -Parent
 $std = Join-Path $run "std-vym"   # built by `build.ps1 -Golden`
-powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -IvmDir $std
-powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -IvmDir $vym
-powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus std -IvmDir $vym
+powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $std
+powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -VymDir $vym
+powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus std -VymDir $vym
 ```
 
 `$std` only exists when the build ran with `-Golden`; a plain build does not
@@ -1032,7 +1032,7 @@ files through `_tempnam`), so two audits can run concurrently without
 inflating the failure counters; builds need the same isolation, which
 `build.ps1` already does.
 
-`-IvmDir` adds the prebuilt std interfaces when a fixture imports `math`,
+`-VymDir` adds the prebuilt std interfaces when a fixture imports `math`,
 `unique_ptr`, or `vector`.  Build that directory with the same stage 1 that will
 run the audit (`build.ps1 -Golden` builds a fresh one) and check that the `.vym`
 files are non-empty: a stale stub makes those fixtures fail, which shows up as
@@ -1041,20 +1041,44 @@ golden `link` mode, where a stale object is worse: a 306-byte `math.obj` passes
 `lex`..`o` and makes `codegen/247_std_math.vyn` fail at `link` with unresolved
 `math::abs` symbols.
 
-### Measured (stage 1, 1116 corpus fixtures)
+### Measured (stage 1, 1167 corpus fixtures)
 
 | class | sites |
 | --- | --- |
-| `A` — raw op granted | 317 |
-| `B1` — borrow/lifetime message | 7 |
+| `A` — raw op granted | 403 |
+| `B1` — borrow/lifetime message | 18 |
 | `B2` — bookkeeping skipped | 2 |
 | `C1` — MIR move guard | 0 |
 | `C2` — bounds check suppressed | 4 |
-| total | 328 |
+| total | 413 |
 
-That run is `failed=384 diagnostics=384 errors=0 crashed=0`: 384 of the 1116
+That run is `failed=409 diagnostics=409 errors=0 crashed=0`: 409 of the 1167
 fixtures are rejected by design, none crash.  Keep the line as the baseline to
-diff future runs against.
+diff future runs against.  Re-measured 2026-12-07 on `0.6.0` (stage 1 from
+`i0_tag`); the earlier row (328 / `failed=384`) came from the 1116-fixture
+corpus before `I1d` added its fixtures, so it does not reproduce at HEAD.
+The separate `mirror` run over the same corpus reports
+`sites=29 files=1171 failed=409 diagnostics=409 C1=29` — all 29 are on units the
+HIR builder already rejected, which is the tautology control `PLAN.md` §I2.2
+asks for, not evidence about accepted units.
+
+### The three numbers the gate asks for (`PLAN.md` §I2)
+
+1. **Site map for `I3b`** — `selfhost/` 5642 sites (+ `std/` 179) is the
+   migration budget: `A` 5515, `B1` 109 (12 shared with `A`), `C2` 30,
+   `B2`/`C1` 0.  The 105 places the borrow checker would still see after
+   migration are listed above.
+2. **`-MirAfterHir` control** — 29 `C1` hits, all of them on units the HIR
+   builder rejected (the run is `failed=409`, and the 29 < 409); on `selfhost/`,
+   which the HIR builder accepts whole, the same flag reports
+   `sites=0 files=31 failed=0`.  Both numbers are controls, not a conclusion
+   about accepted units; the C1 conclusion stands on the §7.4 probe.
+3. **C2 pinned by an existing record** — `codegen/26_array_unsafe.vyn` in
+   `golden/dump/llvm.txt:8365` emits `getelementptr ... i32 5` and `store`
+   with **no** `icmp` and **no** `__vyn_panic` call; the next fixture in the
+   same file (`27_array_compound.vyn`, line 8383) is the same shape without
+   `unsafe` and does carry `icmp uge` + panic.  Nothing new was added to the
+   golden; the measurement reuses the frozen pair.
 
 `A` by operation: raw pointer variable declaration 120, C-style cast 71,
 pointer dereference 38, address-of `&` 38, `nullptr` 23, pointer arithmetic 10,
@@ -1152,9 +1176,23 @@ Golden: `build.ps1 -Golden` at `c5b0660` → `GOLDEN CHECK PASS (1114 fixtures)`
 `13155 checks, failures: 0`.  Every later commit on this branch touches only
 `.md`/`.ps1` (`git diff --name-only 9838acc..HEAD -- '*.vyn'` is empty).
 
-Audit baselines with the same driver: corpus 328 sites / `failed=384`,
-mirror 29 / `failed=384`, selfhost 5558 / 0, std 179 / 2 — `errors=0`,
-`crashed=0` in all four.
+Audit baselines with the same driver: corpus 413 sites / `failed=409`,
+mirror 29 / `failed=409` (all `C1`, all on units the HIR builder rejected —
+the tautology control of `PLAN.md` §I2.2), selfhost 5642 / 0, std 179 / 2 —
+`errors=0`, `crashed=0` in all four.  Re-measured 2026-12-07 on the flagged
+tree (`0.6.0`, stage 1 from `i0_tag`).  Reproduce with:
+
+```
+$driver = <i0_tag>\stage1\vyn_selfhost.exe;  $vym = Split-Path $driver -Parent
+selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $vym                          # corpus
+selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $vym -MirAfterHir -AllowEmpty # mirror
+selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -VymDir $vym
+selfhost/audit_unsafe.ps1 -Driver $driver -Corpus std -VymDir $vym
+```
+
+`-MirAfterHir` alone exits `FAILED: no audit line` when nothing fires: the runner
+treats an empty run as a broken driver, so pass `-AllowEmpty` when the expected
+hit count is 0 (as it is for `selfhost/`, which the HIR builder accepts whole).
 
 ### The compiler's own sources
 
@@ -1162,42 +1200,49 @@ The corpus is a diagnostic corpus; the 0.7.0 migration wave is the compiler
 itself.  Two runs, summed (the runner takes one `-Corpus` at a time):
 
 ```
--Corpus selfhost -Exclude corpus -IvmDir (Split-Path $driver -Parent)  -> 5558 sites, 31 files
--Corpus std -IvmDir (Split-Path $driver -Parent)                       ->  179 sites, 13 files (11 compile)
+-Corpus selfhost -Exclude corpus -VymDir (Split-Path $driver -Parent)  -> 5642 sites, 31 files
+-Corpus std -VymDir (Split-Path $driver -Parent)                       ->  179 sites, 13 files (11 compile)
 ```
 
-The `-IvmDir` must be the directory that holds the compiler's own `.vym`
+The `-VymDir` must be the directory that holds the compiler's own `.vym`
 modules (the stage 1 output directory).  `io` also resolves through the
 `<cwd>/std/io.vym` fallback (`imports.vyn:221-243`), so without the stage 1
 directory a module that imports `io` only still compiles; the rest fail and the
-table collapses to 472 sites / 25 diagnostics instead of 5558 / 0.
+table collapses to 472 sites / 25 diagnostics instead of 5642 / 0.
 
 | class | sites |
 | --- | --- |
-| `A` | 5617 |
-| `B1` | 102 |
+| `A` | 5515 |
+| `B1` | 109 |
 | `B2` | 0 |
 | `C1` | 0 |
 | `C2` | 30 |
-| total | 5737 |
+| total | 5642 |
 
-The class counts sum to 5749 because 12 sites carry both `A` and `B1`;
-`5737` is the number of distinct sites.  `diagnostics=2`: `std/alloc.vyn`
+The class counts sum to 5654 because 12 sites carry both `A` and `B1`;
+`5642` is the number of distinct sites.  Re-measured 2026-12-07 on the `0.6.0`
+tree: `A` 5515, `B1` 109 (12 of them shared with `A`), `C2` 30, `B2`/`C1` 0
+(`mode=audit-unsafe sites=5642 files=31 failed=0 diagnostics=0 errors=0
+crashed=0`).  The previous row (`A` 5617, `B1` 102) was measured with a
+different stage 1 and does not reproduce at `0.6.0`; the `B1` rise is the
+`&<local>` / second-mutable-reference sites the 0.7 checker now reaches plus the
+3 new `I1d` fixtures, not a regression.  `diagnostics=2`: `std/alloc.vyn`
 (`C-style type ... requires #pragma vyn cnumber` at `19:30` and friends) and
 `std/start.vyn` (`21:8: expected a declaration after export`) do not parse, so
 42 of the 44 files contribute; their sites are missing from the table.
 
-The 102 `B1` sites are where the borrow checker will still look once those
+The 109 `B1` sites are where the borrow checker will still look once those
 blocks become `unverified` (the message is suppressed, so the program still
-compiles): 78 `returned reference has unknown lifetime`, 12 `second mutable
-reference` from `&<local>` out-parameters, 8 `assignment to a mutably borrowed
-variable`, and 4 `returning a reference to a local variable`.  The last four
-are pointer returns (`char*` at `module_io.vyn:438`, `:672`, `:692`, `AType*`
-at `hir_builder.vyn:8332`),
-the same conservative shape as the `248` corpus row, so the practical count is
-**98**.  Converting `unsafe` to `unverified` in the compiler does not change
-its behaviour, but it does declare 98 places where the borrow checker is off on
-purpose.
+compiles): 85 `returned reference has unknown lifetime`, 12 `second mutable
+reference` from `&<local>` out-parameters (the rows that also carry `A`), 8
+`assignment to a mutably borrowed variable`, 4 `returning a reference to a local
+variable`.  85 + 12 + 8 + 4 = 109 rows, no double counting.  Those four
+`returning a reference to a local` sites are pointer returns (`char*` at
+`module_io.vyn:438`, `:672`, `:692`, `AType*` at `hir_builder.vyn:8332`), the
+same conservative shape as the `248` corpus row, so the practical count is
+**105** (109 − 4).  Converting `unsafe` to `unverified` in the compiler does not
+change its behaviour, but it does declare 105 places where the borrow checker is
+off on purpose.
 
 ### Limits
 

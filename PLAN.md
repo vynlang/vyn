@@ -155,7 +155,7 @@ lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, *
 | **I1d-7** | Access-control/`static_cast` thiếu, `.` trên con trỏ, mangle `detail::` | diagnostic nguồn; 4 fixture | có (code đang biên dịch sai sẽ bị từ chối) | không hỗ trợ access-control đầy đủ (`protected`, `friend`) |
 | **I1d-8** | Chốt phần để lại (không sửa) | 2 fixture `hir/type/sizeof_*.vyn` pin `sizeof` = cỡ phần tử và ABI `max_align_t` 16/16; mục trong `spec/vyn07.md` | không | không sửa hành vi |
 | **I1d-11** | Mangling chưa đi qua specialization: hàm của spec không mangle được, cờ constructor so literal nên `.vym` sinh hàm không tên | ghi + 2 dạng probe trong mục `I1d-11`; mục gạch thứ năm `spec/deferred.md` §2.3 | không (không đổi code) | không đổi tên symbol — việc của **I11** (ABI nguồn) |
-| **I2** | Đo trước khi sửa | `--audit-unsafe`, `--audit-mir-after-hir-error`, `audit_unsafe.ps1`, 3 số trong `I_NOTES.md` | — | không đổi ngôn ngữ, không sửa guard |
+| **I2** ✅ | Đo trước khi sửa | `--audit-unsafe`, `--audit-mir-after-hir-error`, `audit_unsafe.ps1`, 3 số trong `I_NOTES.md` | — | không đổi ngôn ngữ, không sửa guard |
 | **I3** | `unverified { }` | keyword + block + suppress tại 5 site B | — (thêm mới) | không đổi codegen, không đụng C1/C2 |
 | **I3b** | Tước B1/B2 khỏi `unsafe` | gỡ 5 guard + migrate selfhost/std | **có, lớn** | không đụng C1/C2, không đổi `unverified` |
 | **I4** | Chốt 3 lỗ hổng (pin hành vi) | `has_mutable`, `check_store`, C2 = nợ có tên | không (chỉ pin/xoá code chết) | không đổi counter, không sửa C2 |

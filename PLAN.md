@@ -13,14 +13,14 @@
 | Version | Phạm vi | Trạng thái |
 |---|---|---|
 | **0.5** | Self-host: port compiler sang Vyn, xoá `src/**` (`H0`–`H9`) | ✅ 2026-11-22 |
-| **0.6** | **Toàn bộ H10** — bug-compat, 57 mục loại A `fixed`/`accepted` | ✅ 2026-11-28, **chưa đóng dấu, chưa tag** |
+| **0.6** | **Toàn bộ H10** — bug-compat, 57 mục loại A `fixed`/`accepted` | ✅ 2026-11-28; đóng dấu `0.6.0` + tag `I0` |
 | **0.7** | **Toàn bộ kế hoạch này** — hoàn thành ngôn ngữ, cho phép breaking có kiểm soát | 🚧 |
 | **0.7.1** … **0.7.n** | Từng gói `I7`, `I8`, … của dòng 7.x (§8) | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không thiết kế ngôn ngữ | 🔒 sau khi 7.x đóng |
 
-Version trong code vẫn `0.5.0` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
-`selfhost/build.ps1:52`): dòng 0.6 đã xong về kỹ thuật nhưng **chưa có mốc phát hành**.
-I0 đóng dấu `0.6.0`; I6 đóng dấu `0.7.0`.
+Version trong code là `0.6.0` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+`selfhost/build.ps1:52`) — dòng 0.6 xong 2026-11-28, đóng dấu ở bước `I0` kèm tag.
+I6 đóng dấu `0.7.0`.
 
 Toàn bộ dòng **7.x** là hoàn thiện ngôn ngữ; **0.8 chỉ làm thư viện**. Mã `I` chạy liên
 tục qua các bản 7.x (`I7`, `I8`, …), không đánh lại từ `I0`.
@@ -94,7 +94,7 @@ Không mục nào dưới đây chuyển sang 0.8: **0.8 chỉ có thư viện.*
 | Golden | **1114** fixture × **10** mode (`lex,tokens,ast,hir,mir,llvm,c,o,run,link`), format 1 | `selfhost/golden/manifest.txt:2-3` |
 | Cổng oracle-free | `check_golden.ps1`, gọi từ `build.ps1:477-508` | `selfhost/build.ps1` |
 | Cổng tái lập | `check_repro.ps1` | `selfhost/check_repro.ps1:1-10` |
-| Version trong code | `0.5.0` — dòng 0.6 chưa đóng dấu | `selfhost/app/buildinfo.vyn:19`, `build.ps1:52` |
+| Version trong code | `0.6.0` (đóng dấu ở `I0`) | `selfhost/app/buildinfo.vyn:19`, `build.ps1:52` |
 | `unverified` trong compiler | **0 hit** | grep `selfhost/**/*.vyn` |
 | Khối `unsafe {` trong selfhost+std (không corpus) | **1707** trong **37** file (`selfhost` 1646/30 + `std` 61/7) | đo 2026-11-29, khối lượng migrate của I3b; corpus riêng: 104 khối/101 file, chỉ re-bless |
 | `require_unsafe` (năng lực A) | **15** call site, định nghĩa `hir_builder.vyn:1185` | |
@@ -940,10 +940,13 @@ ownership link hai chiều; không trang nào còn hứa provenance trong 0.7.
 
 ## 7. Quyết định cần user chốt
 
-1. **I0** — đóng dấu `0.6.0` cho dòng H10 rồi tag luôn? H10 xong 2026-11-28 nhưng
-   `buildinfo.vyn:19` / `build.ps1:52` vẫn `0.5.0`, nên 0.6 hiện chỉ là tên gọi.
-2. **I3b** — chấp nhận đây là mục có thể phình to nhất (1707 khối `unsafe` trong 37 file
-   là trần trên của wave migrate)? Không đổi scope, chỉ chia commit.
+**Đã chốt (2026-12-07)**:
+
+1. **I0** — ✅ đóng dấu `0.6.0` cho dòng H10 (`buildinfo.vyn:19`, `build.ps1:52`, kèm
+   comment `build.ps1:23`/`:40` và ví dụ `bootstrap/README.md:49`) và tag `0.6.0`.
+2. **I3b** — ✅ chấp nhận đây là mục có thể phình to nhất: 1707 khối `unsafe` trong
+   37 file (`PLAN.md` §3) là **trần trên** của wave migrate. Không đổi scope, chỉ
+   chia commit.
 
 Các quyết định trước đây đã chốt và **không** hỏi lại: I1 policy (2 implement + 6 drop),
 cắt provenance khỏi 0.7.0 (nay là `I8`), I4 pin hành vi thay vì đổi counter,

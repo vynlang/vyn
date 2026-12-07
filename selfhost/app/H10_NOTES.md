@@ -968,9 +968,18 @@
   `4F33E5C200E9A72B00E1355FEC3DC1FC72A99A32447668A6EAABBF6EFF938DDA`
   (27 220 992 B), golden **13155 checks / 0
   failures** (1114 fixture).
-- **Ghi chú**: H10 đóng - **0 mục loại A còn mở**. `0.6.0` **chưa** tag:
-  `-Version` và `buildinfo.vyn` vẫn `0.5.0`, và bump version là thay đổi
-  binary (seed + gate lại) nên để bước riêng khi user yêu cầu.
+- **Ghi chú**: H10 đóng — **0 mục loại A còn mở**. `0.6.0` **chưa** tag ở bước
+  này: `-Version` và `buildinfo.vyn` khi đó vẫn `0.5.0`, và bump version là thay
+  đổi binary (seed + gate lại) nên để bước riêng khi user yêu cầu.
+- **Đóng dấu (2026-12-07, bước `I0`)**: user chốt bump + tag. `buildinfo.vyn:19`,
+  default `-Version` (`build.ps1:52`) và hai comment (`:23`, `:40`) sang `0.6.0`;
+  ví dụ `bootstrap/README.md:49` và banner `--version` theo đó. Đo lại trên cây
+  mới bằng đúng lệnh trên: `BOOTSTRAP PASS`, golden **13815 checks / 0 failures**
+  (1167 fixture, 314 link), stage1 == stage2 == self-link
+  `AA4DCB24AA1A651E659C76F510E8726FB0707BF359AD943C90822CB7EBCAF7DD`
+  (27 271 168 B); `check_repro.ps1` → **REPRO PASS** (83 artifact: 42 object,
+  38 `.vym`, 3 exe; stage1 SHA-256 `6C4F188C8E04157267AD8A847B63A24F15AE6BF40369DF91B78EBA304E54F054`,
+  khác bản trước vì `--version` baked-in đổi).
 
 ## 2. Trạng thái
 | Mục | ID | Nội dung | Trạng thái |
@@ -993,4 +1002,4 @@
 | H10.15 | M1, M2 | `.vym` escape | ✅ |
 | H10.16 | I1 | Interpreter CFG self-edge | ✅ |
 | H10.17 | H27, B-P5, B-R2 | Audit bug không tái hiện / ngoại lệ | ✅ |
-| H10.18 | - | Audit cuối + `check_repro.ps1` + tag `0.6.0` (khi user yêu cầu) | ✅ |
+| H10.18 | - | Audit cuối + `check_repro.ps1` + tag `0.6.0` (user chốt 2026-12-07) | ✅ |

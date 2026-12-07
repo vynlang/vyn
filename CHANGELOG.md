@@ -3,6 +3,22 @@
 Thay đổi hành vi của Vyn, ghi theo dạng *cũ → mới* kèm cách migrate. Mỗi mục
 có fixture pin trong `selfhost/corpus/` và số đo ở `selfhost/I_NOTES.md`.
 
+## 0.6.0 — 2026-12-07
+
+Chỉ đóng dấu: dòng H10 (bug-compat, 57 mục loại A `fixed`/`accepted`) xong
+2026-11-28, nhưng khi đó version trong code vẫn `0.5.0` nên chưa có mốc phát
+hành. Bước `I0` bump `buildinfo.vyn:19` và default `-Version` (`build.ps1:52`)
+sang `0.6.0`, không đổi hành vi ngôn ngữ nào — gate giữ nguyên số.
+
+- **Cũ**: `vyn --version` → `vyn 0.5.0 (<hash>)`.
+- **Mới**: `vyn --version` → `vyn 0.6.0 (<hash>)`. Ai parse output `--version`
+  thì phải sửa; không có thay đổi cú pháp, ngữ nghĩa hay ABI nào khác.
+- **Fixture / golden**: không thêm, không đổi byte nào.
+- **Gate**: golden `13815` check / `0` failures (1167 fixture, 314 link),
+  stage1 == stage2 == self-link
+  `AA4DCB24AA1A651E659C76F510E8726FB0707BF359AD943C90822CB7EBCAF7DD`
+  (27 271 168 B); `check_repro.ps1` → **REPRO PASS**.
+
 ## 0.7.0 — chưa phát hành
 
 Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, `I1c`, `I1d-2` và

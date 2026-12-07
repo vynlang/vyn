@@ -105,6 +105,11 @@ Itanium nhưng không đúng chuẩn, và vtable không có RTTI:
 - Hàm thành viên mang kiểu MSVC nhưng không có thunk điều chỉnh `this` cho đa
   kế thừa; tham số/thứ tự trả về khác cả hai ABI (con trỏ trả về, `sret`).
 - Không có `noexcept`, exception table, hay `#pragma pack` ảnh hưởng layout.
+- Hàm của một **specialization** không mangle được: tên kiểu trong chữ ký là tên
+  mangle (`slice<int32_t>`), `emit_mangle_type` (`selfhost/codegen/emitter.vyn:2019-2085`)
+  không có nhánh nào cho nó nên rơi vào `fail` `type mangling is out of scope for
+  H6.2b` (`:2084`); cờ constructor còn so **literal** nên cũng không nhận ra
+  `slice<int32_t>::slice` (`is_ctor_name`, `:2166-2193`). Đo được ở `PLAN.md` §I1d-11.
 
 **Quyết định của 0.7**: vi phạm cả Itanium C++ ABI lẫn MSVC ABI là **có chủ ý**,
 không phải bỏ sót. 0.7 chỉ cần self-host: mọi object trong một bản build cùng

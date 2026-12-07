@@ -116,6 +116,12 @@ stage1/2 và self-link byte-identical
 - Access-control đầy đủ (`protected` cross-class, `friend`) không có trong
   0.7.0, và ABI nguồn (`_ZTV<struct>`, không RTTI) là vi phạm có chủ ý của
   cả hai ABI — `spec/deferred.md` §2.3, `spec/vyn07.md` §3.
+- Hàm của một **specialization** (`slice<int32_t>::slice`) không mangle được:
+  `emit_mangle_type` (`codegen/emitter.vyn:2019-2085`) rơi vào `fail`
+  `type mangling is out of scope for H6.2b` (`:2084`); cờ constructor còn so
+  **literal** nên không nhận ra method của spec (`is_ctor_name`, `:2166-2193`),
+  và khi interface đi qua `.vym` thì ra hàm không tên. Là câu hỏi ABI nên gộp
+  vào **I11**, không vá lẻ — `PLAN.md` §I1d-11, `spec/deferred.md` §2.3.
 
 ### Giới hạn còn lại (đã ghi, không sửa trong 0.7.0)
 

@@ -154,6 +154,7 @@ lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, *
 | **I1d-6** | Đường specialization không có guard đệ quy | `spc_flat_` + `walk_by_value(gidx)`; 2 fixture | không | không thêm diagnostic mới |
 | **I1d-7** | Access-control/`static_cast` thiếu, `.` trên con trỏ, mangle `detail::` | diagnostic nguồn; 4 fixture | có (code đang biên dịch sai sẽ bị từ chối) | không hỗ trợ access-control đầy đủ (`protected`, `friend`) |
 | **I1d-8** | Chốt phần để lại (không sửa) | 2 fixture `hir/type/sizeof_*.vyn` pin `sizeof` = cỡ phần tử và ABI `max_align_t` 16/16; mục trong `spec/vyn07.md` | không | không sửa hành vi |
+| **I1d-11** | Mangling chưa đi qua specialization: hàm của spec không mangle được, cờ constructor so literal nên `.vym` sinh hàm không tên | ghi + 2 dạng probe trong mục `I1d-11`; mục gạch thứ năm `spec/deferred.md` §2.3 | không (không đổi code) | không đổi tên symbol — việc của **I11** (ABI nguồn) |
 | **I2** | Đo trước khi sửa | `--audit-unsafe`, `--audit-mir-after-hir-error`, `audit_unsafe.ps1`, 3 số trong `I_NOTES.md` | — | không đổi ngôn ngữ, không sửa guard |
 | **I3** | `unverified { }` | keyword + block + suppress tại 5 site B | — (thêm mới) | không đổi codegen, không đụng C1/C2 |
 | **I3b** | Tước B1/B2 khỏi `unsafe` | gỡ 5 guard + migrate selfhost/std | **có, lớn** | không đụng C1/C2, không đổi `unverified` |
@@ -168,7 +169,8 @@ bốn review của I1b chỉ ra, nên đứng ngay sau I1b.
 **I1d** là tám bước của vòng review thứ hai (bốn model, sau I1c). Chúng độc lập
 về phạm vi nên chạy tuần tự từng bước một gate; I1d-2/3/5 là phần thay đổi
 ngữ nghĩa, I1d-7 sinh chẩn đoán mới, I1d-8 chỉ pin hành vi. Cả tám đều xong
-trước I2 vì I2 đo `unsafe` trên đúng code này.
+trước I2 vì I2 đo `unsafe` trên đúng code này. `I1d-11` là phần **ghi lại
+không sửa** (mangling spec — thuộc gói ABI `I11`), nên không chen vào thứ tự gate.
 I2 **phải** trước I3b: không có số đo thì không biết wave migrate lớn cỡ nào.
 I3 **phải** trước I3b: tước B1/B2 khỏi `unsafe` chỉ an toàn khi đã có chỗ để migrate sang.
 
@@ -762,6 +764,33 @@ Còn hở, ghi lại và **không** sửa trong 0.7:
   qua ranh giới module thật (probe `pub.vym`/`priv.vym` trước đây là chạy tay,
   không nằm trong `corpus.txt`; lý do `e_72`/`e_73` còn ngoài xem `I1d-10`).
 
+#### I1d-11 — Mangling chưa đi qua specialization (ghi, **không** sửa)
+
+Hai lỗ đo trên stage1 sau `I1d-10`, cùng một gốc: `emit_mangle_type`
+(`selfhost/codegen/emitter.vyn:2019-2085`) chỉ biết 26 primitive, enum và `max_align_t`,
+còn tên kiểu **của specialization** thì không có nhánh nào — nó rơi vào `fail`
+`type mangling is out of scope for H6.2b` (`:2084`). Cờ constructor thì so theo
+**literal** (`is_ctor_name`, `:2166-2193`), không so theo cặp ngoặc mangle:
+
+| # | Dạng | Đo được | Chỗ | Cách sửa |
+|---|---|---|---|---|
+| a | Method của specialization | `template T struct Box { T v; int32 peek(){return 3;} }; Box<int32> b; b.peek();` → `error: type mangling is out of scope for H6.2b` (exit 1). **Cùng** file một `struct Wrap { int32 peek(){...} }; Holder{Wrap w;}; h.w.peek();` → `?peek@Box_int32_t_@@YHAAV@Z` / `?peek@Wrap@@YHAAV@Z`, exit 0 | `emitter.vyn:2084` | `emit_mangle_type`: `%struct.` + escape kiểu `make_struct_type_name` (`:470-500`) |
+| b | Method của specialization **sau khi** `import slice;` | `invalid redefinition of function '?@slice_int32_t_@@YHAAV@Z'` — mã kiểu `slice_int32_t_` rơi đúng chỗ tên hàm, nên hàm không có tên và LLVM từ chối module | `emitter.vyn:2084` (cùng nhánh) + `is_ctor_name` `:2166-2193` | như (a), **cộng** cho cờ constructor so với **cặp ngoặc mangle** (`<...>` → `_..._`), không so literal |
+
+Hệ quả lên `I1d-10` (đúng, không phải hồi quy): `e_72`/`e_73` — hai file duy nhất
+của corpus có `import slice;` — không chạy được vì `slice<int32>` gọi method nào cũng
+hỏng (`s.len()`, `s.len_revealed()` đều exit 1), nên phép kiểm nhãn qua `.vym`
+chưa có bằng chứng end-to-end; bằng chứng hiện có dừng ở mức interface + reader
+(xem cuối `I1d-9`).
+
+**Vì sao không sửa trong I1d**: cùng loại với dòng **I11** (§8, 0.7.5) — nó là câu hỏi
+**ABI nguồn**, không phải cú pháp: mọi tên symbol sinh hôm nay xoá `<`, `>`, `,`, ` `,
+`:` thành `_` (`escapeLlvmIdent`, `emitter.vyn:2207-2212`), nên `W<W<int32>>` và
+`W<W<int64>>` gặp nhau ở **cùng** một tên. Vì thế bất kỳ cách sửa cục bộ nào cũng
+đổi tên symbol của mọi specialization đã có — phải làm cùng gói chốt ABI, kèm
+fixture pin tên thật, chứ không phải vá lẻ. Ghi ở `spec/deferred.md` §2.3 (gạch thứ năm) để khi mở `I11` có
+sẵn hai dạng probe.
+
 ### I2 — Đo trước khi sửa
 
 Theo [spec/ownership.md](file:///d:/project/Vyn/ivyc/spec/ownership.md) §8 mục *0.7.0 — I2*.
@@ -935,7 +964,7 @@ nghĩa ownership. Mỗi bản 7.x mở **đúng một gói** `I<n>` với cùng 
 | 0.7.2 | **I8** | provenance side-table + note dataflow + `--warn-unverified-escape` | sau I7 (cần summary callee) |
 | 0.7.3 | **I9** | `has_mutable` → counter, borrow lồng nhau đúng nghĩa | I3b đã ổn định ít nhất một bản |
 | 0.7.4 | **I10** | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời) | chốt ngữ nghĩa `unsafe` cho array |
-| 0.7.5 | **I11** | **ABI nguồn**: vtable/RTTI/tên mangled theo **một** chuẩn (Itanium là ứng viên) + fixture ABI | có object C++ đa hình đi qua biên giới — xem `spec/deferred.md` §2.3 |
+| 0.7.5 | **I11** | **ABI nguồn**: vtable/RTTI/tên mangled theo **một** chuẩn (Itanium là ứng viên) + fixture ABI. Gồm cả `I1d-11`: mangle function của specialization + cờ constructor so theo cặp ngoặc | có object C++ đa hình đi qua biên giới — xem `spec/deferred.md` §2.3 và §I1d-11 |
 | 0.7.n | **I<n>** | lambda/closure + function pointer — **chờ thiết kế**, không phải bị loại (self-host không cần; câu hỏi mở ở [spec/deferred.md](file:///d:/project/Vyn/ivyc/spec/deferred.md)) | thiết kế xong mới mở gói |
 | 0.7.n | **I<n>** | mọi thứ ngôn ngữ phát sinh trong lúc làm | ghi vào bảng này, **không** nhét vào bản đang chạy |
 

@@ -8,7 +8,10 @@ có fixture pin trong `selfhost/corpus/` và số đo ở `selfhost/I_NOTES.md`.
 Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, `I1c`, `I1d-2` và
 `I3b`) chốt ở bước `I6` của `PLAN.md` §5. Trạng thái dưới đây là trên nhánh
 `i1-review-findings` (code ở nhánh này, đo trên cây `87bb8c5` cộng bản sửa
-đó): gate `13815` check / `1167` fixture / `314` link, `failures: 0`.
+đó): gate `13815` check / `1167` fixture / `314` link, `failures: 0`,
+stage1/2 và self-link byte-identical
+(`94AECED3DED71672E112D39127A942DECED27F4935632281B9978D1D7C5852B4`,
+`27271168` byte).
 
 ### Breaking
 
@@ -29,7 +32,8 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
   `'D::h'`) và phép kiểm cũng tính theo struct đó; xem mục kế tiếp.
 - **Năm đường khác nay cùng luật** (`I1d-9`): specialization giữ cờ access
   (`TB<int32> b; b.hidden = 1` → `'TB<int32_t>::hidden' is private`),
-  `.vym` mang cờ theo field (`#p`/`#r`, file cũ vẫn đọc được), và
+  `.vym` mang cờ theo field **và** theo method (`#p`/`#r`, file cũ vẫn đọc
+  được), và
   `Box b = {1,2,3}` chạy cùng phép kiểm với `b.x`. Trước đó năm đường đều
   đọc được field private: thêm `D() : h(5)` khởi tạo field của base
   (`'B::h' is private`, `build_ctor_member_assign`,
@@ -45,6 +49,14 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
   hợp lệ (`:4931-4944`).
 - **`class` mặc định private** giống C++ (`parsing/parser.vyn:4408-4412`):
   `class Point { int32 x; }` cho `x` private, `struct` vẫn mặc định public.
+- **Nhãn method đi qua `.vym`** (`I1d-10`): trước đó method `private` import
+  từ module khác vẫn gọi được vì `ModMethod` không có cờ access. Nay mỗi
+  record private/protected mang thêm token ` #p`/` #r` sau dấu phân cách hai
+  byte (`module_io.vyn:332-345`), reader đọc lại (`:1561-1602`) và
+  `pipeline.vyn:379-381` chép sang `AFunction` đã merge, nên
+  `check_method_access` áp cùng luật cho method import. Record public giữ
+  nguyên byte. Chặn đầu-cuối qua ranh giới module *chưa* có fixture: xem
+  *Giới hạn còn lại*.
 - **Cascade**: mỗi lần ghi bị từ chối sinh thêm
   `left-hand side of assignment is not assignable` — hai dòng cho một lỗi,
   giữ nguyên chứ chưa gộp.
@@ -107,12 +119,16 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
 
 ### Giới hạn còn lại (đã ghi, không sửa trong 0.7.0)
 
-- Access label của **method** chưa đi qua `.vym` (`ModMethod` không có
-  `is_private`/`is_protected`), nên method `private` import từ module khác
-  vẫn gọi được; access specifier của **base** bị parser bỏ qua
-  (`parsing/parser.vyn:4624-4645`); và cờ `#p`/`#r` của field trong `.vym`
-  chưa có fixture golden vắt qua ranh giới module — ba giới hạn đã ghi lại,
-  không sửa trong 0.7.0 (`PLAN.md` cuối mục `I1d-9`).
+- Access specifier của **base** bị parser bỏ qua
+  (`parsing/parser.vyn:4624-4645`), và chưa fixture golden nào vắt qua **ranh
+  giới module thật** (`.vym`) cho cả field (`#p`/`#r`) lẫn method. Hai file
+  `e_72`/`e_73` (chỉ hai file của corpus có `import slice;`) tới được chỗ
+  import nhưng vướng bug codegen không liên quan: tên generic mangle thành
+  `slice_int32_t_` sinh hàm không tên, LLVM từ chối module (`invalid
+  redefinition of function '?@slice_int32_t_@@YHAAV@Z'`), và interface hỏng đó
+  cũng xoá sạch method của `slice<int32_t>` (`len()` hỏng y hệt) — nên chúng
+  chưa vào `corpus.txt`. Ghi lại, không sửa trong 0.7.0 (`PLAN.md` cuối mục
+  `I1d-9` và bước `I1d-10`).
 - `static_cast` giữa hai con trỏ không đòi `unsafe` (`hir/hir_builder.vyn:7744-7762`),
   còn `new` (`:7774-7810`), `delete` (`:7814-7828`) và `->` (`:5835-5841`) chưa có
   gate nào — nên `safe` vẫn dựng và lái được con trỏ. Quyết định giữ `static_cast`

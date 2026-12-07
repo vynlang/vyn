@@ -725,23 +725,42 @@ từ chối (chặt hơn C++; kế thừa chưa được mô hình hoá). Fixtur
 1) và `e_64_private_ctor_init`, `e_65_private_structbind`,
 `e_66_private_shadow_aggregate` (vòng review 2), `e_67_designator_shadow_derived`,
 `e_68_designator_shadow_base` (vòng review 3), `e_69_private_method_call`,
-`e_70_private_method_member`, `e_71_protected_method_call` (mục 6). Gate: `13815`
-check / `0` failure / `1167` fixture, `BOOTSTRAP PASS`, stage1/2/self-link giống nhau
-(`C9915F1E88375F13DA0E6B961ECDC8243CFD3D7E5DE49A91AAB9ADB624855E05`, `27270144`
-byte, đo ở `87bb8c5` với phần sửa chưa commit).
+`e_70_private_method_member`, `e_71_protected_method_call` (mục 6), và `I1d-10`
+đóng hố `.vym` (xem dưới). Gate: `13815` check / `0` failure / `1167` fixture,
+`BOOTSTRAP PASS`, stage1/2/self-link giống nhau
+(`94AECED3DED71672E112D39127A942DECED27F4935632281B9978D1D7C5852B4`, `27271168`
+byte, đo ở `87bb8c5` với phần sửa chưa commit `I1d-10`).
+
+**Bước `I1d-10` — nhãn method đi qua `.vym`**: `ModMethod` chép
+`is_private`/`is_protected` từ `AFunction` (`module_io.vyn:66-79`, `:1222-1223`)
+và `VymBuf::method` (`:332-345`) ghi thêm một token nhãn ` #p`/` #r` cho
+record private/protected, **sau dấu phân cách hai byte** — `ModLine::tok` gộp
+một dãy dấu phân cách thành một byte, nên dấu phân cách đôi là cách duy nhất
+trong dải để reader nhận ra token nhãn (`ModLine::more_on_line`, `:476-495`).
+Record public giữ nguyên byte nên không record golden nào trôi. Reader
+(`read_method`, `:1561-1602`) đọc nhãn ở cuối record, và chỉ chấp nhận dạng
+dính liền khi `more_on_line()` bằng 2 — `.vym` cũ tên kết thúc bằng `#p` không
+bị cắt. `pipeline.vyn:379-381` chép cặp cờ sang `AFunction` đã merge để
+`check_method_access` thấy nhãn của method import.
 
 Còn hở, ghi lại và **không** sửa trong 0.7:
 
-- Access label của **method** chỉ đi theo AST trong một đơn vị dịch: `.vym` chưa
-  cõng `is_private`/`is_protected` của `ModMethod` (`module_io.vyn:66-75`), nên
-  method `private` import từ module khác vẫn gọi được (fixture duy nhất của mục 6
-  nằm trong một file). Field thì đã có hậu tố `#p`/`#r`.
+- Chưa có fixture golden nào đi qua ranh giới `.vym` **thật**: `e_72`/`e_73`
+  (hai file duy nhất của corpus có `import slice;`) đi tới được chỗ import,
+  nhưng `slice<int32>` vướng bug codegen không liên quan tới access — tên
+  generic mangle thành `slice_int32_t_` sinh hàm không tên nên LLVM từ chối
+  module (`invalid redefinition of function '?@slice_int32_t_@@YHAAV@Z'`), và
+  interface hỏng đó cũng làm `slice<int32_t>` không có method nào (`len()`
+  hỏng y hệt), nên hai fixture **chưa** vào `corpus.txt`. Bằng chứng hiện có:
+  interface do stage1 sinh chứa đúng `slice::n_secret … #p` / `slice::n_guarded
+  … #r` / `slice::len_revealed`, reader đọc lại đúng nhãn, còn phép chặn
+  (`check_method_access`) đã có `e_63`–`e_71`.
 - Access specifier của **base** bị parser bỏ qua (`parser.vyn:4624-4645`), nên
   `protected` của base hiện không có đường nào chấp nhận; mô hình kế thừa đầy đủ
   để I1d-8.
-- Cờ `#p`/`#r` trong `.vym` chưa có fixture golden nào đi qua ranh giới module
-  thật (probe `pub.vym`/`priv.vym` trước đây là chạy tay, không nằm trong
-  `corpus.txt`).
+- Cờ `#p`/`#r` trong `.vym` (cả field lẫn method) chưa có fixture golden nào đi
+  qua ranh giới module thật (probe `pub.vym`/`priv.vym` trước đây là chạy tay,
+  không nằm trong `corpus.txt`; lý do `e_72`/`e_73` còn ngoài xem `I1d-10`).
 
 ### I2 — Đo trước khi sửa
 

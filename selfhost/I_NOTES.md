@@ -919,11 +919,40 @@ of the outer struct.  Fixtures: `e_69_private_method_call` (`'C::secret' is
 private`), `e_70_private_method_member` (a member calling it, exit 0), and
 `e_71_protected_method_call` (`protected`).
 
-What is still open is written down in `PLAN.md` (end of the `I1d-9`
-paragraph): the method label does not cross a `.vym` boundary (`ModMethod`
-carries no access flags, `module_io.vyn:66-75`), base access specifiers are
-swallowed by the parser (`parser.vyn:4624-4645`), and no golden fixture
-crosses a real `.vym` boundary with the `#p`/`#r` markers either.
+One of the three open items written down in `PLAN.md` (end of the `I1d-9`
+paragraph) is closed in `I1d-10`: the method label now crosses the `.vym`
+boundary.  `ModMethod` mirrors `AFunction.is_private`/`is_protected`
+(`module_io.vyn:66-79`) and `VymBuf::method` (`:332-345`) appends one label
+token to a private/protected record -- ` #p` / ` #r` -- after a *two-byte*
+separator, because `ModLine::tok` collapses a separator run into a single
+byte and so the doubled blank is the only in-band way to tell a label token
+from the name of the next record (`ModLine::more_on_line`, `:476-495`).  A
+public record keeps its bytes, so no golden record drifts.  The reader
+(`read_method`, `:1561-1602`) takes the label off the end of the record (the
+glued form is only accepted when `more_on_line()` says 2, so a `.vym` written
+before the token existed cannot lose a name that merely ends in `#p`), and
+`pipeline.vyn:379-381` copies the pair onto the merged `AFunction` so the
+imported method reaches `check_method_access` labelled.  The writer side is
+`pipeline.vyn:1222-1223` filling the record from `AFunction`.
+
+Two gaps are left open on purpose.  No golden fixture can cross a real `.vym`
+boundary yet: `e_72`/`e_73` (the only corpus files that `import slice;`) do
+reach the import, but `slice<int32>` hits an unrelated codegen bug -- the
+mangled generic name `slice_int32_t_` emits an unnamed function, so LLVM
+rejects the module with `invalid redefinition of function
+'?@slice_int32_t_@@YHAAV@Z'` -- and the same broken interface leaves
+`slice<int32_t>` without members (`len()` fails identically), so the pair
+stays out of `corpus.txt` until that bug is fixed.  The second gap is base
+access specifiers, still swallowed by the parser
+(`parser.vyn:4624-4645`).
+
+Gate after `I1d-10` (measured at `87bb8c5` plus this uncommitted fix):
+`13815` checks / `0` failures / `1167` fixtures / `314` link, `BOOTSTRAP
+PASS`; stage1, stage2 and self-link are byte-identical
+(`94AECED3DED71672E112D39127A942DECED27F4935632281B9978D1D7C5852B4`,
+`27271168` bytes), i.e. the interface re-encoding changed no golden record.
+The run directory of that measurement is
+`C:\scratch\r4y\h95_bootstrap_20261207_200748_934_5160`.
 
 
 

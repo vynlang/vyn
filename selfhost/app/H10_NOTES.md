@@ -976,7 +976,7 @@
   ví dụ `bootstrap/README.md:49` và banner `--version` theo đó. Đo lại trên cây
   mới bằng đúng lệnh trên: `BOOTSTRAP PASS`, golden **13815 checks / 0 failures**
   (1167 fixture, 314 link), stage1 == stage2 == self-link
-  `AA4DCB24AA1A651E659C76F510E8726FB0707BF359AD943C90822CB7EBCAF7DD`
+  `316679430D0439D6C213CDD759ED43D555AE2A4465B54958699352D700DCC8C2`
   (27 271 168 B); `check_repro.ps1` → **REPRO PASS** (83 artifact: 42 object,
   38 `.vym`, 3 exe; stage1 SHA-256 `6C4F188C8E04157267AD8A847B63A24F15AE6BF40369DF91B78EBA304E54F054`,
   khác bản trước vì `--version` baked-in đổi).

@@ -16,8 +16,10 @@ sang `0.6.0`, không đổi hành vi ngôn ngữ nào — gate giữ nguyên s�
 - **Fixture / golden**: không thêm, không đổi byte nào.
 - **Gate**: golden `13815` check / `0` failures (1167 fixture, 314 link),
   stage1 == stage2 == self-link
-  `AA4DCB24AA1A651E659C76F510E8726FB0707BF359AD943C90822CB7EBCAF7DD`
-  (27 271 168 B); `check_repro.ps1` → **REPRO PASS**.
+  `316679430D0439D6C213CDD759ED43D555AE2A4465B54958699352D700DCC8C2`
+  (27 271 168 B); `check_repro.ps1` → **REPRO PASS** (83 artifact,
+  stage 1 SHA-256 `6C4F188C…F054`). SHA khác bản `0.5.0` chỉ vì chuỗi
+  `--version` được nhúng trong binary, không có thay đổi nào khác.
 
 ## 0.7.0 — chưa phát hành
 

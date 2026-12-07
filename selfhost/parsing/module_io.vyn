@@ -72,6 +72,10 @@ export struct ModMethod {
     long is_dtor;
     long is_operator;
     const char* op_symbol;
+    // I1d-10: mirror of `AFunction.is_private`/`is_protected`, so an imported
+    // interface keeps the method label.
+    long is_private;
+    long is_protected;
 };
 
 export struct ModStruct {
@@ -325,6 +329,20 @@ export struct VymBuf {
             this.ch(32);
             this.esc(m.op_symbol);
         }
+        // I1d-10: the access label, appended after a two-byte separator so the
+        // reader can tell it from the next record: `#p` = private, `#r` =
+        // protected.  A public method keeps its bytes.
+        if (m.is_private != 0) {
+            this.ch(32);
+            this.ch(32);
+            this.ch(35);
+            this.ch(112);
+        } else if (m.is_protected != 0) {
+            this.ch(32);
+            this.ch(32);
+            this.ch(35);
+            this.ch(114);
+        }
         }
     }
 
@@ -449,6 +467,27 @@ export struct ModLine {
         return (char*) 0;
         }
     }
+
+    // I1d-10: how many separator bytes precede the next token on this line (0 at
+    // end of line). `tok` collapses a separator run into one byte, so this is the
+    // only way to see a two-byte separator, which is what marks a label token.
+    long more_on_line() {
+        unsafe {
+        long p = this.pos;
+        long cnt = 0;
+        while (p < this.n) {
+            char c = this.s[p];
+            if (c == 32 || c == 9 || c == 13) {
+                cnt = cnt + 1;
+                p = p + 1;
+            } else {
+                break;
+            }
+        }
+        return cnt;
+        }
+        return 0;
+    }
 };
 
 // --- module interface unit -------------------------------------------------
@@ -537,6 +576,28 @@ export struct ModuleUnit {
     // direction is not supported: a `.vym` with markers needs this reader,
     // which matches how the interface is regenerated (`I_NOTES.md` §I1d-9).
     long strip_field_access(const char* raw) {
+        unsafe {
+            char* name = (char*) raw;
+            if (name == (char*) 0) { return 0; }
+            long n = this.cstr_len(name);
+            if (n < 2) { return 0; }
+            if (name[n - 2] != 35) { return 0; }
+            char c = name[n - 1];
+            long r = 0;
+            if (c == 112) {
+                r = 1;
+            } else if (c == 114) {
+                r = 2;
+            }
+            if (r == 0) { return 0; }
+            name[n - 2] = 0;
+            return r;
+        }
+        return 0;
+    }
+
+    // I1d-10: same trailing-`#p`/`#r` marker on a method-record token.
+    long strip_method_access(const char* raw) {
         unsafe {
             char* name = (char*) raw;
             if (name == (char*) 0) { return 0; }
@@ -747,7 +808,7 @@ export struct ModuleUnit {
     // `sizeof` folds a *struct field* to 8 bytes (`sizeof(ModParam)` is 16,
     // not 56), so it cannot size these pools.  The numbers are the ABI
     // layout of the records above:
-    //   ModParam 56, ModFunc 112, ModMethod 104, ModStruct 80, ModEnum 80,
+    //   ModParam 56, ModFunc 112, ModMethod 120, ModStruct 80, ModEnum 80,
     //   ModUsing 56, ModConcept 32, AField 88, AType 48,
     //   ATemplateParam 96, AEnumerator 32.
     void alloc_pools(long cf, long cs, long ce, long cu, long cc,
@@ -815,7 +876,7 @@ export struct ModuleUnit {
                 this.tpls = (ATemplateParam*) 0;
             }
             if (cm > 0) {
-                this.methods = (ModMethod*) __vyn_alloc((unsigned long long) (cm * 104));
+                this.methods = (ModMethod*) __vyn_alloc((unsigned long long) (cm * 120));
             } else {
                 this.methods = (ModMethod*) 0;
             }
@@ -1154,6 +1215,9 @@ export struct ModuleUnit {
                         mm.is_dtor = 0;
                         mm.is_operator = 0;
                         mm.op_symbol = "";
+                        // I1d-10: the access label travels with the record.
+                        mm.is_private = am.is_private;
+                        mm.is_protected = am.is_protected;
                         if (this.method_flag == 1) {
                             mm.is_ctor = 1;
                         } else if (this.method_flag == 2) {
@@ -1486,9 +1550,22 @@ export struct ModuleUnit {
         char* rets = this.cur.tok();
         char* pc = this.cur.tok();
         if (name == (char*) 0 || rets == (char*) 0 || pc == (char*) 0) { return; }
+        ModMethod m;
+        // I1d-10: a label still glued to the name is only accepted when a
+        // two-byte separator sets it apart from the next record (see
+        // `method`); the label opening the record is otherwise read at the end.
+        m.is_private = 0;
+        m.is_protected = 0;
+        if (this.cur.more_on_line() == 2) {
+            long racc = this.strip_method_access(name);
+            if (racc == 1) {
+                m.is_private = 1;
+            } else if (racc == 2) {
+                m.is_protected = 1;
+            }
+        }
         this.unesc(name);
         this.unesc(rets);
-        ModMethod m;
         m.name = name;
         m.ret = this.deser_type(rets);
         long pcount = this.to_long(pc);
@@ -1512,6 +1589,12 @@ export struct ModuleUnit {
         m.op_symbol = sym;
         } else {
             m.op_symbol = "";
+        }
+        // I1d-10: the label token written after a private/protected record.
+        if (m.is_private != 0) {
+            this.cur.tok();
+        } else if (m.is_protected != 0) {
+            this.cur.tok();
         }
         if (!this.has_dcolon(m.name)) {
             m.name = this.arena_qual(sname, m.name);

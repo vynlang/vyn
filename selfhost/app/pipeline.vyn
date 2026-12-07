@@ -376,6 +376,9 @@ export struct Cg {
                         AFunction m = this.blank_fn(mm.ret, mm.name,
                                                     this.pa.param_at(pstart),
                                                     mm.nparams, 0);
+                        // I1d-10: an imported method keeps its access label.
+                        m.is_private = mm.is_private;
+                        m.is_protected = mm.is_protected;
                         this.pa.push_method(m);
                         k = k + 1;
                     }

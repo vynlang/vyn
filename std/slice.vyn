@@ -49,6 +49,22 @@ struct slice {
         return this.len_;
     }
 
+    // I1d-10: a `private` and a `protected` method so that the corpus can
+    // check the label survives a `.vym` import boundary.
+    private:
+    int32 n_secret() {
+        return 1;
+    }
+    protected:
+    int32 n_guarded() {
+        return 2;
+    }
+    public:
+    // Public caller, proving the imported label lets a member through.
+    int32 len_revealed() {
+        return this.n_secret();
+    }
+
     // Bounds-checked element access.  Returns a reference to the
     // element at index `i`.  Calls __vyn_panic if out of range.
     T& operator[](uint64 i) {

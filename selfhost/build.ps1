@@ -20,7 +20,7 @@
 # oracle-free parity gate over the frozen baseline in `selfhost/golden/`.
 #
 # H9.7: the driver gets a generated `buildinfo` module before compilation, so
-# `vyn --version` reports `0.5.0 (<short git hash>)`.  Pass -GitHash when the
+# `vyn --version` reports `0.6.0 (<short git hash>)`.  Pass -GitHash when the
 # sources are not in a git checkout (e.g. a source archive); -Version overrides
 # the semantic version.  `selfhost/check_repro.ps1` relies on both.
 #
@@ -37,7 +37,7 @@
 # $env:LLVM_ROOT, then D:\Cpp\Clang, then `llvm-config` on PATH.
 # -Stage0File writes the path of the freshly built stage 1 compiler there.
 # -SkipHashCheck accepts the seed without comparing it to its pinned SHA-256.
-# -Version/-GitHash override the `--version` stamp (defaults: 0.5.0, HEAD).
+# -Version/-GitHash override the `--version` stamp (defaults: 0.6.0, HEAD).
 #
 # Exit 0 iff the bootstrap chain (and the optional gates) pass.
 
@@ -49,7 +49,7 @@ param(
     # Version stamp baked into the driver by `vyn --version` (H9.7).  The git
     # hash defaults to the checkout's HEAD; the generated `buildinfo.vyn` only
     # accepts a hex hash, anything else falls back to `unknown`.
-    [string]$Version = "0.5.0",
+    [string]$Version = "0.6.0",
     [string]$GitHash = "",
     [switch]$SelfLink = $false,
     [switch]$Golden = $false,

@@ -1,0 +1,12 @@
+// I1d-10: `protected:` on a method is denied from outside the declaring
+// struct, the same rule fields follow.
+struct Box {
+    protected:
+    int32 guarded() {
+        return 3;
+    }
+};
+int32 main() {
+    Box b;
+    return b.guarded();
+}

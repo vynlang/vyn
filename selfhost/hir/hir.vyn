@@ -156,6 +156,9 @@ export struct HFunction {
     long is_virtual;
     long is_pure;
     const char* vtable_of;
+    // I1d-10: the access label of the declaration, copied from `AFunction`.
+    long is_private;
+    long is_protected;
 };
 
 // A whole HIR translation unit. Flat pools are owned by HirBuilder.

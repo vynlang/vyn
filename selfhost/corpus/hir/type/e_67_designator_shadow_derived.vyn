@@ -1,0 +1,15 @@
+// I1d-9: a designator resolves through the field list the way name lookup
+// does, so the most-derived `D::h` hides `B::h`.  `{.h = 1}` therefore names
+// the private `D::h` and is rejected; the old first-match scan silently
+// initialized the public `B::h` instead.
+struct B {
+    int32 h;
+};
+struct D : B {
+    private:
+    int32 h;
+};
+int32 main() {
+    D d = {.h = 1};
+    return 0;
+}

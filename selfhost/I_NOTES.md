@@ -665,7 +665,7 @@ reproduce and its report cannot be expressed in the grammar.
    `hir/hir_builder.vyn:551`, `:10058`). `parse_struct_members(bare, is_class)`
    (`parsing/parser.vyn:4408`) starts at private for `class` and stamps each
    field (`:4587-4588`). `build_member` rejects a field outside the declaring
-   struct (`hir/hir_builder.vyn:5806`): `in_member_of` (`:4291`) compares
+   struct (`hir/hir_builder.vyn:5866`): `in_member_of` (`:4315`) compares
    `current_fn_name()` with `<struct>::`, so `Box::peek` keeps reading
    `this.hidden`, while `main` reports at `e_59_private_member.vyn:20:6`
    `'Box::hidden' is private` and then the existing failed-member cascade
@@ -677,9 +677,9 @@ reproduce and its report cannot be expressed in the grammar.
    rule accepted only the exact base name or `void`, so `static_cast<D*>(pb)`
    for `D : PB` reported `cannot convert from 'D' to 'PB'` in both directions.
    `build_cast` resolves the target through `resolve_template_struct_type`
-   (`hir/hir_builder.vyn:7636`) and accepts either direction when
-   `is_base_or_derived` (`:2110`) walks the direct base list transitively
-   (`:7685-7688`); single inheritance puts the base at offset 0, so the cast
+   (`hir/hir_builder.vyn:7697`) and accepts either direction when
+   `is_base_or_derived` (`:2124`) walks the direct base list transitively
+   (`:7744-7750`); single inheritance puts the base at offset 0, so the cast
    lowers to the operand. Unrelated pointers keep the diagnostic (`X`/`Y` and
    `B`/`M` probes). `codegen/272_static_cast_base.vyn` covers plain `PB`/`D`
    and `TB`/`TD<int32>`, up and down, and returns 0.
@@ -687,7 +687,7 @@ reproduce and its report cannot be expressed in the grammar.
 3. **`.` on a pointer** was accepted by the HIR and stopped in the emitter
    with `invalid getelementptr indices`. `build_member` now reports
    `member access on a pointer uses '->', not '.'`
-   (`hir/hir_builder.vyn:5785-5789`) and returns the failed-member node;
+   (`hir/hir_builder.vyn:5842-5848`) and returns the failed-member node;
    `hir/type/e_60_dot_on_pointer.vyn` pins one diagnostic at `p.v`.
 
 4. **Method with a body in `detail::`.** Not reproducible, and the reported
@@ -707,7 +707,8 @@ Limits: access control is scoped to the struct the field is looked up in, so
 a private base field flattened into a derived struct stays reachable from that
 derived struct's methods (`D::k` reading `this.h` compiles); `protected`
 cross-class and `friend` remain unimplemented — §I1d-8 defers full access
-control. The new diagnostics are breaking for code that used to compile
+control. The first limit is closed in §I1d-9, which keys the check on the
+struct that declares the field; the others stay deferred. The new diagnostics are breaking for code that used to compile
 wrong: reading or writing a `private`/`protected` field from outside its own
 struct, and `p.member` on a pointer, now fail at the source; the note belongs
 in the 0.7.0 `CHANGELOG` at I6.
@@ -740,7 +741,7 @@ about what is reachable.
 
 - `sizeof(A[N])` is the **element** size. `sizeof_type` tests the struct
   before the array (`codegen/emitter.vyn:1349-1357`) and so does the HIR
-  `type_size` (`hir/hir_builder.vyn:1563-1571`), so `sizeof(xs)` for
+  `type_size` (`hir/hir_builder.vyn:1629-1633`), so `sizeof(xs)` for
   `int32 xs[3]` folds to 4, not 12. Only a local spelled `T name[N]` reaches
   that case: `sizeof(A[3])` is `expected ')' after sizeof type` and a struct
   field `int32 a[3]` is `expected ';' after field declaration`, so the row's
@@ -767,10 +768,192 @@ Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13694,
 failures: 0`, `GOLDEN CHECK PASS (1156 fixtures)`, `BOOTSTRAP PASS`,
 stage1/stage2/self-link identical
 `AC37335F00344BD7E7F303F5F4ACC9BA286C3F8913756CBE86459749B690ED26` (`27257344`
-bytes); two new fixtures (+20 checks), no existing record changed.
+bytes); two new fixtures (+22 checks: 6 dump + 3 `-c` + 2 `-o` per non-link
+fixture), no existing record changed.
 
 CI `selfhost-dogfood.yml` green on `c94b0fe` (runs `47123026241` and
 `47123029360`).
+
+
+### Review round 16: the access flag has to survive every path (I1d-9)
+
+Round 14 stored `private`/`protected` on `AField` and checked it in
+`build_member`, which is enough for a field reached as `obj.name` in one
+translation unit. Review of `3039f56` showed three other ways to reach the
+same field, and the flag was missing on all of them. They now share one
+rule: the check is keyed on the struct that DECLARES the field, and
+`lookup_field` reports it in `found_in_` (`hir/hir_builder.vyn:215`,
+`:2394`), so inherited fields keep their owner's name.
+
+1. **Specialization clone.** `instantiate_struct_template` copies the template's fields into a
+   fresh `AField` block but assigned only `type`/`name`/`line`/`col`
+   (`:10136-10137`), so `private:` in the template was gone from the
+   specialization and `TB<int32> b; b.hidden = 1;` compiled and ran. The
+   clone now copies `is_private`/`is_protected` too;
+   `hir/type/e_61_private_spec.vyn` pins `'TB<int32_t>::hidden' is private`
+   and `'...::guard' is protected`.
+2. **Braced initializer.** `build_struct_init` writes the fields from the
+   init-list directly, never through `build_member`, so `Box b = {1, 2, 3}`
+   initialized a private field. The check now runs per initializer, before
+   the value is built, and reports at the declaration's position
+   (`:5001-5007`); `hir/type/e_62_private_aggregate.vyn` pins one private and
+   one protected diagnostic from a three-element list, with no
+   failed-member cascade (the initializer is not a member access).
+3. **`.vym` interface.** The field record was `type:name`
+   (`parsing/module_io.vyn:331-354`), so an exported struct lost its labels
+   and every importer saw public fields. The token now ends in `#p`
+   (`private`) or `#r` (`protected`), stripped by `strip_field_access`
+   (`:539-558`). A **public** field keeps the exact bytes it wrote before and
+   a file written before the marker existed still parses (no marker means
+   public), so no frozen `.vym` record moved and the prebuilt `std/*.vym`
+   interfaces stay loadable. The reverse is not supported: an older reader
+   would keep `#p` inside the name, so a `.vym` carrying markers needs this
+   reader — the interface is regenerated by the same compiler that reads it,
+   and the format version byte is unchanged because every existing file still
+   means what it meant. Measured round trip: `m.vym` holds
+   `struct Box 2 int32_t:hidden#p int32_t:open 0 0 0 0`, and importing `m`
+   then writing `b.hidden` reports `'Box::hidden' is private` at the import
+   site. A `protected:` field round-trips as `#r` (`'G::g' is protected`),
+   and a hand-written pre-marker `.vym` (`struct O 1 int32_t:v 0 0 0 0`) still
+   imports and runs, so old interfaces stay loadable.
+4. **Diagnostic names the declaring struct.** The message used the struct the
+   access went through, so `D d; d.h` for `h` private in `B` said
+   `'D::h' is private`. `build_member` now reports `'B::h' is private`
+   (`:5868`). `hir/type/e_63_private_inherited.vyn` pins both the outside
+   write and the derived member's `this.h` as `'B::h' is private`.
+
+Consequence worth stating: keying the check on the declaring struct closes
+the round-14 limit that a derived member could read a base's private field
+(`D::peek { return this.h; }` used to compile). That is what C++ does, and it
+is now pinned. `protected` in a base is denied to a derived member as well:
+C++ would allow it, access control here has never modelled inheritance, and
+denying is the safe side — `PLAN.md` §I1d-8 defers inheritance-aware access
+out of 0.7. Methods stay out of scope: a `class` method is still callable
+from outside (`c.secret()`), only fields are checked. Re-measured on this
+build: `'C::x' is private` for a `class` field, no diagnostic for the method.
+
+Fixtures: `hir/type/e_61_private_spec.vyn`, `e_62_private_aggregate.vyn`,
+`e_63_private_inherited.vyn` (all exit 1). `e_59_private_member.vyn` is
+unchanged: its struct both declares and accesses the field, so its message
+reads the same. Three allowed shapes were re-probed and still compile and
+return 0: a member reading its own private field, a braced initializer inside
+a member of the struct that declares the field, and a public field of a
+struct that also has private ones. The braced-initializer check also holds
+through the other two paths: `TB<int32> b = {1, 2}` reports
+`'TB<int32_t>::hidden' is private`, an imported `Box b = {1, 2}` reports
+`'Box::hidden'`, and a derived `D d = {1, 2, 3}` reports the base's `'B::h'`.
+
+Gate: `build.ps1 -TempRoot <dir> -SelfLink -Golden` → `checks: 13782,
+failures: 0`, `GOLDEN CHECK PASS (1164 fixtures)`, `BOOTSTRAP PASS`,
+stage1/stage2/self-link identical
+`EF59A9B58D2DCEAC00296C267F38BE14D1673E6A3F23775CBD2150963B751A77` (`27258368`
+bytes); eight new fixtures in total (`e_61`-`e_63` in the first pass,
+`e_64`-`e_66` in the review pass, `e_67`/`e_68` in the second review pass;
++88 checks overall, +33 then +22), no existing record changed and none
+deleted.  Measured at `8b6f71b` with the second-pass edits uncommitted;
+committed as `1ff59df`.
+
+The blocks this round pasted into the two builders at one, two and three
+spaces now sit on the 4-space grid the rest of each file uses, and the
+whitespace-only `}` in `derives_from` is back at the level of its `if`.  That
+is a formatting change only -- `git diff -w --ignore-blank-lines` on the two
+files is empty, and it does not move the check count.  `build.ps1:164` bakes
+`git_hash()` (HEAD) into the `--version` stamp, so any later commit moves the
+binary hash without moving the checks -- do not read a hash difference in a
+gate log as a layout effect.
+
+Item 1 of this round (a `static_cast` between inherited pointers keeps the
+operand, so it lands on the first base subobject) is decided, not fixed: the
+conversion stays an identity like C++ (`emitter.vyn:3110-3112`), the base is
+taken to live at offset 0, and neither an offset computation nor a rejection
+is added.  The first draft justified that by "`safe` cannot hold a raw
+pointer", which is wrong and is dropped here: `safe` can declare `T*` inside
+an `unsafe { }` block, and `new` (`hir_builder.vyn:7774-7810`) and `delete`
+(`:7814-7828`) are not gated at all, nor is `->` (`:5835-5841`), so a `safe`
+function can obtain and aim a pointer without opting out.  `static_cast`
+itself does not require `unsafe` (`:7744-7762`); only `reinterpret_cast` and
+the C-style cast (`:7713`) and `const_cast` (`:7732`) do.  The decision stands
+on C++ semantics, not on a safety argument.  Two consequences stay open and
+are written down in `PLAN.md` item 1: casting `D*` to the second base of
+`struct D : A, B` still yields `A` (`add_flat_fields`,
+`hir_builder.vyn:1664-1697`, lays the bases one after the other), and
+`static_cast<Derived**>(Base**)` still converts because the test only compares
+`base`; `static_cast<D*>(42)` also converts (`:7754-7755`, C++ rejects it).
+Offset-correct upcasting and downcasting wait for the multiple-base model.
+
+The review pass also closed the three write paths that still bypassed the
+check (`PLAN.md` items 11-13): a derived constructor initializer
+(`build_ctor_member_assign`, `hir_builder.vyn:2943-2952`), a structured
+binding (`build_structbind`, `:4570-4573`), and the aggregate path's
+declaring struct (`ffown_`, filled by `flat_fields` at `:1730` and read at
+`:5001-5007`, so `struct D:B{int32 h;}; D d = {1,2}` now reports the base's
+`'B::h'` instead of a lookup that found `D::h`).  Three fixtures pin them:
+`e_64_private_ctor_init`, `e_65_private_structbind`,
+`e_66_private_shadow_aggregate`.
+
+The second review pass of this round found one more way to reach a private
+field and the other direction of the same name-lookup rule: the designated
+initializer scanned the flat field list and took the FIRST entry whose name
+matched (`hir_builder.vyn:4931-4944`), and bases come first in that list, so
+`struct B{int32 h;}; struct D:B{private:int32 h;}; D d={.h=1};` wrote the
+public `B::h` and compiled, while the mirrored shape (private in `B`, public
+in `D`) was refused as `'B::h' is private`.  The scan now keeps the LAST
+match, so the aggregate's own field hides the inherited one exactly as name
+lookup does, and both directions are pinned: `e_67_designator_shadow_derived`
+reports `'D::h' is private` and `e_68_designator_shadow_base` compiles.  That
+is `PLAN.md` item 14 and costs 22 checks.
+
+`PLAN.md` item 6 was the last access hole of this size, and it is closed the
+same round: the label only ever reached `AField`, so a `private:` method was
+callable from outside (`class C{int32 secret(){...}}; c.secret()` compiled
+and ran).  `AFunction` now carries `is_private`/`is_protected`
+(`ast.vyn:201-204`), `push_method_record` takes the label as its `access`
+argument (`parser.vyn:4373-4376`, five call sites inside
+`parse_struct_members`), `HFunction` copies the pair (`hir.vyn:158-161`, set
+after both `add_function_at` calls), and `check_method_access`
+(`hir_builder.vyn:4364-4396`, called at `:6311`) applies the same
+declaring-struct rule as the field checks.  `in_member_named` (`:4335-4358`)
+became exact while this was open: the `"<S>::"` prefix must be followed by a
+name that holds no further `"::"`, so a nested type's member is not a member
+of the outer struct.  Fixtures: `e_69_private_method_call` (`'C::secret' is
+private`), `e_70_private_method_member` (a member calling it, exit 0), and
+`e_71_protected_method_call` (`protected`).
+
+One of the three open items written down in `PLAN.md` (end of the `I1d-9`
+paragraph) is closed in `I1d-10`: the method label now crosses the `.vym`
+boundary.  `ModMethod` mirrors `AFunction.is_private`/`is_protected`
+(`module_io.vyn:66-79`) and `VymBuf::method` (`:332-345`) appends one label
+token to a private/protected record -- ` #p` / ` #r` -- after a *two-byte*
+separator, because `ModLine::tok` collapses a separator run into a single
+byte and so the doubled blank is the only in-band way to tell a label token
+from the name of the next record (`ModLine::more_on_line`, `:476-495`).  A
+public record keeps its bytes, so no golden record drifts.  The reader
+(`read_method`, `:1561-1602`) takes the label off the end of the record (the
+glued form is only accepted when `more_on_line()` says 2, so a `.vym` written
+before the token existed cannot lose a name that merely ends in `#p`), and
+`pipeline.vyn:379-381` copies the pair onto the merged `AFunction` so the
+imported method reaches `check_method_access` labelled.  The writer side is
+`pipeline.vyn:1222-1223` filling the record from `AFunction`.
+
+Two gaps are left open on purpose.  No golden fixture can cross a real `.vym`
+boundary yet: `e_72`/`e_73` (the only corpus files that `import slice;`) do
+reach the import, but `slice<int32>` hits an unrelated codegen bug -- the
+mangled generic name `slice_int32_t_` emits an unnamed function, so LLVM
+rejects the module with `invalid redefinition of function
+'?@slice_int32_t_@@YHAAV@Z'` -- and the same broken interface leaves
+`slice<int32_t>` without members (`len()` fails identically), so the pair
+stays out of `corpus.txt` until that bug is fixed.  The second gap is base
+access specifiers, still swallowed by the parser
+(`parser.vyn:4624-4645`).
+
+Gate after `I1d-10` (measured at `87bb8c5` plus this uncommitted fix):
+`13815` checks / `0` failures / `1167` fixtures / `314` link, `BOOTSTRAP
+PASS`; stage1, stage2 and self-link are byte-identical
+(`94AECED3DED71672E112D39127A942DECED27F4935632281B9978D1D7C5852B4`,
+`27271168` bytes), i.e. the interface re-encoding changed no golden record.
+The run directory of that measurement is
+`C:\scratch\r4y\h95_bootstrap_20261207_200748_934_5160`.
+
 
 
 ## I2 — measure before migrating
@@ -822,9 +1005,9 @@ powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -MirAfterH
 $run = Split-Path (Split-Path $driver -Parent) -Parent
 $vym = Split-Path $driver -Parent
 $std = Join-Path $run "std-vym"   # built by `build.ps1 -Golden`
-powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -IvmDir $std
-powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -IvmDir $vym
-powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus std -IvmDir $vym
+powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $std
+powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -VymDir $vym
+powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus std -VymDir $vym
 ```
 
 `$std` only exists when the build ran with `-Golden`; a plain build does not
@@ -849,7 +1032,7 @@ files through `_tempnam`), so two audits can run concurrently without
 inflating the failure counters; builds need the same isolation, which
 `build.ps1` already does.
 
-`-IvmDir` adds the prebuilt std interfaces when a fixture imports `math`,
+`-VymDir` adds the prebuilt std interfaces when a fixture imports `math`,
 `unique_ptr`, or `vector`.  Build that directory with the same stage 1 that will
 run the audit (`build.ps1 -Golden` builds a fresh one) and check that the `.vym`
 files are non-empty: a stale stub makes those fixtures fail, which shows up as
@@ -858,20 +1041,44 @@ golden `link` mode, where a stale object is worse: a 306-byte `math.obj` passes
 `lex`..`o` and makes `codegen/247_std_math.vyn` fail at `link` with unresolved
 `math::abs` symbols.
 
-### Measured (stage 1, 1116 corpus fixtures)
+### Measured (stage 1, 1167 corpus fixtures)
 
 | class | sites |
 | --- | --- |
-| `A` — raw op granted | 317 |
-| `B1` — borrow/lifetime message | 7 |
+| `A` — raw op granted | 403 |
+| `B1` — borrow/lifetime message | 18 |
 | `B2` — bookkeeping skipped | 2 |
 | `C1` — MIR move guard | 0 |
 | `C2` — bounds check suppressed | 4 |
-| total | 328 |
+| total | 413 |
 
-That run is `failed=384 diagnostics=384 errors=0 crashed=0`: 384 of the 1116
+That run is `failed=409 diagnostics=409 errors=0 crashed=0`: 409 of the 1167
 fixtures are rejected by design, none crash.  Keep the line as the baseline to
-diff future runs against.
+diff future runs against.  Re-measured 2026-12-07 on `0.6.0` (stage 1 from
+`i0_tag`); the earlier row (328 / `failed=384`) came from the 1116-fixture
+corpus before `I1d` added its fixtures, so it does not reproduce at HEAD.
+The separate `mirror` run over the same corpus reports
+`sites=29 files=1171 failed=409 diagnostics=409 C1=29` — all 29 are on units the
+HIR builder already rejected, which is the tautology control `PLAN.md` §I2.2
+asks for, not evidence about accepted units.
+
+### The three numbers the gate asks for (`PLAN.md` §I2)
+
+1. **Site map for `I3b`** — `selfhost/` 5642 sites (+ `std/` 179) is the
+   migration budget: `A` 5515, `B1` 109 (12 shared with `A`), `C2` 30,
+   `B2`/`C1` 0.  The 105 places the borrow checker would still see after
+   migration are listed above.
+2. **`-MirAfterHir` control** — 29 `C1` hits, all of them on units the HIR
+   builder rejected (the run is `failed=409`, and the 29 < 409); on `selfhost/`,
+   which the HIR builder accepts whole, the same flag reports
+   `sites=0 files=31 failed=0`.  Both numbers are controls, not a conclusion
+   about accepted units; the C1 conclusion stands on the §7.4 probe.
+3. **C2 pinned by an existing record** — `codegen/26_array_unsafe.vyn` in
+   `golden/dump/llvm.txt:8365` emits `getelementptr ... i32 5` and `store`
+   with **no** `icmp` and **no** `__vyn_panic` call; the next fixture in the
+   same file (`27_array_compound.vyn`, line 8383) is the same shape without
+   `unsafe` and does carry `icmp uge` + panic.  Nothing new was added to the
+   golden; the measurement reuses the frozen pair.
 
 `A` by operation: raw pointer variable declaration 120, C-style cast 71,
 pointer dereference 38, address-of `&` 38, `nullptr` 23, pointer arithmetic 10,
@@ -969,9 +1176,23 @@ Golden: `build.ps1 -Golden` at `c5b0660` → `GOLDEN CHECK PASS (1114 fixtures)`
 `13155 checks, failures: 0`.  Every later commit on this branch touches only
 `.md`/`.ps1` (`git diff --name-only 9838acc..HEAD -- '*.vyn'` is empty).
 
-Audit baselines with the same driver: corpus 328 sites / `failed=384`,
-mirror 29 / `failed=384`, selfhost 5558 / 0, std 179 / 2 — `errors=0`,
-`crashed=0` in all four.
+Audit baselines with the same driver: corpus 413 sites / `failed=409`,
+mirror 29 / `failed=409` (all `C1`, all on units the HIR builder rejected —
+the tautology control of `PLAN.md` §I2.2), selfhost 5642 / 0, std 179 / 2 —
+`errors=0`, `crashed=0` in all four.  Re-measured 2026-12-07 on the flagged
+tree (`0.6.0`, stage 1 from `i0_tag`).  Reproduce with:
+
+```
+$driver = <i0_tag>\stage1\vyn_selfhost.exe;  $vym = Split-Path $driver -Parent
+selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $vym                          # corpus
+selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $vym -MirAfterHir -AllowEmpty # mirror
+selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -VymDir $vym
+selfhost/audit_unsafe.ps1 -Driver $driver -Corpus std -VymDir $vym
+```
+
+`-MirAfterHir` alone exits `FAILED: no audit line` when nothing fires: the runner
+treats an empty run as a broken driver, so pass `-AllowEmpty` when the expected
+hit count is 0 (as it is for `selfhost/`, which the HIR builder accepts whole).
 
 ### The compiler's own sources
 
@@ -979,42 +1200,49 @@ The corpus is a diagnostic corpus; the 0.7.0 migration wave is the compiler
 itself.  Two runs, summed (the runner takes one `-Corpus` at a time):
 
 ```
--Corpus selfhost -Exclude corpus -IvmDir (Split-Path $driver -Parent)  -> 5558 sites, 31 files
--Corpus std -IvmDir (Split-Path $driver -Parent)                       ->  179 sites, 13 files (11 compile)
+-Corpus selfhost -Exclude corpus -VymDir (Split-Path $driver -Parent)  -> 5642 sites, 31 files
+-Corpus std -VymDir (Split-Path $driver -Parent)                       ->  179 sites, 13 files (11 compile)
 ```
 
-The `-IvmDir` must be the directory that holds the compiler's own `.vym`
+The `-VymDir` must be the directory that holds the compiler's own `.vym`
 modules (the stage 1 output directory).  `io` also resolves through the
 `<cwd>/std/io.vym` fallback (`imports.vyn:221-243`), so without the stage 1
 directory a module that imports `io` only still compiles; the rest fail and the
-table collapses to 472 sites / 25 diagnostics instead of 5558 / 0.
+table collapses to 472 sites / 25 diagnostics instead of 5642 / 0.
 
 | class | sites |
 | --- | --- |
-| `A` | 5617 |
-| `B1` | 102 |
+| `A` | 5515 |
+| `B1` | 109 |
 | `B2` | 0 |
 | `C1` | 0 |
 | `C2` | 30 |
-| total | 5737 |
+| total | 5642 |
 
-The class counts sum to 5749 because 12 sites carry both `A` and `B1`;
-`5737` is the number of distinct sites.  `diagnostics=2`: `std/alloc.vyn`
+The class counts sum to 5654 because 12 sites carry both `A` and `B1`;
+`5642` is the number of distinct sites.  Re-measured 2026-12-07 on the `0.6.0`
+tree: `A` 5515, `B1` 109 (12 of them shared with `A`), `C2` 30, `B2`/`C1` 0
+(`mode=audit-unsafe sites=5642 files=31 failed=0 diagnostics=0 errors=0
+crashed=0`).  The previous row (`A` 5617, `B1` 102) was measured with a
+different stage 1 and does not reproduce at `0.6.0`; the `B1` rise is the
+`&<local>` / second-mutable-reference sites the 0.7 checker now reaches plus the
+3 new `I1d` fixtures, not a regression.  `diagnostics=2`: `std/alloc.vyn`
 (`C-style type ... requires #pragma vyn cnumber` at `19:30` and friends) and
 `std/start.vyn` (`21:8: expected a declaration after export`) do not parse, so
 42 of the 44 files contribute; their sites are missing from the table.
 
-The 102 `B1` sites are where the borrow checker will still look once those
+The 109 `B1` sites are where the borrow checker will still look once those
 blocks become `unverified` (the message is suppressed, so the program still
-compiles): 78 `returned reference has unknown lifetime`, 12 `second mutable
-reference` from `&<local>` out-parameters, 8 `assignment to a mutably borrowed
-variable`, and 4 `returning a reference to a local variable`.  The last four
-are pointer returns (`char*` at `module_io.vyn:438`, `:672`, `:692`, `AType*`
-at `hir_builder.vyn:8332`),
-the same conservative shape as the `248` corpus row, so the practical count is
-**98**.  Converting `unsafe` to `unverified` in the compiler does not change
-its behaviour, but it does declare 98 places where the borrow checker is off on
-purpose.
+compiles): 85 `returned reference has unknown lifetime`, 12 `second mutable
+reference` from `&<local>` out-parameters (the rows that also carry `A`), 8
+`assignment to a mutably borrowed variable`, 4 `returning a reference to a local
+variable`.  85 + 12 + 8 + 4 = 109 rows, no double counting.  Those four
+`returning a reference to a local` sites are pointer returns (`char*` at
+`module_io.vyn:438`, `:672`, `:692`, `AType*` at `hir_builder.vyn:8332`), the
+same conservative shape as the `248` corpus row, so the practical count is
+**105** (109 − 4).  Converting `unsafe` to `unverified` in the compiler does not
+change its behaviour, but it does declare 105 places where the borrow checker is
+off on purpose.
 
 ### Limits
 

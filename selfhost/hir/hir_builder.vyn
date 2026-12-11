@@ -197,11 +197,22 @@ export struct HirBuilder {
     AField* ffbuf_;
     long ffbuf_cap_;
     long ffn_;
+    // I1d-9: the struct that DECLARES each entry of `ffbuf_`, so the
+    // aggregate-initializer check keys on the declaring struct instead of
+    // looking the name up again (a derived struct may shadow an inherited
+    // field name).  The name goes in the `base` field of an `AType`: a raw
+    // `const char**` cannot be allocated in the subset.
+    AType* ffown_;
     long ilcap_;
     long ab_cap_;
     long unsafe_depth_;   // nesting depth of `unsafe` blocks
     long has_return_;     // current function body contains a `return`
     AField found_field_;  // last field matched by lookup_field
+    // I1d-9: the struct that DECLARES the field `lookup_field` matched (a
+    // base class when the field is inherited).  The access check needs it:
+    // a specialization, an aggregate initializer and an imported `.vym` all
+    // reach the same field through a derived struct.
+    const char* found_in_;
     const char* base_name_;  // scratch: current base-class name
     long* ovl_;           // scratch: overload candidate indices
     long ovl_cap_;
@@ -394,7 +405,7 @@ export struct HirBuilder {
             this.rfc_ = 0;
             this.module_name_ = p.module_name();
             this.u.fn_cap = ntoks + 1024;
-            this.u.fns = (HFunction*) __vyn_alloc(this.u.fn_cap * 152);
+            this.u.fns = (HFunction*) __vyn_alloc(this.u.fn_cap * 168);
             this.u.fn_n = 0;
             this.u.ex_cap = ntoks * 8 + 16384;
             this.u.exprs = (HExpr*) __vyn_alloc(this.u.ex_cap * 152);
@@ -453,30 +464,30 @@ export struct HirBuilder {
 
             long nstructs = this.pa.struct_count();
             this.ssize_ = (long*) __vyn_alloc((nstructs + 1) * 8);
- // I1c: the cycle cache is indexed by the *global* struct index, which
- // includes specialization indices `nstructs + k`; `spc_cap_` is set
- // later but is `ntoks + 16`, so size the table for both ranges.
- this.cvis_ = (long*) __vyn_alloc((nstructs + ntoks + 17) * 8);
+            // I1c: the cycle cache is indexed by the *global* struct index, which
+            // includes specialization indices `nstructs + k`; `spc_cap_` is set
+            // later but is `ntoks + 16`, so size the table for both ranges.
+            this.cvis_ = (long*) __vyn_alloc((nstructs + ntoks + 17) * 8);
             this.salign_ = (long*) __vyn_alloc((nstructs + 1) * 8);
             this.spoly_ = (long*) __vyn_alloc((nstructs + 1) * 8);
             // The allocator does not zero its memory: initialise the layout
             // tables so that a struct without a computed layout never reads
             // an undefined size or alignment.
- long li = 0;
- while (li <= nstructs) {
-  unsafe {
-   this.ssize_[li] = 0;
-   this.salign_[li] = 0;
-   this.spoly_[li] = 0;
-  }
-  li = li + 1;
- }
- // I1c: specialization slots live past `nstructs`; clear them too.
- li = 0;
- while (li <= nstructs + ntoks + 16) {
-  unsafe {
-   this.cvis_[li] = 0;
-  }
+            long li = 0;
+            while (li <= nstructs) {
+                unsafe {
+                    this.ssize_[li] = 0;
+                    this.salign_[li] = 0;
+                    this.spoly_[li] = 0;
+                }
+                li = li + 1;
+            }
+            // I1c: specialization slots live past `nstructs`; clear them too.
+            li = 0;
+            while (li <= nstructs + ntoks + 16) {
+                unsafe {
+                    this.cvis_[li] = 0;
+                }
                 li = li + 1;
             }
 
@@ -550,6 +561,7 @@ export struct HirBuilder {
             this.ffbuf_cap_ = total_fields + 16;
             this.ffbuf_ = (AField*) __vyn_alloc(this.ffbuf_cap_ * 88);
             this.ffn_ = 0;
+            this.ffown_ = (AType*) __vyn_alloc(this.ffbuf_cap_ * 48);
 
             this.dcap_ = ntoks + 64;
             this.dline_ = (long*) __vyn_alloc(this.dcap_ * 8);
@@ -724,6 +736,7 @@ export struct HirBuilder {
             __vyn_free(this.ilres_);
             __vyn_free(this.ilini_);
             __vyn_free(this.ffbuf_);
+            __vyn_free(this.ffown_);
             __vyn_free(this.dline_);
             __vyn_free(this.dcol_);
             __vyn_free((void*)this.dmsg_);
@@ -1059,16 +1072,16 @@ export struct HirBuilder {
         this.diag(line, col, this.db_end());
     }
 
- // I1c: `add_flat_fields` stops at 64 nested bases instead of
- // recursing until the compiler stack dies; say so rather than lay
- // out a truncated struct.
- void err_struct_nests_too_deep(long line, long col, const char* name) {
-  this.db_start_ = this.db_n_;
-  this.db_put("struct nesting is too deep at '");
-  this.db_put(name);
-  this.db_put("'");
-  this.diag(line, col, this.db_end());
- }
+    // I1c: `add_flat_fields` stops at 64 nested bases instead of
+    // recursing until the compiler stack dies; say so rather than lay
+    // out a truncated struct.
+    void err_struct_nests_too_deep(long line, long col, const char* name) {
+        this.db_start_ = this.db_n_;
+        this.db_put("struct nesting is too deep at '");
+        this.db_put(name);
+        this.db_put("'");
+        this.diag(line, col, this.db_end());
+    }
 
     void err_redef_struct(long line, long col, const char* name) {
         this.db_start_ = this.db_n_;
@@ -1175,21 +1188,21 @@ export struct HirBuilder {
         this.diag(line, col, "'->' requires a pointer operand");
     }
 
- void err_dot_pointer(long line, long col) {
- this.diag(line, col, "member access on a pointer uses '->', not '.'");
- }
+    void err_dot_pointer(long line, long col) {
+        this.diag(line, col, "member access on a pointer uses '->', not '.'");
+    }
 
- void err_access_member(long line, long col, const char* sname,
- const char* member, long is_protected) {
- this.db_start_ = this.db_n_;
- this.db_put("'");
- this.db_put(sname);
- this.db_put("::");
- this.db_put(member);
- this.db_put("'");
- this.db_put(is_protected != 0 ? " is protected" : " is private");
- this.diag(line, col, this.db_end());
- }
+    void err_access_member(long line, long col, const char* sname,
+        const char* member, long is_protected) {
+        this.db_start_ = this.db_n_;
+        this.db_put("'");
+        this.db_put(sname);
+        this.db_put("::");
+        this.db_put(member);
+        this.db_put("'");
+        this.db_put(is_protected != 0 ? " is protected" : " is private");
+        this.diag(line, col, this.db_end());
+    }
 
     void err_call_undeclared(long line, long col, const char* name) {
         this.db_start_ = this.db_n_;
@@ -1649,11 +1662,11 @@ export struct HirBuilder {
     // field, so the caller counts one before the walk; `depth` bounds a
     // base chain that would otherwise recurse forever.
     void add_flat_fields(long si, long depth) {
- if (depth > 64) {
-  AStruct deep = this.get_struct(si);
-  this.err_struct_nests_too_deep(deep.line, deep.col, deep.name);
-  return;
- }
+        if (depth > 64) {
+            AStruct deep = this.get_struct(si);
+            this.err_struct_nests_too_deep(deep.line, deep.col, deep.name);
+            return;
+        }
         AStruct sd = this.get_struct(si);
         long k = 0;
         while (k < sd.nbases) {
@@ -1714,6 +1727,7 @@ export struct HirBuilder {
             if (n < this.ffbuf_cap_) {
                 unsafe {
                     this.ffbuf_[n] = f;
+                    this.ffown_[n].base = sd.name;
                 }
             }
             this.ffn_ = n + 1;
@@ -1728,24 +1742,24 @@ export struct HirBuilder {
     // of producing a diagnostic. Reaching a struct that is still on the
     // current path is the cycle.
     void walk_by_value(long si) {
- long st = 0;
- unsafe {
-  st = this.cvis_[si];
- }
- // I1c: 1 means "on the current path" for every edge kind. A base
- // that reaches a struct still on the path is the same cycle as a
- // field edge; 2 means "finished" and is a diamond, not a cycle.
- if (st == 2) {
-  return;
- }
- if (st == 1) {
-  AStruct cyc = this.get_struct(si);
-  this.err_struct_contains_itself(cyc.line, cyc.col, cyc.name);
-  return;
- }
- unsafe {
-  this.cvis_[si] = 1;
- }
+        long st = 0;
+        unsafe {
+            st = this.cvis_[si];
+        }
+        // I1c: 1 means "on the current path" for every edge kind. A base
+        // that reaches a struct still on the path is the same cycle as a
+        // field edge; 2 means "finished" and is a diamond, not a cycle.
+        if (st == 2) {
+            return;
+        }
+        if (st == 1) {
+            AStruct cyc = this.get_struct(si);
+            this.err_struct_contains_itself(cyc.line, cyc.col, cyc.name);
+            return;
+        }
+        unsafe {
+            this.cvis_[si] = 1;
+        }
         AStruct sd = this.get_struct(si);
         long k = 0;
         while (k < sd.nbases) {
@@ -2091,7 +2105,7 @@ export struct HirBuilder {
         long si = this.find_struct(from);
         if (si < 0) {
             return false;
- }
+        }
         AStruct sd = this.get_struct(si);
         long k = 0;
         while (k < sd.nbases) {
@@ -2104,32 +2118,32 @@ export struct HirBuilder {
         return false;
     }
 
-// I1d-7: true when `sub` is `base` itself or derives from it, directly or
-// through a chain of bases. This is the relatedness test static_cast uses
-// for the pointer-to-derived and pointer-to-base directions.
-bool is_base_or_derived(const char* sub, const char* base) {
- if (this.seq(sub, base) != 0) {
- return 1;
- }
- long si = this.find_struct(sub);
- if (si < 0) {
- return 0;
- }
- AStruct sd = this.get_struct(si);
- long k = 0;
- while (k < sd.nbases) {
- this.load_base(sd, k);
- if (this.seq(this.base_name_, base) != 0) {
- return 1;
- }
- // I1d-7: walk the base chain so a transitive base is related too.
- if (this.is_base_or_derived(this.base_name_, base) != 0) {
- return 1;
- }
- k = k + 1;
- }
- return 0;
- }
+    // I1d-7: true when `sub` is `base` itself or derives from it, directly or
+    // through a chain of bases. This is the relatedness test static_cast uses
+    // for the pointer-to-derived and pointer-to-base directions.
+    bool is_base_or_derived(const char* sub, const char* base) {
+        if (this.seq(sub, base) != 0) {
+            return 1;
+        }
+        long si = this.find_struct(sub);
+        if (si < 0) {
+            return 0;
+        }
+        AStruct sd = this.get_struct(si);
+        long k = 0;
+        while (k < sd.nbases) {
+            this.load_base(sd, k);
+            if (this.seq(this.base_name_, base) != 0) {
+                return 1;
+            }
+            // I1d-7: walk the base chain so a transitive base is related too.
+            if (this.is_base_or_derived(this.base_name_, base) != 0) {
+                return 1;
+            }
+            k = k + 1;
+        }
+        return 0;
+    }
 
     // isAssignable in hir_builder.cpp: can a value of type `from` be
     // stored in a location of type `to`?
@@ -2377,6 +2391,7 @@ bool is_base_or_derived(const char* sub, const char* base) {
             }
             if (this.seq(f.name, name)) {
                 this.found_field_ = f;
+                this.found_in_ = sd.name;
                 return true;
             }
             i = i + 1;
@@ -2925,6 +2940,16 @@ bool is_base_or_derived(const char* sub, const char* base) {
             return -1;
         }
         AField f = this.found_field_;
+        // I1d-9: a member initializer writes the field directly, so it
+        // runs the same check as `obj.field`.  The declaring struct comes
+        // from `lookup_field`; a derived initializer list can reach a
+        // base's field by name and has to be refused.
+        if ((f.is_private != 0 || f.is_protected != 0) &&
+            this.in_member_named(this.found_in_) == 0) {
+            this.err_access_member(line, col, this.found_in_, fname,
+                                   f.is_protected != 0 ? 1 : 0);
+            return -1;
+        }
         // `this`
         HExpr te = this.new_expr(7, line, col);
         long thissi = this.find_sym("this");
@@ -4124,6 +4149,12 @@ bool is_base_or_derived(const char* sub, const char* base) {
         long idx = this.add_function_at(mf.name, ret, 0, mf.is_constexpr,
                                         mf.is_consteval, pstart, -1, 0, 0);
         this.finish_function(idx);
+        // I1d-10: the access label travels with the method, so a call site can
+        // tell a private method from a public one.
+        unsafe {
+            this.u.fns[idx].is_private = mf.is_private;
+            this.u.fns[idx].is_protected = mf.is_protected;
+        }
         // H6.2y: mirror buildStruct's `fn->isVirtual` / `vtableOf` flags.  A
         // destructor of a polymorphic class is virtual even without the
         // keyword, and an `override` inherits virtuality from its base.
@@ -4285,15 +4316,84 @@ bool is_base_or_derived(const char* sub, const char* base) {
         return f.name;
     }
 
-// I1d-7: true when the body being built is a member of `sd`, so its own
-// private fields stay reachable. Access from derived classes is not
-// modelled yet (I1d-8).
-long in_member_of(AStruct sd) {
- this.db_start_ = this.db_n_;
- this.db_put(sd.name);
- this.db_put("::");
- return this.starts_with(this.current_fn_name(), this.db_end());
- }
+    // I1d-7: true when the body being built is a member of `sd`, so its own
+    // private fields stay reachable.
+    long in_member_of(AStruct sd) {
+        return this.in_member_named(sd.name);
+    }
+
+    // I1d-9: the same test for a struct that is only known by name -- the
+    // declaring struct of an inherited field, which `lookup_field` reports in
+    // `found_in_`.  Keyed on the DECLARING struct, so a derived member no
+    // longer reads a base's private field.  A derived member reading a
+    // `protected` one is denied too: C++ would allow it, but access control
+    // here has never modelled inheritance, and denying is the safe side
+    // (`PLAN.md` §I1d-8 keeps the rule out of 0.7).
+    // I1d-10: the prefix must end at the LAST name, so a member of a nested
+    // type (`"Outer::Inner::m"`) is not a member of `Outer`.  The prefix test
+    // itself is exact: `"Boxx::m"` does not match `"Box"`.
+    long in_member_named(const char* sname) {
+        long sl = this.slen(sname);
+        long i = 0;
+        unsafe {
+            const char* cur = this.current_fn_name();
+            while (i < sl) {
+                if (cur[i] != sname[i]) {
+                    return 0;
+                }
+                i = i + 1;
+            }
+            if (cur[i] != 58 || cur[i + 1] != 58) {
+                return 0;
+            }
+            i = i + 2;
+            while (cur[i] != 0) {
+                if (cur[i] == 58 && cur[i + 1] == 58) {
+                    return 0;
+                }
+                i = i + 1;
+            }
+        }
+        return 1;
+    }
+
+    // I1d-10: reject a call to a `private`/`protected` method from outside the
+    // struct that declares it.  The declaring struct is the text before the
+    // LAST "::" of the qualified name, so a specialization's mangled name
+    // ("Box<int32_t>::m") yields "Box<int32_t>".
+    void check_method_access(HFunction hf, long line, long col, const char* member) {
+        if (hf.is_private == 0 && hf.is_protected == 0) {
+            return;
+        }
+        long last = -1;
+        long i = 0;
+        unsafe {
+            while (hf.name[i] != 0) {
+                if (hf.name[i] == 58 && hf.name[i + 1] == 58) {
+                    last = i;
+                }
+                i = i + 1;
+            }
+        }
+        if (last <= 0) {
+            return;
+        }
+        this.db_start_ = this.db_n_;
+        unsafe {
+            long k = 0;
+            while (k < last) {
+                this.db_put_char(hf.name[k]);
+                k = k + 1;
+            }
+        }
+        unsafe {
+            const char* owner = this.db_end();
+            if (this.in_member_named(owner) == 0) {
+                this.err_access_member(line, col, owner, member,
+                                       hf.is_protected != 0 ? 1 : 0);
+            }
+        }
+    }
 
     // --- statements ------------------------------------------------------
 
@@ -4528,6 +4628,15 @@ long in_member_of(AStruct sd) {
                 fd = sd.fields[i];
             }
             AType ft = this.resolve_alias(fd.type);
+            // I1d-9: the binding reads the field directly instead of going
+            // through `build_member`, so it repeats the access check.  A
+            // structured binding only names the struct's own fields, so
+            // `sd` is the declaring struct.
+            if ((fd.is_private != 0 || fd.is_protected != 0) &&
+                this.in_member_named(sd.name) == 0) {
+                this.err_access_member(a.line, a.col, sd.name, fd.name,
+                                       fd.is_protected != 0 ? 1 : 0);
+            }
             // The base reference `__sb_N`.
             HExpr be = this.new_expr(8, a.line, a.col);
             be.type = it;
@@ -4893,8 +5002,8 @@ long in_member_of(AStruct sd) {
                         fld = this.ffbuf_[k];
                     }
                     if (this.desig_eq(desig, fld.name)) {
+                        // I1d-9: the most-derived field wins, so `D::h` hides `B::h`.
                         fi = k;
-                        break;
                     }
                     k = k + 1;
                 }
@@ -4945,6 +5054,21 @@ long in_member_of(AStruct sd) {
             AField tf;
             unsafe {
                 tf = this.ffbuf_[target];
+            }
+            // I1d-9: a braced initializer writes the field directly, so it
+            // runs the same access check as `obj.field`.  `flat_fields` copies
+            // the `AField` record and nothing else, so it also stores the
+            // struct that declares each flat entry (`ffown_`).  Keying the
+            // check on that entry, rather than on a second name lookup, keeps
+            // the owner right when a derived struct shadows an inherited field
+            // name: the entry written here is still the base's, and the
+            // diagnostic must say `'B::h'`.
+            unsafe {
+                if ((tf.is_private != 0 || tf.is_protected != 0) &&
+                    this.in_member_named(this.ffown_[target].base) == 0) {
+                    this.err_access_member(line, col, this.ffown_[target].base,
+                                           tf.name, tf.is_protected != 0 ? 1 : 0);
+                }
             }
             AType fieldType = this.resolve_alias(tf.type);
             long built = this.build_expr(ai);
@@ -5782,11 +5906,11 @@ long in_member_of(AStruct sd) {
             bt.ptr_depth = bt.ptr_depth - 1;
         } else {
             bt.is_ref = 0;
- if (bt.ptr_depth > 0) {
- this.err_dot_pointer(a.line, a.col);
- HExpr bad = this.failed_member(a.line, a.col);
- return this.push_expr(bad);
- }
+            if (bt.ptr_depth > 0) {
+                this.err_dot_pointer(a.line, a.col);
+                HExpr bad = this.failed_member(a.line, a.col);
+                return this.push_expr(bad);
+            }
         }
         long si = this.find_struct(bt.base);
         if (si < 0) {
@@ -5801,13 +5925,16 @@ long in_member_of(AStruct sd) {
             return this.push_expr(bad);
         }
         AField f = this.found_field_;
- if ((f.is_private != 0 || f.is_protected != 0) &&
- this.in_member_of(sd) == 0) {
- this.err_access_member(a.line, a.col, sd.name, a.sval,
- f.is_protected != 0 ? 1 : 0);
- HExpr bad = this.failed_member(a.line, a.col);
- return this.push_expr(bad);
- }
+        // I1d-9: the message names the struct that DECLARES the field, and
+        // the check is keyed on it too, so an inherited private field keeps
+        // its owner's name (`'B::h'`, not `'D::h'`).
+        if ((f.is_private != 0 || f.is_protected != 0) &&
+            this.in_member_named(this.found_in_) == 0) {
+            this.err_access_member(a.line, a.col, this.found_in_, a.sval,
+                                    f.is_protected != 0 ? 1 : 0);
+            HExpr bad = this.failed_member(a.line, a.col);
+            return this.push_expr(bad);
+        }
         HExpr e = this.new_expr(14, a.line, a.col);
         e.sval = a.sval;
         e.flag = a.flag;
@@ -6178,6 +6305,10 @@ long in_member_of(AStruct sd) {
                     e.sval = hf.name;
                     e.type = hf.ret;
                     e.retlt = this.fn_retlt(hf);
+                    // I1d-10: a `private`/`protected` method is reachable only
+                    // from a member of the struct that declares it -- the same
+                    // rule the field checks apply.
+                    this.check_method_access(hf, a.line, a.col, ca.sval);
                     // H6.2y: virtual dispatch through a reference/pointer.
                     // The slot comes from the *static* type's vtable.
                     if (hf.is_virtual != 0 && was_ref_or_ptr != 0) {
@@ -7633,8 +7764,8 @@ long in_member_of(AStruct sd) {
 
     // Explicit cast (buildExpr / Expr::Cast in hir_builder.cpp).
     long build_cast(AExpr a) {
- AType target = this.resolve_template_struct_type(
- this.resolve_alias(a.type), a.line, a.col);
+        AType target = this.resolve_template_struct_type(
+            this.resolve_alias(a.type), a.line, a.col);
         long opnd = this.build_expr(a.a);
         HExpr oe;
         unsafe {
@@ -7680,12 +7811,12 @@ long in_member_of(AStruct sd) {
         if (this.is_numeric(target) && this.is_numeric(from)) {
             ok = true;
         } else if (target.ptr_depth > 0 && from.ptr_depth > 0) {
- // I1d-7: related class pointers convert in either direction
- // (single inheritance, the base lives at offset 0).
- ok = this.seq(target.base, from.base) ||
-        this.seq(target.base, "void") || this.seq(from.base, "void") ||
-        this.is_base_or_derived(from.base, target.base) ||
-        this.is_base_or_derived(target.base, from.base);
+            // I1d-7: related class pointers convert in either direction
+            // (single inheritance, the base lives at offset 0).
+            ok = this.seq(target.base, from.base) ||
+                this.seq(target.base, "void") || this.seq(from.base, "void") ||
+                this.is_base_or_derived(from.base, target.base) ||
+                this.is_base_or_derived(target.base, from.base);
         } else if (target.ptr_depth > 0 &&
                    (this.seq(from.base, "nullptr") || this.seq(from.base, "nullptr_t"))) {
             ok = true;
@@ -7737,12 +7868,12 @@ long in_member_of(AStruct sd) {
             k = k + 1;
         }
         e.an = total;
- // I1c: a template-id target (`new Box<int32>(7)`) must resolve to
- // its specialization; the unresolved name made `find_struct` fail,
- // so the vptr was never written and the arguments were stored as if
- // the pointee were a scalar.
- e.type = this.resolve_template_struct_type(this.resolve_alias(a.type),
-  a.line, a.col);
+        // I1c: a template-id target (`new Box<int32>(7)`) must resolve to
+        // its specialization; the unresolved name made `find_struct` fail,
+        // so the vptr was never written and the arguments were stored as if
+        // the pointee were a scalar.
+        e.type = this.resolve_template_struct_type(this.resolve_alias(a.type),
+            a.line, a.col);
         e.type.ptr_depth = e.type.ptr_depth + 1;
         return this.push_expr(e);
     }
@@ -9688,20 +9819,20 @@ long in_member_of(AStruct sd) {
             offset = 8;
             align = 8;
         }
- // I1c: the same flattened run `layout_struct` accumulates -- base
- // fields depth first, then the substituted own fields, with the one
- // vptr already counted above. Summing whole base subobjects here
- // (their padding, their vptr, their tail padding) made `sizeof` of a
- // specialization disagree with the `%struct.` the emitter prints.
- this.flat_off_ = offset;
- this.flat_align_ = align;
- this.add_flat_fields(gidx, 0);
- long total = this.align_up(this.flat_off_, this.flat_align_);
- align = this.flat_align_;
- // I1d-6: hand the shared cursor back to the caller (see the save
- // at the top of this layout).
- this.flat_off_ = saved_off;
- this.flat_align_ = saved_align;
+        // I1c: the same flattened run `layout_struct` accumulates -- base
+        // fields depth first, then the substituted own fields, with the one
+        // vptr already counted above. Summing whole base subobjects here
+        // (their padding, their vptr, their tail padding) made `sizeof` of a
+        // specialization disagree with the `%struct.` the emitter prints.
+        this.flat_off_ = offset;
+        this.flat_align_ = align;
+        this.add_flat_fields(gidx, 0);
+        long total = this.align_up(this.flat_off_, this.flat_align_);
+        align = this.flat_align_;
+        // I1d-6: hand the shared cursor back to the caller (see the save
+        // at the top of this layout).
+        this.flat_off_ = saved_off;
+        this.flat_align_ = saved_align;
         long k = gidx - this.pa.struct_count();
         if (k >= 0 && k < this.spc_n_) {
             unsafe {
@@ -10069,6 +10200,10 @@ long in_member_of(AStruct sd) {
                         this.substitute_type(this.resolve_alias(f.type), mbase),
                         f.line, f.col);
                     cf.name = f.name;
+                    // I1d-9: the clone used to drop them, so `TB<int32>`
+                    // read a `private` field of the template as public.
+                    cf.is_private = f.is_private;
+                    cf.is_protected = f.is_protected;
                     cf.line = f.line;
                     cf.col = f.col;
                     flds[k] = cf;
@@ -10184,6 +10319,10 @@ long in_member_of(AStruct sd) {
             long idx = this.add_function_at(qname, ret, 0, mf.is_constexpr,
                                             mf.is_consteval, pstart, -1, 0, 0);
             this.finish_function(idx);
+            unsafe {
+                this.u.fns[idx].is_private = mf.is_private;
+                this.u.fns[idx].is_protected = mf.is_protected;
+            }
             // I1d-1: mirror buildStruct's virtual flags for the methods of a
             // specialization. Without them MIR never puts a spec method in a
             // vtable (mir_builder.vyn:4086 requires is_virtual && vtable_of),

@@ -1,6 +1,6 @@
 // `sizeof(A[N])` reports the ELEMENT size, not the array's: mir/emitter
 // check the struct before the array (`emitter.vyn:1349-1357`, HIR
-// `hir_builder.vyn:1563-1571` do the same). Given on purpose, pinned here so
+// `hir_builder.vyn:1629-1633` do the same). Given on purpose, pinned here so
 // a later fix has to move this fixture with it.
 //
 // In this subset only a local spelled `T name[N]` reaches the array case:

@@ -1213,3 +1213,14 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/codegen/273_detail_vtable.vyn 0 0
 @@ selfhost/corpus/hir/type/sizeof_array.vyn 0 0
 @@ selfhost/corpus/hir/type/sizeof_max_align.vyn 0 0
+@@ selfhost/corpus/hir/type/e_61_private_spec.vyn 0 0
+@@ selfhost/corpus/hir/type/e_62_private_aggregate.vyn 0 0
+@@ selfhost/corpus/hir/type/e_63_private_inherited.vyn 0 0
+@@ selfhost/corpus/hir/type/e_64_private_ctor_init.vyn 0 0
+@@ selfhost/corpus/hir/type/e_65_private_structbind.vyn 0 0
+@@ selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn 0 0
+@@ selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn 0 0
+@@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 0 0
+@@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 0 0
+@@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 0 0
+@@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 0 0

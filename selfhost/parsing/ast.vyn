@@ -198,6 +198,10 @@ export struct AFunction {
     // null function pointer).
     long is_override;
     long is_pure_virtual;
+    // I1d-10: the access label of a method declaration, the same pair
+    // `AField` carries for fields.
+    long is_private;
+    long is_protected;
 };
 
 // A struct/class field declaration.

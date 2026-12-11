@@ -30214,3 +30214,85 @@ define i32 @main() {
   ret i32 %r
 }
 
+@@ selfhost/corpus/hir/type/e_61_private_spec.vyn 401 1
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:6: error: 'TB<int32_t>::hidden' is private
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:6: error: 'TB<int32_t>::guard' is protected
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:5: error: left-hand side of assignment is not assignable
+@@ selfhost/corpus/hir/type/e_62_private_aggregate.vyn 172 1
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::a' is private
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::c' is protected
+@@ selfhost/corpus/hir/type/e_63_private_inherited.vyn 279 1
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:6: error: 'B::h' is private
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:12:20: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_64_private_ctor_init.vyn 83 1
+selfhost/corpus/hir/type/e_64_private_ctor_init.vyn:10:5: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_65_private_structbind.vyn 91 1
+selfhost/corpus/hir/type/e_65_private_structbind.vyn:10:5: error: 'Box::hidden' is private
+@@ selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn 90 1
+selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn:13:5: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn 91 1
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn:13:5: error: 'D::h' is private
+@@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 366 0
+; LLVM IR emitted by vyn
+%struct.D = type { i32, i32 }
+
+define i32 @vyn_main() {
+%d.0 = alloca %struct.D
+br label %bb0
+bb0:
+store %struct.D zeroinitializer, ptr %d.0
+%tmp.0 = getelementptr %struct.D, ptr %d.0, i32 0, i32 1
+store i32 1, ptr %tmp.0
+ret i32 0
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+
+@@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 93 1
+selfhost/corpus/hir/type/e_69_private_method_call.vyn:15:20: error: 'Box::secret' is private
+@@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 711 0
+; LLVM IR emitted by vyn
+%struct.Box = type {}
+
+define i32 @"?secret@Box@@YHAAV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+ret i32 7
+}
+
+define i32 @"?open@Box@@YHAAV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = call i32 @"?secret@Box@@YHAAV@Z"(ptr %tmp.0)
+ret i32 %tmp.1
+}
+
+define i32 @vyn_main() {
+%b.0 = alloca %struct.Box
+br label %bb0
+bb0:
+store %struct.Box zeroinitializer, ptr %b.0
+%tmp.0 = call i32 @"?open@Box@@YHAAV@Z"(ptr %b.0)
+%tmp.1 = sub i32 %tmp.0, 7
+ret i32 %tmp.1
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+
+@@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected

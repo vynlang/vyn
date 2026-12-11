@@ -1154,3 +1154,14 @@ selfhost/corpus/hir/type/e_60_dot_on_pointer.vyn
 selfhost/corpus/codegen/273_detail_vtable.vyn
 selfhost/corpus/hir/type/sizeof_array.vyn
 selfhost/corpus/hir/type/sizeof_max_align.vyn
+selfhost/corpus/hir/type/e_61_private_spec.vyn
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn
+selfhost/corpus/hir/type/e_63_private_inherited.vyn
+selfhost/corpus/hir/type/e_64_private_ctor_init.vyn
+selfhost/corpus/hir/type/e_65_private_structbind.vyn
+selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn
+selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn
+selfhost/corpus/hir/type/e_69_private_method_call.vyn
+selfhost/corpus/hir/type/e_70_private_method_member.vyn
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn

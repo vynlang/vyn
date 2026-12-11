@@ -1154,3 +1154,14 @@ selfhost/corpus/hir/type/e_60_dot_on_pointer.vyn	-	0	-	0
 selfhost/corpus/codegen/273_detail_vtable.vyn	3E0D4C6ED2F73E6747562655CAE5326BB041513BACC161942418EDE73FCE56B2	1050	-	0
 selfhost/corpus/hir/type/sizeof_array.vyn	FB9C516E71E4983DB07F897378D293E217DA7E6113B7CF9276428DF6F486BD9F	1387	-	0
 selfhost/corpus/hir/type/sizeof_max_align.vyn	7110BA2EC93F39F4D5C06C5A781163C419B56E0D9F6260E2881C39296F071D87	633	-	0
+selfhost/corpus/hir/type/e_61_private_spec.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_63_private_inherited.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_64_private_ctor_init.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_65_private_structbind.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn	06DDEDDDD9DB1D33FD9B8ADFF3C32A6B8284117C4F61A18FA3F5882E2354219F	651	-	0
+selfhost/corpus/hir/type/e_69_private_method_call.vyn	-	0	-	0
+selfhost/corpus/hir/type/e_70_private_method_member.vyn	BA59073A90BD59DF6031C39474CAFE33927C2BDBEC13E8E8A7B69E0BB7B904BE	895	-	0
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn	-	0	-	0

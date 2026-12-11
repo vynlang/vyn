@@ -22,9 +22,16 @@ If C3 is a modern C, Vyn is a modern C++.
 - **Memory safety on a C++ foundation.** Vyn applies Rust-style ownership,
   borrowing and lifetime checking to C++ semantics — no garbage collector and no
   runtime overhead.
-- **Zero-FFI C++ interoperability.** Unlike Rust or Zig, Vyn shares the native
-  C++ ABI (Itanium C++ ABI on Unix-like systems, MSVC ABI on Windows), so Vyn
-  and C++ code call each other directly, without bindings or glue layers.
+- **Zero-FFI C++ interoperability (being redesigned).** Unlike Rust or Zig, the
+  goal is for Vyn to share the native C++ ABI (Itanium on Unix-like systems, MSVC
+  on Windows), so Vyn and C++ code call each other directly, without bindings or
+  glue layers. **This is not true of 0.7.** Today neither ABI is matched: symbols
+  are mangled MSVC-style while vtables use Itanium-shaped names, vtables carry no
+  RTTI slots, and there are no `this`-adjusting thunks — so passing polymorphic
+  classes across the boundary does not work yet. The gap is deliberate and
+  tracked in [`spec/deferred.md` §2.3](spec/deferred.md); the mapping is being
+  redesigned in the **[Iris](https://github.com/vynlang/Iris)** project, whose
+  ABI map must land before the ABI itself is reopened.
 - **A familiar language.** Declarations, expressions, operators and much of the
   standard vocabulary come straight from C++, so existing C++ developers are
   productive on day one.
@@ -36,8 +43,8 @@ If C3 is a modern C, Vyn is a modern C++.
 Vyn began as a safe subset of C++. Strict C++ backwards compatibility soon
 became the limiting factor: ISO/IEEE standardization constraints blocked syntax
 modernizations and deeper compile-time safety guarantees. Vyn therefore grew
-into an independent language, keeping C++'s ergonomics, ABI and library model
-while defining its own specification.
+into an independent language, keeping C++'s ergonomics, interop model and
+library model while defining its own specification.
 
 The compiler became fully self-hosted on 22 November 2026: the C++
 implementation was retired and `vyn` now builds itself (see
@@ -132,6 +139,10 @@ pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden
 Vyn is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
 
 - **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`).
+- **ABI Redesign:** [vynlang/Iris](https://github.com/vynlang/Iris) — the Vyn ↔ C++
+  ABI map. Vyn does not currently match any native C++ ABI; Iris is where that
+  mapping is being redesigned, and it must be settled before the ABI can be
+  reopened (see [`spec/deferred.md` §2.3](spec/deferred.md)).
 - **Official Documentation:** Explore language fundamentals, syntax, and memory safety rules in [`docs/`](docs/).
 - **Legacy Archive:** Historical documentation and previous C++-subset specifications are archived at [TheIvyProject/ivy (archive-2026-4-9)](https://github.com/TheIvyProject/ivy/tree/archive-2026-4-9).
 

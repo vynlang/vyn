@@ -22,11 +22,16 @@ import cpp "legacy_library.h";
 
 ### 2. Zero-Cost Binary Compatibility: Why No FFI Is Needed
 
-Vyn originally originated as a safe subset of C++. Although it has branched out into an independent language, its underlying **memory layout, struct alignment, calling conventions, and ABI are identical to C++**.
+> **Trạng thái ABI (0.7.0): CHƯA tương thích C++.** Vyn sinh vtable mang *hình dạng* tên Itanium (`_ZTV<struct>`) nhưng mangle hàm thành viên theo kiểu MSVC, không có RTTI, không có thunk điều chỉnh `this`, và `max_align_t` theo LLVM (16) chứ không theo MSVC (8). Truyền class đa hình hoặc gọi ảo xuyên biên giới Vyn ↔ C++ **hôm nay không hoạt động**. Xem [spec/deferred.md](../../spec/deferred.md) §2.3 — đó là nguồn đúng, mục này chỉ tóm tắt.
+>
+> Kế hoạch trả nợ [OLYMPIA_PLAN.md](../../OLYMPIA_PLAN.md) (`O0`–`O5`) **không mở ABI**. Tài liệu ánh xạ ABI Vyn ↔ C++ là phạm vi của dự án **Iris**, khoá ở 7.x.
 
-Because Vyn and C++ are functionally one and the same at the machine level:
-- **No FFI Glue Layer:** There is zero marshalling, no wrapper overhead, and no runtime conversion cost. Vyn binaries and C++ binaries are 100% interoperable natively.
-- **Direct ABI Matching:** Vyn strictly targets the host platform's C++ ABI (MSVC ABI on Windows, Itanium ABI on Linux/macOS).
+Vyn khởi đầu là một subset an toàn của C++, và **giữ cú pháp C++** (không theo Rust: tham chiếu viết `T&` / `const T&`). Nhưng **cú pháp giống** không phải **ABI giống** — 0.7 mới chỉ đúng ở phần kiểu nguyên thuỷ và `extern "C"`, chưa đúng ở phần vtable/RTTI/mangle.
+
+Phần **đã** đúng ở mức máy:
+- **`extern "C"` hoạt động:** khai báo không có thân hàm, không mangle, link trực tiếp với UCRT/LLVM-C — đây là đường FFI duy nhất đang dùng thật trong `selfhost/` (`codegen.vyn`) và `std/rt.vyn`.
+- **Kiểu nguyên thuỷ khớp kích thước:** `int8`…`int64`, `float32`/`float64` theo bảng [spec/types.md](../../spec/types.md) §2.1.
+- **Struct thuần (không hàm ảo) khớp layout** nếu không có `#pragma pack` — xem giới hạn ở `deferred.md` §2.3.
 - **No Redundant Declarations:** Because Vyn uses C++ ABI natively, you do **not** need to re-declare functions from imported C++ headers in your `.vyn` file, and you do **not** need `extern "C"` wrappers. The C++ header's function signatures are directly callable from Vyn code.
 - **Auxiliary Compiler Pipeline:** Vyn does not ship with a built-in C++ compiler. When downloading Vyn, users can optionally bundle Clang. If Clang is not bundled, Vyn automatically discovers an existing C++ compiler available on the host machine (e.g. Clang, GCC, MSVC `cl.exe`) to compile C++ source/headers into compatible object files, and the linker directly joins them together seamlessly.
 
@@ -36,7 +41,7 @@ Because Vyn and C++ are functionally one and the same at the machine level:
 
 All symbols imported via `import cpp` are placed into the **`cpp::` virtual namespace**. This means:
 - C++ functions and types are accessible via the `cpp::` prefix.
-- No `extern "C"` declaration is needed — Vyn's ABI is C++, so the linker resolves C++ mangled symbols directly.
+- Không cần `extern "C"` cho **hàm tự do không mang kiểu class**; linker resolve symbol mang kiểu C++ trực tiếp. **Không** áp dụng cho hàm ảo, template specialization, hay class truyền by-value — xem ghi chú ABI ở đầu mục 2.
 - No function re-declaration is needed in the `.vyn` file — the header's declarations are used as-is.
 
 ```vyn
@@ -126,12 +131,13 @@ cpp::get_name:
 
 ### 5. Reverse Interoperability: Calling Vyn from C++
 
-Because Vyn shares the exact C++ ABI, calling convention, and memory layout, C++ can consume Vyn modules natively without wrappers, glue layers, or serialization overhead.
+> **Chưa hỗ trợ ở 0.7.0.** Mục này mô tả **đích** của 7.x, không phải trạng thái hiện tại — xem ghi chú ABI ở đầu mục 2.
 
-#### Why C++ Can Directly Use Vyn:
-1. **Identical Memory Layout:** Vyn structs and classes have identical member layout, alignment, padding, and vtable structures to C++. A `Point` struct in Vyn is binary-identical to a `struct Point` in C++.
-2. **Matching Name Mangling & Calling Convention:** Vyn compiles directly to standard machine code following the host C++ ABI (MSVC on Windows, Itanium on Linux/macOS). C++ linkers resolve Vyn symbols as native C++ symbols.
-3. **Zero-Copy Data Sharing:** Pass objects, references (`const T&`, `T&`), and pointers between Vyn and C++ with zero marshalling or copying.
+Khi ABI được khoá ở 7.x, C++ sẽ dùng được module Vyn trực tiếp. Điều đúng **hôm nay**:
+
+1. **Struct thuần khớp layout** với C++ khi không có hàm ảo và không có `#pragma pack`; `Point` của Vyn và `struct Point` của C++ cùng byte layout.
+2. **Hàm tự do mangle theo kiểu C++** và linker resolve được; **hàm ảo thì không** — vtable Vyn thiếu RTTI và thunk `this`.
+3. **`const T&` / `T&` truyền được** sang C++ với zero-copy, vì cả hai đều là con trỏ ở máy (xem `spec/ownership.md` §3: `T&` ≡ `&mut T`, `const T&` ≡ `&T`).
 
 #### Workflow:
 

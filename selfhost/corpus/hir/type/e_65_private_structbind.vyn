@@ -1,0 +1,12 @@
+// I1d-9: a structured binding (`auto [a] = box;`) desugars into
+// `__sb_0.field` nodes built directly, so a `private` field was readable
+// from outside the struct.  It now reports `'Box::hidden' is private`.
+struct Box {
+    private:
+    int32 hidden;
+};
+int32 main() {
+    Box b;
+    auto [x] = b;
+    return x;
+}

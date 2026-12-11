@@ -23089,3 +23089,62 @@ function main
     ret
       int 4
 
+@@ selfhost/corpus/hir/type/e_61_private_spec.vyn 401 1
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:6: error: 'TB<int32_t>::hidden' is private
+selfhost/corpus/hir/type/e_61_private_spec.vyn:16:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:6: error: 'TB<int32_t>::guard' is protected
+selfhost/corpus/hir/type/e_61_private_spec.vyn:17:5: error: left-hand side of assignment is not assignable
+@@ selfhost/corpus/hir/type/e_62_private_aggregate.vyn 172 1
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::a' is private
+selfhost/corpus/hir/type/e_62_private_aggregate.vyn:14:5: error: 'Box::c' is protected
+@@ selfhost/corpus/hir/type/e_63_private_inherited.vyn 279 1
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:6: error: 'B::h' is private
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:17:5: error: left-hand side of assignment is not assignable
+selfhost/corpus/hir/type/e_63_private_inherited.vyn:12:20: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_64_private_ctor_init.vyn 83 1
+selfhost/corpus/hir/type/e_64_private_ctor_init.vyn:10:5: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_65_private_structbind.vyn 91 1
+selfhost/corpus/hir/type/e_65_private_structbind.vyn:10:5: error: 'Box::hidden' is private
+@@ selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn 90 1
+selfhost/corpus/hir/type/e_66_private_shadow_aggregate.vyn:13:5: error: 'B::h' is private
+@@ selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn 91 1
+selfhost/corpus/hir/type/e_67_designator_shadow_derived.vyn:13:5: error: 'D::h' is private
+@@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn 145 0
+function main
+  return int32_t()
+  block 0
+    alloca D d
+      init-list : D (2)
+        int 0 [lt: unknown]
+        int 1
+    ret
+      int 0
+
+@@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 93 1
+selfhost/corpus/hir/type/e_69_private_method_call.vyn:15:20: error: 'Box::secret' is private
+@@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 331 0
+function Box::secret
+  return int32_t(Box& this)
+  block 0
+    ret
+      int 7
+
+function Box::open
+  return int32_t(Box& this)
+  block 0
+    ret
+      call : int32_t
+        this
+
+function main
+  return int32_t()
+  block 0
+    alloca Box b
+    ret
+      binary '-' : int32_t
+        call : int32_t
+          ident b
+        int 7
+
+@@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
+selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected

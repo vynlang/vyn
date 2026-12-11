@@ -105,6 +105,11 @@ Itanium nhưng không đúng chuẩn, và vtable không có RTTI:
 - Hàm thành viên mang kiểu MSVC nhưng không có thunk điều chỉnh `this` cho đa
   kế thừa; tham số/thứ tự trả về khác cả hai ABI (con trỏ trả về, `sret`).
 - Không có `noexcept`, exception table, hay `#pragma pack` ảnh hưởng layout.
+- Hàm của một **specialization** không mangle được: tên kiểu trong chữ ký là tên
+  mangle (`slice<int32_t>`), `emit_mangle_type` (`selfhost/codegen/emitter.vyn:2019-2085`)
+  không có nhánh nào cho nó nên rơi vào `fail` `type mangling is out of scope for
+  H6.2b` (`:2084`); cờ constructor còn so **literal** nên cũng không nhận ra
+  `slice<int32_t>::slice` (`is_ctor_name`, `:2166-2193`). Đo được ở `PLAN.md` §I1d-11.
 
 **Quyết định của 0.7**: vi phạm cả Itanium C++ ABI lẫn MSVC ABI là **có chủ ý**,
 không phải bỏ sót. 0.7 chỉ cần self-host: mọi object trong một bản build cùng
@@ -121,6 +126,18 @@ Vyn ↔ C++ **hôm nay không hoạt động**. Không được ghi là tương 
 đa hình vào thư viện C++/Win32. Gói 7.x sẽ phải chọn **một** ABI (Itanium là
 ứng viên vì LLVM/clang dùng), khoá nó bằng fixture ABI (`sizeof`, offset
 `vptr`, thứ tự vtable, tên symbol) và chỉ khi đó mới thêm `dynamic_cast`/RTTI.
+
+**Olympia (0.6.1–0.7.0) không mở ABI.** Dòng trả nợ `O0`–`O5`
+([OLYMPIA_PLAN.md](../OLYMPIA_PLAN.md)) **không** đụng §2.1/§2.2/§2.3: nó không
+thêm `unverified fn`, không sửa layout, không đổi tên symbol, không thêm RTTI.
+(Ghi chú: tài liệu đó đánh số riêng `O0`–`O5`, **không** trùng `I0`–`I10` của
+`PLAN.md`.)
+
+Ràng buộc ABI dành cho dự án **Iris** (ánh xạ ABI Vyn ↔ C++): **`std/arena.vyn`
+không lộ quyền sở hữu bộ nhớ ra biên FFI** — arena sở hữu và tự free toàn bộ,
+không trả con trỏ, không API release công khai. `__vyn_alloc`/`__vyn_free` giữ
+nguyên trong runtime cho FFI, chỉ ngừng dùng nội bộ. Nếu arena trả ownership ra
+ngoài thì đó **đã là** một quyết định ABI và thuộc về 7.x, không phải Olympia.
 
 ---
 

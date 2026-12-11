@@ -1,0 +1,16 @@
+// I1d-9: a braced initializer writes the fields directly instead of going
+// through `obj.field`, so it never ran the access check: `Box x = {1, 2}`
+// initialized a `private` field.  It now reports the same diagnostic, once
+// per offending initializer, and still builds the rest of the list.
+struct Box {
+    private:
+    int32 a;
+    protected:
+    int32 c;
+    public:
+    int32 b;
+};
+int32 main() {
+    Box x = {1, 2, 3};
+    return x.b - 3;
+}

@@ -1,0 +1,19 @@
+// I1d-9: a specialization is built by cloning the template's field list,
+// and the clone used to copy only type/name/line/col.  `TB<int32>::hidden`
+// therefore read as public even though the template spells `private:`.
+// The clone now keeps `is_private`/`is_protected`, so both labels fire.
+template <typename T> struct TB {
+    private:
+    int32 hidden;
+    protected:
+    int32 guard;
+    public:
+    T v;
+};
+int32 main() {
+    TB<int32> b;
+    b.v = 1;
+    b.hidden = 2;
+    b.guard = 3;
+    return b.v - 1;
+}

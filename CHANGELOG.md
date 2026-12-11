@@ -3,11 +3,33 @@
 Thay đổi hành vi của Vyn, ghi theo dạng *cũ → mới* kèm cách migrate. Mỗi mục
 có fixture pin trong `selfhost/corpus/` và số đo ở `selfhost/I_NOTES.md`.
 
+## 0.6.0 — 2026-12-07
+
+Chỉ đóng dấu: dòng H10 (bug-compat, 57 mục loại A `fixed`/`accepted`) xong
+2026-11-28, nhưng khi đó version trong code vẫn `0.5.0` nên chưa có mốc phát
+hành. Bước `I0` bump `buildinfo.vyn:19` và default `-Version` (`build.ps1:52`)
+sang `0.6.0`, không đổi hành vi ngôn ngữ nào — gate giữ nguyên số.
+
+- **Cũ**: `vyn --version` → `vyn 0.5.0 (<hash>)`.
+- **Mới**: `vyn --version` → `vyn 0.6.0 (<hash>)`. Ai parse output `--version`
+  thì phải sửa; không có thay đổi cú pháp, ngữ nghĩa hay ABI nào khác.
+- **Fixture / golden**: không thêm, không đổi byte nào.
+- **Gate**: golden `13815` check / `0` failures (1167 fixture, 314 link),
+  stage1 == stage2 == self-link
+  `316679430D0439D6C213CDD759ED43D555AE2A4465B54958699352D700DCC8C2`
+  (27 271 168 B); `check_repro.ps1` → **REPRO PASS** (83 artifact,
+  stage 1 SHA-256 `6C4F188C…F054`). SHA khác bản `0.5.0` chỉ vì chuỗi
+  `--version` được nhúng trong binary, không có thay đổi nào khác.
+
 ## 0.7.0 — chưa phát hành
 
 Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, `I1c`, `I1d-2` và
-`I3b`) chốt ở bước `I6` của `PLAN.md` §5. Trạng thái dưới đây là tại
-`c94b0fe`: gate `13694` check / `1156` fixture / `314` link, `failures: 0`.
+`I3b`) chốt ở bước `I6` của `PLAN.md` §5. Trạng thái dưới đây là trên nhánh
+`i1-review-findings` (code ở nhánh này, đo trên cây `87bb8c5` cộng bản sửa
+đó): gate `13815` check / `1167` fixture / `314` link, `failures: 0`,
+stage1/2 và self-link byte-identical
+(`94AECED3DED71672E112D39127A942DECED27F4935632281B9978D1D7C5852B4`,
+`27271168` byte).
 
 ### Breaking
 
@@ -17,25 +39,75 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
   không có trường nào mang nó, nên đọc/ghi field từ bất kỳ đâu vẫn compile
   và chạy.
 - **Mới**: field `private`/`protected` chỉ truy cập được trong method của
-  chính struct khai báo (`Box::peek` vẫn đọc `this.hidden` được). Ngoài
+  chính struct **khai báo** field (`Box::peek` vẫn đọc `this.hidden` được). Ngoài
   struct: `error: 'Box::hidden' is private` / `'Box::guarded' is protected`
-  (`hir/hir_builder.vyn:5806`), exit 1.
-- **`class` mặc định private** giống C++ (`parsing/parser.vyn:4409-4412`):
+  (`hir/hir_builder.vyn:5868`), exit 1.
+- **Phạm vi**: cả **field** lẫn **method**. Method `private`/`protected` (kể cả
+  `class` mặc định private) chỉ gọi được trong member của struct khai báo:
+  `class C{int32 secret(){...}}; C c; c.secret()` → `'C::secret' is private`
+  (`check_method_access`, `hir/hir_builder.vyn:4364-4396`, gọi ở `:6311`).
+  Câu báo lỗi in tên struct **khai báo** field (`'B::h'`, không phải
+  `'D::h'`) và phép kiểm cũng tính theo struct đó; xem mục kế tiếp.
+- **Năm đường khác nay cùng luật** (`I1d-9`): specialization giữ cờ access
+  (`TB<int32> b; b.hidden = 1` → `'TB<int32_t>::hidden' is private`),
+  `.vym` mang cờ theo field **và** theo method (`#p`/`#r`, file cũ vẫn đọc
+  được), và
+  `Box b = {1,2,3}` chạy cùng phép kiểm với `b.x`. Trước đó năm đường đều
+  đọc được field private: thêm `D() : h(5)` khởi tạo field của base
+  (`'B::h' is private`, `build_ctor_member_assign`,
+  `hir/hir_builder.vyn:2947-2952`) và `auto [x] = b;`
+  (`'Box::hidden' is private`, `build_structbind`, `:4570-4573`).
+  Aggregate còn báo đúng struct khai báo khi derived che tên field của base
+  (`struct D:B{int32 h;}; D d = {1,2}` → `'B::h'`, không còn `'D::h'`):
+  `flat_fields` ghi struct khai báo vào `ffown_` (`:1730`), phép kiểm đọc
+  từ đó (`:5001-5007`). Designator cũng chọn field của chính struct đích chứ
+  không lấy entry đầu tiên khớp tên: `struct B{int32 h;}; struct
+  D:B{private:int32 h;}; D d={.h=1}` báo `'D::h' is private` (trước đó ghi
+  `B::h` và compile 0), còn khi `B::h` private và `D::h` public thì `{.h = 1}`
+  hợp lệ (`:4931-4944`).
+- **`class` mặc định private** giống C++ (`parsing/parser.vyn:4408-4412`):
   `class Point { int32 x; }` cho `x` private, `struct` vẫn mặc định public.
+- **Nhãn method đi qua `.vym`** (`I1d-10`): trước đó method `private` import
+  từ module khác vẫn gọi được vì `ModMethod` không có cờ access. Nay mỗi
+  record private/protected mang thêm token ` #p`/` #r` sau dấu phân cách hai
+  byte (`module_io.vyn:332-345`), reader đọc lại (`:1561-1602`) và
+  `pipeline.vyn:379-381` chép sang `AFunction` đã merge, nên
+  `check_method_access` áp cùng luật cho method import. Record public giữ
+  nguyên byte. Chặn đầu-cuối qua ranh giới module *chưa* có fixture: xem
+  *Giới hạn còn lại*.
 - **Cascade**: mỗi lần ghi bị từ chối sinh thêm
   `left-hand side of assignment is not assignable` — hai dòng cho một lỗi,
   giữ nguyên chứ chưa gộp.
 - **Migrate**: đặt `public:` trước field cần dùng từ ngoài, hoặc thêm
   method/getter trong struct. `hir/type/57_class_field_types.vyn` phải thêm
   `public:` vì lý do này; comment trong file nói rõ.
-- **Pin**: `hir/type/e_59_private_member.vyn` — 2 field, 4 dòng, exit 1.
+- **Pin**: `hir/type/e_59_private_member.vyn` — 2 field, 4 dòng, exit 1;
+  `e_69_private_method_call.vyn` (method private gọi từ ngoài, exit 1),
+  `e_70_private_method_member.vyn` (gọi trong member, exit 0),
+  `e_71_protected_method_call.vyn` (method `protected`, exit 1).
+
+#### Method của struct dẫn xuất không còn đọc field private của base (`I1d-9`)
+
+- **Cũ**: phép kiểm access tính theo struct truy cập, nên `struct D : B`
+  đọc được field `private` của `B` (`int32 peek() { return this.h; }`
+  compile và chạy).
+- **Mới**: phép kiểm tính theo struct **khai báo** field, giống C++:
+  `error: 'B::h' is private` ở cả chỗ gọi ngoài lẫn trong method của `D`.
+  `protected` của base đọc từ lớp dẫn xuất cũng bị từ chối (C++ cho phép;
+  access control ở đây chưa mô hình kế thừa — `PLAN.md` §I1d-8).
+- **Migrate**: chuyển field sang `protected`/`public` nếu lớp dẫn xuất cần,
+  hoặc thêm getter trong base.
+- **Pin**: `hir/type/e_63_private_inherited.vyn`, `e_61_private_spec.vyn`,
+  `e_62_private_aggregate.vyn` (vòng review 1); `e_64_private_ctor_init.vyn`,
+  `e_65_private_structbind.vyn`, `e_66_private_shadow_aggregate.vyn` (vòng
+  review 2) cho ba đường ở mục *Năm đường khác nay cùng luật*.
 
 #### `.` trên con trỏ thành lỗi nguồn (`I1d-7`)
 
 - **Cũ**: `p.x` với `p` kiểu `T*` đi qua HIR rồi emitter/LLVM dừng với
   `invalid getelementptr indices` — không phải diagnostic nguồn.
 - **Mới**: `error: member access on a pointer uses '->', not '.'`
-  (`hir/hir_builder.vyn:5785-5789`), exit 1.
+  (`hir/hir_builder.vyn:5845`), exit 1.
 - **Migrate**: `p.x` → `p->x`.
 - **Pin**: `hir/type/e_60_dot_on_pointer.vyn`.
 
@@ -45,8 +117,14 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
   chiều (`static_cast<D*>(pb)` và `static_cast<PB*>(pd)`), kể cả base khai
   báo bằng template-id (`TB<int32>` / `TD<int32>`); con trỏ không liên quan
   vẫn `static_cast: cannot convert from 'X' to 'Y'`
-  (`hir/hir_builder.vyn:7636`, `:7685-7688`).
+  (`hir/hir_builder.vyn:7697`, `:7744-7750`).
   Pin: `codegen/272_static_cast_base.vyn`.
+  **Chưa đúng khi base không ở offset 0**: phép ép chỉ kiểm quan hệ tên rồi
+  trả nguyên con trỏ (`codegen/emitter.vyn:3110-3112`), nên đa kế thừa và
+  lớp dẫn xuất có vptr cho ra con trỏ trỏ nhầm subobject; `Base** → Derived**`
+  cũng lọt qua vì `ptr_depth` không được so, và `static_cast<D*>(42)` cũng lọt
+  (nhánh `int` → con trỏ, `hir/hir_builder.vyn:7754-7755`; C++ từ chối).
+  Ghi ở `PLAN.md` → *Bổ sung sau I1d*.
 
 ### Giữ nguyên có chủ ý (không phải breaking)
 
@@ -56,3 +134,26 @@ Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, 
 - Access-control đầy đủ (`protected` cross-class, `friend`) không có trong
   0.7.0, và ABI nguồn (`_ZTV<struct>`, không RTTI) là vi phạm có chủ ý của
   cả hai ABI — `spec/deferred.md` §2.3, `spec/vyn07.md` §3.
+- Hàm của một **specialization** (`slice<int32_t>::slice`) không mangle được:
+  `emit_mangle_type` (`codegen/emitter.vyn:2019-2085`) rơi vào `fail`
+  `type mangling is out of scope for H6.2b` (`:2084`); cờ constructor còn so
+  **literal** nên không nhận ra method của spec (`is_ctor_name`, `:2166-2193`),
+  và khi interface đi qua `.vym` thì ra hàm không tên. Là câu hỏi ABI nên gộp
+  vào **I11**, không vá lẻ — `PLAN.md` §I1d-11, `spec/deferred.md` §2.3.
+
+### Giới hạn còn lại (đã ghi, không sửa trong 0.7.0)
+
+- Access specifier của **base** bị parser bỏ qua
+  (`parsing/parser.vyn:4624-4645`), và chưa fixture golden nào vắt qua **ranh
+  giới module thật** (`.vym`) cho cả field (`#p`/`#r`) lẫn method. Hai file
+  `e_72`/`e_73` (chỉ hai file của corpus có `import slice;`) tới được chỗ
+  import nhưng vướng bug codegen không liên quan: tên generic mangle thành
+  `slice_int32_t_` sinh hàm không tên, LLVM từ chối module (`invalid
+  redefinition of function '?@slice_int32_t_@@YHAAV@Z'`), và interface hỏng đó
+  cũng xoá sạch method của `slice<int32_t>` (`len()` hỏng y hệt) — nên chúng
+  chưa vào `corpus.txt`. Ghi lại, không sửa trong 0.7.0 (`PLAN.md` cuối mục
+  `I1d-9` và bước `I1d-10`).
+- `static_cast` giữa hai con trỏ không đòi `unsafe` (`hir/hir_builder.vyn:7744-7762`),
+  còn `new` (`:7774-7810`), `delete` (`:7814-7828`) và `->` (`:5835-5841`) chưa có
+  gate nào — nên `safe` vẫn dựng và lái được con trỏ. Quyết định giữ `static_cast`
+  như C++ (`PLAN.md` mục 1) vì thế đứng trên ngữ nghĩa, không trên lập luận `safe`.

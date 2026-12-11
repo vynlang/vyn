@@ -127,6 +127,18 @@ Vyn ↔ C++ **hôm nay không hoạt động**. Không được ghi là tương 
 ứng viên vì LLVM/clang dùng), khoá nó bằng fixture ABI (`sizeof`, offset
 `vptr`, thứ tự vtable, tên symbol) và chỉ khi đó mới thêm `dynamic_cast`/RTTI.
 
+**Olympia (0.6.1–0.7.0) không mở ABI.** Dòng trả nợ `O0`–`O5`
+([OLYMPIA_PLAN.md](../OLYMPIA_PLAN.md)) **không** đụng §2.1/§2.2/§2.3: nó không
+thêm `unverified fn`, không sửa layout, không đổi tên symbol, không thêm RTTI.
+(Ghi chú: tài liệu đó đánh số riêng `O0`–`O5`, **không** trùng `I0`–`I10` của
+`PLAN.md`.)
+
+Ràng buộc ABI dành cho dự án **Iris** (ánh xạ ABI Vyn ↔ C++): **`std/arena.vyn`
+không lộ quyền sở hữu bộ nhớ ra biên FFI** — arena sở hữu và tự free toàn bộ,
+không trả con trỏ, không API release công khai. `__vyn_alloc`/`__vyn_free` giữ
+nguyên trong runtime cho FFI, chỉ ngừng dùng nội bộ. Nếu arena trả ownership ra
+ngoài thì đó **đã là** một quyết định ABI và thuộc về 7.x, không phải Olympia.
+
 ---
 
 ## 3. Quan hệ với 0.7 và dòng 7.x

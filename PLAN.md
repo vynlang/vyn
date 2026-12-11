@@ -1,6 +1,6 @@
 # Kế hoạch Vyn 0.7 — Hoàn thành ngôn ngữ
 
-- **Trạng thái**: 🚧 Sẵn sàng chạy — chưa sửa dòng code nào
+- **Trạng thái**: ⏸️ **Dừng ở `I1d`** — 0.7.0 hoãn; dòng kế tiếp là [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) (trả nợ `unsafe` / `unverified` / `has_mutable` trước khi mở lại tính năng)
 - **Cập nhật**: 2026-11-29 (rev 2 — sau review: cắt provenance, thêm điều khoản breaking, thêm I3b)
 - **Người tạo**: User + AI
 - **Tiền đề**: [OLD_PLAN2.md](file:///d:/project/Vyn/ivyc/OLD_PLAN2.md) (0.5 = `H0`–`H9`, **0.6 = toàn bộ H10**, ✅), [OLD_PLAN1.md](file:///d:/project/Vyn/ivyc/OLD_PLAN1.md) (0.1, ✅)

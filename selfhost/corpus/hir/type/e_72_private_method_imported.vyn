@@ -1,0 +1,9 @@
+// I1d-10: a method's access label has to survive the `.vym` boundary.
+// `slice` is imported, so the caller only sees the interface the writer
+// produced; the label travels with the method record (`ModuleWriter::method`).
+// `n_secret` is private to `slice`, so this call must be rejected.
+import slice;
+int32 main() {
+    slice<int32> s;
+    return s.n_secret();
+}

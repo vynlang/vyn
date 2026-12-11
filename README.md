@@ -10,6 +10,20 @@
 
 ## What is Vyn?
 
+> ### A note on how this project is built
+>
+> A large part of this codebase — including most of the compiler under
+> `selfhost/` — was written with AI assistance. That is simply how modern
+> software is made now, and it says nothing about the quality of the work.
+> **Please do not insult or dismiss the project because of it.** Judge it by
+> what it does: the bootstrap chain reproduces byte-identical objects, the
+> golden suite pins 1167 fixtures across 10 modes, and every known compiler bug
+> is written down in [`selfhost/ORACLE_BUGS.md`](selfhost/ORACLE_BUGS.md) as
+> either fixed (`fixed`) or deliberately kept (`accepted`) rather than quietly
+> forgotten. "AI wrote it" is not a bug report, and it is not a compliment
+> either — a concrete finding is worth more than a verdict on the toolchain
+> that produced the code.
+
 Vyn is a modern systems programming language built on the syntax, features, ABI
 and libraries of C++. It is a successor to C++ in the spirit of Carbon: it keeps
 the language developers already know instead of asking them to start over.

@@ -1,8 +1,10 @@
 <div align="center">
 
-# 🌿 Vyn Programming Language
+<img src="assets/icon.svg" alt="Vyn" width="150">
 
-**A C++ successor with Rust-style memory safety — familiar syntax, native ABI compatibility, and zero-cost performance.**
+# Vyn Programming Language
+
+**A C++ successor with Rust-style memory safety — familiar syntax, zero-cost performance, and an ABI being redesigned for native C++ interop.**
 
 </div>
 
@@ -74,6 +76,36 @@ trees are in circulation.
 
 ---
 
+## Where the project is right now
+
+0.6.0 is shipped and stamped (`vyn --version` → `0.6.0`, tag `0.6.0`). **0.7.0
+is paused on purpose.** Feature work stopped where it stood so the debt taken
+on by self-hosting early can be paid off first: `has_mutable`, `unsafe` vs
+`unverified`, the unsafe ratio, and the audit that decides when the work is
+actually done. That campaign is **[Olympia](OLYMPIA_PLAN.md)**, and its first
+law is that no new feature is opened while it runs.
+
+Olympia does not start on its own. The order is:
+
+1. **[Iris](https://github.com/vynlang/Iris)** — the Vyn ↔ C++ ABI map. Vyn
+   matches neither native ABI today (see
+   [`spec/deferred.md` §2.3](spec/deferred.md)), and Iris is where that mapping
+   gets written down. Its job is to describe what Vyn's layout *is* (and to
+   propose what 7.x should make it); it does not change layout, it does not
+   pin an ABI, and it does not add RTTI.
+2. **`O0`–`O5`** — the Olympia campaigns, run against that map, with every
+   `std/` layout change logged for Iris to read back.
+3. **`O6` (Demeter)** — native ABI compatibility. Stays **blocked** until three
+   decisions are made (data model: LP64 or LLP64, ABI: Itanium or MSVC,
+   `max_align_t`: 16 or 8). The ABI itself belongs to 7.x, not to Olympia.
+
+**No new language feature lands before Iris is finished.** That is a law of the
+campaign, not a schedule slip: doing it the other way around means Olympia
+shapes `std/` layout unconsciously, and Iris is left describing whatever
+drifted.
+
+---
+
 ## Core Language Features
 
 - **Native Lifetime Annotations:** Express reference validity cleanly without awkward attribute wrappers.
@@ -128,8 +160,8 @@ history at tag `0.5-baseline` together with its parity harnesses.
 - **Bootstrap chain:** checked-in seed (`selfhost/bootstrap/vyn-stage0.exe`) →
   stage 1 → stage 2, with byte-identical objects, module interfaces and
   executables (`selfhost/build.ps1`).
-- **Gates:** `selfhost/build.ps1 -SelfLink -Golden` (F2 + self-link + 1114-fixture
-  golden parity) and `selfhost/check_repro.ps1` (reproducible build).
+- **Gates:** `selfhost/build.ps1 -SelfLink -Golden` (F2 + self-link + golden
+  parity) and `selfhost/check_repro.ps1` (reproducible build).
 - **CI:** `.github/workflows/selfhost-dogfood.yml` runs the whole chain with no
   C++ compiler and no CMake.
 - **Bug-compat (H10):** every oracle bug listed in `selfhost/ORACLE_BUGS.md` is
@@ -152,7 +184,10 @@ pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden
 
 Vyn is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
 
-- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`).
+- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); 0.6.0
+  stamped, 0.7.0 paused at `I1d`.
+- **Campaign in progress:** [Olympia](OLYMPIA_PLAN.md) — `O0`–`O5`, waiting on
+  Iris, no new features until it closes.
 - **ABI Redesign:** [vynlang/Iris](https://github.com/vynlang/Iris) — the Vyn ↔ C++
   ABI map. Vyn does not currently match any native C++ ABI; Iris is where that
   mapping is being redesigned, and it must be settled before the ABI can be

@@ -1,0 +1,14 @@
+// O0/N11: writing through a reference while a second borrow of the same object
+// is live.  Same family as N7 but the write goes through the reference instead
+// of the owner, which is the shape O5 (reborrow) has to get right: a reborrow
+// must end the previous one, and a write must not be allowed while a read is
+// outstanding.
+void f() {
+    int32 x = 1;
+    int32& r = x;
+    int32& s = x;
+    unsafe {
+        r = 2;
+        int32 y = s;
+    }
+}

@@ -472,3 +472,30 @@ Kiểm chứng tự động của đợt audit:
 
 Kết luận: **không còn mục loại A nào mở**; H10 đủ điều kiện đóng. Tag `0.6.0`
 và bump version là bước riêng, chỉ làm khi user yêu cầu.
+
+---
+
+## 10. `accepted` phải hết hạn (Olympia O0, luật L9)
+
+§9 đóng H10 với đúng **5 mục `accepted`**. Olympia coi `accepted` là một
+**khoản nợ có hạn**, không phải một trạng thái vĩnh viễn: mỗi mục dưới đây phải
+được **sửa, hoặc chứng minh là không phải bug**, trước mốc ghi ở cột cuối.
+Mốc nào trượt thì mục đó chuyển sang `open` và **chặn đóng Olympia**
+(`OLYMPIA_PLAN.md` §7).
+
+| ID | Nguồn | Vì sao từng được chấp nhận | Hết hạn ở | Sửa thế nào, hoặc chứng minh không phải bug |
+|---|---|---|---|---|
+| **M2** | A | `serializeType` của oracle escape cả chuỗi type nên type C-style có dấu cách bị escape | **O3** | O3 đụng đúng đường chẩn đoán; nếu `serializeType` không còn thì mục này **biến mất** chứ không phải "sửa". Ghi lại dòng nào thay thế nó |
+| **P5** | A | port **cố ý** tái hiện double-`<` của `lifetime<...>` template để chẩn đoán khớp từng chữ | **O0** (đã xong) | **Không phải nợ.** Đây là bug-compat có chủ ý và có fixture `provenance=expected:H10.x`; mục này được **đóng hẳn** ở O0, giữ nguyên hành vi. Ghi vào `O_NOTES.md` §4 để không ai mở lại |
+| **B-C3** | B | `&<local struct>` làm oracle crash; port sinh địa chỉ đúng | **O1** | O1 đổi cấp phát; nếu local struct chuyển sang arena thì `&local` phải vẫn đúng. Fixture `h10_B-C3_addr_of_struct` là cổng |
+| **B-C19** | B | Record local sống qua call làm hỏng machine code; port không viết theo pattern đó | **O1** | Arena làm record local sống lâu hơn hẳn — đây là mục **dễ tái phát nhất** khi O1 xong. Phải có fixture mới hoặc lý do vì sao arena không tạo lại được nó |
+| **B-R2** | B | `__vyn_fmt_int`/`__vyn_fmt_float` của port `malloc` mỗi lần gọi, không free (~32/64 B mỗi lần format) | **O1** | O1 là chiến dịch cấp phát. Hoặc arena nuốt luôn buffer format, hoặc giữ `malloc` và **ghi rõ trong `O_NOTES.md`** vì sao chấp nhận rò rỉ này tiếp |
+
+**Luật áp cho bảng này.**
+
+- Một mục `accepted` **không được** đổi mốc hết hạn mà không ghi lý do vào
+  `O_NOTES.md`. Gia hạn im lặng là cách một khoản nợ biến thành vĩnh viễn.
+- Mục nào hết hạn mà không sửa và không có lý do → chuyển `open`, và `open`
+  chặn đóng Olympia (`OLYMPIA_PLAN.md` §7 điều kiện 1).
+- Bảng này **không** phải nơi thêm mục mới. Bug mới phát hiện trong Olympia
+  vào §1 như mọi bug khác, rồi mới được cân nhắc `accepted` ở đây.

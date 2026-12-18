@@ -1,0 +1,11 @@
+// O0/N6: use after move, in an `unsafe` block.  45_unsafe_no_bypass.vyn and
+// 46_unsafe_no_bypass_then_read.vyn already cover this in the HIR corpus; this
+// copy lives in the negative corpus so R-false-accept is measured on ONE frozen
+// set that never changes during a campaign (L8).
+void f() {
+    int32 x = 1;
+    unsafe {
+        move(x);
+        int32 y = x;
+    }
+}

@@ -1,7 +1,7 @@
 # Olympia — kế hoạch trả nợ sau 0.6.0
 
-- **Trạng thái**: 📋 Đã chốt phạm vi — **chưa mở chiến dịch nào**
-- **Cập nhật**: 2026-12-02 (rev 7 — thêm **O6 Demeter** = Olympia mở rộng, ABI tương thích, **bị chặn** ở §2.4; Iris vẫn trước O0; sửa ba câu sai về ABI trong `docs/Interoperability/Cpp_Interoperability.md`)
+- **Trạng thái**: 🚧 **Iris xong · O0 xong** — O1 (arena) chưa mở; O2–O5 chưa mở; O6a/O6b bị chặn
+- **Cập nhật**: 2026-12-18 (rev 11 — **Iris đóng băng bàn giao** ở repo riêng `vynlang/Iris` / `D:\project\vyn-iris` (commit `32d87da`/`ec93c1f`, 2026-12-17, `docs/HANDOFF-FREEZE.md`); §2.3 + §5 ghi nhận. **R-false-accept đã đo**: 7/12 = **58.3 %** bằng `selfhost/o0_negative.ps1 -Driver bin/vyn.exe` (7 `accepted`, 4 `rejected`, 1 `rejected-wrong`); `o0_audit.ps1 -Check` học trạng thái thứ tư `rejected-wrong` và in R-false-accept; §5 điền số O0. Rev 9 (2026-12-12) = **O0 Zeus xong**, baseline **1 734** khối `unsafe`, **0/1 734** có lý do, coverage **55.24 %**)
 - **Người tạo**: User + AI
 - **Thay thế**: dòng `I*` của [PLAN.md](PLAN.md) — PLAN.md đóng băng tại trạng thái hiện có,
   không xoá; Olympia là dòng kế tiếp cho tới khi đóng nợ xong mới quay lại mở tính năng.
@@ -13,23 +13,27 @@
 
 ## 0. Vì sao đóng 0.7.0 và mở Olympia
 
-Ba sự thật đo được ở `HEAD = 6e912dc` (2026-12-02), không phải suy luận:
+Các số dưới đây **đã được O0 đo lại** bằng `pwsh -NoProfile -File selfhost/o0_audit.ps1`
+trên `HEAD = f343e6b` (2026-12-12), và chép nguyên từ `selfhost/O_NOTES.md` §O0. Hai con số
+của bản nháp cũ đã **sai** và được sửa tại chỗ:
 
 | Số đo | Giá trị | Nguồn |
 |---|---|---|
-| Khối `unsafe { }` trong `selfhost/` + `std/` (không corpus) | **1 737** | đếm regex, 44 file |
-| `__vyn_alloc` + `__vyn_free` — cấp phát tay | **1 039** call | grep |
-| `this.u.<union>` — union không tag | **308**, **toàn bộ** trong `hir_builder.vyn` | grep |
-| `(void*)` cast | **102** | grep |
-| `->` deref | **529** | grep |
-| Chữ ký hàm trả/nhận `T*` | **277** | grep |
-| `unverified` trong compiler | **0** | grep |
-| `unsafe fn` | **0** | grep |
-| `require_unsafe(...)` call site | **16** (chỉ kiểm luật, không cấp năng lực) | `hir_builder.vyn:4037-7801` |
+| Khối `unsafe { }` trong `selfhost/` + `std/` (không corpus) | **1 734** | `o0_audit.ps1`, 44 file — *bản nháp ghi 1 737, sai vì đếm cả 3 chỗ nằm trong comment/chuỗi của `parser.vyn`* |
+| `__vyn_alloc` + `__vyn_free` — **call site** | **1 012** | `o0_audit.ps1` — *bản nháp ghi 1 039, sai vì đếm cả 27 lần nhắc trong comment/chuỗi* |
+| `this.u.<union>` — union không tag | **308** | `o0_audit.ps1` |
+| `(void*)` cast | **102** | `o0_audit.ps1` |
+| `->` deref | **415** | `o0_audit.ps1` — *bản nháp ghi 529; 529 là số lần xuất hiện `->` kể cả trong chuỗi/comment* |
+| `require_unsafe(...)` call site | **16** (chỉ kiểm luật, không cấp năng lực) | `o0_audit.ps1` |
+| Chữ ký hàm trả/nhận `T*` | **277** | grep (O0 chưa đo lại — không nằm trong 3 chỉ số nghiệm thu) |
+| `unverified` trong compiler | **0** | `o0_audit.ps1` |
+| `unsafe fn` | **0** | `o0_audit.ps1` |
+| Khối có `// O<n>: <lý do>` (luật L4′) | **0 / 1 734** | `o0_audit.ps1` — mẫu số thật của Olympia |
+| **Line coverage ngoài `unsafe`** | **55.24 %** | `o0_audit.ps1` — 18 124 dòng trong `unsafe` / 40 494 dòng logic |
 | Commit có sửa `selfhost/` kể từ `0.5-baseline` | **152**, trong đó **60** (~40%) là fix | `git log` |
 
 **Kết luận.** Compiler tự dựng cơ chế bắt `unsafe` (16 điểm `require_unsafe`) rồi dùng
-chính nó để thoát `unsafe` 1 737 lần, trong khi cơ chế thay thế (`unverified`) chưa chạy
+chính nó để thoát `unsafe` 1 734 lần, trong khi cơ chế thay thế (`unverified`) chưa chạy
 một dòng nào. Đây là **nợ cấu trúc**, không phải nợ phong cách: ba tính năng thiếu trong
 ngôn ngữ và `std/` (arena, tagged union, `T&` thật) đã bị thay bằng `T*` + `unsafe`.
 
@@ -70,7 +74,7 @@ khỏi tầm kiểm tra. Nghĩa là chính sách `unverified` hiện tại **đ�
 Làm O3 trước O2 thì O3 phải sửa lại lần hai — đúng loại fan-out cần tránh.
 
 **Vì sao L8/L9/L10.** Tổng `unsafe` đo **độ phủ của máy kiểm tra**, không đo **code đúng**.
-Hai chiến dịch cùng hạ 1 737 → 400 có thể khác nhau một trời một vực: một cái xoá cấp phát
+Hai chiến dịch cùng hạ 1 734 → 400 có thể khác nhau một trời một vực: một cái xoá cấp phát
 tay bằng arena đúng, một cái bọc cả `main()` trong một khối. Tệ hơn, một arena sai một chỗ
 có thể làm compiler **chấp nhận** code hỏng ở nhiều chỗ hơn *trong khi* `unsafe` giảm.
 Vì vậy nghiệm thu phải dựa trên **audit độc lập** (L8) và **`accepted` hết hạn** (L9).
@@ -81,20 +85,27 @@ Vì vậy nghiệm thu phải dựa trên **audit độc lập** (L8) và **`acc
 
 | Mã | Thần | Nội dung | Cam kết đo được | Định hướng `unsafe` | Cần đổi ngôn ngữ? | Trạng thái |
 |---|---|---|---|---|---|---|
-| **O0** | **Zeus** | Cổng đo: `audit_unsafe.ps1` phân loại theo nguyên nhân + đếm khối **có lý do**; chốt baseline; định nghĩa R-ref; dựng **corpus âm độc lập** và **bảng audit `ORACLE_BUGS.md`** | baseline + **R-ref** + **R-false-accept** + **line coverage của phần đã kiểm** | 1 737 | **Không** | 📋 |
+| **O0** | **Zeus** | ✅ **xong** — Cổng đo: `o0_audit.ps1` phân loại theo nguyên nhân + đếm khối **có lý do**; chốt baseline; định nghĩa R-ref; dựng **corpus âm độc lập** và **bảng audit `ORACLE_BUGS.md`** | baseline + **R-ref** + **R-false-accept** + **line coverage của phần đã kiểm** | 1 737 | **Không** | 📋 |
 | **O1** | **Prometheus** | `std/arena.vyn` + thay `__vyn_alloc`/`__vyn_free` tay bằng arena | **R-false-accept không tăng**; 0 rò rỉ qua 2 lượt corpus lớn; 57 mục `ORACLE_BUGS.md` không mục nào mới đỏ | ≤ 900 | **Không** | 📋 |
 | **O2** | **Athena** | `has_mutable`: boolean → counter; `release_borrows_in_scope` innermost→outermost | Fixture accounting xanh (không âm, không dư); **corpus âm**: borrow lồng nhau bị chặn đúng | — | **Không** | 📋 |
 | **O3** | **Themis** | `unverified { }` chạy thật; `unsafe` mất B1/B2; fixture âm/dương | **Toàn bộ fixture dương cũ vẫn chấp nhận**; **corpus âm**: 4 diagnostic B1 + state B2 bắt đúng; `unsafe` = A + C2 | ≤ 800 | **Không** (chỉ đổi ngữ nghĩa `unsafe`) | 📋 |
 | **O4** | **Hermes** | Ask 4 của Loki: `expected` must-use + `discard e;` dưới provenance | 0 lần drop `expected` ngầm; `discard` xuất hiện trong provenance output | — | **Có** (`discard`) | 📋 |
 | **O5** | **Hephaestus** | `T&` reborrow + NLL-lite, thay `T*` + `unsafe` ở accessor | R-ref ≤ 2%; **R-false-accept không tăng**; **line coverage tăng** | ≤ 400 | **Có** (ngữ nghĩa `T&`) | 📋 |
-| **O6** | **Demeter** | **Olympia mở rộng** — ABI tương thích: khoá **một** ABI (Itanium), fixture ABI (`sizeof`/offset `vptr`/thứ tự vtable/ký hiệu), layout `7` kiểu `std/` khớp C++ | ABI fixture xanh trên **hai** nền tảng (Win64 + Linux); C++ gọi được `std/vector` không wrapper; **0 fixture** cũ đỏ | không áp | **Có** (RTTI slot, thunk `this`) | 🚫 **chặn** — lý do ở §2.4 |
+| **O6a** | **Demeter** | **Olympia mở rộng, Windows** — ABI **MSVC/LLP64**: fixture ABI (`sizeof`/offset `vptr`/thứ tự vtable/ký hiệu), layout `8` kiểu `std/` khớp C++ | `.cpp` gọi được kiểu `std/vector` **không wrapper** trên **Win64**; fixture ABI xanh; **0 fixture** cũ đỏ | không áp | **Có** (RTTI slot, thunk `this`) | 🚫 **chặn** — §2.4 |
+| **O6b** | **Persephone** | **Olympia mở rộng, Linux** — ABI **Itanium/LP64**: cùng bộ fixture, ngữ nghĩa `long` = 8 byte | `.cpp` gọi được trên **Linux**; fixture ABI xanh; `check_golden` xanh trên golden **keyed theo nền tảng** | không áp | **Có** | 🚫 **chặn** — §2.5 (golden chưa keyed theo nền tảng) |
 
-> **O6 bị chặn, không phải bị hoãn tuỳ ý.** Lý do ở §2.4 — cần **quyết định nền tảng** (LP64
-> hay LLP64) và **một** ABI mục tiêu, mà cả hai đều là câu hỏi dành cho bạn, chưa có đáp án.
+> **O6a và O6b bị chặn, không phải bị hoãn tuỳ ý.** O6a cần bạn chốt câu 1–3 ở §2.4; O6b cần
+> **thêm** một việc lớn hơn ABI: golden phải keyed theo nền tảng, và repo phải build được trên
+> Linux (§2.5). Tách hai nền tảng **không** làm đôi công việc — nó làm lộ ra rằng O6b phần lớn
+> **không phải** việc ABI.
 
-**Thứ tự là bắt buộc**: **Iris** → O0 → O1 → O2 → O3 → O5. **O4 có thể chạy song song với O2**
-(`expected` không phụ thuộc `has_mutable`) nhưng **không** được chạy trước O2 nếu có ý
-định đụng chính sách `unverified`.
+**Thứ tự là bắt buộc**: **Iris** → O0 → O1 → O2 → O3 → O5 **→ (O6a → O6b, nếu mở)**. **O4 có
+thể chạy song song với O2** (`expected` không phụ thuộc `has_mutable`) nhưng **không** được chạy
+trước O2 nếu có ý định đụng chính sách `unverified`.
+
+**O6a và O6b đứng sau khi Olympia đóng**, vì cả hai là **mở tính năng**, không phải trả nợ
+(§2.4). Chúng có mã riêng và bị chặn riêng: O6a chặn ở câu hỏi data-model, O6b chặn ở **golden
+chưa keyed theo nền tảng** (§2.5) — chặn của O6b **không** phải chặn của O6a, nên đừng gộp.
 
 **Iris đứng trước O0** (§2.3, luật L12): nó chỉ là **tài liệu**, không sửa compiler, không
 re-bless golden — nhưng nó **đóng băng bản đồ ABI** trước khi Olympia làm xáo trộn layout
@@ -122,7 +133,7 @@ của spec đúng **như đã viết**.
 | Chữ ký hàm dùng `T*` | **277** |
 | Khai báo `T&` thật (regex loại `&&`/bitwise) | **19** |
 | `const T&` | **~4** |
-| Deref `->` | **529** |
+| Deref `->` | **415** |
 
 Tức compiler **có** `T&` trong ngôn ngữ, **có** `const T&` trong spec, nhưng chỉ dùng **19** lần
 so với **277** lần dùng `T*` + `unsafe`. Đây là nợ **thật** mà O5 trả — và cũng là lý do
@@ -146,6 +157,14 @@ thật, chỉ là chưa nhất quán. O5 không được để `std/` tụt lạ
 mẫu** cho `const T&` (hiện chỉ **~4** chỗ dùng trên toàn repo).
 
 ### 2.3. Iris — bản đồ ABI đóng băng **trước** O0 (luật **L12**)
+
+> **Trạng thái (cập nhật 2026-12-18):** Iris **đã xong và đóng băng bàn giao** ở repo
+> riêng [`vynlang/Iris`](https://github.com/vynlang/Iris) (bản cục bộ `D:\project\vyn-iris`),
+> commit `32d87da` / `ec93c1f` (2026-12-17), điểm vào là `docs/HANDOFF-FREEZE.md`:
+> `verify.py` 45 khẳng định, 0 dòng sai trên cả hai nền; mọi việc còn lại thuộc `ivyc`.
+> Sản phẩm chính: `docs/ABI-MAP.md`, `docs/ABI-SYMBOLS.md`, `docs/ABI-VTABLE.md`,
+> `docs/windows/TYPE-MAP.md`, `docs/stdlib/*.md`. Hợp đồng hai chiều giữ nguyên: Olympia ghi
+> mọi thay đổi layout `std/` vào `O_NOTES.md` để Iris đọc lại (`docs/UNWRITTEN.md` §4).
 
 **Quyết định: Iris bắt đầu và xong** trước khi O0 mở. Iris là **tài liệu**, không sửa
 compiler — nên nó rẻ, không có golden nào phải re-bless, và nó **kéo ABI ra ánh sáng trước**
@@ -192,48 +211,83 @@ khi phát hành bản cuối. Đây là hợp đồng hai chiều, không phải
 **`max_align_t` (16 hay 8) và layout class thuộc 7.x** — `deferred.md` §2.3 đã đặt chúng
 ở đó. Iris **được đề xuất**, Vyn chỉ **chốt** khi mở 7.x. Olympia không trả lời hai câu này.
 
-### 2.4. O6 — Demeter: ABI tương thích (Olympia mở rộng) — **bị chặn**
+### 2.4. O6a/O6b — Demeter & Persephone: ABI tương thích, **mỗi nền tảng một chiến dịch**
 
-**Ý đưa vào đúng.** Mốc "trao đổi được object với C++" là mốc có ý nghĩa thật với người dùng
-Vyn cấp cao hơn "ít `unsafe`": nó kiểm được bằng máy (gọi `std/vector` từ một file `.cpp`), và
-nó là lý do tồn tại của cả dòng `docs/Interoperability/`. Và làm ngay sau O5 là đúng thời
-điểm rẻ nhất: `std/` vừa được viết lại, chưa có ai dùng, chưa có ABI nào phải giữ.
+**Ý đưa vào đúng, và việc tách theo nền tảng còn đúng hơn ý ban đầu.** Mốc "trao đổi được object
+với C++" là mốc có ý nghĩa thật với người dùng Vyn cấp cao hơn "ít `unsafe`": nó kiểm được bằng
+máy (gọi `std/vector` từ một file `.cpp`), và nó là lý do tồn tại của cả dòng
+`docs/Interoperability/`. Làm ngay sau O5 là đúng thời điểm rẻ nhất: `std/` vừa được viết lại,
+chưa có ai dùng, chưa có ABI nào phải giữ.
 
-**Nhưng nó không thể mở ngay bây giờ**, vì ba việc dưới đây **phải quyết trước** và cả ba
-đều thuộc về bạn, không phải Iris:
+**Tách hai nền tảng làm tan ba câu hỏi chặn — đây là lợi ích lớn nhất của việc tách.** Ở bản
+trước tôi đặt ba câu như thể phải chọn **một** đáp án cho cả dòng Vyn. Sai. Mỗi câu trả lời là
+**"theo nền tảng đang build"**:
 
-| # | Câu hỏi | Vì sao chặn | Đáp án mặc định nếu không chọn |
+| # | Câu hỏi cũ | Trả lời sau khi tách | Ai trả lời |
 |---|---|---|---|
-| 1 | **`long` theo LP64 hay LLP64?** | Quyết định toàn bộ bảng ánh xạ kiểu; `spec/types.md` §2.2 hiện ghi sai ("8 byte (x64)") trong khi Win64 là 4 | LP64 (theo C++/Linux) |
-| 2 | **Itanium hay MSVC?** | “Cả hai” là hai vtable khác nhau, hai bộ mangle khác nhau — không cùng tồn tại được trong một build | **Itanium** (`deferred.md` §2.3 đã đề xuất, vì LLVM/clang dùng) |
-| 3 | **`max_align_t` = 16 hay 8?** | 16 (LLVM x64) phá by-value với MSVC; 8 phá by-value với LLVM | 16, và **từ chối** truyền by-value sang MSVC |
+| 1 | `long` theo LP64 hay LLP64? | **LLP64 ở O6a, LP64 ở O6b** — giống hệt C++ trên chính nền tảng đó | bạn không phải chọn nữa |
+| 2 | Itanium hay MSVC? | **MSVC ở O6a, Itanium ở O6b** — một ABI **mỗi build**, không phải hai trong một binary | bạn không phải chọn nữa |
+| 3 | `max_align_t` = 16 hay 8? | **8 ở O6a (MSVC), 16 ở O6b (LLVM x64)** | bạn không phải chọn nữa |
 
-**Tại sao tôi đề nghị nó đứng ngoài (hoặc gắn nhãn "Olympia mở rộng — bị chặn"), chứ không
-phải "chiến dịch thứ 7 của Olympia":**
+**Chỗ tôi sai ở bản trước, ghi lại để không ai trích dẫn nó:** tôi viết *"cả hai ABI là câu trả
+lời bất khả thi"*. Điều bất khả thi là **hai ABI trong cùng một binary**. "Một ABI theo nền tảng"
+là chính xác cách `clang` và `gcc` hoạt động — chúng không chọn một ABI cho cả đời, chúng target
+ABI của host. Tách O6 thành hai chiến dịch chính là làm theo cách chuẩn đó.
 
-- **Chi phí O6 lớn gấp mười O1–O5.** Đổi ABI = đổi `sizeof`, vị trí `vptr`, thứ tự vtable —
-  `selfhost/golden/manifest.txt` có **844 dòng**; mọi record đụng struct/class phải re-bless,
-  và **không** re-bless nào là "sửa cho khớp" — mỗi cái là một quyết định ABI phải chứng minh.
-- **Nó đảo ngược "bán kính nổ" (blast radius).** O1–O5 giảm dần: O1 chạm `std/` + cấp phát,
-  O5 chạm accessor. O6 chạm **mọi object** trên **mọi nền tảng**.
-- **Nó không phải "trả nợ", nó là "mở tính năng".** Nợ đã biết ở `deferred.md` §2.3 là
-  *cố ý* — "vi phạm cả Itanium lẫn MSVC là **có chủ ý**". Trả một món nợ cố ý là **tính năng mới**.
-  Và luật **L1** của Olympia ghi: trong Olympia không thêm tính năng. O6 nếu mở là **vi phạm chính
-  luật của chính nó**.
+**Cái không tan: ba ràng buộc còn nguyên.**
 
-**Thống nhất đề xuất (đường đi rẻ nhất, không phải đường nhanh nhất):**
+- **Vẫn vi phạm L1** — nó vẫn là **mở tính năng**, không phải trả nợ. `deferred.md` §2.3 ghi
+  *"vi phạm cả Itanium lẫn MSVC là **có chủ ý**"*; trả một món nợ cố ý là tính năng mới. Nên
+  O6a/O6b vẫn mang nhãn **"Olympia mở rộng"**, đứng **sau** khi Olympia đóng, không phải chiến
+  dịch thứ 7–8 bên trong nó.
+- **Chi phí, và giờ là gấp đôi.** `selfhost/golden/manifest.txt` có **844 dòng**; mọi record đụng
+  struct/class phải re-bless, và **không** re-bless nào là "sửa cho khớp" — mỗi cái là một quyết
+  định ABI phải chứng minh. Tách đôi thì bộ fixture ABI phải có **hai bản**, không phải một bản
+  dùng chung.
+- **Blast radius vẫn đảo chiều.** O1–O5 giảm dần (O1 chạm cấp phát, O5 chạm accessor). O6a/O6b
+  chạm **mọi object**.
 
-1. **Iris xong trước O0** — nó là **bản đồ**: bảng kiểu theo LP64/LLP64, bảng layout class,
-   bảng 7 kiểu `std/`. Iris **mô tả**, không quyết (§2.3).
-2. **O0–O5 chạy như cũ**, dùng bản đồ đó. Mỗi lần Olympia đổi layout `std/` → ghi vào
-   `O_NOTES.md` (đã có ở §2.3).
-3. **O6 chỉ mở khi**: (a) câu 1 và câu 2 ở bảng trên **đã có đáp án**, (b) O0–O5 xong, (c) có
-   **golden ABI fixture** cho **cả hai** nền tảng trước khi sửa dòng codegen nào.
+**Thứ tự: O6a trước.** Lý do không phải "Windows quan trọng hơn" mà là **kiểm chứng được ngay**:
+repo hôm nay build và có golden trên Win64, nên O6a có baseline để so từ ngày đầu. O6b thì không
+— xem §2.5. Làm O6b trước là làm trên nền chưa có gì để so.
 
-**Điều kiện tiên quyết cho O6 — nếu là Linux-first thì dễ hơn nhiều.** Hiện repo chỉ build trên
-Win64 (LLP64, MSVC). O6 mà làm **Linux-first** (Itanium + LP64) thì: `long` giữ đúng nghĩa
-C++ (8 byte), Itanium là ABI LLVM/clang dùng, và **không phải giữ ABI gì của MSVC** — đây là
-đường đi mà `deferred.md` §2.3 đã vạch. Làm Windows-first thì phải giải cả ba câu trên cùng lúc.
+> **Ghi chú tên.** Giữ `O6a`/`O6b` vì mã số là thứ `git log --grep` tìm được (như mọi chiến dịch
+> khác). Tên thần chỉ để đọc: **Demeter** cho bản Windows, **Persephone** cho bản Linux — cùng
+> một nữ thần mùa màng và con gái nàng, một nửa ở dưới, một nửa ở trên. Nếu bạn thấy rườm rà thì
+> đổi O6b thành `Demeter-B`, không ảnh hưởng gì tới kế hoạch.
+
+### 2.5. Vì sao O6b bị chặn: golden **chưa** keyed theo nền tảng
+
+Đây là chỗ tách O6 làm lộ ra vấn đề lớn hơn ABI. Ba bằng chứng đo được trên `HEAD`:
+
+| Bằng chứng | Số liệu | Hệ quả cho Linux |
+|---|---|---|
+| `selfhost/golden/compile/objects.tsv` lưu **SHA-256 của file object** | **1 167** fixture | COFF ≠ ELF → **mọi** hash khác, không chỉ record ABI |
+| `selfhost/golden/dump/llvm.txt` là dump IR | **800 740 B** | chứa `target triple` + data layout → khác ngay dòng đầu |
+| đường dẫn `out.obj` / `rt.obj` trong record | **761** lần, separator `\` | Linux sinh `out.o` và `/` → sai cả **đường dẫn lẫn đuôi** |
+| từ khoá nền tảng trong `manifest.txt` | **0** | không có chỗ nào để ghi "record này của nền tảng nào" |
+
+Nghĩa là: **chạy `check_golden.ps1` trên Linux hôm nay sẽ đỏ gần như toàn bộ**, và không phải vì
+ABI — vì định dạng object và separator. Và vì `manifest.txt` không có khoá nền tảng, hai chiến
+dịch O6a/O6b sẽ **re-bless lẫn nhau vô hạn**: Windows ghi `expected:O6a`, Linux ghi
+`expected:O6b`, mỗi bên phá record của bên kia ở lần chạy sau.
+
+**Điều kiện tiên quyết của O6b — phải làm trước, và nó lớn hơn O6b:**
+
+1. **Golden keyed theo nền tảng.** `manifest.txt` thêm `platform=win64|linux`, và
+   `check_golden.ps1` chỉ so record khớp nền tảng đang chạy. Không có bước này thì O6b **không có
+   baseline**, và tệ hơn: nó làm hỏng baseline của O6a.
+2. **Đường dẫn chuẩn hoá hai chiều.** `out.obj`/`out.o` phải thành token `<OBJ>` như `rt.obj` đã
+   thành `<RT>` — nếu không thì mỗi nền tảng vẫn còn 761 dòng lệch vô nghĩa.
+3. **Một harness build được trên Linux.** Hiện `selfhost/*.ps1` là PowerShell và `build.ps1`
+   tìm `D:\Cpp\Clang` — **không có** đường build Linux nào trong repo. Đây là việc **port
+   harness**, không phải việc ABI.
+
+Vì vậy tôi đề nghị gọi tên đúng bản chất: **O6b = (port Linux) + (ABI Itanium)**, và phần
+**port Linux là phần lớn**. Nếu bạn muốn, tách nó thành một hạng mục riêng đứng trước — tên đề
+xuất **O5.5 Hecate** (nữ thần ngã ba đường, canh cổng giữa hai thế giới): golden keyed + đường
+dẫn chuẩn hoá + harness Linux, **không** đổi dòng codegen nào. Làm xong Hecate thì O6b chỉ còn
+đúng phần ABI.
 
 ---
 
@@ -244,6 +298,8 @@ C++ (8 byte), Itanium là ABI LLVM/clang dùng, và **không phải giữ ABI g�
 - `unverified fn` (spec/ownership.md §7.7 → 0.7.1) — chờ nhu cầu FFI thật.
 - Provenance side-table đầy đủ (§7.6) — chỉ land phần `discard` ở O4.
 - Toàn bộ `I7`–`I10` của [PLAN.md](PLAN.md) §8.
+- **ABI tương thích** — đã đặt tên thành **O6a/O6b** và đặt **sau** Olympia (§2.4/§2.5). Không
+  mở trong Olympia, nhưng cũng **không** phải "quên": nó có chỗ riêng, có điều kiện riêng.
 
 ---
 
@@ -268,7 +324,7 @@ cột trạng thái `fixed` / `accepted until O<x>` / `open`.
 
 | Mốc | `unsafe` **có lý do** trong `selfhost/`+`std/` | Ghi chú |
 |---|---|---|
-| Baseline (O0) | **1 737** khối (1 676 `selfhost/` + **61** `std/`), **0** khối có lý do `// O<n>:` | toàn bộ khối hiện tại không có lý do |
+| Baseline (O0) | **1 734** khối (1 673 `selfhost/` + **61** `std/`), **0** khối có lý do `// O<n>:`, coverage **55.24 %** | toàn bộ khối hiện tại không có lý do |
 | Sau O1 | kỳ vọng ~900 | chỉ đếm khối có lý do (L4′) |
 | Sau O3 | kỳ vọng ~800 | phần A còn lại |
 | Sau O5 | kỳ vọng ~400 | R1–R9 che phần lớn `->` |
@@ -296,56 +352,111 @@ Trượt bất kỳ điều nào thì đóng Olympia và chuyển sang 0.8 (ch�
 
 ## 4. Chi tiết từng chiến dịch
 
-### O0 — Zeus: cổng đo, chốt baseline (làm trước tiên)
+### O0 — Zeus: cổng đo, chốt baseline — ✅ **XONG (2026-12-12)**
 
 **Mục.** Cho mọi chiến dịch sau một số so sánh được. Không có O0 thì mỗi commit chỉ là
 cảm giác, và luật P1 của PLAN.md (*đo trước khi sửa*) bị vi phạm ngay chiến dịch đầu.
 
-**Việc.**
+**Lệnh đo duy nhất.**
 
-- `selfhost/audit_unsafe.ps1`: đếm khối `unsafe { }` trong `selfhost/` + `std/` (trừ
-  `corpus/`, `golden/`), phân loại theo **nguyên nhân** thay vì theo file:
+```powershell
+pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check
+```
 
-  | Nhóm | Dấu hiệu | Số call hôm nay | Chiến dịch xử lý |
-  |---|---|---|---|
-  | **N1** cấp phát tay | `__vyn_alloc`, `__vyn_free` | **1 039** (457+582) | O1 |
-  | **N2** union không tag | `this.u.` | **308** | 0.8 |
-  | **N3** cast xoá kiểu | `(void*)` | **102** | O1 |
-  | **N4** deref raw | `->` | **529** | O5 |
-  | **N5** kiểm luật | `require_unsafe` | **16** | giữ nguyên |
+Tĩnh hoàn toàn — không driver, không build, không C#, không native. Thoát 0 khi baseline
+giữ và corpus âm nhất quán; thoát 1 kèm dòng sai.
 
-  (N1 và N4 chồng lấp một phần — script phải báo **cả hai** cách đếm: theo dòng và theo khối.)
-- **`-Explain` (L4′)**: đếm riêng số khối có dòng `// O<n>: <lý do>` ngay trên. Baseline
-  hôm nay là **0/1 737** — con số này là mẫu số thật của Olympia, không phải 1 737.
-- **`-Split` (L11)**: mọi con số báo **hai dòng** `selfhost/` và `std/` tách riêng, cộng tổng.
-  Baseline `std/`: **61** khối `unsafe`, **4** khai báo `T&`, **~4** `const T&`. Không có
-  chế độ này thì `std/` sẽ trôi khỏi cam kết mà không ai thấy.
-- **`-Coverage`**: tính **line coverage của phần đã kiểm** — số dòng logic nằm ngoài mọi khối
-  `unsafe`/`unverified` chia cho tổng dòng logic, theo từng file và toàn bộ.
-- **R-ref**: biên dịch lại `selfhost/**/*.vyn` + `std/**/*.vyn` ở trạng thái hiện tại, đếm
-  số file bị từ chối làm **mẫu số**; sau này cùng phép đo trên trạng thái mới.
-- **Corpus âm độc lập** — `selfhost/corpus/negative/` (mới), mỗi file một chẩn đoán kỳ vọng:
+> **Bản nháp của mục này sai ba chỗ, ghi lại để không ai trích dẫn nó.** (1) Tôi đề xuất
+> **mở rộng** `audit_unsafe.ps1`, nhưng script đó *bắt buộc* cần `-Driver` và sẽ chết
+> trước cả khi tới phần đếm — O0 không build thì nó vô dụng. O0 cần một script **mới**,
+> và đó là `o0_audit.ps1`. (2) Tôi đặt năm chỉ số "in ra là xong", nhưng **R-ref và
+> R-false-accept cần compiler** — không có driver thì không có số, chỉ có định nghĩa. (3)
+> Tôi tưởng đếm `unsafe` là một regex; nó không phải (xem ba điểm sửa ở dưới).
 
-  | Nhóm | Ví dụ | Chẩn đoán kỳ vọng |
-  |---|---|---|
-  | use-after-move | đọc biến sau `move(x)` | (đã có ở `corpus/hir/move/44`, kiểm lại) |
-  | double-free | `__vyn_free(p); __vyn_free(p);` | phải reject |
-  | borrow văng scope | `T&` sống qua scope của owner | reject |
-  | union sai tag | ghi tag A, đọc field của B | (0.8 mới kiểm được) |
-  | `sizeof` sai | `sizeof(T) * n` khi T có padding | chạy sai kết quả |
-  | trả con trỏ local | `T* f() { T x; return &x; }` | reject |
+**Đã làm.**
 
-  Corpus này **đóng băng sau O0**, chỉ thêm khi có bug thật, và **không được sửa** trong
-  chính chiến dịch đang dùng nó để nghiệm thu (L8).
-- **Bảng audit `ORACLE_BUGS.md`**: 57 mục loại A, mỗi mục một fixture hồi quy + cột trạng
-  thái `fixed` / `accepted until O<x>` / `open`. Đây là **đầu vào của L9**.
-- Ghi baseline vào `selfhost/O_NOTES.md` (mới), cùng format `H9_NOTES.md`/`H10_NOTES.md`.
+- `selfhost/o0_audit.ps1` (mới, thuần PowerShell 7): đếm khối theo **cú pháp** (lexer bỏ
+  comment/chuỗi) chứ không theo regex; phân loại **nguyên nhân** N1–N5 theo nội dung khối;
+  đếm khối có `// O<n>: <lý do>`; tính line coverage; tách `selfhost/` vs `std/`; kiểm tính
+  nhất quán corpus âm. `-Json`, `-Explain`, `-Top`, `-Coverage`, `-Split`, `-Check`.
+- `selfhost/O_NOTES.md` (mới) §O0: baseline + lệnh tái lập + ba điểm sửa + cái gì **chưa** đo.
+- `selfhost/corpus/negative/` (mới): **12** fixture + `manifest.txt`. Mỗi fixture một kỳ
+  vọng reject và một mã chẩn đoán. Trạng thái **đã đo**, không đoán: `o0_negative.ps1 -Driver
+  bin/vyn.exe` → **7 `accepted` / 4 `rejected` / 1 `rejected-wrong`**, tức
+  **R-false-accept = 7/12 = 58.3 %**. `o0_negative.ps1` là script của chính corpus (phân biệt
+  `rejected-right` với `rejected-wrong`), `o0_audit.ps1 -Check` chỉ kiểm **tính nhất quán**
+  của tập.
+- `selfhost/ORACLE_BUGS.md` §10 (mới): **5 mục `accepted`** (M2, P5, B-C3, B-C19, B-R2) có
+  **hạn** và điều kiện đóng. **P5 đóng hẳn ở O0** — nó là bug-compat cố ý có fixture, không
+  phải nợ.
 
-**Không làm.** Không sửa compiler. Không đụng `spec/`. Không re-bless golden.
-**Không** đặt `accepted until` — việc đó thuộc về chiến dịch chạm tới mục đó.
+**Ba số của bản nháp đã sai, và O0 sửa chúng.**
 
-**Xong khi.** Script chạy < 30 s; bảng N1–N5 khớp số đếm tay ở §0 (sai ≤ 2%); in được
-**5 con số**: tổng khối, khối có lý do, R-ref, R-false-accept, line coverage.
+| Số nháp | Số thật | Vì sao sai |
+|---|---|---|
+| 1 737 khối | **1 734** | 3 chỗ `unsafe {` nằm trong comment/chuỗi của `parser.vyn` (`:60`, `:3490`, `:3520`) |
+| 1 039 call cấp phát | **1 012** | 27 lần nhắc `__vyn_alloc`/`__vyn_free` nằm trong comment/chuỗi |
+| 529 `->` | **415** | cùng lý do: đếm cả `->` trong chuỗi định dạng |
+
+Thêm một lỗi của **chính tôi** trong phiên này: bản đầu của `o0_audit.ps1` đếm **1 607**
+khối, vì nó khớp một khối rồi **nhảy qua** khối đó — bỏ sót mọi `unsafe {` lồng bên
+trong. Chênh lệch 127 khối chính là phần lồng nhau. Sửa: đếm **mọi lần xuất hiện**, chỉ
+dùng brace matching để đo **phạm vi** từng khối.
+
+**Baseline chốt (`HEAD f343e6b`).**
+
+| Chỉ số | Giá trị |
+|---|---|
+| Khối `unsafe` | **1 734** (`selfhost/` 1 673 + `std/` 61) |
+| Khối có lý do (L4′) | **0 / 1 734** |
+| Line coverage ngoài `unsafe` | **55.24 %** (`std/` 45.00 %, `selfhost/` 55.60 %) |
+| N1 cấp phát tay | 219 khối / **1 012** site |
+| N2 union không tag | 126 khối / **308** site |
+| N3 cast xoá kiểu | 62 khối / **102** site |
+| N4 deref raw | 156 khối / **415** site |
+| N5 kiểm luật | 1 khối / **16** site |
+
+**Phát hiện mà kế hoạch không thấy: 5 khối lớn nhất đều là N1.**
+
+| Dòng | Vị trí | Lớp |
+|---|---|---|
+| 515 | `mir/interpreter.vyn:3510-4024` | N1, N3, N4 |
+| 299 | `mir/interpreter.vyn:2834-3132` | N1, N3 |
+| 290 | `hir/hir_builder.vyn:398-687` | N1, N2 |
+| 279 | `hir/hir_builder.vyn:10102-10380` | N1, N2, N4 |
+| 269 | `parsing/module_io.vyn:1042-1310` | **không lớp nào** |
+
+Bốn khối đầu là N1: mỗi khối dựng nguyên một cấu trúc trong một lần. Đó là lý do **O1
+xoá được nhiều hơn mọi chiến dịch khác** — nó đánh vào khối **lớn**, không chỉ khối **nhiều**.
+
+Khối thứ năm là chỗ đáng lo: **269 dòng nằm trong `unsafe` mà không có cấp phát, không
+union, không cast, không `->`, không `require_unsafe`**. Hoặc khối đó **không cần thiết**
+(O3 nên xoá sạch), hoặc bộ phân loại **thiếu một lớp nguyên nhân**. O0 không phân biệt
+được — nó ghi lại để O3 phải xem. **1/1 734 khối chưa giải thích được, và đó là con số
+trung thực.**
+
+**Còn thiếu, và ai điền.**
+
+| Chỉ số | Vì sao chưa có | Ai điền |
+|---|---|---|
+| **R-ref** | cần compiler biên dịch `selfhost/` + `std/`, đếm file bị từ chối | chiến dịch build đầu tiên |
+| golden xanh ở HEAD | cần build | người build đầu tiên — **vẫn chưa xác nhận** |
+| `accepted` hết hạn đúng luật | là luật tài liệu, không phải phép đo | rà ở mỗi lần đóng chiến dịch |
+
+**R-false-accept đã có số ở O0** (bổ sung rev 10): `bin/vyn.exe` chạy được corpus âm
+(`o0_negative.ps1 -Driver bin/vyn.exe`) → **7/12 = 58.3 %** `accepted` (n1, n3, n4, n5, n7, n8,
+n9), 4 `rejected` đúng luật (n2, n6, n11, n12), 1 `rejected-wrong` (n10 — parser từ chối vì
+`unverified` chưa ship; O3 phải lật nó thành `rejected` với mã B1). O1 giữ con số này **không
+tăng** — đây là mốc so sánh của mọi chiến dịch sau.
+
+R-ref có **phương pháp** chốt sẵn để không ai phát minh lại: biên dịch mọi
+`selfhost/**/*.vyn` + `std/**/*.vyn`, lấy `số file bị từ chối / số file thử`. Số này chưa
+có nghĩa cho tới khi có driver biên dịch được `std/` — `std/` hiện **không có `.vym`
+interface** và có **12 file `.obj` cũ**, nên `import vector;` báo *module not found* vì lý
+do chẳng liên quan gì tới ngôn ngữ. Sửa việc đó thuộc lần build đầu của O1, **không** thuộc O0.
+
+**Không làm (giữ đúng như đã chốt).** Không sửa compiler, không đụng `spec/`, không
+re-bless golden, không build.
 
 ---
 
@@ -375,7 +486,7 @@ sống đến hết codegen, MIR sống đến hết emit. Rust viết việc n�
 
 - Mỗi file một commit; đo lại **cả 5 con số** của O0 sau từng commit, không chỉ tổng khối.
 - `std/rt.vyn` (24 khối) đi kèm — deallocator của nó là một phần của arena.
-- **L11**: `std/` đi cùng đợt, không để sau. `std/` có **61** khối `unsafe` trong tổng 1 737;
+- **L11**: `std/` đi cùng đợt, không để sau. `std/` có **61** khối `unsafe` trong tổng 1 734;
   nó nhỏ nhưng **dạy học**, nên `std/` phải hết `__vyn_alloc`/`__vyn_free` tay **trong O1**,
   không phải mục riêng cho 0.8.
 - **Arena không lộ quyền sở hữu ra ngoài (luật ABI, §2.3).** Arena sở hữu và tự free
@@ -510,7 +621,7 @@ Không làm `unverified fn` (chờ FFI thật).
 
 ### O5 — Hephaestus: `T&` reborrow, thay `T*` + `unsafe`
 
-**Mục.** 277 chữ ký hàm dùng `T*`, 529 deref `->`, và toàn bộ accessor của compiler là
+**Mục.** 277 chữ ký hàm dùng `T*`, 415 deref `->`, và toàn bộ accessor của compiler là
 `T*` + `unsafe`. `T&` đúng nghĩa (reborrow + NLL-lite, tức Ask 2 của Loki) là thứ cho
 phép xoá chúng mà **không** thêm khái niệm mới cho người dùng.
 
@@ -561,46 +672,87 @@ Khi đọc Ask 2 của Loki phải dịch ký hiệu: `&T` → **`const T&`**, `
 
 ---
 
-### O6 — Demeter: ABI tương thích (Olympia mở rộng) — 🚫 **chặn**
+### O6a — Demeter: ABI **MSVC / LLP64** trên Windows (Olympia mở rộng) — 🚫 **chặn**
 
 **Trạng thái: bị chặn.** Lý do và ba câu hỏi phải trả lời trước ở **§2.4**. Mục này ghi lại
 **kế hoạch nếu mở**, để nó không bị tưởng là "quên" — và cũng để không ai mở nó nửa vời.
 
 **Điều kiện mở (cả ba, không thoả một cái nào thì không mở):**
 
-1. `long` = **LP64 hay LLP64** — đã chốt. `spec/types.md` §2.2 đã sửa cho đúng.
-2. ABI mục tiêu = **Itanium** (đề xuất) — đã chốt. Ghi vào `deferred.md` §2.3.
+1. `long` = **4 byte (LLP64)** — `spec/types.md` §2.2 đã sửa cho đúng (hiện ghi "8 byte (x64)").
+2. ABI mục tiêu = **MSVC**, ghi vào `deferred.md` §2.3.
 3. O0–O5 xong và audit độc lập (§6) xanh.
 
 **Việc (nếu mở).**
 
 - **Golden ABI fixture trước, sửa code sau.** Fixture hình học (`sizeof`, `alignof`, offset
-  từng field, offset `vptr`) cho một bộ kiểu cố định, so với `clang -cc1 -fdump-record-layouts`.
-  Không có fixture này thì mọi thay đổi layout là mù.
-- Vtable: **thêm cặp RTTI 2 slot đầu** (offset-to-top / typeinfo), đổi tên vtable sang đúng
-  Itanium (`_ZTV` đúng chuẩn, không chỉ "hình dạng"), rename mangle hàm từ MSVC sang Itanium
-  (`emitter.vyn:2274`).
+  từng field, offset `vptr`) cho một bộ kiểu cố định, so với `cl /d1reportSingleClassLayout`
+  hoặc `clang -target x86_64-pc-windows-msvc -cc1 -fdump-record-layouts`. Không có fixture này
+  thì mọi thay đổi layout là mù.
+- Vtable: **thêm Complete/Object locator** theo MSVC, tên vtable đang mang hình dạng Itanium
+  (`emitter.vyn:5435`) phải đổi sang MSVC; giữ mangle hàm MSVC (`emitter.vyn:2274`) — O6a
+  **không** đổi mangle, chỉ đổi vtable.
 - Thunk điều chỉnh `this` cho đa kế thừa; `noexcept`; `#pragma pack`.
-- `max_align_t`: chốt theo lựa chọn ở §2.4, hoặc từ chối by-value sang nền tảng còn lại.
+- `max_align_t` = **8** cho khớp MSVC (`vyn07.md:113` đang là 16, lệch đã biết).
 - Mangle **template specialization** (`emitter.vyn:2084` đang `fail`).
-- Layout **7 kiểu `std/`** (`vector`, `string`, `hash_map`, `hash_set`, `slice`, `unique_ptr`,
-  `optional`/`expected`, `rt.__vyn_file`) khớp C++ **nếu** Iris chốt được ánh xạ — nếu không
+- Layout **8 kiểu `std/`** (`vector`, `string`, `hash_map`, `hash_set`, `slice`, `unique_ptr`,
+  `optional`, `expected`, `rt.__vyn_file`) khớp C++ **nếu** Iris chốt được ánh xạ — nếu không
   thì giữ layout riêng và **đổi tên** để không ai tưởng nó là `std::vector`.
 
 **Không làm.** Không đổi cú pháp (vẫn L1 — ABI là **ngữ nghĩa máy**, không phải cú pháp). Không
 thêm `dynamic_cast`/`typeid` (đó là 7.x, cần RTTI đầy đủ). Không đổi `std/` layout nếu Iris
-chưa chốt.
+chưa chốt. Không đụng Itanium — đó là O6b.
 
 **Nghiệm thu (nếu mở).**
 
-1. Một file `.cpp` thuần gọi được kiểu tương đương `std::vector` của Vyn **không wrapper**,
-   chạy đúng trên **Win64 và Linux**. Một hàm ảo gọi được từ C++ qua vtable.
-2. Golden ABI fixture xanh trên **cả hai** nền tảng, so với `clang` layout.
+1. Một file `.cpp` thuần **do MSVC biên dịch** gọi được kiểu tương đương `std::vector` của Vyn
+   **không wrapper**, chạy đúng trên Win64. Một hàm ảo gọi được từ C++ qua vtable.
+2. Golden ABI fixture xanh trên **Win64**, so với layout của `cl`/`clang -target *-msvc`.
 3. **Không fixture nào cũ đỏ** — nếu có, mỗi cái phải được ghi lý do, không re-bless hàng loạt.
 4. `check_repro.ps1` xanh (self-link vẫn đúng sau khi đổi vtable layout).
 
-**Ước lượng.** Đây là chiến dịch **lớn nhất** trong Olympia nếu mở, vì nó chạm mọi object.
-`manifest.txt` có **844 dòng** golden; mọi record đụng struct/class đều phải re-bless có lý do.
+**Ước lượng.** Chạm mọi object trên Win64. `manifest.txt` có **844 dòng** golden; mọi record
+đụng struct/class đều phải re-bless có lý do.
+
+---
+
+### O6b — Persephone: ABI **Itanium / LP64** trên Linux (Olympia mở rộng) — 🚫 **chặn**
+
+**Trạng thái: bị chặn hai lớp**, và lớp thứ nhất **không phải ABI**:
+
+1. **Lớp nền tảng (§2.5)** — golden chưa keyed theo nền tảng, đường dẫn còn `\`/`.obj`, và repo
+   **chưa build được trên Linux**. Phải xong trước, nếu không O6b không có baseline nào để so.
+2. **Lớp ABI** — chỉ mở sau khi (1) xong **và** O6a xong. Làm O6b trước O6a là làm Itanium trên
+   một repo chưa từng chứng minh được MSVC — hai ẩn số cùng lúc.
+
+**Việc — phần ABI (sau khi lớp nền tảng xong).**
+
+- Fixture ABI so với `clang -cc1 -fdump-record-layouts` **trên Linux**, `long` = **8 byte (LP64)**.
+- Vtable đúng Itanium: cặp RTTI 2 slot đầu (offset-to-top / typeinfo), `_ZTV` đúng chuẩn.
+- Mangle hàm: **đổi từ MSVC sang Itanium** (`emitter.vyn:2274`) — đây là điểm khác O6a nhiều
+  nhất, và là lý do hai chiến dịch không gộp được.
+- `max_align_t` = **16** (LLVM x64) — đúng như `vyn07.md:113` đang có, tức O6b **không** phải
+  sửa chỗ này, còn O6a **phải** sửa. Hai chiến dịch sửa hai hướng ngược nhau.
+- Thunk `this`, `noexcept`, template specialization: cùng danh sách như O6a nhưng theo Itanium.
+- `std/` layout: **có thể khác O6a** ở chỗ `long`, padding, và `max_align_t`. Đây là **hệ quả
+  đúng**, không phải lỗi — C++ cũng vậy. Nhưng nó bắt `std/` phải viết bằng kiểu **có kích thước
+  cố định** (`int32`/`int64`, không dùng `long`) ở mọi chỗ giao tiếp ABI.
+
+**Không làm.** Không dùng `long` trong chữ ký ABI công khai (đó là kiểu **phụ thuộc nền tảng**;
+đây là cách duy nhất để `std/` không phải có hai bản). Không đổi cú pháp.
+
+**Nghiệm thu (nếu mở).**
+
+1. File `.cpp` **do clang/GCC biên dịch trên Linux** gọi được kiểu tương đương `std::vector`
+   của Vyn **không wrapper**. Một hàm ảo gọi được qua vtable.
+2. Golden ABI fixture xanh trên **Linux**, so với `clang` layout.
+3. `check_golden.ps1` (hoặc bản port) xanh trên golden **keyed `platform=linux`**, và
+   **golden của O6a không bị đụng** — đây là nghiệm thu quan trọng nhất, nó chứng minh hai
+   nền tảng không re-bless lẫn nhau.
+4. `check_repro.ps1` xanh.
+
+**Ước lượng.** Bằng O6a **cộng** toàn bộ việc port Linux ở §2.5. Nếu muốn tách, xem đề xuất
+**O5.5 Hecate** ở §2.5: golden keyed + chuẩn hoá đường dẫn + harness Linux, không đổi codegen.
 
 ---
 
@@ -610,15 +762,16 @@ Năm cột số, không phải một. Cột `unsafe` để **định hướng**;
 
 | Chiến dịch | Commit | `unsafe` (khối / có lý do) | R-ref | R-false-accept | Line coverage | Ngày | Ghi chú |
 |---|---|---|---|---|---|---|---|
-| **Iris** (tiền O0) | — | — | — | — | — | | Bản đồ ABI Vyn ↔ C++ (§2.3). **Xong trước khi mở O0** |
-| — (baseline) | `6e912dc` | **1 737 / 0** | chưa đo | chưa đo | chưa đo | 2026-12-02 | HEAD khi mở Olympia |
-| O0 | | | | | | | |
+| **Iris** (tiền O0) | — (repo riêng `vynlang/Iris`) | — | — | — | — | 2026-12-17 | ✅ **xong** — bản cục bộ `D:\project\vyn-iris`, commit `32d87da`/`ec93c1f`, `docs/HANDOFF-FREEZE.md`; bàn giao cho `ivyc` (§2.3) |
+| — (baseline) | `6e912dc` | **1 737 / 0** | chưa đo | chưa đo | chưa đo | 2026-12-02 | Số nháp khi mở Olympia — **sai**, xem dòng dưới |
+| **O0** | `f343e6b` | **1 734 / 0** | định nghĩa xong, chưa có số | **7/12 = 58.3 %** (12 fixture, `o0_negative.ps1 -Driver bin/vyn.exe`: 7 `accepted`, 4 `rejected`, 1 `rejected-wrong`) | **55.24 %** | 2026-12-12 | ✅ **xong** — `o0_audit.ps1 -Check` xanh; `O_NOTES.md` §O0; `corpus/negative/`; `ORACLE_BUGS.md` §10 |
 | O1 | | | | | | | |
 | O2 | | | | | | | |
 | O3 | | | | | | | |
 | O4 | | | | | | | |
 | O5 | | | | | | | |
-| **O6** (Demeter) | | không áp | — | — | — | | 🚫 **bị chặn** — cần §2.4 câu 1–2 trả lời trước |
+| **O6a** (Demeter) | | không áp | — | — | — | | 🚫 **bị chặn** — cần §2.4 câu 1 trả lời trước |
+| **O6b** (Persephone) | | không áp | — | — | — | | 🚫 **bị chặn** — cần §2.5 (golden keyed + harness Linux) **và** O6a |
 
 ---
 
@@ -697,10 +850,18 @@ Olympia đóng khi **hoặc**:
 **`unsafe` ≤ 400 không nằm trong điều kiện đóng.** Nếu audit xanh mà tổng còn 700 khối đều
 có lý do, Olympia vẫn đóng — vì nợ đã được **khai báo**, không còn **giấu**.
 
+**O6a/O6b không phải điều kiện đóng Olympia.** Olympia đóng **trước** khi O6a mở. Nếu Olympia
+đóng mà O6a/O6b chưa mở, đó là trạng thái **bình thường** — không phải nợ, không phải thiếu sót.
+Chúng chỉ là hai việc đã được **đặt tên và đặt chỗ**, chờ đủ điều kiện ở §2.4/§2.5.
+
 **Kế thừa.** Sau Olympia, `selfhost/` là code **dùng ngôn ngữ như người dùng** — tức
 từ đó mọi thay đổi ngữ nghĩa lại có reverse: nếu `selfhost/` vấp, **luật sai**, không
 phải code sai. Đó là giá trị thật của việc trả nợ: biến `selfhost/` từ **gánh nặng**
 thành **corpus kiểm chứng**.
+
+**Và đó cũng là điều kiện để O6a/O6b khả thi.** Chỉ khi `selfhost/` sạch `unsafe` và layout
+`std/` ổn định thì mới có thể **khoá ABI** — vì ABI là hợp đồng về **layout**, mà hợp đồng chỉ
+ký được khi layout đã thôi thay đổi. Đây là lý do thứ tự Olympia-trước-O6 **không phải** tuỳ ý.
 
 ---
 

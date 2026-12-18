@@ -1,0 +1,19 @@
+// O0/N1: use after free.  The block is `unsafe`, and `unsafe` grants the raw
+// operation, not the licence to read a dangling pointer.  Today this compiles
+// and reads freed memory; the corpus records it as a FALSE ACCEPT.
+#pragma vyn cnumber
+
+extern "C" {
+    void* __vyn_alloc(unsigned long long n);
+    void __vyn_free(void* p);
+}
+
+int main() {
+    unsafe {
+        int* p = (int*)__vyn_alloc(4);
+        *p = 9;
+        __vyn_free(p);
+        *p = 10;
+    }
+    return 0;
+}

@@ -1,0 +1,6 @@
+// O0/N2: reading an uninitialised local.  No `unsafe` involved, so no escape
+// capability applies at all: this must be rejected by the ordinary rules.
+void f() {
+    int32 x;
+    int32 y = x;
+}

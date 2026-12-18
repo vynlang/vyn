@@ -1,0 +1,15 @@
+// O0/N3: a raw pointer that outlives what it names.  Both the declaration and
+// the address-of are inside `unsafe`, so the only rule that can catch this is
+// the lifetime one - not the "raw pointer declaration needs unsafe" rule.  If
+// this compiles, the borrow checker does not track a raw pointer past its
+// scope, which is exactly what O5 has to fix.
+void f() {
+    unsafe {
+        int32* p = nullptr;
+        {
+            int32 x = 1;
+            p = &x;
+        }
+        int32 y = *p;
+    }
+}

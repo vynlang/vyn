@@ -1,0 +1,18 @@
+// O0/N9: a cast that drops information.  Reading an 8-byte value through a
+// 4-byte pointer is not a raw-operation privilege - it is a miscompile waiting
+// to happen.  O1 replaces the manual allocation; the check belongs with the cast
+// rules, but the fixture exists now so the gap is counted, not forgotten.
+#pragma vyn cnumber
+
+extern "C" {
+    void* __vyn_alloc(unsigned long long n);
+}
+
+int main() {
+    unsafe {
+        long long* p = (long long*)__vyn_alloc(8);
+        *p = 1;
+        int32 q = *(int32*)p;
+    }
+    return 0;
+}

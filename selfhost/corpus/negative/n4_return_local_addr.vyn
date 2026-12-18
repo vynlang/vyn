@@ -1,0 +1,22 @@
+// O0/N4: a return that hands out a pointer to a local.  The pointer *type* is
+// what the signature checker rejects (raw pointer return type needs unsafe), so
+// this fixture makes the return type an ordinary `int32` and returns the
+// dereferenced value *before* the owner dies - no.  That would be legal.
+//
+// Instead: keep the raw pointer inside the function, let the owner die, then
+// read through the pointer.  Same defect as N3 but with the store/load split by
+// a nested scope, so the two fixtures measure different shapes of the same gap.
+void f() {
+    unsafe {
+        int32* p = nullptr;
+        {
+            int32 x = 1;
+            p = &x;
+        }
+        int32 y = 0;
+        {
+            int32* q = p;
+            y = *q;
+        }
+    }
+}

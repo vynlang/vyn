@@ -1,0 +1,12 @@
+// O0/N7: a shared borrow and a write to the owner, both alive.  This is the
+// `has_mutable` shape: one exclusive borrow is already held (via the reference),
+// and a second write arrives.  O2 turns the boolean into a counter; until then
+// the second write is silently allowed.
+void f() {
+    int32 x = 1;
+    int32& r = x;
+    unsafe {
+        x = 2;
+        int32 y = r;
+    }
+}

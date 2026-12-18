@@ -1,0 +1,19 @@
+// O0/N5: double free.  Two `__vyn_free` on the same pointer is a double free at
+// runtime, and `unsafe` does not make it legal - it only says the programmer
+// promises the raw operation is sound.  Breaking that promise is a bug the
+// compiler should be able to catch once the allocation model is tracked (O1).
+#pragma vyn cnumber
+
+extern "C" {
+    void* __vyn_alloc(unsigned long long n);
+    void __vyn_free(void* p);
+}
+
+int main() {
+    unsafe {
+        int* p = (int*)__vyn_alloc(4);
+        __vyn_free(p);
+        __vyn_free(p);
+    }
+    return 0;
+}

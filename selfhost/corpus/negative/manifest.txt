@@ -1,0 +1,30 @@
+# O0: negative corpus index.  Every file here is a program that MUST be
+# rejected; the manifest records what the compiler does TODAY, so the gap
+# between the two is the number Olympia has to close.
+#
+# This corpus is FROZEN when O0 closes (OLYMPIA_PLAN.md law L8).  A new fixture
+# may only be added together with the id of a real bug, and never inside the
+# campaign that is using this set as its acceptance gate.
+#
+# Format: <file>\t<expect>\t<status>\t<diagnostic>
+#   expect  = reject          the compiler must refuse this program
+#   status  = accepted        today it compiles (a FALSE ACCEPT)
+#             rejected        today it is refused (correct)
+#             unknown         not measured yet (no driver run at O0)
+#   diag    = the diagnostic code or message this should produce, "" if open
+#
+# Columns are TAB-separated.  A file listed here and missing on disk, or a file
+# on disk and missing here, is a corpus error (see Check-Negative in o0_audit).
+
+n1_use_after_free.vyn	reject	accepted	
+n2_read_uninit.vyn	reject	rejected	variable 'x' must be initialized (uninitialized variables are not allowed)
+n3_borrow_escapes_scope.vyn	reject	accepted	
+n4_return_local_addr.vyn	reject	accepted	
+n5_double_free.vyn	reject	accepted	
+n6_use_after_move_unsafe.vyn	reject	rejected	use of moved-out variable 'x'
+n7_borrow_then_mutate.vyn	reject	accepted	
+n8_deref_null.vyn	reject	accepted	
+n9_bitcast_sizes_differ.vyn	reject	accepted	
+n10_unverified_borrow_error.vyn	reject	rejected-wrong	expected ';' after expression
+n11_raw_write_through_ref.vyn	reject	rejected	cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+n12_mixed_ancient_borrows.vyn	reject	rejected	cannot create a second mutable reference to 'x' — only one mutable borrow at a time

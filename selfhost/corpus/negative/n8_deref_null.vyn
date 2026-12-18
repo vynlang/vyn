@@ -1,0 +1,11 @@
+// O0/N8: dereferencing null.  A raw pointer may be null; dereferencing it is
+// undefined behaviour, and no escape capability covers it.  The declaration
+// sits inside the `unsafe` block on purpose: an `int32* p` outside one is
+// rejected for the *declaration*, which is a different rule and would hide
+// whether the null deref is caught.
+void f() {
+    unsafe {
+        int32* p = nullptr;
+        int32 y = *p;
+    }
+}

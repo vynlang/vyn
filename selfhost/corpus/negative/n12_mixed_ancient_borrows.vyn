@@ -1,0 +1,13 @@
+// O0/N12: the mixed case O2 exists for.  A shared borrow is taken first, then an
+// exclusive one, then the shared borrow is used again.  With a boolean
+// `has_mutable` the pool forgets the shared borrow the moment the exclusive one
+// is released, so the last read is silently allowed - that is the `has_mutable`
+// bug in miniature, and it is why O2 must land before O3 (law L7).
+void f() {
+    int32 x = 1;
+    int32& a = x;
+    int32& b = x;
+    int32 y = a;
+    b = 3;
+    int32 z = a;
+}

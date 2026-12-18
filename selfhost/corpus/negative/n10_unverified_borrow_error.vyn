@@ -1,0 +1,12 @@
+// O0/N10: a borrow error raised INSIDE `unverified { }`.  The keyword is not
+// shipped yet (spec: `unverified` has 0 hits), so today this file fails to
+// parse - which is the correct outcome, for the wrong reason.  When O3 ships the
+// block this fixture must switch to `rejected` with the B1 code, because
+// `unverified` suppresses the *unused* check, not the borrow obligation.
+void f() {
+    int32 x = 1;
+    move(x);
+    unverified {
+        int32 y = x;
+    }
+}

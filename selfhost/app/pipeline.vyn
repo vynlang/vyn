@@ -92,22 +92,6 @@ export struct Cg {
 
     // --- small string helpers ----------------------------------------------
 
-    // O1: copy `s` into the Cg arena; valid until `release()`.
-    char* arena_dup(const char* s) {
-        // O1: bump-allocate the copy in the Cg arena and fill its bytes.
-        unsafe {
-            long n = (long) __vyn_strlen(s);
-            char* r = (char*) this.arena_.alloc_bytes(n + 1);
-            if (r == (char*) 0) { return (char*) 0; }
-            long k = 0;
-            while (k < n) { r[k] = s[k]; k = k + 1; }
-            r[n] = 0;
-            return r;
-        }
-        // O1: unreachable fallback for a null raw pointer return.
-        unsafe { return (char*) 0; }
-    }
-
     long slen(const char* s) {
         long i = 0;
         unsafe {
@@ -662,7 +646,6 @@ export struct Cg {
                     char* sp = this.im.resolve_source(r->name, (CliPath*)0);
                     if (sp != (char*)0) {
                         this.splice_module(sp);
-                        __vyn_free(sp);
                     }
                     r = r->next;
                 }
@@ -873,19 +856,16 @@ export struct Cg {
                 char* found = (char*)0;
                 char* c = this.im.join(pc, h->name, "");
                 if (this.im.exists(c)) {
-                    found = this.arena_dup(c);
+                    found = c;
                 }
-                __vyn_free(c);
                 if (found == (char*)0) {
                     CliPath* d = dirs;
                     while (d != (CliPath*)0) {
                         char* c2 = this.im.join(d->value, h->name, "");
                         if (this.im.exists(c2)) {
-                            found = this.arena_dup(c2);
-                            __vyn_free(c2);
+                            found = c2;
                             break;
                         }
-                        __vyn_free(c2);
                         d = d->next;
                     }
                 }
@@ -933,9 +913,7 @@ export struct Cg {
                 out = this.vym_from_out(out_path);
             } else {
                 parent = this.parent_path(path);
-                char* raw = this.im.join(parent, this.pa.module_name(), ".vym");
-                out = this.arena_dup(raw);
-                __vyn_free(raw);
+                out = this.im.join(parent, this.pa.module_name(), ".vym");
             }
             ModuleUnit w;
             w.from_parser(this.pa);

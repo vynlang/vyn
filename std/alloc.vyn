@@ -1,31 +1,50 @@
-// Vyn Standard Library — alloc module
+// Vyn Standard Library - alloc module
 // C2: Vyn-safe allocator API.  User code goes through __vyn_alloc /
 // __vyn_free (wrapping libc malloc/free) rather than calling libc
-// directly.  This indirection allows future arena layers and safety
-// instrumentation.
+// directly.  This indirection allows arena layers (O1: `std/arena.vyn`)
+// and safety instrumentation.
+//
+// The raw byte pointer is spelled `uint64` because the Vyn subset rejects
+// raw pointer parameters/returns on free functions with a body; the caller
+// casts inside an `unsafe` block.  `std/arena.vyn` is the typed, preferred
+// interface.
+//
+// The wrappers live on a stateless `Alloc` struct (not free functions):
+// an imported module's free functions are re-serialized into every
+// importing `.vym`, and the bootstrap merge step does not deduplicate
+// them across two modules that both import this one.  Struct methods are
+// deduplicated by struct name, so `Alloc` is safe to import transitively.
 //
 // Usage:
 //   import alloc;
 //   // low-level: allocate raw bytes
-//   void* p = alloc_raw(64);
-//   free_raw(p);
-//   // idiomatic: use new/delete (which call __vyn_alloc/__vyn_free)
-//   Point* pt = new Point();
-//   delete pt;
+//   Alloc al;
+//   uint64 p = al.alloc_raw(64);
+//   al.free_raw(p);
+//   // idiomatic: arena, vector, unique_ptr (which wrap the runtime)
 
+#pragma vyn cnumber
 export module alloc;
 
-// C2: Vyn-safe allocator — wraps libc malloc.
+// C2: Vyn-safe allocator - wraps libc malloc.
 extern "C" void* __vyn_alloc(unsigned long n);
-// C2: Vyn-safe deallocator — wraps libc free (null-safe).
+// C2: Vyn-safe deallocator - wraps libc free (null-safe).
 extern "C" void __vyn_free(void* p);
 
 // Vyn-facing wrappers (for code that wants explicit alloc/free
 // without using the `new`/`delete` keywords).
-export void* alloc_raw(unsigned long n) {
-    return __vyn_alloc(n);
-}
+export struct Alloc {
+    uint64 alloc_raw(uint64 n) {
+        // O1: crossing the C ABI boundary for the runtime allocator.
+        unsafe {
+            return (uint64) __vyn_alloc((unsigned long) n);
+        }
+    }
 
-export void free_raw(void* p) {
-    __vyn_free(p);
-}
+    void free_raw(uint64 p) {
+        // O1: crossing the C ABI boundary for the runtime deallocator.
+        unsafe {
+            __vyn_free((void*) p);
+        }
+    }
+};

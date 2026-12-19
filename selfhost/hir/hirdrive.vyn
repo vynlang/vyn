@@ -20,11 +20,11 @@ import parser;
 import hir;
 import hir_builder;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
 void run() {
+    Alloc al;
     while (true) {
         unsafe {
             char* line = io::read_line();
@@ -132,9 +132,9 @@ void run() {
                     pp.release();
                 }
                 lx.release();
-                __vyn_free(content);
+                al.free_raw((uint64) content);
             }
-            __vyn_free(line);
+            al.free_raw((uint64) line);
         }
     }
 }

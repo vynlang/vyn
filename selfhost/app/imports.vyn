@@ -41,9 +41,8 @@ export module imports;
 import token;
 import cli;
 import io;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" char* _getcwd(char* buf, int n);
 extern "C" int   _access(const char* path, int mode);
@@ -71,6 +70,9 @@ export struct HdrRec {
 
 // sizeof(ImportRec) = 8 + 8 + 8 = 24 bytes.
 export struct Imports {
+    // O1: every import record, header record and path string this scan hands
+    // out lives in the arena and is released together by `release()`.
+    Arena arena_;
     ImportRec* head;
     ImportRec* tail;
     long count;
@@ -82,6 +84,7 @@ export struct Imports {
     long hcount;
 
     void init() {
+        this.arena_.head_ = 0;
         unsafe {
             this.head = (ImportRec*)0;
             this.tail = (ImportRec*)0;
@@ -93,6 +96,11 @@ export struct Imports {
             this.htail = (HdrRec*)0;
         }
         this.hcount = 0;
+    }
+
+    // Free every record and path string owned by this scanner.
+    void release() {
+        this.arena_.free_all();
     }
 
     // --- small string helpers ----------------------------------------------
@@ -125,7 +133,7 @@ export struct Imports {
     // Heap copy of `[off, off+n)` from the preprocessor arena (NUL-terminated).
     char* dup_range(char* arena, long off, long n) {
         unsafe {
-            char* p = (char*)__vyn_alloc(n + 1);
+            char* p = (char*) this.arena_.alloc_bytes(n + 1);
             long k = 0;
             while (k < n) {
                 p[k] = arena[off + k];
@@ -146,7 +154,7 @@ export struct Imports {
 
             // Absolute rhs wins outright.
             if (this.rhs_absolute(name)) {
-                char* p = (char*)__vyn_alloc(nl + el + 1);
+                char* p = (char*) this.arena_.alloc_bytes(nl + el + 1);
                 long k = 0;
                 while (k < nl) { p[k] = name[k]; k = k + 1; }
                 long m = 0;
@@ -163,7 +171,7 @@ export struct Imports {
                 if (last != 92 && last != 47 && last != 58) { sep = 1; }
             }
 
-            char* p = (char*)__vyn_alloc(dl + sep + nl + el + 1);
+            char* p = (char*) this.arena_.alloc_bytes(dl + sep + nl + el + 1);
             long o = 0;
             long i = 0;
             while (i < dl) { p[o] = dir[i]; o = o + 1; i = i + 1; }
@@ -186,7 +194,7 @@ export struct Imports {
     // `std::filesystem::current_path()` as an absolute heap string.
     char* cwd() {
         unsafe {
-            char* buf = (char*)__vyn_alloc(4096);
+            char* buf = (char*) this.arena_.alloc_bytes(4096);
             char* r = _getcwd(buf, 4096);
             if (r == (char*)0) { buf[0] = 0; }
             return buf;
@@ -202,17 +210,14 @@ export struct Imports {
             char* base = this.cwd();
             char* c1 = this.join(base, "lib", "");
             if (this.exists(c1)) { return c1; }
-            __vyn_free(c1);
 
             char* up1 = this.join(base, "..", "");
             char* c2 = this.join(up1, "lib", "");
             if (this.exists(c2)) { return c2; }
-            __vyn_free(c2);
 
             char* up2 = this.join(up1, "..", "");
             char* c3 = this.join(up2, "lib", "");
             if (this.exists(c3)) { return c3; }
-            __vyn_free(c3);
             return (char*)0;
         }
         unsafe { return (char*)0; }
@@ -223,7 +228,6 @@ export struct Imports {
         unsafe {
             char* c = this.join(dir, name, ext);
             if (this.exists(c)) { return c; }
-            __vyn_free(c);
             return (char*)0;
         }
         unsafe { return (char*)0; }
@@ -246,17 +250,15 @@ export struct Imports {
 
             char* base = this.cwd();
             char* c = this.probe(base, name, ".vym");
-            if (c != (char*)0) { __vyn_free(base); return c; }
+            if (c != (char*)0) { return c; }
             c = this.probe(base, name, ".ivm");
-            if (c != (char*)0) { __vyn_free(base); return c; }
+            if (c != (char*)0) { return c; }
 
             char* stdDir = this.join(base, "std", "");
             char* s = this.probe(stdDir, name, ".vym");
-            if (s != (char*)0) { __vyn_free(stdDir); __vyn_free(base); return s; }
+            if (s != (char*)0) { return s; }
             s = this.probe(stdDir, name, ".ivm");
-            if (s != (char*)0) { __vyn_free(stdDir); __vyn_free(base); return s; }
-            __vyn_free(stdDir);
-            __vyn_free(base);
+            if (s != (char*)0) { return s; }
             return (char*)0;
         }
         unsafe { return (char*)0; }
@@ -279,16 +281,14 @@ export struct Imports {
             char* base = this.cwd();
             char* stdDir = this.join(base, "std", "");
             char* s = this.probe(stdDir, name, ".vyn");
-            if (s != (char*)0) { __vyn_free(stdDir); __vyn_free(base); return s; }
+            if (s != (char*)0) { return s; }
             s = this.probe(stdDir, name, ".ivy");
-            if (s != (char*)0) { __vyn_free(stdDir); __vyn_free(base); return s; }
-            __vyn_free(stdDir);
+            if (s != (char*)0) { return s; }
 
             char* c = this.probe(base, name, ".vyn");
-            if (c != (char*)0) { __vyn_free(base); return c; }
+            if (c != (char*)0) { return c; }
             c = this.probe(base, name, ".ivy");
-            if (c != (char*)0) { __vyn_free(base); return c; }
-            __vyn_free(base);
+            if (c != (char*)0) { return c; }
             return (char*)0;
         }
         unsafe { return (char*)0; }
@@ -296,7 +296,7 @@ export struct Imports {
 
     void add(char* name, char* path) {
         unsafe {
-            ImportRec* r = (ImportRec*)__vyn_alloc(24);
+            ImportRec* r = (ImportRec*) this.arena_.alloc_bytes(24);
             r->name = name;
             r->path = path;
             r->next = (ImportRec*)0;
@@ -313,7 +313,7 @@ export struct Imports {
     // H9.8: record one header directive (`ImportDecl::name` + `isCpp`).
     void add_header(char* name, long is_cpp) {
         unsafe {
-            HdrRec* r = (HdrRec*)__vyn_alloc(24);
+            HdrRec* r = (HdrRec*) this.arena_.alloc_bytes(24);
             r->name = name;
             r->is_cpp = is_cpp;
             r->next = (HdrRec*)0;
@@ -377,7 +377,7 @@ export struct Imports {
                 total = total + toks[j].len;
                 j = j + 1;
             }
-            char* p = (char*)__vyn_alloc((unsigned long long) (total + 1));
+            char* p = (char*) this.arena_.alloc_bytes(total + 1);
             long o = 0;
             j = start + 1;
             while (j < n && !this.kind_eq(toks, j, ">")) {

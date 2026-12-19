@@ -479,6 +479,16 @@ struct Driver {
                         }
                         i = i + 1;
                     }
+                    // O1: objects of modules imported by the imported modules
+                    // (`unique_ptr` -> `alloc`, `vector` -> `arena` -> `alloc`).
+                    i = 0;
+                    while (i < cg.dep_object_count()) {
+                        char* obj = cg.dep_object(i);
+                        if (obj != (char*)0) {
+                            lk.add_module_object(obj);
+                        }
+                        i = i + 1;
+                    }
                     // H9.8: local `import cpp` / `import c` headers.  The
                     // linker compiles them and puts the objects before the
                     // module objects (codegen.cpp:2869-2960, 2999-3008).

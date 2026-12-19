@@ -328,3 +328,151 @@ Golden run dir above (run mode by mode with the same driver, runtime and
   rest of Olympia and the compiler's lifetime as it stands; revisit only if a
   later campaign gives the runtime static state (O6a/O6b are the first
   candidates).  Not part of the O1 arena gate.
+
+## O2 - Athena: `has_mutable` becomes a counter
+
+O2 turns the `has_mutable` boolean of `BorrowState` into a
+`mutable_depth` counter (symmetric with `shared_count`) and makes
+`release_borrows_in_scope` search the borrow-state pool innermost to
+outermost, the same order as `check_borrow` / `check_assign_borrow`.
+No `unsafe` / `unverified` behaviour changed, and the `unverified`
+early-return policy stays as O3 left it to decide.
+
+### What changed
+
+- `selfhost/mir/mir_builder.vyn`:
+  - `BorrowState.has_mutable` -> `mutable_depth` (struct stays 24 bytes:
+    `name`, `shared_count`, `mutable_depth`).  Initialised to 0 in
+    `add_borrow_state`; `check_borrow` / `check_assign_borrow` test
+    `mut > 0`; a granted mutable borrow writes `mutable_depth = mut + 1`.
+    `shared_count` keeps its symmetric `+ 1` / `- 1` counter.
+  - `release_borrows_in_scope`: the state search loop is now innermost to
+    outermost (`j = bs_n_ - 1; while j >= 0`, like the lookups) instead of
+    the old outermost-to-innermost order recorded as the "measured
+    asymmetry" in `H52_NOTES.md` 2.5.  A name has at most one state in the
+    flat pool, so the order is unobservable; matching the lookup order
+    removes the asymmetry.  A mutable release decrements `mutable_depth`
+    only when it is > 0 (never below 0) and a shared release decrements
+    `shared_count` only when it is > 0.
+  - Accounting trace, only when `--audit-unsafe` is set (`audit_ != 0`):
+    one `borrow:` line per granted/borrow release and one per scope that
+    released something (`scope total <before> -> <after> ok`), plus
+    `ACCOUNTING ERROR underflow '<name>'` if a release would go below 0 and
+    `ACCOUNTING ERROR scope total <before> -> <after>` if a scope's counter
+    sum does not return to its entry value.  The prefix is `borrow:` (not
+    `audit:`) so `audit_unsafe.ps1`'s site taxonomy and counts (I2) do not
+    change.  Normal compilation (no `--audit-unsafe`) is byte-identical to
+    O1 apart from the two new fixtures below.
+  - New builder fields `bas_` / `bas_n_` / `bas_cap_`: per-borrow-scope
+    snapshot of the sum of all counters (`borrow_total()`), pushed in
+    `push_scope` and popped in `pop_scope`, reset in `build_function`.
+    The snapshot stack is allocated from the O1 arena and grown like the
+    other scope stacks.
+  - Eight new `unsafe` blocks (3 snapshot/read, 4 trace helpers, 1
+    decrement), each with an `// O2: ...` reason line.
+- `selfhost/o0_audit.ps1`: baseline rebaselined for the 8 new `unsafe`
+  blocks - from `blocks=1735 / std=68 / sh=1667` to
+  `blocks=1743 / std=68 / sh=1675`.
+- New fixtures (provenance `expected:O2`, golden re-blessed):
+  - `selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn`: inner
+    `const int32& b = x` takes `shared_count` 1 -> 2, inner scope returns
+    it to 1, function scope to 0; two sequential blocks each take
+    `mutable_depth` 0 -> 1 -> 0.  Exit 0.
+  - `selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn`: inner
+    `int32& b = x` is rejected ("cannot create a second mutable reference
+    to 'x'"), `mutable_depth` never reaches 2, the outer borrow survives
+    the inner block (the later `x = 2` is rejected with "cannot assign to
+    'x' - it is mutably borrowed"), and the function scope releases 1 -> 0.
+- New script `selfhost/o2_accounting.ps1`: runs the driver with
+  `--audit-unsafe -c` over `selfhost/corpus/mir/lifetime/*.vyn` and fails
+  on any `ACCOUNTING ERROR`, negative counter, non-`ok` scope total, or
+  missing symmetry check in the two fixtures (shared reaches 2 and returns
+  to 1; two mutable 0 -> 1 grants; nested mutable rejected, outer survives,
+  no `mutable_depth=2`).
+
+### The numbers (code `3d389cd`, fixtures `6516557`, golden `3bdd8a0`, 2026-12-19)
+
+Run directory from `selfhost/build.ps1`:
+`D:\AppData\Local\Temp\opencode\o2build3\h95_bootstrap_20261219_151830_892_18340`
+(stage 1 == stage 2, SHA-256 `76CF1E32705C625B0A607637B6D41C73B4C1C3EAF62D8FABF408651E20958AB6`,
+27 235 840 bytes; seed hash
+`89405B0DF24E9DBDD80045F633764BE14B8A9C6372DB25E0010E2CB6303D893C`).
+`rt.obj` unchanged at `DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`
+(11 743 B), so `runtime_sha256` in `manifest.txt` did not move.
+
+| Measure | O1 | O2 | Command |
+| --- | --- | --- | --- |
+| files / logical lines | 45 / 40 226 | **45 / 40 346** | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
+| unsafe blocks (selfhost / std) | 1 735 (1 667 / 68) | **1 743 (1 675 / 68)** | same |
+| blocks with `// O<n>: reason` | 35 / 1 735 | **44 / 1 743** | same (`-Check`) |
+| unsafe-free line coverage (std / selfhost) | 55.94 % (45.52 % / 56.33 %) | **55.95 % (45.52 % / 56.34 %)** | same |
+| R-false-accept | 7/12 = 58.3 % | **7/12 = 58.3 %** (4 rejected-right, 1 rejected-wrong, 7 accepted) | `pwsh -NoProfile -File selfhost/o0_negative.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| borrow accounting | - | **files=25, borrow_lines=68, scope_lines=22, PASS** | `pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| `--audit-unsafe` I2 sites | 469 sites / 1 185 files | **sites=469 files=1185 failed=414 diagnostics=414 errors=0 crashed=0 A=457 B1=20 B2=2 C1=0 C2=4** | `pwsh -NoProfile -File selfhost/audit_unsafe.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe -VymDir <runDir>\std-vym` |
+| `o0_audit.ps1 -Check` | CHECK OK (1 735/68/1 667) | **CHECK OK** after O2 rebaseline 1 743/68/1 675 | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` |
+
+R-ref is unchanged at 44/45: O2 adds no file under `selfhost/` (the two new
+fixtures live under `selfhost/corpus/`, which R-ref never counts).
+
+The accounting trace of the shared fixture (`--audit-unsafe -c`):
+
+```text
+borrow: ...o2_borrow_accounting_shared.vyn | borrow 'x' mutable_depth=0 shared_count=1
+borrow: ...o2_borrow_accounting_shared.vyn | borrow 'x' mutable_depth=0 shared_count=2
+borrow: ...o2_borrow_accounting_shared.vyn | release 'x' mutable_depth=0 shared_count=1
+borrow: ...o2_borrow_accounting_shared.vyn | scope total 1 -> 1 ok
+borrow: ...o2_borrow_accounting_shared.vyn | release 'x' mutable_depth=0 shared_count=0
+borrow: ...o2_borrow_accounting_shared.vyn | scope total 0 -> 0 ok
+borrow: ...o2_borrow_accounting_shared.vyn | borrow 'x' mutable_depth=1 shared_count=0
+borrow: ...o2_borrow_accounting_shared.vyn | release 'x' mutable_depth=0 shared_count=0
+borrow: ...o2_borrow_accounting_shared.vyn | scope total 0 -> 0 ok
+borrow: ...o2_borrow_accounting_shared.vyn | borrow 'x' mutable_depth=1 shared_count=0
+borrow: ...o2_borrow_accounting_shared.vyn | release 'x' mutable_depth=0 shared_count=0
+borrow: ...o2_borrow_accounting_shared.vyn | scope total 0 -> 0 ok
+```
+
+The nested-mutable fixture prints one `borrow 'x' mutable_depth=1
+shared_count=0`, one `release 'x' mutable_depth=0 shared_count=0` and one
+`scope total 0 -> 0 ok`; the inner scope borrows nothing valid, so it
+releases nothing and prints no `scope total` line, and no line ever has
+`mutable_depth=2`.
+
+### Golden and repro gates
+
+Run with the driver, `rt.obj` and `std-vym` from the run directory above:
+
+- `-Modes lex` -> 1 169 checks, 0 failures, PASS
+- `-Modes tokens` -> 1 169 checks, 0 failures, PASS
+- `-Modes ast` -> 1 169 checks, 0 failures, PASS
+- `-Modes hir` -> 1 169 checks, 0 failures, PASS
+- `-Modes mir` -> 1 169 checks, 0 failures, PASS
+- `-Modes llvm` -> 1 169 checks, 0 failures, PASS
+- `-Modes c` -> 3 507 checks, 0 failures, PASS
+- `-Modes o` -> 2 338 checks, 0 failures, PASS
+- `-Modes run` -> 48 checks, 0 failures, PASS
+- `-Modes link` -> 930 checks, 0 failures, PASS
+- `-Filter "o2_borrow_accounting_*"` -> 22 checks, 0 failures, PASS (both
+  new fixtures across all dump, `c` and `o` modes after the last fixture
+  comment edit was re-blessed with `update_golden.ps1 -Reason O2`).
+
+The golden re-bless touches only the two new fixtures: `corpus.txt`,
+`dump/{lex,tokens,ast,hir,mir,llvm}.txt`, `compile/{c.txt,o.txt,objects.tsv,preproc.tsv}`
+and `manifest.txt` (`fixtures=1169`, `updated_reason=O2`, two provenance
+lines `expected:O2`).  No record of an existing fixture changed, and
+`check_golden.ps1` prints no runtime-mismatch warning (`runtime_sha256`
+still `DAFD7D23...`).
+
+- `check_repro.ps1 -TempRoot D:\AppData\Local\Temp\opencode\o2repro`: **REPRO
+  PASS** - 91 artifacts (46 objects, 42 `.vym`, 3 executables) byte-identical
+  between the two trees at different depths; stage 1 SHA-256
+  `76CF1E32705C625B0A607637B6D41C73B4C1C3EAF62D8FABF408651E20958AB6`.
+
+### What O2 did NOT change
+
+- `unsafe` / `unverified` diagnostics and the `unverified` early-return
+  policy are untouched (O3 owns them).
+- `audit_unsafe.ps1` output is unchanged (same site counts as I2; the new
+  trace lines use the `borrow:` prefix and only appear with
+  `--audit-unsafe`).
+- No ABI change: no `.vyn`/`.h`/`.hpp` signature changed; `rt.obj` hash is
+  the O1 hash.

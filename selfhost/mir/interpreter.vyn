@@ -6,15 +6,14 @@
 #pragma vyn cnumber
 export module interpreter;
 import mir;
+import arena;
+import alloc;
 
 // Wrapper structs for raw pointer parameters (vyn forbids raw pointer params).
 export struct StrBuf { char* p; };
 export struct LongPtr { long* p; };
 export struct PtrBuf { char** p; };
 export struct UnitPtr { MUnit* u; };
-
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 
 // IValue kind tags. The numeric order is intentionally stable.
 // 0 Void, 1 Int, 2 Float, 3 Ptr, 4 Struct, 5 Str.
@@ -121,6 +120,8 @@ export struct InterpreterControl {
     char* err_buf;
     long err_len;
     long err_cap;
+    // O1: stream buffers grow in this shared arena; release() frees it once.
+    Arena stream_arena;
 };
 
 // String and character literal decoding helpers matching oracle mir_builder.cpp:41-137.
@@ -313,6 +314,7 @@ export bool decode_string_literal(StrBuf raw, StrBuf out_buf, LongPtr out_len) {
 }
 
 export bool decode_char_literal(StrBuf raw, LongPtr out_val) {
+    Arena scratch_arena;
     unsafe {
         if (raw.p == (char*) 0 || out_val.p == (long*) 0) {
             return false;
@@ -332,10 +334,9 @@ export bool decode_char_literal(StrBuf raw, LongPtr out_val) {
             return false;
         }
         long body_len = (len - start) - 2;
-        // The decoded char literal is at most body_len bytes; use a heap
-        // scratch buffer because Vyn forbids taking the address of a local
-        // array element.
-        char* scratch = (char*) __vyn_alloc(body_len + 2);
+        // The decoded char literal is at most body_len bytes; scratch storage
+        // comes from a local arena (O1).
+        char* scratch = (char*) scratch_arena.alloc_bytes(body_len + 2);
         if (scratch == (char*) 0) {
             return false;
         }
@@ -351,7 +352,7 @@ export bool decode_char_literal(StrBuf raw, LongPtr out_val) {
         if (ok && dec_len > 0) {
             value = (long) (uint8) scratch[0];
         }
-        __vyn_free((void*) scratch);
+        scratch_arena.free_all();
         if (!ok || dec_len == 0) {
             return false;
         }
@@ -362,6 +363,9 @@ export bool decode_char_literal(StrBuf raw, LongPtr out_val) {
 }
 
 export struct InterpreterModel {
+    // O1: every pool, string copy and temporary buffer is owned by this arena;
+    // release() returns all chunks at once.
+    Arena arena_;
     IValue* values;
     long value_count;
     long value_capacity;
@@ -481,6 +485,7 @@ export struct InterpreterModel {
         this.next_heap_alloc_id_ = 0;
         this.termination_kind_ = 0;
         this.termination_status_ = 0;
+        this.arena_.head_ = 0;
         this.value_capacity = 4;
         this.cell_capacity = 4;
         this.struct_capacity = 4;
@@ -527,7 +532,11 @@ export struct InterpreterModel {
             return 0;
         }
         unsafe {
-            this.control = (InterpreterControl*) __vyn_alloc(sizeof(InterpreterControl));
+            // The shared control tombstone outlives shallow copies by design
+            // (H53); keep it outside the pool arena and never free it, as
+            // before (O1).
+            Alloc tomb;
+            this.control = (InterpreterControl*) tomb.alloc_raw((uint64) sizeof(InterpreterControl));
             if (this.control == (InterpreterControl*) 0) {
                 this.allocation_failed = 1;
                 this.release();
@@ -541,62 +550,63 @@ export struct InterpreterModel {
             this.control->err_buf = (char*) 0;
             this.control->err_len = 0;
             this.control->err_cap = 0;
+            this.control->stream_arena.head_ = 0;
 
-            this.values = (IValue*) __vyn_alloc(this.value_capacity * sizeof(IValue));
+            this.values = (IValue*) this.arena_.alloc_bytes(this.value_capacity * sizeof(IValue));
             if (this.values == (IValue*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.cells = (ICell*) __vyn_alloc(this.cell_capacity * sizeof(ICell));
+            this.cells = (ICell*) this.arena_.alloc_bytes(this.cell_capacity * sizeof(ICell));
             if (this.cells == (ICell*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.structs = (IStruct*) __vyn_alloc(this.struct_capacity * sizeof(IStruct));
+            this.structs = (IStruct*) this.arena_.alloc_bytes(this.struct_capacity * sizeof(IStruct));
             if (this.structs == (IStruct*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.fields = (IField*) __vyn_alloc(this.field_capacity * sizeof(IField));
+            this.fields = (IField*) this.arena_.alloc_bytes(this.field_capacity * sizeof(IField));
             if (this.fields == (IField*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.frames = (IFrame*) __vyn_alloc(this.frame_capacity * sizeof(IFrame));
+            this.frames = (IFrame*) this.arena_.alloc_bytes(this.frame_capacity * sizeof(IFrame));
             if (this.frames == (IFrame*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.locals = (ILocal*) __vyn_alloc(this.local_capacity * sizeof(ILocal));
+            this.locals = (ILocal*) this.arena_.alloc_bytes(this.local_capacity * sizeof(ILocal));
             if (this.locals == (ILocal*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.string_buffers = (long*) __vyn_alloc(this.string_buffer_capacity * sizeof(char*));
+            this.string_buffers = (long*) this.arena_.alloc_bytes(this.string_buffer_capacity * sizeof(char*));
             if (this.string_buffers == (long*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.dline_ = (long*) __vyn_alloc(this.diag_capacity_ * sizeof(long));
+            this.dline_ = (long*) this.arena_.alloc_bytes(this.diag_capacity_ * sizeof(long));
             if (this.dline_ == (long*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.dcol_ = (long*) __vyn_alloc(this.diag_capacity_ * sizeof(long));
+            this.dcol_ = (long*) this.arena_.alloc_bytes(this.diag_capacity_ * sizeof(long));
             if (this.dcol_ == (long*) 0) {
                 this.allocation_failed = 1;
                 this.release();
                 return 0;
             }
-            this.dmsg_ = (long*) __vyn_alloc(this.diag_capacity_ * sizeof(long));
+            this.dmsg_ = (long*) this.arena_.alloc_bytes(this.diag_capacity_ * sizeof(long));
             if (this.dmsg_ == (long*) 0) {
                 this.allocation_failed = 1;
                 this.release();
@@ -621,7 +631,7 @@ export struct InterpreterModel {
         long new_capacity = old_capacity * 2;
         unsafe {
             IValue* old_values = this.values;
-            IValue* new_values = (IValue*) __vyn_alloc(new_capacity * sizeof(IValue));
+            IValue* new_values = (IValue*) this.arena_.alloc_bytes(new_capacity * sizeof(IValue));
             if (new_values == (IValue*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -631,7 +641,6 @@ export struct InterpreterModel {
                 new_values[i] = old_values[i];
                 i = i + 1;
             }
-            __vyn_free(old_values);
             this.values = new_values;
         }
         this.value_capacity = new_capacity;
@@ -652,7 +661,7 @@ export struct InterpreterModel {
         long new_capacity = this.cell_capacity * 2;
         unsafe {
             ICell* old_cells = this.cells;
-            ICell* new_cells = (ICell*) __vyn_alloc(new_capacity * sizeof(ICell));
+            ICell* new_cells = (ICell*) this.arena_.alloc_bytes(new_capacity * sizeof(ICell));
             if (new_cells == (ICell*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -662,7 +671,6 @@ export struct InterpreterModel {
                 new_cells[i] = old_cells[i];
                 i = i + 1;
             }
-            __vyn_free(old_cells);
             this.cells = new_cells;
         }
         this.cell_capacity = new_capacity;
@@ -683,7 +691,7 @@ export struct InterpreterModel {
         long new_capacity = this.struct_capacity * 2;
         unsafe {
             IStruct* old_structs = this.structs;
-            IStruct* new_structs = (IStruct*) __vyn_alloc(new_capacity * sizeof(IStruct));
+            IStruct* new_structs = (IStruct*) this.arena_.alloc_bytes(new_capacity * sizeof(IStruct));
             if (new_structs == (IStruct*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -693,7 +701,6 @@ export struct InterpreterModel {
                 new_structs[i] = old_structs[i];
                 i = i + 1;
             }
-            __vyn_free(old_structs);
             this.structs = new_structs;
         }
         this.struct_capacity = new_capacity;
@@ -714,7 +721,7 @@ export struct InterpreterModel {
         long new_capacity = this.field_capacity * 2;
         unsafe {
             IField* old_fields = this.fields;
-            IField* new_fields = (IField*) __vyn_alloc(new_capacity * sizeof(IField));
+            IField* new_fields = (IField*) this.arena_.alloc_bytes(new_capacity * sizeof(IField));
             if (new_fields == (IField*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -724,7 +731,6 @@ export struct InterpreterModel {
                 new_fields[i] = old_fields[i];
                 i = i + 1;
             }
-            __vyn_free(old_fields);
             this.fields = new_fields;
         }
         this.field_capacity = new_capacity;
@@ -745,7 +751,7 @@ export struct InterpreterModel {
         long new_capacity = this.frame_capacity * 2;
         unsafe {
             IFrame* old_frames = this.frames;
-            IFrame* new_frames = (IFrame*) __vyn_alloc(new_capacity * sizeof(IFrame));
+            IFrame* new_frames = (IFrame*) this.arena_.alloc_bytes(new_capacity * sizeof(IFrame));
             if (new_frames == (IFrame*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -755,7 +761,6 @@ export struct InterpreterModel {
                 new_frames[i] = old_frames[i];
                 i = i + 1;
             }
-            __vyn_free(old_frames);
             this.frames = new_frames;
         }
         this.frame_capacity = new_capacity;
@@ -776,7 +781,7 @@ export struct InterpreterModel {
         long new_capacity = this.local_capacity * 2;
         unsafe {
             ILocal* old_locals = this.locals;
-            ILocal* new_locals = (ILocal*) __vyn_alloc(new_capacity * sizeof(ILocal));
+            ILocal* new_locals = (ILocal*) this.arena_.alloc_bytes(new_capacity * sizeof(ILocal));
             if (new_locals == (ILocal*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -786,7 +791,6 @@ export struct InterpreterModel {
                 new_locals[i] = old_locals[i];
                 i = i + 1;
             }
-            __vyn_free(old_locals);
             this.locals = new_locals;
         }
         this.local_capacity = new_capacity;
@@ -807,7 +811,7 @@ export struct InterpreterModel {
         long new_capacity = this.string_buffer_capacity * 2;
         unsafe {
             long* old_buffers = this.string_buffers;
-            long* new_buffers = (long*) __vyn_alloc(new_capacity * sizeof(char*));
+            long* new_buffers = (long*) this.arena_.alloc_bytes(new_capacity * sizeof(char*));
             if (new_buffers == (long*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -817,7 +821,6 @@ export struct InterpreterModel {
                 new_buffers[i] = old_buffers[i];
                 i = i + 1;
             }
-            __vyn_free((void*) old_buffers);
             this.string_buffers = new_buffers;
         }
         this.string_buffer_capacity = new_capacity;
@@ -838,23 +841,20 @@ export struct InterpreterModel {
         long new_capacity = this.diag_capacity_ * 2;
         unsafe {
             long* old_line = this.dline_;
-            long* new_line = (long*) __vyn_alloc(new_capacity * sizeof(long));
+            long* new_line = (long*) this.arena_.alloc_bytes(new_capacity * sizeof(long));
             if (new_line == (long*) 0) {
                 this.allocation_failed = 1;
                 return false;
             }
             long* old_col = this.dcol_;
-            long* new_col = (long*) __vyn_alloc(new_capacity * sizeof(long));
+            long* new_col = (long*) this.arena_.alloc_bytes(new_capacity * sizeof(long));
             if (new_col == (long*) 0) {
-                __vyn_free(new_line);
                 this.allocation_failed = 1;
                 return false;
             }
             long* old_msg = this.dmsg_;
-            long* new_msg = (long*) __vyn_alloc(new_capacity * sizeof(long));
+            long* new_msg = (long*) this.arena_.alloc_bytes(new_capacity * sizeof(long));
             if (new_msg == (long*) 0) {
-                __vyn_free(new_line);
-                __vyn_free(new_col);
                 this.allocation_failed = 1;
                 return false;
             }
@@ -865,9 +865,6 @@ export struct InterpreterModel {
                 new_msg[i] = old_msg[i];
                 i = i + 1;
             }
-            __vyn_free(old_line);
-            __vyn_free(old_col);
-            __vyn_free((void*) old_msg);
             this.dline_ = new_line;
             this.dcol_ = new_col;
             this.dmsg_ = new_msg;
@@ -885,7 +882,7 @@ export struct InterpreterModel {
         }
         long len = this.slen(msg);
         unsafe {
-            char* copy = (char*) __vyn_alloc(len + 1);
+            char* copy = (char*) this.arena_.alloc_bytes(len + 1);
             if (copy == (char*) 0) {
                 this.allocation_failed = 1;
                 return "";
@@ -1078,7 +1075,7 @@ export struct InterpreterModel {
         }
         long index = -1;
         unsafe {
-            char* copy = (char*) __vyn_alloc(allocation_size);
+            char* copy = (char*) this.arena_.alloc_bytes(allocation_size);
             if (copy == (char*) 0) {
                 this.allocation_failed = 1;
                 return -1;
@@ -1093,7 +1090,6 @@ export struct InterpreterModel {
             }
             index = this.append_value(5);
             if (index < 0) {
-                __vyn_free(copy);
                 return -1;
             }
             this.string_buffers[this.string_buffer_count] = (long) copy;
@@ -1918,7 +1914,7 @@ export struct InterpreterModel {
                 }
                 new_cap = new_cap * 2;
             }
-            char* fresh = (char*) __vyn_alloc(new_cap);
+            char* fresh = (char*) this.control->stream_arena.alloc_bytes(new_cap);
             if (fresh == (char*) 0) {
                 this.allocation_failed = 1;
                 return false;
@@ -1928,9 +1924,7 @@ export struct InterpreterModel {
                 fresh[i] = old[i];
                 i = i + 1;
             }
-            if (old != (char*) 0) {
-                __vyn_free((void*) old);
-            }
+
             if (is_err != 0) {
                 this.control->err_buf = fresh;
                 this.control->err_cap = new_cap;
@@ -2217,6 +2211,7 @@ export struct InterpreterModel {
     }
 
     long format_g(double v, long precision, long alt, char* out) {
+        Arena arena;
         unsafe {
             long pos = 0;
             long neg = 0;
@@ -2256,7 +2251,7 @@ export struct InterpreterModel {
                 return -1;
             }
             long e = 0;
-            char* digits = (char*) __vyn_alloc(64);
+            char* digits = (char*) arena.alloc_bytes(64);
             if (digits == (char*) 0) {
                 return -1;
             }
@@ -2267,7 +2262,7 @@ export struct InterpreterModel {
             }
             if (a != 0.0) {
                 if (this.decimal_digits(a, p, &e, digits) != 0) {
-                    __vyn_free((void*) digits);
+                    arena.free_all();
                     return -1;
                 }
             }
@@ -2360,13 +2355,14 @@ export struct InterpreterModel {
                     j = j + 1;
                 }
             }
-            __vyn_free((void*) digits);
+            arena.free_all();
             return pos;
         }
         return 0;
     }
 
     long format_e(double v, long precision, long alt, char* out) {
+        Arena arena;
         unsafe {
             long pos = 0;
             long neg = 0;
@@ -2404,7 +2400,7 @@ export struct InterpreterModel {
             }
             long nd = p + 1;
             long e = 0;
-            char* digits = (char*) __vyn_alloc(64);
+            char* digits = (char*) arena.alloc_bytes(64);
             if (digits == (char*) 0) {
                 return -1;
             }
@@ -2415,7 +2411,7 @@ export struct InterpreterModel {
             }
             if (a != 0.0) {
                 if (this.decimal_digits(a, nd, &e, digits) != 0) {
-                    __vyn_free((void*) digits);
+                    arena.free_all();
                     return -1;
                 }
             }
@@ -2436,7 +2432,7 @@ export struct InterpreterModel {
                 j = j + 1;
             }
             this.append_exponent(out, &pos, e);
-            __vyn_free((void*) digits);
+            arena.free_all();
             return pos;
         }
         return 0;
@@ -2652,8 +2648,9 @@ export struct InterpreterModel {
     }
 
     void stream_float(long is_err, double value) {
+        Arena arena;
         unsafe {
-            char* float_buf = (char*) __vyn_alloc(128);
+            char* float_buf = (char*) arena.alloc_bytes(128);
             if (float_buf == (char*) 0) {
                 this.allocation_failed = 1;
                 return;
@@ -2662,8 +2659,8 @@ export struct InterpreterModel {
             if (n > 0) {
                 this.stream_write(is_err, float_buf, n);
             }
-            __vyn_free((void*) float_buf);
         }
+        arena.free_all();
     }
 
     // Oracle printValueTo (interpreter.cpp:1102-1124): the MIR expression type
@@ -2831,6 +2828,7 @@ export struct InterpreterModel {
     }
 
     long builtin_printf(long* vals, long an, long line, long col) {
+        Arena arena;
         unsafe {
         if (an <= 0 || vals == (long*) 0) {
             return this.make_int(0);
@@ -2841,9 +2839,10 @@ export struct InterpreterModel {
         }
         long fmt_len = this.read_string_length(fmt);
         {
-            char* buf = (char*) __vyn_alloc(1024);
+            char* buf = (char*) arena.alloc_bytes(1024);
             if (buf == (char*) 0) {
                 this.allocation_failed = 1;
+                arena.free_all();
                 return this.make_int(0);
             }
             char* digits = buf + 512;
@@ -3125,7 +3124,7 @@ export struct InterpreterModel {
                     }
                 }
             }
-            __vyn_free((void*) buf);
+            arena.free_all();
             return this.make_int(total);
         }
         return this.make_int(0);
@@ -3283,8 +3282,9 @@ export struct InterpreterModel {
     }
 
     void error_undefined_var(long line, long col, const char* name) {
+        Arena arena;
         unsafe {
-            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(name));
+            char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(name));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
                 return;
@@ -3295,13 +3295,14 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, name);
             this.append_to_msg(msg, &len, "'");
             this.error(line, col, msg);
-            __vyn_free((void*) msg);
+            arena.free_all();
         }
     }
 
     void error_unsupported_unary(long line, long col, const char* op) {
+        Arena arena;
         unsafe {
-            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(op));
+            char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(op));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
                 return;
@@ -3312,13 +3313,14 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, op);
             this.append_to_msg(msg, &len, "'");
             this.error(line, col, msg);
-            __vyn_free((void*) msg);
+            arena.free_all();
         }
     }
 
     void error_unsupported_binary(long line, long col, const char* op) {
+        Arena arena;
         unsafe {
-            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(op));
+            char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(op));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
                 return;
@@ -3329,13 +3331,14 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, op);
             this.append_to_msg(msg, &len, "'");
             this.error(line, col, msg);
-            __vyn_free((void*) msg);
+            arena.free_all();
         }
     }
 
     void error_index_out_of_bounds(long line, long col, long idx, long sz) {
+        Arena arena;
         unsafe {
-            char* msg = (char*) __vyn_alloc(128);
+            char* msg = (char*) arena.alloc_bytes(128);
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
                 return;
@@ -3348,7 +3351,7 @@ export struct InterpreterModel {
             this.append_long(msg, &len, sz);
             this.append_to_msg(msg, &len, ")");
             this.error(line, col, msg);
-            __vyn_free((void*) msg);
+            arena.free_all();
         }
     }
 
@@ -3507,6 +3510,7 @@ export struct InterpreterModel {
         if (this.is_released() || this.termination_kind_ != 0) {
             return this.make_void();
         }
+        Arena str_arena;
         unsafe {
             if (u == (MUnit*) 0 || expr_idx < 0 || expr_idx >= u->ex_n) {
                 return this.make_void();
@@ -3536,7 +3540,7 @@ export struct InterpreterModel {
         }
         if (kind == 2) { // StringLit
             long raw_len = this.slen(sval);
-            char* buf = (char*) __vyn_alloc(raw_len + 1);
+            char* buf = (char*) str_arena.alloc_bytes(raw_len + 1);
             if (buf == (char*) 0) {
                 this.allocation_failed = 1;
                 return this.make_void();
@@ -3555,7 +3559,7 @@ export struct InterpreterModel {
             } else {
                 res = this.make_string(buf, 0);
             }
-            __vyn_free((void*) buf);
+            str_arena.free_all();
             return res;
         }
         if (kind == 3) { // CharLit
@@ -4189,8 +4193,9 @@ export struct InterpreterModel {
     }
 
     void error_function_not_found(const char* name) {
+        Arena arena;
         unsafe {
-            char* msg = (char*) __vyn_alloc(this.diagnostic_scratch_size(name));
+            char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(name));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
                 return;
@@ -4203,29 +4208,10 @@ export struct InterpreterModel {
             }
             this.append_to_msg(msg, &len, "' not found");
             this.error(0, 0, msg);
-            __vyn_free((void*) msg);
+            arena.free_all();
         }
     }
 
-    // Argument value storage is a short-lived heap run of value indices; the
-    // values themselves stay in the append-only value pool.
-    long* alloc_arg_values(long count) {
-        unsafe {
-            if (count <= 0) {
-                return (long*) 0;
-            }
-            if (count > this.signed_long_max() / 8) {
-                this.allocation_failed = 1;
-                return (long*) 0;
-            }
-            long* out = (long*) __vyn_alloc((unsigned long long) count * 8);
-            if (out == (long*) 0) {
-                this.allocation_failed = 1;
-                return (long*) 0;
-            }
-            return out;
-        }
-    }
 
     // Evaluate the contiguous `MUnit.args` run left-to-right, exactly once per
     // argument, even when the callee turns out to be unresolved.
@@ -4284,15 +4270,23 @@ export struct InterpreterModel {
         if (count < 0) {
             count = 0;
         }
+        Arena args_arena;
         LongPtr vals;
         unsafe {
-            vals.p = this.alloc_arg_values(count);
+            vals.p = (long*) 0;
+            if (count > 0 && count <= this.signed_long_max() / 8) {
+                vals.p = (long*) args_arena.alloc_bytes(count * 8);
+            }
+            if (count > 0 && vals.p == (long*) 0) {
+                this.allocation_failed = 1;
+            }
         }
         bool vals_missing = false;
         unsafe {
             vals_missing = vals.p == (long*) 0;
         }
         if (count > 0 && vals_missing) {
+            args_arena.free_all();
             return this.make_void();
         }
         unsafe {
@@ -4338,11 +4332,7 @@ export struct InterpreterModel {
                 }
             }
         }
-        unsafe {
-            if (vals.p != (long*) 0) {
-                __vyn_free((void*) vals.p);
-            }
-        }
+        args_arena.free_all();
         return out;
     }
     // True when `block_index` is a block of `fn_index` in this unit. The
@@ -4813,6 +4803,7 @@ export struct InterpreterModel {
     // Public P2 entry point: evaluate the `MUnit.args` run starting at
     // `arg_start` (or pass -1 for none), resolve `name`, and run it.
     IResult call_by_name(MUnit* u, const char* name, long arg_start, long arg_count) {
+        Arena args_arena;
         IResult res;
         res.state = 0;
         res.value_index = -1;
@@ -4832,13 +4823,20 @@ export struct InterpreterModel {
         long count = arg_count;
         LongPtr vals;
         unsafe {
-            vals.p = this.alloc_arg_values(count);
+            vals.p = (long*) 0;
+            if (count > 0 && count <= this.signed_long_max() / 8) {
+                vals.p = (long*) args_arena.alloc_bytes(count * 8);
+            }
+            if (count > 0 && vals.p == (long*) 0) {
+                this.allocation_failed = 1;
+            }
         }
         bool vals_missing = false;
         unsafe {
             vals_missing = vals.p == (long*) 0;
         }
         if (count > 0 && vals_missing) {
+            args_arena.free_all();
             res.state = 2;
             this.result = res;
             return res;
@@ -4855,11 +4853,7 @@ export struct InterpreterModel {
                 value = this.run_function(u, target, vals.p, count);
             }
         }
-        unsafe {
-            if (vals.p != (long*) 0) {
-                __vyn_free((void*) vals.p);
-            }
-        }
+        args_arena.free_all();
         res.value_index = value;
         res.state = 1;
         if (this.termination_kind_ != 0) {
@@ -4986,54 +4980,15 @@ export struct InterpreterModel {
                 // P4: the shared control block owns both stream buffers. The
                 // first release frees them once and empties every alias; a
                 // later release of another shallow copy returns above.
-                if (this.control->out_buf != (char*) 0) {
-                    __vyn_free((void*) this.control->out_buf);
-                    this.control->out_buf = (char*) 0;
-                }
+                this.control->stream_arena.free_all();
+                this.control->out_buf = (char*) 0;
                 this.control->out_len = 0;
                 this.control->out_cap = 0;
-                if (this.control->err_buf != (char*) 0) {
-                    __vyn_free((void*) this.control->err_buf);
-                    this.control->err_buf = (char*) 0;
-                }
+                this.control->err_buf = (char*) 0;
                 this.control->err_len = 0;
                 this.control->err_cap = 0;
             }
-            long i = 0;
-            while (i < this.string_buffer_count) {
-                __vyn_free((void*) this.string_buffers[i]);
-                i = i + 1;
-            }
-            if (this.string_buffers != (long*) 0) {
-                __vyn_free((void*) this.string_buffers);
-            }
-            if (this.locals != (ILocal*) 0) {
-                __vyn_free(this.locals);
-            }
-            if (this.frames != (IFrame*) 0) {
-                __vyn_free(this.frames);
-            }
-            if (this.fields != (IField*) 0) {
-                __vyn_free(this.fields);
-            }
-            if (this.structs != (IStruct*) 0) {
-                __vyn_free(this.structs);
-            }
-            if (this.cells != (ICell*) 0) {
-                __vyn_free(this.cells);
-            }
-            if (this.values != (IValue*) 0) {
-                __vyn_free(this.values);
-            }
-            if (this.dline_ != (long*) 0) {
-                __vyn_free(this.dline_);
-            }
-            if (this.dcol_ != (long*) 0) {
-                __vyn_free(this.dcol_);
-            }
-            if (this.dmsg_ != (long*) 0) {
-                __vyn_free((void*) this.dmsg_);
-            }
+            this.arena_.free_all();
         }
         unsafe {
             this.values = (IValue*) 0;
@@ -5091,9 +5046,11 @@ export struct InterpRunner {
         if (len <= 0) {
             return;
         }
+        Arena arena;
         unsafe {
-            char* buf = (char*) __vyn_alloc((unsigned long long) len + 1);
+            char* buf = (char*) arena.alloc_bytes(len + 1);
             if (buf == (char*) 0) {
+                arena.free_all();
                 return;
             }
             long i = 0;
@@ -5107,8 +5064,8 @@ export struct InterpRunner {
             } else {
                 io::print("{}", buf);
             }
-            __vyn_free((void*) buf);
         }
+        arena.free_all();
     }
 
     long exec(MUnit mu, char* fname) {
@@ -5123,7 +5080,7 @@ export struct InterpRunner {
             // MUnit cannot be addressed (`&mu` is rejected by Vyn), so copy
             // the fields the interpreter reads to the heap and pass the value
             // pointer (the same trick interpdrive used).
-            void* raw = __vyn_alloc(256);
+            void* raw = (void*) im.arena_.alloc_bytes(256);
             MUnit* muptr = (MUnit*) raw;
             muptr->fns = mu.fns;
             muptr->fn_n = mu.fn_n;
@@ -5187,7 +5144,6 @@ export struct InterpRunner {
             }
 
             im.release();
-            __vyn_free(raw);
         }
         return result;
     }

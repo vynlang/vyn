@@ -36,9 +36,7 @@ import ast;
 import hir;
 import mir;
 import io;
-
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import arena;
 
 // The borrow state of one variable (`BorrowState` of src/mir/mir_builder.cpp).
 // The fields are the name, the shared-borrow count and the mutable flag.
@@ -67,6 +65,10 @@ export struct MoveState {
 };
 
 export struct MirBuilder {
+    // O1: every pool of this builder is owned by this arena; `release` frees
+    // all chunks at once instead of each pool individually.
+    Arena arena_;
+
     // The HIR unit and its pools.  The HIR builder owns them; the MIR
     // builder only reads them.
     HUnit hu;
@@ -215,12 +217,6 @@ export struct MirBuilder {
     long db_n_;
     long db_cap_;
 
-    // The strings that must outlive the scratch buffer (the plain
-    // operators of the compound assignments).
-    long* strs_;
-    long strs_n_;
-    long strs_cap_;
-
     // The out-parameters of the lifetime helpers.
     long lt_kind_;
     const char* lt_name_;
@@ -341,13 +337,12 @@ export struct MirBuilder {
     void grow_exprs() {
         long ncap = this.mu.ex_cap * 2 + 256;
         unsafe {
-            MExpr* p = (MExpr*) __vyn_alloc(ncap * 176);
+            MExpr* p = (MExpr*) this.arena_.alloc_bytes(ncap * 176);
             long i = 0;
             while (i < this.mu.ex_n) {
                 p[i] = this.mu.exprs[i];
                 i = i + 1;
             }
-            __vyn_free(this.mu.exprs);
             this.mu.exprs = p;
         }
         this.mu.ex_cap = ncap;
@@ -357,13 +352,12 @@ export struct MirBuilder {
     void grow_insts() {
         long ncap = this.mu.in_cap * 2 + 256;
         unsafe {
-            MInst* p = (MInst*) __vyn_alloc(ncap * 136);
+            MInst* p = (MInst*) this.arena_.alloc_bytes(ncap * 136);
             long i = 0;
             while (i < this.mu.in_n) {
                 p[i] = this.mu.insts[i];
                 i = i + 1;
             }
-            __vyn_free(this.mu.insts);
             this.mu.insts = p;
         }
         this.mu.in_cap = ncap;
@@ -373,13 +367,12 @@ export struct MirBuilder {
     void grow_blocks() {
         long ncap = this.mu.bl_cap * 2 + 64;
         unsafe {
-            MBlock* p = (MBlock*) __vyn_alloc(ncap * 16);
+            MBlock* p = (MBlock*) this.arena_.alloc_bytes(ncap * 16);
             long i = 0;
             while (i < this.mu.bl_n) {
                 p[i] = this.mu.blocks[i];
                 i = i + 1;
             }
-            __vyn_free(this.mu.blocks);
             this.mu.blocks = p;
         }
         this.mu.bl_cap = ncap;
@@ -389,13 +382,12 @@ export struct MirBuilder {
     void grow_mparams() {
         long ncap = this.mu.pa_cap * 2 + 64;
         unsafe {
-            MParam* p = (MParam*) __vyn_alloc(ncap * 80);
+            MParam* p = (MParam*) this.arena_.alloc_bytes(ncap * 80);
             long i = 0;
             while (i < this.mu.pa_n) {
                 p[i] = this.mu.params[i];
                 i = i + 1;
             }
-            __vyn_free(this.mu.params);
             this.mu.params = p;
         }
         this.mu.pa_cap = ncap;
@@ -404,13 +396,12 @@ export struct MirBuilder {
     void grow_lts() {
         long ncap = this.mu.lt_cap * 2 + 64;
         unsafe {
-            MLifetime* p = (MLifetime*) __vyn_alloc(ncap * 16);
+            MLifetime* p = (MLifetime*) this.arena_.alloc_bytes(ncap * 16);
             long i = 0;
             while (i < this.mu.lt_n) {
                 p[i] = this.mu.lts[i];
                 i = i + 1;
             }
-            __vyn_free(this.mu.lts);
             this.mu.lts = p;
         }
         this.mu.lt_cap = ncap;
@@ -421,13 +412,12 @@ export struct MirBuilder {
         if (i >= this.mu.a_cap) {
             long ncap = this.mu.a_cap * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.mu.a_n) {
                     q[k] = this.mu.args[k];
                     k = k + 1;
                 }
-                __vyn_free(this.mu.args);
                 this.mu.args = q;
             }
             this.mu.a_cap = ncap;
@@ -472,21 +462,19 @@ export struct MirBuilder {
         if (i >= this.mu.arm_cap) {
             long ncap = this.mu.arm_cap * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.mu.arm_n) {
                     q[k] = this.mu.arm_val[k];
                     k = k + 1;
                 }
-                __vyn_free(this.mu.arm_val);
                 this.mu.arm_val = q;
-                long* r = (long*) __vyn_alloc(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.mu.arm_n) {
                     r[k] = this.mu.arm_blk[k];
                     k = k + 1;
                 }
-                __vyn_free(this.mu.arm_blk);
                 this.mu.arm_blk = r;
             }
             this.mu.arm_cap = ncap;
@@ -529,45 +517,30 @@ export struct MirBuilder {
     void grow_dbuf() {
         long ncap = this.db_cap_ * 2 + 256;
         unsafe {
-            char* p = (char*) __vyn_alloc(ncap);
+            char* p = (char*) this.arena_.alloc_bytes(ncap);
             long i = 0;
             while (i < this.db_n_) {
                 p[i] = this.dbuf_[i];
                 i = i + 1;
             }
-            __vyn_free(this.dbuf_);
             this.dbuf_ = p;
         }
         this.db_cap_ = ncap;
     }
 
-    // Copy the first `n` characters of a string into a fresh allocation and
-    // remember it, so that it stays valid until `release`.  The copy is
-    // NUL-terminated.  The allocation is the one that is registered in
-    // `strs_`: there is no second copy and no leak.
+    // Copy the first `n` characters of a string into the builder's arena and
+    // return the NUL-terminated copy.  O1: the arena owns the copy until
+    // `release`, so there is no per-string free and no tracking list.
     const char* keep_string(const char* s, long n) {
+        // O1: raw copy into arena storage.
         unsafe {
-            char* p = (char*) __vyn_alloc(n + 1);
+            char* p = (char*) this.arena_.alloc_bytes(n + 1);
             long i = 0;
             while (i < n) {
                 p[i] = s[i];
                 i = i + 1;
             }
             p[n] = 0;
-            if (this.strs_n_ >= this.strs_cap_) {
-                long ncap = this.strs_cap_ * 2 + 64;
-                long* q = (long*) __vyn_alloc(ncap * 8);
-                long k = 0;
-                while (k < this.strs_n_) {
-                    q[k] = this.strs_[k];
-                    k = k + 1;
-                }
-                __vyn_free(this.strs_);
-                this.strs_ = q;
-                this.strs_cap_ = ncap;
-            }
-            this.strs_[this.strs_n_] = (long) p;
-            this.strs_n_ = this.strs_n_ + 1;
             return p;
         }
         return "";
@@ -579,29 +552,26 @@ export struct MirBuilder {
         if (this.dn_ >= this.dcap_) {
             long ncap = this.dcap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.dn_) {
                     q[k] = this.dline_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.dline_);
                 this.dline_ = q;
-                long* r = (long*) __vyn_alloc(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.dn_) {
                     r[k] = this.dcol_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.dcol_);
                 this.dcol_ = r;
-                long* t = (long*) __vyn_alloc(ncap * 8);
+                long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.dn_) {
                     t[k] = this.dmsg_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.dmsg_);
                 this.dmsg_ = t;
             }
             this.dcap_ = ncap;
@@ -630,149 +600,145 @@ export struct MirBuilder {
 
             long nex = u.ex_n * 2 + 256;
             this.mu.ex_cap = nex;
-            this.mu.exprs = (MExpr*) __vyn_alloc(nex * 176);
+            this.mu.exprs = (MExpr*) this.arena_.alloc_bytes(nex * 176);
             this.mu.ex_n = 0;
 
             long nin = u.st_n * 3 + 256;
             this.mu.in_cap = nin;
-            this.mu.insts = (MInst*) __vyn_alloc(nin * 136);
+            this.mu.insts = (MInst*) this.arena_.alloc_bytes(nin * 136);
             this.mu.in_n = 0;
 
             long nbl = u.st_n * 2 + 64;
             this.mu.bl_cap = nbl;
-            this.mu.blocks = (MBlock*) __vyn_alloc(nbl * 16);
+            this.mu.blocks = (MBlock*) this.arena_.alloc_bytes(nbl * 16);
             this.mu.bl_n = 0;
 
             long npa = u.p_n + 16;
             this.mu.pa_cap = npa;
-            this.mu.params = (MParam*) __vyn_alloc(npa * 80);
+            this.mu.params = (MParam*) this.arena_.alloc_bytes(npa * 80);
             this.mu.pa_n = 0;
 
             long nlt = u.lt_n + 16;
             this.mu.lt_cap = nlt;
-            this.mu.lts = (MLifetime*) __vyn_alloc(nlt * 16);
+            this.mu.lts = (MLifetime*) this.arena_.alloc_bytes(nlt * 16);
             this.mu.lt_n = 0;
 
             long na = u.a_n * 2 + 64;
             this.mu.a_cap = na;
-            this.mu.args = (long*) __vyn_alloc(na * 8);
+            this.mu.args = (long*) this.arena_.alloc_bytes(na * 8);
             this.mu.a_n = 0;
 
             long narm = u.st_n + 64;
             this.mu.arm_cap = narm;
-            this.mu.arm_val = (long*) __vyn_alloc(narm * 8);
-            this.mu.arm_blk = (long*) __vyn_alloc(narm * 8);
+            this.mu.arm_val = (long*) this.arena_.alloc_bytes(narm * 8);
+            this.mu.arm_blk = (long*) this.arena_.alloc_bytes(narm * 8);
             this.mu.arm_n = 0;
 
             // H6.2e: the struct definitions and their field run.
             long nst = u.struct_n + 8;
             this.mu.st_cap = nst;
-            this.mu.structs = (MStruct*) __vyn_alloc(nst * 80);
+            this.mu.structs = (MStruct*) this.arena_.alloc_bytes(nst * 80);
             this.mu.st_n = 0;
             long nfld = u.fld_n + 8;
             this.mu.fld_cap = nfld;
-            this.mu.fields = (MField*) __vyn_alloc(nfld * 56);
+            this.mu.fields = (MField*) this.arena_.alloc_bytes(nfld * 56);
             this.mu.fld_n = 0;
             // H6.2y: the base-class name pool and the vtable entries.
             long nbn = u.bn_n + 16;
             this.mu.bn_cap = nbn;
-            this.mu.bnames = (long*) __vyn_alloc(nbn * 8);
+            this.mu.bnames = (long*) this.arena_.alloc_bytes(nbn * 8);
             this.mu.bn_n = 0;
             long nvt = u.struct_n * 8 + 64;
             this.mu.vt_cap = nvt;
-            this.mu.vts = (MVTable*) __vyn_alloc(nvt * 24);
+            this.mu.vts = (MVTable*) this.arena_.alloc_bytes(nvt * 24);
             this.mu.vt_n = 0;
 
             // H6.2m: the enum definitions.
             long nen = u.enum_n + 8;
             this.mu.en_cap = nen;
-            this.mu.enums = (MEnum*) __vyn_alloc(nen * 64);
+            this.mu.enums = (MEnum*) this.arena_.alloc_bytes(nen * 64);
             this.mu.en_n = 0;
 
             this.mu.fn_cap = u.fn_n + 16;
-            this.mu.fns = (MFunction*) __vyn_alloc(this.mu.fn_cap * 160);
+            this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 160);
             this.mu.fn_n = 0;
 
             long nsc = u.st_n * 2 + 64;
             this.sc_cap_ = nsc;
-            this.sc_name_ = (long*) __vyn_alloc(nsc * 8);
-            this.sc_lt_ = (long*) __vyn_alloc(nsc * 8);
-            this.sc_ltn_ = (long*) __vyn_alloc(nsc * 8);
-            this.sc_bid_ = (long*) __vyn_alloc(nsc * 8);
+            this.sc_name_ = (long*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_lt_ = (long*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_ltn_ = (long*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_bid_ = (long*) this.arena_.alloc_bytes(nsc * 8);
             this.sc_n_ = 0;
             this.hn_cap_ = nsc;
-            this.hn_name_ = (long*) __vyn_alloc(nsc * 8);
-            this.hn_bid_ = (long*) __vyn_alloc(nsc * 8);
+            this.hn_name_ = (long*) this.arena_.alloc_bytes(nsc * 8);
+            this.hn_bid_ = (long*) this.arena_.alloc_bytes(nsc * 8);
             this.hn_n_ = 0;
             this.bid_next_ = 0;
             this.scs_cap_ = u.st_n + 64;
-            this.sc_start_ = (long*) __vyn_alloc(this.scs_cap_ * 8);
+            this.sc_start_ = (long*) this.arena_.alloc_bytes(this.scs_cap_ * 8);
             this.scs_n_ = 0;
 
             this.pm_cap_ = u.p_n + 16;
-            this.pm_name_ = (long*) __vyn_alloc(this.pm_cap_ * 8);
-            this.pm_lt_ = (long*) __vyn_alloc(this.pm_cap_ * 8);
-            this.pm_ltn_ = (long*) __vyn_alloc(this.pm_cap_ * 8);
-            this.pm_bid_ = (long*) __vyn_alloc(this.pm_cap_ * 8);
+            this.pm_name_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
+            this.pm_lt_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
+            this.pm_ltn_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
+            this.pm_bid_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
             this.pm_n_ = 0;
 
             // The borrow states (24 bytes each, measured), the active
             // references (32 bytes) and the move states (16 bytes).
             this.bs_cap_ = u.st_n + 64;
-            this.bs_ = (BorrowState*) __vyn_alloc(this.bs_cap_ * 24);
+            this.bs_ = (BorrowState*) this.arena_.alloc_bytes(this.bs_cap_ * 24);
             this.bs_n_ = 0;
             this.bsc_n_ = 0;
 
             this.ar_cap_ = u.st_n + 64;
-            this.ar_ = (ActiveRef*) __vyn_alloc(this.ar_cap_ * 32);
+            this.ar_ = (ActiveRef*) this.arena_.alloc_bytes(this.ar_cap_ * 32);
             this.ar_n_ = 0;
             this.ars_cap_ = u.st_n + 64;
-            this.ars_ = (long*) __vyn_alloc(this.ars_cap_ * 8);
+            this.ars_ = (long*) this.arena_.alloc_bytes(this.ars_cap_ * 8);
             this.ars_n_ = 0;
 
             this.mv_cap_ = u.st_n * 2 + 64;
-            this.mv_ = (MoveState*) __vyn_alloc(this.mv_cap_ * 16);
+            this.mv_ = (MoveState*) this.arena_.alloc_bytes(this.mv_cap_ * 16);
             this.mv_n_ = 0;
             this.mvs_cap_ = u.st_n + 64;
-            this.mvs_ = (long*) __vyn_alloc(this.mvs_cap_ * 8);
+            this.mvs_ = (long*) this.arena_.alloc_bytes(this.mvs_cap_ * 8);
             this.mvs_n_ = 0;
 
             this.in_assign_lhs_ = 0;
 
             this.lp_cap_ = 64;
-            this.lp_cond_ = (long*) __vyn_alloc(this.lp_cap_ * 8);
-            this.lp_incr_ = (long*) __vyn_alloc(this.lp_cap_ * 8);
-            this.lp_exit_ = (long*) __vyn_alloc(this.lp_cap_ * 8);
-            this.lp_sw_base_ = (long*) __vyn_alloc(this.lp_cap_ * 8);
-            this.lp_sw_n_ = (long*) __vyn_alloc(this.lp_cap_ * 8);
-            this.lp_lbl_base_ = (long*) __vyn_alloc(this.lp_cap_ * 8);
-            this.lp_lbl_n_ = (long*) __vyn_alloc(this.lp_cap_ * 8);
+            this.lp_cond_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_incr_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_exit_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_sw_base_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_sw_n_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_lbl_base_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_lbl_n_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
             this.lp_n_ = 0;
 
             this.sw_cap_ = 64;
-            this.sw_blocks_ = (long*) __vyn_alloc(this.sw_cap_ * 8);
+            this.sw_blocks_ = (long*) this.arena_.alloc_bytes(this.sw_cap_ * 8);
             this.sw_n_ = 0;
 
             this.lbl_cap_ = 64;
-            this.lbl_name_ = (long*) __vyn_alloc(this.lbl_cap_ * 8);
-            this.lbl_blk_ = (long*) __vyn_alloc(this.lbl_cap_ * 8);
+            this.lbl_name_ = (long*) this.arena_.alloc_bytes(this.lbl_cap_ * 8);
+            this.lbl_blk_ = (long*) this.arena_.alloc_bytes(this.lbl_cap_ * 8);
             this.lbl_n_ = 0;
             this.case_index_ = -1;
 
             this.dcap_ = 64;
-            this.dline_ = (long*) __vyn_alloc(this.dcap_ * 8);
-            this.dcol_ = (long*) __vyn_alloc(this.dcap_ * 8);
-            this.dmsg_ = (long*) __vyn_alloc(this.dcap_ * 8);
+            this.dline_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dcol_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dmsg_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
             this.dn_ = 0;
             this.failed_ = 0;
 
             this.db_cap_ = 1024;
-            this.dbuf_ = (char*) __vyn_alloc(this.db_cap_);
+            this.dbuf_ = (char*) this.arena_.alloc_bytes(this.db_cap_);
             this.db_n_ = 0;
-
-            this.strs_cap_ = 64;
-            this.strs_ = (long*) __vyn_alloc(this.strs_cap_ * 8);
-            this.strs_n_ = 0;
         }
         this.cur_fn_ = -1;
         this.cur_blk_ = -1;
@@ -787,58 +753,8 @@ export struct MirBuilder {
     }
 
     void release() {
-        unsafe {
-            __vyn_free(this.mu.fns);
-            __vyn_free(this.mu.exprs);
-            __vyn_free(this.mu.insts);
-            __vyn_free(this.mu.blocks);
-            __vyn_free(this.mu.params);
-            __vyn_free(this.mu.lts);
-            __vyn_free(this.mu.args);
-            __vyn_free(this.mu.arm_val);
-            __vyn_free(this.mu.arm_blk);
-            __vyn_free(this.mu.structs);
-            __vyn_free(this.mu.fields);
-            __vyn_free(this.mu.bnames);
-            __vyn_free(this.mu.vts);
-            __vyn_free(this.mu.enums);
-            __vyn_free(this.sc_name_);
-            __vyn_free(this.sc_lt_);
-            __vyn_free(this.sc_ltn_);
-            __vyn_free(this.sc_bid_);
-            __vyn_free(this.hn_name_);
-            __vyn_free(this.hn_bid_);
-            __vyn_free(this.sc_start_);
-            __vyn_free(this.pm_name_);
-            __vyn_free(this.pm_lt_);
-            __vyn_free(this.pm_ltn_);
-            __vyn_free(this.pm_bid_);
-            __vyn_free(this.bs_);
-            __vyn_free(this.ar_);
-            __vyn_free(this.ars_);
-            __vyn_free(this.mv_);
-            __vyn_free(this.mvs_);
-            __vyn_free(this.lp_cond_);
-            __vyn_free(this.lp_incr_);
-            __vyn_free(this.lp_exit_);
-            __vyn_free(this.lp_sw_base_);
-            __vyn_free(this.lp_sw_n_);
-            __vyn_free(this.lp_lbl_base_);
-            __vyn_free(this.lp_lbl_n_);
-            __vyn_free(this.sw_blocks_);
-            __vyn_free(this.lbl_name_);
-            __vyn_free(this.lbl_blk_);
-            __vyn_free(this.dline_);
-            __vyn_free(this.dcol_);
-            __vyn_free(this.dmsg_);
-            __vyn_free(this.dbuf_);
-            long i = 0;
-            while (i < this.strs_n_) {
-                __vyn_free((void*) this.strs_[i]);
-                i = i + 1;
-            }
-            __vyn_free(this.strs_);
-        }
+        // O1: one arena release frees every pool chunk at once.
+        this.arena_.free_all();
     }
 
     MUnit unit() {
@@ -880,13 +796,12 @@ export struct MirBuilder {
         if (this.scs_n_ >= this.scs_cap_) {
             long ncap = this.scs_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.scs_n_) {
                     q[k] = this.sc_start_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.sc_start_);
                 this.sc_start_ = q;
             }
             this.scs_cap_ = ncap;
@@ -902,13 +817,12 @@ export struct MirBuilder {
         if (this.ars_n_ >= this.ars_cap_) {
             long ncap = this.ars_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.ars_n_) {
                     q[k] = this.ars_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.ars_);
                 this.ars_ = q;
             }
             this.ars_cap_ = ncap;
@@ -920,13 +834,12 @@ export struct MirBuilder {
         if (this.mvs_n_ >= this.mvs_cap_) {
             long ncap = this.mvs_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.mvs_n_) {
                     q[k] = this.mvs_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.mvs_);
                 this.mvs_ = q;
             }
             this.mvs_cap_ = ncap;
@@ -983,37 +896,33 @@ export struct MirBuilder {
         if (this.sc_n_ >= this.sc_cap_) {
             long ncap = this.sc_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.sc_n_) {
                     q[k] = this.sc_name_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.sc_name_);
                 this.sc_name_ = q;
-                long* r = (long*) __vyn_alloc(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.sc_n_) {
                     r[k] = this.sc_lt_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.sc_lt_);
                 this.sc_lt_ = r;
-                long* t = (long*) __vyn_alloc(ncap * 8);
+                long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.sc_n_) {
                     t[k] = this.sc_ltn_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.sc_ltn_);
                 this.sc_ltn_ = t;
-                long* b = (long*) __vyn_alloc(ncap * 8);
+                long* b = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.sc_n_) {
                     b[k] = this.sc_bid_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.sc_bid_);
                 this.sc_bid_ = b;
             }
             this.sc_cap_ = ncap;
@@ -1030,21 +939,19 @@ export struct MirBuilder {
         if (this.hn_n_ >= this.hn_cap_) {
             long ncap = this.hn_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.hn_n_) {
                     q[k] = this.hn_name_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.hn_name_);
                 this.hn_name_ = q;
-                long* r = (long*) __vyn_alloc(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.hn_n_) {
                     r[k] = this.hn_bid_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.hn_bid_);
                 this.hn_bid_ = r;
             }
             this.hn_cap_ = ncap;
@@ -1218,13 +1125,12 @@ export struct MirBuilder {
         if (i >= this.bs_cap_) {
             long ncap = this.bs_cap_ * 2 + 64;
             unsafe {
-                BorrowState* p = (BorrowState*) __vyn_alloc(ncap * 24);
+                BorrowState* p = (BorrowState*) this.arena_.alloc_bytes(ncap * 24);
                 long k = 0;
                 while (k < this.bs_n_) {
                     p[k] = this.bs_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.bs_);
                 this.bs_ = p;
             }
             this.bs_cap_ = ncap;
@@ -1441,13 +1347,12 @@ export struct MirBuilder {
         if (this.ar_n_ >= this.ar_cap_) {
             long ncap = this.ar_cap_ * 2 + 64;
             unsafe {
-                ActiveRef* p = (ActiveRef*) __vyn_alloc(ncap * 32);
+                ActiveRef* p = (ActiveRef*) this.arena_.alloc_bytes(ncap * 32);
                 long k = 0;
                 while (k < this.ar_n_) {
                     p[k] = this.ar_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.ar_);
                 this.ar_ = p;
             }
             this.ar_cap_ = ncap;
@@ -1551,13 +1456,12 @@ export struct MirBuilder {
         if (this.mv_n_ >= this.mv_cap_) {
             long ncap = this.mv_cap_ * 2 + 64;
             unsafe {
-                MoveState* p = (MoveState*) __vyn_alloc(ncap * 16);
+                MoveState* p = (MoveState*) this.arena_.alloc_bytes(ncap * 16);
                 long k = 0;
                 while (k < this.mv_n_) {
                     p[k] = this.mv_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.mv_);
                 this.mv_ = p;
             }
             this.mv_cap_ = ncap;
@@ -3301,13 +3205,12 @@ export struct MirBuilder {
             if (this.sw_n_ >= this.sw_cap_) {
                 long ncap = this.sw_cap_ * 2 + 64;
                 unsafe {
-                    long* q = (long*) __vyn_alloc(ncap * 8);
+                    long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                     long k = 0;
                     while (k < this.sw_n_) {
                         q[k] = this.sw_blocks_[k];
                         k = k + 1;
                     }
-                    __vyn_free(this.sw_blocks_);
                     this.sw_blocks_ = q;
                 }
                 this.sw_cap_ = ncap;
@@ -3555,21 +3458,19 @@ export struct MirBuilder {
         if (this.lbl_n_ >= this.lbl_cap_) {
             long ncap = this.lbl_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.lbl_n_) {
                     q[k] = this.lbl_name_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lbl_name_);
                 this.lbl_name_ = q;
-                long* r = (long*) __vyn_alloc(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lbl_n_) {
                     r[k] = this.lbl_blk_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lbl_blk_);
                 this.lbl_blk_ = r;
             }
             this.lbl_cap_ = ncap;
@@ -3591,61 +3492,54 @@ export struct MirBuilder {
         if (this.lp_n_ >= this.lp_cap_) {
             long ncap = this.lp_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) __vyn_alloc(ncap * 8);
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long k = 0;
                 while (k < this.lp_n_) {
                     q[k] = this.lp_cond_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lp_cond_);
                 this.lp_cond_ = q;
-                long* r = (long*) __vyn_alloc(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     r[k] = this.lp_incr_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lp_incr_);
                 this.lp_incr_ = r;
-                long* t = (long*) __vyn_alloc(ncap * 8);
+                long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     t[k] = this.lp_exit_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lp_exit_);
                 this.lp_exit_ = t;
-                long* u = (long*) __vyn_alloc(ncap * 8);
+                long* u = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     u[k] = this.lp_sw_base_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lp_sw_base_);
                 this.lp_sw_base_ = u;
-                long* v = (long*) __vyn_alloc(ncap * 8);
+                long* v = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     v[k] = this.lp_sw_n_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lp_sw_n_);
                 this.lp_sw_n_ = v;
-                long* w = (long*) __vyn_alloc(ncap * 8);
+                long* w = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     w[k] = this.lp_lbl_base_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lp_lbl_base_);
                 this.lp_lbl_base_ = w;
-                long* x = (long*) __vyn_alloc(ncap * 8);
+                long* x = (long*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     x[k] = this.lp_lbl_n_[k];
                     k = k + 1;
                 }
-                __vyn_free(this.lp_lbl_n_);
                 this.lp_lbl_n_ = x;
             }
             this.lp_cap_ = ncap;
@@ -3776,37 +3670,33 @@ export struct MirBuilder {
     void grow_params() {
         long ncap = this.pm_cap_ * 2 + 64;
         unsafe {
-            long* q = (long*) __vyn_alloc(ncap * 8);
+            long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
             long k = 0;
             while (k < this.pm_n_) {
                 q[k] = this.pm_name_[k];
                 k = k + 1;
             }
-            __vyn_free(this.pm_name_);
             this.pm_name_ = q;
-            long* r = (long*) __vyn_alloc(ncap * 8);
+            long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
             k = 0;
             while (k < this.pm_n_) {
                 r[k] = this.pm_lt_[k];
                 k = k + 1;
             }
-            __vyn_free(this.pm_lt_);
             this.pm_lt_ = r;
-            long* t = (long*) __vyn_alloc(ncap * 8);
+            long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
             k = 0;
             while (k < this.pm_n_) {
                 t[k] = this.pm_ltn_[k];
                 k = k + 1;
             }
-            __vyn_free(this.pm_ltn_);
             this.pm_ltn_ = t;
-            long* u = (long*) __vyn_alloc(ncap * 8);
+            long* u = (long*) this.arena_.alloc_bytes(ncap * 8);
             k = 0;
             while (k < this.pm_n_) {
                 u[k] = this.pm_bid_[k];
                 k = k + 1;
             }
-            __vyn_free(this.pm_bid_);
             this.pm_bid_ = u;
         }
         this.pm_cap_ = ncap;

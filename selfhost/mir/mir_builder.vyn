@@ -39,11 +39,13 @@ import io;
 import arena;
 
 // The borrow state of one variable (`BorrowState` of src/mir/mir_builder.cpp).
-// The fields are the name, the shared-borrow count and the mutable flag.
+// The fields are the name, the shared-borrow count and the mutable-borrow
+// depth (O2: the `has_mutable` boolean became `mutable_depth`, symmetric with
+// `shared_count`; the record stays 24 bytes).
 export struct BorrowState {
     const char* name;
     long shared_count;
-    long has_mutable;
+    long mutable_depth;
 };
 
 // One active reference binding (`ActiveRef` of src/mir/mir_builder.cpp): the
@@ -140,6 +142,10 @@ export struct MirBuilder {
     long bs_n_;
     long bs_cap_;
     long bsc_n_;         // the number of open borrow scopes
+    // O2: per-borrow-scope snapshot of the sum of the counters (audit only).
+    long* bas_;
+    long bas_n_;
+    long bas_cap_;
 
     // The active reference bindings: one flat pool, released per scope.  The
     // scope stack (`ars_`) marks the first entry of every scope, like the
@@ -692,6 +698,9 @@ export struct MirBuilder {
             this.bs_ = (BorrowState*) this.arena_.alloc_bytes(this.bs_cap_ * 24);
             this.bs_n_ = 0;
             this.bsc_n_ = 0;
+            this.bas_cap_ = this.scs_cap_;
+            this.bas_ = (long*) this.arena_.alloc_bytes(this.bas_cap_ * 8);
+            this.bas_n_ = 0;
 
             this.ar_cap_ = u.st_n + 64;
             this.ar_ = (ActiveRef*) this.arena_.alloc_bytes(this.ar_cap_ * 32);
@@ -803,13 +812,29 @@ export struct MirBuilder {
                     k = k + 1;
                 }
                 this.sc_start_ = q;
+                long* bq = (long*) this.arena_.alloc_bytes(ncap * 8);
+                long b = 0;
+                while (b < this.bas_n_) {
+                    bq[b] = this.bas_[b];
+                    b = b + 1;
+                }
+                this.bas_ = bq;
             }
             this.scs_cap_ = ncap;
+            this.bas_cap_ = ncap;
         }
         unsafe {
             this.sc_start_[this.scs_n_] = this.sc_n_;
         }
         this.scs_n_ = this.scs_n_ + 1;
+        if (this.audit_ != 0) {
+            long bt = this.borrow_total();
+            // O2: record the borrow-counter sum at scope entry (audit only).
+            unsafe {
+                this.bas_[this.bas_n_] = bt;
+            }
+            this.bas_n_ = this.bas_n_ + 1;
+        }
         // The borrow and move scopes are pushed in lockstep with the lifetime
         // scope: the oracle does the same at every push site (compound, for
         // and the function body).
@@ -860,7 +885,24 @@ export struct MirBuilder {
         unsafe {
             this.sc_n_ = this.sc_start_[this.scs_n_];
         }
+        long ar_before = this.ar_n_;
         this.release_borrows_in_scope();
+        if (this.audit_ != 0) {
+            long released = 0;
+            if (this.ar_n_ < ar_before) {
+                released = 1;
+            }
+            long after = this.borrow_total();
+            long before = 0;
+            if (this.bas_n_ > 0) {
+                // O2: read the scope-entry borrow-counter snapshot (audit only).
+                unsafe {
+                    before = this.bas_[this.bas_n_ - 1];
+                }
+                this.bas_n_ = this.bas_n_ - 1;
+            }
+            this.borrow_trace_scope(before, after, released);
+        }
         if (this.bsc_n_ > 0) {
             this.bsc_n_ = this.bsc_n_ - 1;
         }
@@ -1115,11 +1157,75 @@ export struct MirBuilder {
 
     // --- the borrow checker (B1) -----------------------------------------
 
+    // O2: sum of the mutable and shared counters over the state pool.  Used
+    // by `--audit-unsafe` to check that a scope releases what it borrowed.
+    long borrow_total() {
+        long t = 0;
+        long i = 0;
+        while (i < this.bs_n_) {
+            long d = 0;
+            long s = 0;
+            // O2: read the borrow counters for the accounting snapshot.
+            unsafe {
+                d = this.bs_[i].mutable_depth;
+                s = this.bs_[i].shared_count;
+            }
+            t = t + d + s;
+            i = i + 1;
+        }
+        return t;
+    }
+
+    // O2: one trace line per counter change under `--audit-unsafe`.  The
+    // prefix is `borrow:` (not `audit:`) so the I2 site taxonomy and counts
+    // reported by `audit_unsafe.ps1` stay unchanged.
+    void borrow_trace_counters(const char* what, long name, long depth,
+                               long shared) {
+        // O2: borrow counter accounting trace (only under --audit-unsafe).
+        unsafe {
+            io::eprintln("borrow: {} | {} '{}' mutable_depth={} shared_count={}",
+                         this.audit_file_, what,
+                         reinterpret_cast<const char*>(name), depth, shared);
+        }
+    }
+
+    void borrow_trace_counters_p(const char* what, const char* name, long depth,
+                                 long shared) {
+        // O2: borrow counter accounting trace (only under --audit-unsafe).
+        unsafe {
+            io::eprintln("borrow: {} | {} '{}' mutable_depth={} shared_count={}",
+                         this.audit_file_, what, name, depth, shared);
+        }
+    }
+
+    void borrow_trace_scope(long before, long after, long released) {
+        // O2: per-scope borrow accounting result (only under --audit-unsafe).
+        unsafe {
+            if (before == after) {
+                if (released != 0) {
+                    io::eprintln("borrow: {} | scope total {} -> {} ok",
+                                 this.audit_file_, before, after);
+                }
+            } else {
+                io::eprintln("borrow: {} | ACCOUNTING ERROR scope total {} -> {}",
+                             this.audit_file_, before, after);
+            }
+        }
+    }
+
+    void borrow_trace_underflow(long name) {
+        // O2: borrow accounting underflow report (only under --audit-unsafe).
+        unsafe {
+            io::eprintln("borrow: {} | ACCOUNTING ERROR underflow '{}'",
+                         this.audit_file_, reinterpret_cast<const char*>(name));
+        }
+    }
+
     // Append a borrow state and return its index.  The oracle creates the
     // state in the outermost borrow scope when no scope has the name; because
-    // the pool is searched as a whole (innermost to outermost for a lookup,
-    // outermost to innermost for a release) and a name is never added twice,
-    // the state can be kept in the flat pool.
+    // the pool is searched as a whole (innermost to outermost for a lookup and,
+    // since O2, for a release too) and a name is never added twice, the state
+    // can be kept in the flat pool.
     long add_borrow_state(const char* name) {
         long i = this.bs_n_;
         if (i >= this.bs_cap_) {
@@ -1138,7 +1244,7 @@ export struct MirBuilder {
         unsafe {
             this.bs_[i].name = name;
             this.bs_[i].shared_count = 0;
-            this.bs_[i].has_mutable = 0;
+            this.bs_[i].mutable_depth = 0;
         }
         this.bs_n_ = i + 1;
         return i;
@@ -1204,7 +1310,7 @@ export struct MirBuilder {
             long mut = 0;
             unsafe {
                 shared = this.bs_[hit].shared_count;
-                mut = this.bs_[hit].has_mutable;
+                mut = this.bs_[hit].mutable_depth;
             }
             if (shared > 0) {
                 if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
@@ -1220,7 +1326,7 @@ export struct MirBuilder {
                 this.diag(line, col, this.dbuf_);
                 return false;
             }
-            if (mut != 0) {
+            if (mut > 0) {
                 if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
                     this.audit_site("B1", line, col,
                                     "second mutable reference to the same variable");
@@ -1235,15 +1341,18 @@ export struct MirBuilder {
                 return false;
             }
             unsafe {
-                this.bs_[hit].has_mutable = 1;
+                this.bs_[hit].mutable_depth = mut + 1;
+            }
+            if (this.audit_ != 0) {
+                this.borrow_trace_counters_p("borrow", name, mut + 1, shared);
             }
             return true;
         }
         long mut2 = 0;
         unsafe {
-            mut2 = this.bs_[hit].has_mutable;
+            mut2 = this.bs_[hit].mutable_depth;
         }
-        if (mut2 != 0) {
+        if (mut2 > 0) {
             if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
                 this.audit_site("B1", line, col,
                                 "immutable reference to a mutably borrowed variable");
@@ -1261,6 +1370,9 @@ export struct MirBuilder {
         unsafe {
             shared2 = this.bs_[hit].shared_count;
             this.bs_[hit].shared_count = shared2 + 1;
+        }
+        if (this.audit_ != 0) {
+            this.borrow_trace_counters_p("borrow", name, mut2, shared2 + 1);
         }
         return true;
     }
@@ -1298,10 +1410,10 @@ export struct MirBuilder {
         long mut = 0;
         long shared = 0;
         unsafe {
-            mut = this.bs_[hit].has_mutable;
+            mut = this.bs_[hit].mutable_depth;
             shared = this.bs_[hit].shared_count;
         }
-        if (mut != 0) {
+        if (mut > 0) {
             if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
                 this.audit_site("B1", line, col,
                                 "assignment to a mutably borrowed variable");
@@ -1367,8 +1479,13 @@ export struct MirBuilder {
     }
 
     // releaseBorrowsInScope in mir_builder.cpp: release every active
-    // reference of the innermost scope and pop it.  The state search is
-    // OUTERMOST to innermost (unlike checkBorrow), the measured asymmetry.
+    // reference of the innermost scope and pop it.  O2: the state search is
+    // INNERMOST to outermost, the same convention as check_borrow and
+    // check_assign_borrow.  The oracle searched outermost to innermost here;
+    // a name has at most one state in this flat pool, so the order is
+    // unobservable and matching the lookup order removes the asymmetry.
+    // O2: a mutable release decrements `mutable_depth` (never below 0), a
+    // shared release decrements `shared_count`.
     void release_borrows_in_scope() {
         if (this.ars_n_ <= 0) {
             return;
@@ -1391,8 +1508,8 @@ export struct MirBuilder {
                     ism = this.ar_[i].is_mutable;
                 }
                 long hit = -1;
-                long j = 0;
-                while (j < this.bs_n_) {
+                long j = this.bs_n_ - 1;
+                while (j >= 0) {
                     long nm = 0;
                     unsafe {
                         nm = (long) this.bs_[j].name;
@@ -1401,22 +1518,44 @@ export struct MirBuilder {
                         hit = j;
                         break;
                     }
-                    j = j + 1;
+                    j = j - 1;
                 }
                 if (hit >= 0) {
                     if (ism != 0) {
+                        long d = 0;
+                        long sc = 0;
+                        // O2: read the counters before the mutable release.
                         unsafe {
-                            this.bs_[hit].has_mutable = 0;
+                            d = this.bs_[hit].mutable_depth;
+                            sc = this.bs_[hit].shared_count;
+                        }
+                        if (d > 0) {
+                            // O2: decrement mutable_depth on release.
+                            unsafe {
+                                this.bs_[hit].mutable_depth = d - 1;
+                            }
+                            if (this.audit_ != 0) {
+                                this.borrow_trace_counters("release", src, d - 1, sc);
+                            }
+                        } else if (this.audit_ != 0) {
+                            this.borrow_trace_underflow(src);
                         }
                     } else {
                         long c = 0;
+                        long dd = 0;
                         unsafe {
                             c = this.bs_[hit].shared_count;
+                            dd = this.bs_[hit].mutable_depth;
                         }
                         if (c > 0) {
                             unsafe {
                                 this.bs_[hit].shared_count = c - 1;
                             }
+                            if (this.audit_ != 0) {
+                                this.borrow_trace_counters("release", src, dd, c - 1);
+                            }
+                        } else if (this.audit_ != 0) {
+                            this.borrow_trace_underflow(src);
                         }
                     }
                 }
@@ -3575,6 +3714,7 @@ export struct MirBuilder {
         this.scs_n_ = 0;
         this.bs_n_ = 0;
         this.bsc_n_ = 0;
+        this.bas_n_ = 0;
         this.ar_n_ = 0;
         this.ars_n_ = 0;
         this.mv_n_ = 0;

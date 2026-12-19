@@ -282,6 +282,22 @@ struct Driver {
         unsafe { return (char*) 0; }
     }
 
+    // O1: copy `s` into the driver arena; valid until `run()` returns.
+    char* arena_copy(const char* s) {
+        // O1: allocate and copy bytes from the source string into the arena.
+        unsafe {
+            long n = this.slen(s);
+            char* r = (char*) this.arena_.alloc_bytes(n + 1);
+            if (r == (char*) 0) { return (char*) 0; }
+            long k = 0;
+            while (k < n) { r[k] = s[k]; k = k + 1; }
+            r[n] = 0;
+            return r;
+        }
+        // O1: unreachable fallback for a null raw pointer return.
+        unsafe { return (char*) 0; }
+    }
+
     // Emit the IR of `mu` into fd 1.  On failure print the oracle's diagnostic
     // (`<diagFile>:<line>:<col>: error: <message>`) and return non-zero.
     long emit_ir(MUnit mu, char* fname) {
@@ -560,8 +576,9 @@ struct Driver {
             im.init();
             char* libdir = im.auto_lib_dir();
             if (libdir != (char*)0) {
-                args.push_include(libdir);
+                args.push_include(this.arena_copy(libdir));
             }
+            im.release();
 
             char* dump = getenv("VYN_CLI_DUMP");
             if (dump != (char*)0 && dump[0] != 0) {

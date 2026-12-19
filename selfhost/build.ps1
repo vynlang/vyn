@@ -273,7 +273,7 @@ $mainSrc = Join-Path $repo "selfhost\app\main.vyn"
 $linkOrder = @("diagnostic", "token", "lexer", "preprocessor", "ast", "parser",
                "module_io", "imports", "cli", "hir", "hir_builder", "mir",
                "mir_builder", "interpreter", "pipeline", "emitter", "codegen",
-               "io", "alloc", "arena", "buildinfo")
+               "io", "buildinfo", "arena", "alloc")
 
 # Include path: the run directory first (the `.vym` files written there), then
 # the source directories.

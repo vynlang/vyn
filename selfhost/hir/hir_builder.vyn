@@ -11,12 +11,15 @@ import ast;
 import parser;
 import hir;
 import io;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 
 export struct HirBuilder {
+    // O1: every pool of this builder is owned by this arena; `release` frees
+    // all chunks at once instead of each pool individually.
+    Arena arena_;
+
     Parser pa;
     HUnit u;
     AExpr* ep_;
@@ -113,10 +116,8 @@ export struct HirBuilder {
     // The pool of rendered float texts and the scratch buffer they are
     // built in.  The pool is a list of fixed-size chunks: a chunk is never
     // reallocated (a folded literal keeps the pointer to its text), so a
-    // full chunk is not reused but a new one is added.
-    char** fchunks_;
-    long fchunk_n_;
-    long fchunk_cap_;
+    // full chunk is not reused but a new one is added.  O1: the chunks are
+    // arena-owned, so no chunk list is kept.
     char* fcur_;
     long fcur_n_;
     long fchunk_size_;
@@ -260,11 +261,8 @@ export struct HirBuilder {
 
     // Stable storage for the strings that must outlive their scratch
     // buffer: the mangled names, the synthesized pack parameter names and
-    // the diagnostic messages.  Every allocation is remembered so that it
-    // can be freed in `release`.
-    long* strs_;
-    long strs_n_;
-    long strs_cap_;
+    // the diagnostic messages.  O1: the arena owns them, so no pool of
+    // pointers is kept.
 
     // The scratch buffer the mangled names are built in.
     char* sb_;
@@ -277,17 +275,11 @@ export struct HirBuilder {
     // The pool of substituted template-argument lists.  It is a list of
     // fixed-size chunks: a chunk is never reallocated (a substituted type
     // keeps the pointer to its argument list), so a full chunk is not
-    // reused but a new one is added.
-    long* tpchunks_;
-    long tpchunk_n_;
-    long tpblk_cap_;
+    // reused but a new one is added.  O1: the arena owns the chunks.
     AType* tpcur_;
     long tpcur_n_;
     long tpchunk_size_;
     long tpok_;
-    long* tpbig_;
-    long tpbig_n_;
-    long tpbig_cap_;
 
     // The pack of the specialization whose body is being built.  A frame
     // is a run of four longs in `packdata_`:
@@ -342,11 +334,8 @@ export struct HirBuilder {
     long* spc_align_;
     long* spc_poly_;
 
-    // The field arrays of the specializations.  Every array is allocated
-    // separately and remembered here so that it can be freed in `release`.
-    long* spcfld_;
-    long spcfld_n_;
-    long spcfld_cap_;
+    // The field arrays of the specializations are arena-owned (O1); no
+    // tracking list is kept.
 
     // The stack of the HIR function indices of the methods of a struct
     // specialization: the signatures of all the methods are built first,
@@ -405,49 +394,49 @@ export struct HirBuilder {
             this.rfc_ = 0;
             this.module_name_ = p.module_name();
             this.u.fn_cap = ntoks + 1024;
-            this.u.fns = (HFunction*) __vyn_alloc(this.u.fn_cap * 168);
+            this.u.fns = (HFunction*) this.arena_.alloc_bytes(this.u.fn_cap * 168);
             this.u.fn_n = 0;
             this.u.ex_cap = ntoks * 8 + 16384;
-            this.u.exprs = (HExpr*) __vyn_alloc(this.u.ex_cap * 152);
+            this.u.exprs = (HExpr*) this.arena_.alloc_bytes(this.u.ex_cap * 152);
             this.u.ex_n = 0;
             this.u.st_cap = ntoks * 3 + 4096;
-            this.u.stmts = (HStmt*) __vyn_alloc(this.u.st_cap * 136);
+            this.u.stmts = (HStmt*) this.arena_.alloc_bytes(this.u.st_cap * 136);
             this.u.st_n = 0;
             this.u.p_cap = ntoks * 2 + 4096;
-            this.u.params = (HParam*) __vyn_alloc(this.u.p_cap * 88);
+            this.u.params = (HParam*) this.arena_.alloc_bytes(this.u.p_cap * 88);
             this.u.p_n = 0;
             this.u.c_cap = ntoks + 1024;
-            this.u.cases = (HCase*) __vyn_alloc(this.u.c_cap * 32);
+            this.u.cases = (HCase*) this.arena_.alloc_bytes(this.u.c_cap * 32);
             this.u.c_n = 0;
             this.u.a_cap = ntoks * 4 + 4096;
-            this.u.args = (long*) __vyn_alloc(this.u.a_cap * 8);
+            this.u.args = (long*) this.arena_.alloc_bytes(this.u.a_cap * 8);
             this.u.a_n = 0;
 
             this.s_cap_ = ntoks * 4 + 64;
-            this.snm_ = (long*) __vyn_alloc(this.s_cap_ * 8);
-            this.sty_ = (AType*) __vyn_alloc(this.s_cap_ * 48);
-            this.smv_ = (long*) __vyn_alloc(this.s_cap_ * 8);
+            this.snm_ = (long*) this.arena_.alloc_bytes(this.s_cap_ * 8);
+            this.sty_ = (AType*) this.arena_.alloc_bytes(this.s_cap_ * 48);
+            this.smv_ = (long*) this.arena_.alloc_bytes(this.s_cap_ * 8);
             this.s_n_ = 0;
             this.sc_cap_ = ntoks + 64;
-            this.scope_ = (long*) __vyn_alloc(this.sc_cap_ * 8);
+            this.scope_ = (long*) this.arena_.alloc_bytes(this.sc_cap_ * 8);
             this.sc_n_ = 0;
 
             // H6.2s: dtor tracking (see the field declarations).
             this.ds_cap_ = ntoks * 2 + 64;
-            this.dsnm_ = (long*) __vyn_alloc(this.ds_cap_ * 8);
+            this.dsnm_ = (long*) this.arena_.alloc_bytes(this.ds_cap_ * 8);
             this.ds_n_ = 0;
             this.dsc_cap_ = ntoks + 64;
-            this.dscope_ = (long*) __vyn_alloc(this.dsc_cap_ * 8);
+            this.dscope_ = (long*) this.arena_.alloc_bytes(this.dsc_cap_ * 8);
             this.dsc_n_ = 0;
             this.dbase_ = 0;
             this.js_cap_ = ntoks + 64;
-            this.jscope_ = (long*) __vyn_alloc(this.js_cap_ * 8);
+            this.jscope_ = (long*) this.arena_.alloc_bytes(this.js_cap_ * 8);
             this.js_n_ = 0;
             this.ns_cap_ = ntoks + 64;
-            this.nscope_ = (long*) __vyn_alloc(this.ns_cap_ * 8);
+            this.nscope_ = (long*) this.arena_.alloc_bytes(this.ns_cap_ * 8);
             this.ns_n_ = 0;
             this.rs_cap_ = ntoks + 64;
-            this.rsnm_ = (long*) __vyn_alloc(this.rs_cap_ * 8);
+            this.rsnm_ = (long*) this.arena_.alloc_bytes(this.rs_cap_ * 8);
             this.rs_n_ = 0;
             this.dtor_first_ = -1;
             this.dtor_last_ = -1;
@@ -458,18 +447,18 @@ export struct HirBuilder {
             this.pre_on_ = 0;
 
             this.ec_cap_ = ntoks * 2 + 64;
-            this.ecnm_ = (long*) __vyn_alloc(this.ec_cap_ * 8);
-            this.ecval_ = (long*) __vyn_alloc(this.ec_cap_ * 8);
+            this.ecnm_ = (long*) this.arena_.alloc_bytes(this.ec_cap_ * 8);
+            this.ecval_ = (long*) this.arena_.alloc_bytes(this.ec_cap_ * 8);
             this.ec_n_ = 0;
 
             long nstructs = this.pa.struct_count();
-            this.ssize_ = (long*) __vyn_alloc((nstructs + 1) * 8);
+            this.ssize_ = (long*) this.arena_.alloc_bytes((nstructs + 1) * 8);
             // I1c: the cycle cache is indexed by the *global* struct index, which
             // includes specialization indices `nstructs + k`; `spc_cap_` is set
             // later but is `ntoks + 16`, so size the table for both ranges.
-            this.cvis_ = (long*) __vyn_alloc((nstructs + ntoks + 17) * 8);
-            this.salign_ = (long*) __vyn_alloc((nstructs + 1) * 8);
-            this.spoly_ = (long*) __vyn_alloc((nstructs + 1) * 8);
+            this.cvis_ = (long*) this.arena_.alloc_bytes((nstructs + ntoks + 17) * 8);
+            this.salign_ = (long*) this.arena_.alloc_bytes((nstructs + 1) * 8);
+            this.spoly_ = (long*) this.arena_.alloc_bytes((nstructs + 1) * 8);
             // The allocator does not zero its memory: initialise the layout
             // tables so that a struct without a computed layout never reads
             // an undefined size or alignment.
@@ -502,10 +491,10 @@ export struct HirBuilder {
                 sfi = sfi + 1;
             }
             this.u.struct_cap = nstructs + 256;
-            this.u.structs = (HStruct*) __vyn_alloc(this.u.struct_cap * 64);
+            this.u.structs = (HStruct*) this.arena_.alloc_bytes(this.u.struct_cap * 64);
             this.u.struct_n = 0;
             this.u.fld_cap = total_fields + 256;
-            this.u.fields = (HField*) __vyn_alloc(this.u.fld_cap * 56);
+            this.u.fields = (HField*) this.arena_.alloc_bytes(this.u.fld_cap * 56);
             this.u.fld_n = 0;
             // H6.2y: the base-class names of the exported structs.
             long total_bases = 16;
@@ -516,62 +505,59 @@ export struct HirBuilder {
                 sbi = sbi + 1;
             }
             this.u.bn_cap = total_bases;
-            this.u.bnames = (long*) __vyn_alloc(this.u.bn_cap * 8);
+            this.u.bnames = (long*) this.arena_.alloc_bytes(this.u.bn_cap * 8);
             this.u.bn_n = 0;
             // H6.2y: scratch vtable-name stack (a struct's vtable is at most
             // its own methods plus every base method).
             this.vt_cap_ = nstructs * 8 + 64;
-            this.vt_name_ = (long*) __vyn_alloc(this.vt_cap_ * 8);
+            this.vt_name_ = (long*) this.arena_.alloc_bytes(this.vt_cap_ * 8);
             this.vt_n_ = 0;
 
             // H6.2m: the exported enum definitions (name + underlying type).
             long nenums = this.pa.enum_count();
             this.u.enum_cap = nenums + 8;
-            this.u.enums = (HEnum*) __vyn_alloc(this.u.enum_cap * 64);
+            this.u.enums = (HEnum*) this.arena_.alloc_bytes(this.u.enum_cap * 64);
             this.u.enum_n = 0;
 
-            this.cst_bname_ = (long*) __vyn_alloc((ntoks + 16) * 8);
-            this.cst_bint_ = (long*) __vyn_alloc((ntoks + 16) * 8);
-            this.cst_bi_ = (long*) __vyn_alloc((ntoks + 16) * 8);
-            this.cst_bf_ = (double*) __vyn_alloc((ntoks + 16) * 8);
+            this.cst_bname_ = (long*) this.arena_.alloc_bytes((ntoks + 16) * 8);
+            this.cst_bint_ = (long*) this.arena_.alloc_bytes((ntoks + 16) * 8);
+            this.cst_bi_ = (long*) this.arena_.alloc_bytes((ntoks + 16) * 8);
+            this.cst_bf_ = (double*) this.arena_.alloc_bytes((ntoks + 16) * 8);
             this.cst_bn_ = 0;
 
             this.fchunk_size_ = 4096;
-            this.fchunk_cap_ = 16;
-            this.fchunks_ = (char**) __vyn_alloc(this.fchunk_cap_ * 8);
-            this.fchunk_n_ = 0;
             this.fcur_ = (char*)0;
             this.fcur_n_ = 0;
             this.fok_ = 0;
             this.fbuf_cap_ = 64;
-            this.fbuf_ = (char*) __vyn_alloc(this.fbuf_cap_);
+            this.fbuf_ = (char*) this.arena_.alloc_bytes(this.fbuf_cap_);
 
             this.ev_cap_ = ntoks * 2 + 64;
-            this.evnm_ = (long*) __vyn_alloc(this.ev_cap_ * 8);
-            this.evval_ = (long*) __vyn_alloc(this.ev_cap_ * 8);
+            this.evnm_ = (long*) this.arena_.alloc_bytes(this.ev_cap_ * 8);
+            this.evval_ = (long*) this.arena_.alloc_bytes(this.ev_cap_ * 8);
             this.ev_n_ = 0;
-            this.evstart_ = (long*) __vyn_alloc((ntoks + 16) * 8);
-            this.evend_ = (long*) __vyn_alloc((ntoks + 16) * 8);
+            this.evstart_ = (long*) this.arena_.alloc_bytes((ntoks + 16) * 8);
+            this.evend_ = (long*) this.arena_.alloc_bytes((ntoks + 16) * 8);
             this.ab_cap_ = ntoks * 4 + 64;
-            this.abuf_ = (long*) __vyn_alloc((ntoks * 4 + 64) * 8);
+            this.abuf_ = (long*) this.arena_.alloc_bytes((ntoks * 4 + 64) * 8);
             this.ab_n_ = 0;
             this.ilcap_ = total_fields + 16;
-            this.ilres_ = (long*) __vyn_alloc(this.ilcap_ * 8);
-            this.ilini_ = (long*) __vyn_alloc(this.ilcap_ * 8);
+            this.ilres_ = (long*) this.arena_.alloc_bytes(this.ilcap_ * 8);
+            this.ilini_ = (long*) this.arena_.alloc_bytes(this.ilcap_ * 8);
             this.ffbuf_cap_ = total_fields + 16;
-            this.ffbuf_ = (AField*) __vyn_alloc(this.ffbuf_cap_ * 88);
+            this.ffbuf_ = (AField*) this.arena_.alloc_bytes(this.ffbuf_cap_ * 88);
             this.ffn_ = 0;
-            this.ffown_ = (AType*) __vyn_alloc(this.ffbuf_cap_ * 48);
+            this.ffown_ = (AType*) this.arena_.alloc_bytes(this.ffbuf_cap_ * 48);
 
             this.dcap_ = ntoks + 64;
-            this.dline_ = (long*) __vyn_alloc(this.dcap_ * 8);
-            this.dcol_ = (long*) __vyn_alloc(this.dcap_ * 8);
-            this.dmsg_ = (long*) __vyn_alloc(this.dcap_ * 8);
+            this.dline_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dcol_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dmsg_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
             this.dn_ = 0;
             this.failed_ = 0;
 
             this.db_cap_ = ntoks * 16 + 16384;
-            this.dbuf_ = (char*) __vyn_alloc(this.db_cap_);
+            this.dbuf_ = (char*) this.arena_.alloc_bytes(this.db_cap_);
             this.db_n_ = 0;
             this.db_start_ = 0;
             this.audit_ = 0;
@@ -591,91 +577,77 @@ export struct HirBuilder {
             this.has_return_ = 0;
             this.in_assign_lhs_ = 0;
             this.ovl_cap_ = ntoks + 64;
-            this.ovl_ = (long*) __vyn_alloc(this.ovl_cap_ * 8);
+            this.ovl_ = (long*) this.arena_.alloc_bytes(this.ovl_cap_ * 8);
 
             this.tpl_cap_ = ntoks + 16;
-            this.tpl_ast_ = (long*) __vyn_alloc(this.tpl_cap_ * 8);
-            this.tpl_name_ = (long*) __vyn_alloc(this.tpl_cap_ * 8);
+            this.tpl_ast_ = (long*) this.arena_.alloc_bytes(this.tpl_cap_ * 8);
+            this.tpl_name_ = (long*) this.arena_.alloc_bytes(this.tpl_cap_ * 8);
             this.tpl_n_ = 0;
 
             this.inst_cap_ = ntoks + 16;
-            this.inst_name_ = (long*) __vyn_alloc(this.inst_cap_ * 8);
-            this.inst_idx_ = (long*) __vyn_alloc(this.inst_cap_ * 8);
+            this.inst_name_ = (long*) this.arena_.alloc_bytes(this.inst_cap_ * 8);
+            this.inst_idx_ = (long*) this.arena_.alloc_bytes(this.inst_cap_ * 8);
             this.inst_n_ = 0;
 
             this.map_cap_ = ntoks + 16;
-            this.map_name_ = (long*) __vyn_alloc(this.map_cap_ * 8);
-            this.map_type_ = (AType*) __vyn_alloc(this.map_cap_ * 48);
+            this.map_name_ = (long*) this.arena_.alloc_bytes(this.map_cap_ * 8);
+            this.map_type_ = (AType*) this.arena_.alloc_bytes(this.map_cap_ * 48);
             this.map_n_ = 0;
 
             this.nt_cap_ = ntoks + 16;
-            this.nt_name_ = (long*) __vyn_alloc(this.nt_cap_ * 8);
-            this.nt_text_ = (long*) __vyn_alloc(this.nt_cap_ * 8);
-            this.nt_type_ = (AType*) __vyn_alloc(this.nt_cap_ * 48);
+            this.nt_name_ = (long*) this.arena_.alloc_bytes(this.nt_cap_ * 8);
+            this.nt_text_ = (long*) this.arena_.alloc_bytes(this.nt_cap_ * 8);
+            this.nt_type_ = (AType*) this.arena_.alloc_bytes(this.nt_cap_ * 48);
             this.nt_n_ = 0;
             this.nt_val_ = 0;
 
-            this.strs_cap_ = ntoks + 16;
-            this.strs_ = (long*) __vyn_alloc(this.strs_cap_ * 8);
-            this.strs_n_ = 0;
-
             this.sb_cap_ = 256;
-            this.sb_ = (char*) __vyn_alloc(this.sb_cap_);
+            this.sb_ = (char*) this.arena_.alloc_bytes(this.sb_cap_);
             this.sb_n_ = 0;
 
-            this.tpblk_cap_ = 16;
-            this.tpchunks_ = (long*) __vyn_alloc(this.tpblk_cap_ * 8);
-            this.tpchunk_n_ = 0;
             this.tpchunk_size_ = 64;
             this.tpcur_ = (AType*)0;
             this.tpcur_n_ = 0;
             this.tpok_ = 0;
-            this.tpbig_cap_ = 8;
-            this.tpbig_ = (long*) __vyn_alloc(this.tpbig_cap_ * 8);
-            this.tpbig_n_ = 0;
 
             this.packdata_cap_ = ntoks * 4 + 64;
-            this.packdata_ = (long*) __vyn_alloc(this.packdata_cap_ * 8);
+            this.packdata_ = (long*) this.arena_.alloc_bytes(this.packdata_cap_ * 8);
             this.packdata_n_ = 0;
             this.packframe_ = -1;
             this.pack_first_ = 0;
             this.fold_pack_name_ = "";
             this.fold_elem_name_ = "";
             this.fold_elem_type_ = this.ty_empty();
-            this.fold_pstack_ = (AType*) __vyn_alloc(64 * 48);
-            this.fold_estack_ = (AType*) __vyn_alloc(64 * 48);
-            this.fold_tstack_ = (AType*) __vyn_alloc(64 * 48);
+            this.fold_pstack_ = (AType*) this.arena_.alloc_bytes(64 * 48);
+            this.fold_estack_ = (AType*) this.arena_.alloc_bytes(64 * 48);
+            this.fold_tstack_ = (AType*) this.arena_.alloc_bytes(64 * 48);
             this.fold_depth_ = 0;
 
             this.stpl_cap_ = ntoks + 16;
-            this.stpl_ast_ = (long*) __vyn_alloc(this.stpl_cap_ * 8);
-            this.stpl_name_ = (long*) __vyn_alloc(this.stpl_cap_ * 8);
+            this.stpl_ast_ = (long*) this.arena_.alloc_bytes(this.stpl_cap_ * 8);
+            this.stpl_name_ = (long*) this.arena_.alloc_bytes(this.stpl_cap_ * 8);
             this.stpl_n_ = 0;
 
             this.spc_cap_ = ntoks + 16;
-            this.spc_name_ = (long*) __vyn_alloc(this.spc_cap_ * 8);
-            this.spc_rec_ = (AStruct*) __vyn_alloc(this.spc_cap_ * 112);
-            this.spc_size_ = (long*) __vyn_alloc(this.spc_cap_ * 8);
-            this.spc_align_ = (long*) __vyn_alloc(this.spc_cap_ * 8);
-            this.spc_poly_ = (long*) __vyn_alloc(this.spc_cap_ * 8);
+            this.spc_name_ = (long*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
+            this.spc_rec_ = (AStruct*) this.arena_.alloc_bytes(this.spc_cap_ * 112);
+            this.spc_size_ = (long*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
+            this.spc_align_ = (long*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
+            this.spc_poly_ = (long*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
             this.spc_n_ = 0;
 
-            this.spcfld_cap_ = ntoks + 16;
-            this.spcfld_ = (long*) __vyn_alloc(this.spcfld_cap_ * 8);
-            this.spcfld_n_ = 0;
-
             this.spcfns_cap_ = ntoks + 16;
-            this.spcfns_ = (long*) __vyn_alloc(this.spcfns_cap_ * 8);
+            this.spcfns_ = (long*) this.arena_.alloc_bytes(this.spcfns_cap_ * 8);
             this.spcfns_n_ = 0;
 
             this.gmap_base_ = -1;
 
         this.bld_cap_ = 64;
-        this.bld_ = (long*) __vyn_alloc(this.bld_cap_ * 8);
+        this.bld_ = (long*) this.arena_.alloc_bytes(this.bld_cap_ * 8);
         this.bld_n_ = 0;
 
             this.ltn_cap_ = ntoks + 16;
-            this.ltnm_ = (long*) __vyn_alloc(this.ltn_cap_ * 8);
+            this.ltnm_ = (long*) this.arena_.alloc_bytes(this.ltn_cap_ * 8);
             this.ltn_n_ = 0;
             this.u.ltnames = this.ltnm_;
             this.u.lt_n = 0;
@@ -688,115 +660,8 @@ export struct HirBuilder {
     }
 
     void release() {
-        unsafe {
-            __vyn_free(this.u.fns);
-            __vyn_free(this.u.exprs);
-            __vyn_free(this.u.stmts);
-            __vyn_free(this.u.params);
-            __vyn_free(this.u.cases);
-            __vyn_free(this.u.args);
-            __vyn_free(this.u.structs);
-            __vyn_free(this.u.fields);
-            __vyn_free(this.u.bnames);
-            __vyn_free(this.vt_name_);
-            __vyn_free(this.u.enums);
-            __vyn_free(this.snm_);
-            __vyn_free(this.sty_);
-            __vyn_free(this.smv_);
-            __vyn_free(this.scope_);
-            __vyn_free(this.dsnm_);
-            __vyn_free(this.dscope_);
-            __vyn_free(this.jscope_);
-            __vyn_free(this.nscope_);
-            __vyn_free(this.rsnm_);
-            __vyn_free(this.ecnm_);
-            __vyn_free(this.ecval_);
-            __vyn_free(this.ssize_);
-            __vyn_free(this.salign_);
-            __vyn_free(this.spoly_);
-            __vyn_free(this.cvis_);
-            __vyn_free(this.cst_bname_);
-            __vyn_free(this.cst_bint_);
-            __vyn_free(this.cst_bi_);
-            __vyn_free(this.cst_bf_);
-            long fc = 0;
-            while (fc < this.fchunk_n_) {
-                unsafe {
-                    __vyn_free(this.fchunks_[fc]);
-                }
-                fc = fc + 1;
-            }
-            __vyn_free((void*)this.fchunks_);
-            __vyn_free(this.fbuf_);
-            __vyn_free(this.evnm_);
-            __vyn_free(this.evval_);
-            __vyn_free(this.evstart_);
-            __vyn_free(this.evend_);
-            __vyn_free(this.abuf_);
-            __vyn_free(this.ilres_);
-            __vyn_free(this.ilini_);
-            __vyn_free(this.ffbuf_);
-            __vyn_free(this.ffown_);
-            __vyn_free(this.dline_);
-            __vyn_free(this.dcol_);
-            __vyn_free((void*)this.dmsg_);
-            __vyn_free(this.dbuf_);
-            __vyn_free(this.ovl_);
-            __vyn_free(this.tpl_ast_);
-            __vyn_free((void*)this.tpl_name_);
-            __vyn_free((void*)this.inst_name_);
-            __vyn_free(this.inst_idx_);
-            __vyn_free((void*)this.map_name_);
-            __vyn_free(this.map_type_);
-        __vyn_free(this.bld_);
-            __vyn_free(this.nt_name_);
-            __vyn_free(this.nt_text_);
-            __vyn_free(this.nt_type_);
-            long si = 0;
-            while (si < this.strs_n_) {
-                unsafe {
-                    __vyn_free((void*)this.strs_[si]);
-                }
-                si = si + 1;
-            }
-            __vyn_free((void*)this.strs_);
-            __vyn_free(this.sb_);
-            long tc = 0;
-            while (tc < this.tpchunk_n_) {
-                unsafe {
-                    __vyn_free((void*)this.tpchunks_[tc]);
-                }
-                tc = tc + 1;
-            }
-            __vyn_free((void*)this.tpchunks_);
-            long tb = 0;
-            while (tb < this.tpbig_n_) {
-                unsafe {
-                    __vyn_free((void*)this.tpbig_[tb]);
-                }
-                tb = tb + 1;
-            }
-            __vyn_free((void*)this.tpbig_);
-            __vyn_free(this.packdata_);
-            __vyn_free(this.stpl_ast_);
-            __vyn_free((void*)this.stpl_name_);
-            __vyn_free((void*)this.spc_name_);
-            __vyn_free(this.spc_rec_);
-            __vyn_free(this.spc_size_);
-            __vyn_free(this.spc_align_);
-            __vyn_free(this.spc_poly_);
-            long sf = 0;
-            while (sf < this.spcfld_n_) {
-                unsafe {
-                    __vyn_free((void*)this.spcfld_[sf]);
-                }
-                sf = sf + 1;
-            }
-            __vyn_free((void*)this.spcfld_);
-            __vyn_free(this.spcfns_);
-            __vyn_free((void*)this.ltnm_);
-            __vyn_free((void*)this.pltn_);
-        }
+        // O1: one arena release frees every pool chunk at once.
+        this.arena_.free_all();
     }
 
     HUnit unit() {
@@ -992,7 +857,7 @@ export struct HirBuilder {
             n = 0;
         }
         unsafe {
-            char* p = (char*) __vyn_alloc((unsigned long long)(n + 1));
+            char* p = (char*) this.arena_.alloc_bytes(n + 1);
             if (p == (char*)0) {
                 this.db_n_ = 0;
                 this.db_start_ = 0;
@@ -1001,9 +866,6 @@ export struct HirBuilder {
             __vyn_memcpy((void*)p, (void*)(this.dbuf_ + this.db_start_),
                          (unsigned long long)n);
             p[n] = 0;
-            this.strs_grow();
-            this.strs_[this.strs_n_] = (long)p;
-            this.strs_n_ = this.strs_n_ + 1;
             this.db_n_ = 0;
             this.db_start_ = 0;
             return p;
@@ -3582,11 +3444,10 @@ export struct HirBuilder {
     void ltnm_grow() {
         long ncap = this.ltn_cap_ * 2;
         unsafe {
-            long* np = (long*) __vyn_alloc(ncap * 8);
+            long* np = (long*) this.arena_.alloc_bytes(ncap * 8);
             if (np != (long*)0) {
                 __vyn_memcpy((void*)np, (void*)this.ltnm_,
                              (unsigned long long)(this.ltn_n_ * 8));
-                __vyn_free((void*)this.ltnm_);
                 this.ltnm_ = np;
                 this.ltn_cap_ = ncap;
                 this.u.ltnames = np;
@@ -3600,13 +3461,12 @@ export struct HirBuilder {
             return;
         }
         unsafe {
-            long* np = (long*) __vyn_alloc(n * 8);
+            long* np = (long*) this.arena_.alloc_bytes(n * 8);
             if (np == (long*)0) {
                 this.pltn_ = (long*)0;
                 this.pltn_cap_ = 0;
                 return;
             }
-            __vyn_free((void*)this.pltn_);
             this.pltn_ = np;
             this.pltn_cap_ = n;
         }
@@ -7914,31 +7774,12 @@ export struct HirBuilder {
 
     // Add a chunk to the float text pool and make it the current one.
     void fchunk_add() {
-        if (this.fchunk_n_ >= this.fchunk_cap_) {
-            long ncap = this.fchunk_cap_ * 2;
-            unsafe {
-                char** np = (char**) __vyn_alloc(ncap * 8);
-                if (np != (char**)0) {
-                    __vyn_memcpy((void*)np, (void*)this.fchunks_,
-                                 (unsigned long long)(this.fchunk_n_ * 8));
-                    __vyn_free((void*)this.fchunks_);
-                    this.fchunks_ = np;
-                    this.fchunk_cap_ = ncap;
-                }
-            }
-            if (this.fchunk_n_ >= this.fchunk_cap_) {
-                this.fok_ = 0;
-                return;
-            }
-        }
         unsafe {
-            char* c = (char*) __vyn_alloc(this.fchunk_size_);
+            char* c = (char*) this.arena_.alloc_bytes(this.fchunk_size_);
             if (c == (char*)0) {
                 this.fok_ = 0;
                 return;
             }
-            this.fchunks_[this.fchunk_n_] = c;
-            this.fchunk_n_ = this.fchunk_n_ + 1;
             this.fcur_ = c;
             this.fcur_n_ = 0;
             this.fok_ = 1;
@@ -8659,12 +8500,11 @@ export struct HirBuilder {
             ncap = ncap * 2;
         }
         unsafe {
-            char* np = (char*) __vyn_alloc((unsigned long long)ncap);
+            char* np = (char*) this.arena_.alloc_bytes(ncap);
             if (np == (char*)0) {
                 return;
             }
             __vyn_memcpy((void*)np, (void*)this.sb_, (unsigned long long)this.sb_n_);
-            __vyn_free(this.sb_);
             this.sb_ = np;
             this.sb_cap_ = ncap;
         }
@@ -8717,42 +8557,16 @@ export struct HirBuilder {
         }
     }
 
-    // Make room for one more stable string in `strs_`.  The pool holds
-    // pointers, so it can be reallocated.
-    void strs_grow() {
-        if (this.strs_n_ < this.strs_cap_) {
-            return;
-        }
-        long ncap = this.strs_cap_ * 2;
-        if (ncap < 64) {
-            ncap = 64;
-        }
-        unsafe {
-            long* np = (long*) __vyn_alloc((unsigned long long)(ncap * 8));
-            if (np == (long*)0) {
-                return;
-            }
-            __vyn_memcpy((void*)np, (void*)this.strs_,
-                         (unsigned long long)(this.strs_n_ * 8));
-            __vyn_free((void*)this.strs_);
-            this.strs_ = np;
-            this.strs_cap_ = ncap;
-        }
-    }
-
-    // Copy the scratch buffer into a stable allocation and return it.
+    // Copy the scratch buffer into a stable arena allocation and return it.
     const char* sb_save() {
         long n = this.sb_n_;
         unsafe {
-            char* p = (char*) __vyn_alloc((unsigned long long)(n + 1));
+            char* p = (char*) this.arena_.alloc_bytes(n + 1);
             if (p == (char*)0) {
                 return "";
             }
             __vyn_memcpy((void*)p, (void*)this.sb_, (unsigned long long)n);
             p[n] = 0;
-            this.strs_grow();
-            this.strs_[this.strs_n_] = (long)p;
-            this.strs_n_ = this.strs_n_ + 1;
             return p;
         }
         return "";
@@ -8761,29 +8575,12 @@ export struct HirBuilder {
     // --- the pool of substituted template-argument lists ----------------
 
     void tpchunk_add() {
-        if (this.tpchunk_n_ >= this.tpblk_cap_) {
-            long ncap = this.tpblk_cap_ * 2;
-            unsafe {
-                long* np = (long*) __vyn_alloc((unsigned long long)(ncap * 8));
-                if (np == (long*)0) {
-                    this.tpok_ = 0;
-                    return;
-                }
-                __vyn_memcpy((void*)np, (void*)this.tpchunks_,
-                             (unsigned long long)(this.tpchunk_n_ * 8));
-                __vyn_free((void*)this.tpchunks_);
-                this.tpchunks_ = np;
-                this.tpblk_cap_ = ncap;
-            }
-        }
         unsafe {
-            AType* c = (AType*) __vyn_alloc((unsigned long long)(this.tpchunk_size_ * 48));
+            AType* c = (AType*) this.arena_.alloc_bytes(this.tpchunk_size_ * 48);
             if (c == (AType*)0) {
                 this.tpok_ = 0;
                 return;
             }
-            this.tpchunks_[this.tpchunk_n_] = (long)c;
-            this.tpchunk_n_ = this.tpchunk_n_ + 1;
             this.tpcur_ = c;
             this.tpcur_n_ = 0;
             this.tpok_ = 1;
@@ -8799,13 +8596,9 @@ export struct HirBuilder {
                 return (AType*)0;
             }
             if (n > this.tpchunk_size_) {
-                AType* p = (AType*) __vyn_alloc((unsigned long long)(n * 48));
+                AType* p = (AType*) this.arena_.alloc_bytes(n * 48);
                 if (p == (AType*)0) {
                     return (AType*)0;
-                }
-                if (this.tpbig_n_ < this.tpbig_cap_) {
-                    this.tpbig_[this.tpbig_n_] = (long)p;
-                    this.tpbig_n_ = this.tpbig_n_ + 1;
                 }
                 return p;
             }
@@ -10186,12 +9979,8 @@ export struct HirBuilder {
         rec.spec_n = 0;
         AField* flds = (AField*)0;
         if (nf > 0) {
-            flds = (AField*) __vyn_alloc((unsigned long long)(nf * 88));
+            flds = (AField*) this.arena_.alloc_bytes(nf * 88);
             if (flds != (AField*)0) {
-                if (this.spcfld_n_ < this.spcfld_cap_) {
-                    this.spcfld_[this.spcfld_n_] = (long)flds;
-                    this.spcfld_n_ = this.spcfld_n_ + 1;
-                }
                 long k = 0;
                 while (k < nf) {
                     AField f = tpl.fields[k];

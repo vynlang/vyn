@@ -37,11 +37,11 @@ import pipeline;
 import emitter;
 import io;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
 long run() {
+    Alloc al;
     long result = 1;
     unsafe {
         char* path = io::read_line();
@@ -60,7 +60,7 @@ long run() {
             io::eprint("vyn: error: cannot open file '");
             io::eprint(path);
             io::eprintln("'");
-            __vyn_free(path);
+            al.free_raw((uint64) path);
             return 2;
         }
 
@@ -91,8 +91,8 @@ long run() {
         }
         cg.release();
 
-        __vyn_free(content);
-        __vyn_free(path);
+        al.free_raw((uint64) content);
+        al.free_raw((uint64) path);
     }
     return result;
 }

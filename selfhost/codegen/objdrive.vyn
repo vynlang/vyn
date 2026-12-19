@@ -24,11 +24,11 @@
 import codegen;
 import io;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
 long run() {
+    Alloc al;
     long result = 1;
     unsafe {
         char* ir_path = io::read_line();
@@ -45,7 +45,7 @@ long run() {
         char* out_path = io::read_line();
         if (out_path == (char*) 0) {
             io::eprintln("objdrive: no output path on stdin");
-            __vyn_free(ir_path);
+            al.free_raw((uint64) ir_path);
             return 2;
         }
         n = (long) __vyn_strlen(out_path);
@@ -70,10 +70,10 @@ long run() {
             io::eprint("vyn: error: cannot open file '");
             io::eprint(ir_path);
             io::eprintln("'");
-            __vyn_free(ir_path);
-            __vyn_free(out_path);
+            al.free_raw((uint64) ir_path);
+            al.free_raw((uint64) out_path);
             if (src_path != (char*) 0) {
-                __vyn_free(src_path);
+                al.free_raw((uint64) src_path);
             }
             return 2;
         }
@@ -105,11 +105,11 @@ long run() {
             result = 0;
         }
 
-        __vyn_free(ir);
-        __vyn_free(ir_path);
-        __vyn_free(out_path);
+        al.free_raw((uint64) ir);
+        al.free_raw((uint64) ir_path);
+        al.free_raw((uint64) out_path);
         if (src_path != (char*) 0) {
-            __vyn_free(src_path);
+            al.free_raw((uint64) src_path);
         }
     }
     return result;

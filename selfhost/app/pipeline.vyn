@@ -36,6 +36,7 @@ import hir_builder;
 import mir;
 import mir_builder;
 import io;
+import arena;
 
 extern "C" void* __vyn_alloc(unsigned long long n);
 extern "C" void  __vyn_free(void* p);
@@ -1179,6 +1180,8 @@ export struct Cg {
     // on success (the oracle's `std::ofstream` failure path returns 2).
     long write_preprocessed(char* out_path) {
         long rc = 1;
+        Arena arena;
+        // O1: pp arena owns the reconstructed text; local arena owns the copy.
         unsafe {
             char* text = this.pp_.reconstruct_source();
             long n = this.slen(text);
@@ -1190,7 +1193,7 @@ export struct Cg {
                 if (text[i] == 10) { crlf = crlf + 1; }
                 i = i + 1;
             }
-            char* out = (char*) __vyn_alloc((unsigned long long) (n + crlf) + 1);
+            char* out = (char*) arena.alloc_bytes(n + crlf + 1);
             long o = 0;
             i = 0;
             while (i < n) {
@@ -1206,9 +1209,8 @@ export struct Cg {
             out[o] = 0;
             int w = io::write_file(out_path, out, o);
             rc = (long) w;
-            __vyn_free((void*) out);
-            __vyn_free((void*) text);
         }
+        arena.free_all();
         return rc;
     }
 

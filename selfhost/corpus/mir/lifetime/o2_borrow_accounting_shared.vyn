@@ -1,0 +1,26 @@
+// O2: borrow accounting under --audit-unsafe.  A shared borrow in an inner
+// block takes shared_count 1 -> 2 and the inner scope release returns it to
+// 1 (the outer borrow stays live), then the function scope release returns
+// it to 0.  A mutable borrow in each of two sequential blocks takes
+// mutable_depth 0 -> 1 -> 0 both times; no scope leaves a counter non-zero.
+void shared_nested() {
+    int32 x = 1;
+    const int32& a = x;
+    {
+        const int32& b = x;
+        int32 y = b;
+    }
+    int32 z = a;
+}
+
+void mut_sequential() {
+    int32 x = 1;
+    {
+        int32& a = x;
+        int32 y = a;
+    }
+    {
+        int32& b = x;
+        int32 z = b;
+    }
+}

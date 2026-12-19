@@ -85,6 +85,10 @@ extern "C" double fabs(double x);
 
 // ── Allocator ───────────────────────────────────────────────────────
 
+// These two functions are the runtime ABI entry points (FFI and the arena
+// both allocate through them), so their definitions stay.  Other functions in
+// this file use the same UCRT malloc/free directly instead of calling the
+// entry points internally (O1).
 extern "C" uint64 __vyn_alloc(uint64 n) {
     unsafe {
         return (uint64)malloc(n);
@@ -340,7 +344,7 @@ extern "C" uint64 __vyn_strdup(uint64 s) {
     unsafe {
         const char* p = (char*)s;
         uint64 len = strlen(p);
-        char* buf = (char*)__vyn_alloc(len + 1);
+        char* buf = (char*)malloc(len + 1);
         if (buf == (char*)0) {
             return 0;
         }
@@ -357,7 +361,7 @@ extern "C" uint64 __vyn_read_line() {
         // The C bootstrap used a 1024-byte stack array.  The subset does
         // not let an array decay to a pointer at a call site, so the
         // chunk buffer is heap-allocated and freed on every exit path.
-        char* buf = (char*)__vyn_alloc(1024);
+        char* buf = (char*)malloc(1024);
         if (buf == (char*)0) {
             return 0;
         }
@@ -369,7 +373,7 @@ extern "C" uint64 __vyn_read_line() {
             // declare; `__acrt_iob_func(0)` is the function behind it.
             char* r = fgets(buf, 1024, __acrt_iob_func(0));
             if (r == (char*)0) {
-                __vyn_free((uint64)buf);
+                free((void*)buf);
                 return (uint64)result;   // EOF or error
             }
             uint64 chunkLen = strlen(buf);
@@ -380,10 +384,10 @@ extern "C" uint64 __vyn_read_line() {
             }
 
             uint64 newLen = resultLen + chunkLen;
-            char* newBuf = (char*)__vyn_alloc(newLen + 1);
+            char* newBuf = (char*)malloc(newLen + 1);
             if (newBuf == (char*)0) {
-                __vyn_free((uint64)buf);
-                __vyn_free((uint64)result);
+                free((void*)buf);
+                free((void*)result);
                 return 0;
             }
             if (result != (char*)0) {
@@ -391,12 +395,12 @@ extern "C" uint64 __vyn_read_line() {
             }
             __vyn_memcpy((uint64)(newBuf + resultLen), (uint64)buf, chunkLen);
             newBuf[newLen] = 0;
-            __vyn_free((uint64)result);
+            free((void*)result);
             result = newBuf;
             resultLen = newLen;
 
             if (hasNewline) {
-                __vyn_free((uint64)buf);
+                free((void*)buf);
                 return (uint64)result;
             }
             // No newline: the line was longer than the chunk buffer.
@@ -423,7 +427,7 @@ extern "C" uint64 __vyn_file_open_read(uint64 path) {
         if (fp == (void*)0) {
             return 0;
         }
-        __vyn_file* f = (__vyn_file*)__vyn_alloc(sizeof(__vyn_file));
+        __vyn_file* f = (__vyn_file*)malloc(sizeof(__vyn_file));
         if (f == (__vyn_file*)0) {
             fclose(fp);
             return 0;
@@ -443,7 +447,7 @@ extern "C" uint64 __vyn_file_open_write(uint64 path) {
         if (fp == (void*)0) {
             return 0;
         }
-        __vyn_file* f = (__vyn_file*)__vyn_alloc(sizeof(__vyn_file));
+        __vyn_file* f = (__vyn_file*)malloc(sizeof(__vyn_file));
         if (f == (__vyn_file*)0) {
             fclose(fp);
             return 0;
@@ -463,7 +467,7 @@ extern "C" void __vyn_file_close(uint64 f) {
         if (h->handle != 0) {
             fclose((void*)h->handle);
         }
-        __vyn_free(f);
+        free((void*)f);
     }
 }
 
@@ -510,7 +514,7 @@ extern "C" uint64 __vyn_read_file(uint64 path, uint64 outLen) {
 
         uint64 cap = 4096;
         uint64 len = 0;
-        char* buf = (char*)__vyn_alloc(cap);
+        char* buf = (char*)malloc(cap);
         if (buf == (char*)0) {
             __vyn_file_close(f);
             return 0;
@@ -519,14 +523,14 @@ extern "C" uint64 __vyn_read_file(uint64 path, uint64 outLen) {
         while (1 != 0) {
             if (len + 4096 > cap) {
                 uint64 newCap = cap * 2;
-                char* newBuf = (char*)__vyn_alloc(newCap);
+                char* newBuf = (char*)malloc(newCap);
                 if (newBuf == (char*)0) {
-                    __vyn_free((uint64)buf);
+                    free((void*)buf);
                     __vyn_file_close(f);
                     return 0;
                 }
                 __vyn_memcpy((uint64)newBuf, (uint64)buf, len);
-                __vyn_free((uint64)buf);
+                free((void*)buf);
                 buf = newBuf;
                 cap = newCap;
             }
@@ -540,13 +544,13 @@ extern "C" uint64 __vyn_read_file(uint64 path, uint64 outLen) {
 
         // NUL-terminate for convenience.
         if (len >= cap) {
-            char* newBuf = (char*)__vyn_alloc(len + 1);
+            char* newBuf = (char*)malloc(len + 1);
             if (newBuf == (char*)0) {
-                __vyn_free((uint64)buf);
+                free((void*)buf);
                 return 0;
             }
             __vyn_memcpy((uint64)newBuf, (uint64)buf, len);
-            __vyn_free((uint64)buf);
+            free((void*)buf);
             buf = newBuf;
         }
         buf[len] = 0;

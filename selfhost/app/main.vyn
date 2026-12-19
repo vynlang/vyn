@@ -80,11 +80,11 @@ import emitter;
 import codegen;
 import io;
 import buildinfo;
+import arena;
 
 extern "C" int*   __p___argc();
 extern "C" char*** __p___argv();
 extern "C" char*  getenv(const char* name);
-extern "C" void*  __vyn_alloc(unsigned long long n);
 extern "C" void   __vyn_free(void* p);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" int    _access(const char* path, int mode);
@@ -96,6 +96,9 @@ extern "C" char*  _tempnam(const char* dir, const char* prefix);
 extern "C" int    remove(const char* path);
 
 struct Driver {
+    // O1: every temporary path, source copy and IR buffer owned by the
+    // driver lives in one arena, released when `run()` returns.
+    Arena arena_;
     // I2: mirrors `--audit-unsafe`; passed to the emitter (the HIR/MIR
     // builders are armed by `Cg::set_audit`).
     long audit_;
@@ -145,11 +148,11 @@ struct Driver {
         long sep = this.last_sep(p);
         unsafe {
             if (sep < 0) {
-                char* r0 = (char*) __vyn_alloc(1);
+                char* r0 = (char*) this.arena_.alloc_bytes(1);
                 r0[0] = 0;
                 return r0;
             }
-            char* r = (char*) __vyn_alloc(sep + 1);
+            char* r = (char*) this.arena_.alloc_bytes(sep + 1);
             long k = 0;
             while (k < sep) { r[k] = p[k]; k = k + 1; }
             r[sep] = 0;
@@ -182,7 +185,7 @@ struct Driver {
         long end = this.stem_end(p);
         long el = this.slen(ext);
         unsafe {
-            char* r = (char*) __vyn_alloc(end + el + 1);
+            char* r = (char*) this.arena_.alloc_bytes(end + el + 1);
             long k = 0;
             while (k < end) { r[k] = p[k]; k = k + 1; }
             long m = 0;
@@ -204,7 +207,7 @@ struct Driver {
                 char last = dir[dl - 1];
                 if (last != 92 && last != 47) { sep = 1; }
             }
-            char* r = (char*) __vyn_alloc(dl + sep + nl + el + 1);
+            char* r = (char*) this.arena_.alloc_bytes(dl + sep + nl + el + 1);
             long o = 0;
             long i = 0;
             while (i < dl) { r[o] = dir[i]; o = o + 1; i = i + 1; }
@@ -224,7 +227,7 @@ struct Driver {
         long pl = this.slen(p);
         long sl = this.slen(s);
         unsafe {
-            char* r = (char*) __vyn_alloc(pl + sl + 1);
+            char* r = (char*) this.arena_.alloc_bytes(pl + sl + 1);
             long k = 0;
             while (k < pl) { r[k] = p[k]; k = k + 1; }
             k = 0;
@@ -244,6 +247,7 @@ struct Driver {
             char* base = _tempnam(t, "vyn");
             if (base == (char*)0) {
                 base = this.join_path(t, "vyn_selfhost", "");
+                return this.append_str(base, ".ll");
             }
             char* r = this.append_str(base, ".ll");
             __vyn_free(base);
@@ -253,6 +257,30 @@ struct Driver {
     }
 
     // --- IR capture --------------------------------------------------------
+
+    // O1: read a file into arena-owned storage; the runtime buffer returned by
+    // `io::read_file` is released here, so callers never own a raw string.
+    char* read_file_arena(const char* path) {
+        // O1: read runtime file buffer into arena-owned storage.
+        unsafe {
+            char* raw = io::read_file(path);
+            if (raw == (char*) 0) {
+                return (char*) 0;
+            }
+            long n = this.slen(raw);
+            char* r = (char*) this.arena_.alloc_bytes(n + 1);
+            if (r == (char*) 0) {
+                __vyn_free(raw);
+                return (char*) 0;
+            }
+            long k = 0;
+            while (k <= n) { r[k] = raw[k]; k = k + 1; }
+            __vyn_free(raw);
+            return r;
+        }
+        // O1: unreachable fallback for a null raw pointer return.
+        unsafe { return (char*) 0; }
+    }
 
     // Emit the IR of `mu` into fd 1.  On failure print the oracle's diagnostic
     // (`<diagFile>:<line>:<col>: error: <message>`) and return non-zero.
@@ -305,7 +333,7 @@ struct Driver {
             char* env = getenv("VYNRT_LIB_PATH");
             if (env != (char*)0 && env[0] != 0) {
                 long n = this.slen(env);
-                char* r = (char*) __vyn_alloc(n + 1);
+                char* r = (char*) this.arena_.alloc_bytes(n + 1);
                 long k = 0;
                 while (k < n) { r[k] = env[k]; k = k + 1; }
                 r[n] = 0;
@@ -314,12 +342,9 @@ struct Driver {
             char* dir = this.dir_of(argv0);
             char* cand = this.join_path(dir, "rt.obj", "");
             if (this.file_exists(cand)) {
-                __vyn_free(dir);
                 return cand;
             }
-            __vyn_free(cand);
-            __vyn_free(dir);
-            char* empty = (char*) __vyn_alloc(1);
+            char* empty = (char*) this.arena_.alloc_bytes(1);
             empty[0] = 0;
             return empty;
         }
@@ -377,7 +402,7 @@ struct Driver {
             char* scratch = this.temp_ir_path();
             long erc = this.capture_ir(mu, fname, scratch);
             if (erc == 0) {
-                char* ir = io::read_file(scratch);
+                char* ir = this.read_file_arena(scratch);
                 if (ir == (char*)0) {
                     io::eprint("vyn: error: cannot open file '");
                     io::eprint(scratch);
@@ -392,11 +417,9 @@ struct Driver {
                         io::eprintln("vyn: '{}' generated", obj_path);
                         result = 0;
                     }
-                    __vyn_free(ir);
                 }
             }
             remove(scratch);
-            __vyn_free(scratch);
         }
         return result;
     }
@@ -409,7 +432,7 @@ struct Driver {
             char* scratch = this.temp_ir_path();
             long erc = this.capture_ir(mu, fname, scratch);
             if (erc == 0) {
-                char* ir = io::read_file(scratch);
+                char* ir = this.read_file_arena(scratch);
                 if (ir == (char*)0) {
                     io::eprint("vyn: error: cannot open file '");
                     io::eprint(scratch);
@@ -450,21 +473,18 @@ struct Driver {
                         io::eprintln("vyn: '{}' generated", exe_path);
                         result = 0;
                     }
-                    // The module object paths are owned by this frame.
+                    // The module object path strings are owned by the caller
+                    // of `module_object()`; the Linker arena owns its pointer
+                    // tables and is released once below.
                     i = 0;
                     while (i < lk.nmod_) {
                         __vyn_free(lk.mods_[i]);
                         i = i + 1;
                     }
-                    if (lk.mods_ != (char**)0) {
-                        __vyn_free((void*) lk.mods_);
-                    }
-                    __vyn_free(vynrt);
-                    __vyn_free(ir);
+                    lk.release();
                 }
             }
             remove(scratch);
-            __vyn_free(scratch);
         }
         return result;
     }
@@ -514,6 +534,13 @@ struct Driver {
     }
 
     long run(char* argv0) {
+        this.arena_.head_ = 0;
+        long r = this.run_inner(argv0);
+        this.arena_.free_all();
+        return r;
+    }
+
+    long run_inner(char* argv0) {
         this.audit_ = 0;
         unsafe {
             int* argc_p = __p___argc();
@@ -549,7 +576,7 @@ struct Driver {
 
             // run(): open the source (`main.cpp:831-835`).
             char* path = args.file;
-            char* content = io::read_file(path);
+            char* content = this.read_file_arena(path);
             if (content == (char*)0) {
                 io::eprint("vyn: error: cannot open file '");
                 args.print_path_quoted(path);
@@ -568,7 +595,6 @@ struct Driver {
             // main.cpp:838-846: the lexer runs first; its diagnostics abort.
             if (cg.lex_stage(path, content, len) != 0) {
                 cg.release();
-                __vyn_free(content);
                 return 1;
             }
 
@@ -577,14 +603,12 @@ struct Driver {
             if (args.show_lex != 0) {
                 cg.dump_lex();
                 cg.release();
-                __vyn_free(content);
                 return 0;
             }
 
             // main.cpp:869-892: the preprocessor always runs next.
             if (cg.pp_stage(path, len) != 0) {
                 cg.release();
-                __vyn_free(content);
                 return 1;
             }
 
@@ -592,7 +616,6 @@ struct Driver {
             if (args.out_preprocessed() != 0) {
                 long wrc = cg.write_preprocessed(args.out_path);
                 cg.release();
-                __vyn_free(content);
                 if (wrc != 0) {
                     io::eprintln("vyn: error: cannot open output file '{}'",
                                  args.out_path);
@@ -605,14 +628,12 @@ struct Driver {
             if (args.show_tokens != 0) {
                 cg.dump_tokens();
                 cg.release();
-                __vyn_free(content);
                 return 0;
             }
 
             // main.cpp:915-1301: imports, parse, merge, splice, `.vym`.
             if (cg.parse_stage(path, len, args.includes, args.out_path) != 0) {
                 cg.release();
-                __vyn_free(content);
                 return 1;
             }
 
@@ -628,8 +649,7 @@ struct Driver {
                 hir_failed = 1;
                 if (args.audit_mir_after_hir_error == 0) {
                     cg.release();
-                    __vyn_free(content);
-                    return 1;
+                        return 1;
                 }
             }
 
@@ -643,12 +663,10 @@ struct Driver {
             if (hir_failed != 0) {
                 // The unit is already rejected; the MIR run was the measurement.
                 cg.release();
-                __vyn_free(content);
                 return 1;
             }
             if (mir_rc != 0) {
                 cg.release();
-                __vyn_free(content);
                 return 1;
             }
 
@@ -665,7 +683,6 @@ struct Driver {
                 InterpRunner ir;
                 long rrc = ir.exec(mu, fname);
                 cg.release();
-                __vyn_free(content);
                 if (ir.setup_failed != 0) {
                     io::eprintln("vyn: error: cannot initialize the interpreter");
                     return 1;
@@ -682,9 +699,7 @@ struct Driver {
                     obj_path = owned;
                 }
                 long r = this.emit_object(mu, fname, obj_path);
-                if (owned != (char*)0) { __vyn_free(owned); }
                 cg.release();
-                __vyn_free(content);
                 return r;
             }
 
@@ -699,10 +714,8 @@ struct Driver {
                         obj_path = owned;
                     }
                     long r = this.emit_object(mu, fname, obj_path);
-                    if (owned != (char*)0) { __vyn_free(owned); }
-                    cg.release();
-                    __vyn_free(content);
-                    return r;
+                        cg.release();
+                        return r;
                 }
                 // 8.2: compile and link to a native executable.
                 char* exe_path = args.out_path;
@@ -713,21 +726,17 @@ struct Driver {
                 }
                 long r = this.link_executable(cg, mu, fname, exe_path, argv0,
                                               (long) args.self_link);
-                if (owned != (char*)0) { __vyn_free(owned); }
                 cg.release();
-                __vyn_free(content);
                 return r;
             }
 
             if (args.show_llvm != 0) {
                 long r = this.write_llvm(mu, fname, args.out_path);
                 cg.release();
-                __vyn_free(content);
                 return r;
             }
 
             cg.release();
-            __vyn_free(content);
             return 0;
         }
         return 3;

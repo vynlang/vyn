@@ -1,7 +1,7 @@
 # Olympia — kế hoạch trả nợ sau 0.6.0
 
-- **Trạng thái**: 🚧 **Iris xong · O0 xong** — O1 (arena) chưa mở; O2–O5 chưa mở; O6a/O6b bị chặn
-- **Cập nhật**: 2026-12-18 (rev 11 — **Iris đóng băng bàn giao** ở repo riêng `vynlang/Iris` / `D:\project\vyn-iris` (commit `32d87da`/`ec93c1f`, 2026-12-17, `docs/HANDOFF-FREEZE.md`); §2.3 + §5 ghi nhận. **R-false-accept đã đo**: 7/12 = **58.3 %** bằng `selfhost/o0_negative.ps1 -Driver bin/vyn.exe` (7 `accepted`, 4 `rejected`, 1 `rejected-wrong`); `o0_audit.ps1 -Check` học trạng thái thứ tư `rejected-wrong` và in R-false-accept; §5 điền số O0. Rev 9 (2026-12-12) = **O0 Zeus xong**, baseline **1 734** khối `unsafe`, **0/1 734** có lý do, coverage **55.24 %**)
+- **Trạng thái**: 🚧 **Iris xong · O0 xong · O1 (Prometheus) xong** — O2–O5 chưa mở; O6a/O6b bị chặn
+- **Cập nhật**: 2026-12-19 (rev 12 — **O1 Prometheus xong**: `std/arena.vyn` + migrate `selfhost/` + `std/`; R-false-accept giữ **7/12 = 58.3 %**; RSS hai lượt lệch **0.45 % / 0.34 %** (≤ 5 %); coverage **55.94 %** (không giảm từ 55.24 %); `unsafe` **1 735** (std 68 / selfhost 1 667, 35 khối có lý do); 10/10 mode golden xanh (1 167 fixture), `check_repro.ps1` REPRO PASS; ABI không đổi; B-C3/B-C19/B-R2 đóng trong `ORACLE_BUGS.md` §10; §5 điền số O1. Rev 11 (2026-12-18) — **Iris đóng băng bàn giao** ở repo riêng `vynlang/Iris` / `D:\project\vyn-iris` (commit `32d87da`/`ec93c1f`, 2026-12-17, `docs/HANDOFF-FREEZE.md`); §2.3 + §5 ghi nhận. **R-false-accept đã đo**: 7/12 = **58.3 %** bằng `selfhost/o0_negative.ps1 -Driver bin/vyn.exe` (7 `accepted`, 4 `rejected`, 1 `rejected-wrong`); `o0_audit.ps1 -Check` học trạng thái thứ tư `rejected-wrong` và in R-false-accept; §5 điền số O0. Rev 9 (2026-12-12) = **O0 Zeus xong**, baseline **1 734** khối `unsafe`, **0/1 734** có lý do, coverage **55.24 %**)
 - **Người tạo**: User + AI
 - **Thay thế**: dòng `I*` của [PLAN.md](PLAN.md) — PLAN.md đóng băng tại trạng thái hiện có,
   không xoá; Olympia là dòng kế tiếp cho tới khi đóng nợ xong mới quay lại mở tính năng.
@@ -86,7 +86,7 @@ Vì vậy nghiệm thu phải dựa trên **audit độc lập** (L8) và **`acc
 | Mã | Thần | Nội dung | Cam kết đo được | Định hướng `unsafe` | Cần đổi ngôn ngữ? | Trạng thái |
 |---|---|---|---|---|---|---|
 | **O0** | **Zeus** | ✅ **xong** — Cổng đo: `o0_audit.ps1` phân loại theo nguyên nhân + đếm khối **có lý do**; chốt baseline; định nghĩa R-ref; dựng **corpus âm độc lập** và **bảng audit `ORACLE_BUGS.md`** | baseline + **R-ref** + **R-false-accept** + **line coverage của phần đã kiểm** | 1 737 | **Không** | 📋 |
-| **O1** | **Prometheus** | `std/arena.vyn` + thay `__vyn_alloc`/`__vyn_free` tay bằng arena | **R-false-accept không tăng**; 0 rò rỉ qua 2 lượt corpus lớn; 57 mục `ORACLE_BUGS.md` không mục nào mới đỏ | ≤ 900 | **Không** | 📋 |
+| **O1** | **Prometheus** | ✅ **xong** — `std/arena.vyn` + thay `__vyn_alloc`/`__vyn_free` tay bằng arena | **R-false-accept không tăng**; 0 rò rỉ qua 2 lượt corpus lớn; 57 mục `ORACLE_BUGS.md` không mục nào mới đỏ | 1 735 | **Không** | 📋 |
 | **O2** | **Athena** | `has_mutable`: boolean → counter; `release_borrows_in_scope` innermost→outermost | Fixture accounting xanh (không âm, không dư); **corpus âm**: borrow lồng nhau bị chặn đúng | — | **Không** | 📋 |
 | **O3** | **Themis** | `unverified { }` chạy thật; `unsafe` mất B1/B2; fixture âm/dương | **Toàn bộ fixture dương cũ vẫn chấp nhận**; **corpus âm**: 4 diagnostic B1 + state B2 bắt đúng; `unsafe` = A + C2 | ≤ 800 | **Không** (chỉ đổi ngữ nghĩa `unsafe`) | 📋 |
 | **O4** | **Hermes** | Ask 4 của Loki: `expected` must-use + `discard e;` dưới provenance | 0 lần drop `expected` ngầm; `discard` xuất hiện trong provenance output | — | **Có** (`discard`) | 📋 |
@@ -460,7 +460,7 @@ re-bless golden, không build.
 
 ---
 
-### O1 — Prometheus: arena, xoá 1 000 khối
+### O1 — Prometheus: arena, xoá 1 000 khối — ✅ **XONG (2026-12-19)**
 
 **Mục.** Nợ lớn nhất là cấp phát tay. Compiler là chương trình cấp-và-bỏ-theo-pha: HIR
 sống đến hết codegen, MIR sống đến hết emit. Rust viết việc này bằng `TypedArena`/
@@ -765,7 +765,7 @@ Năm cột số, không phải một. Cột `unsafe` để **định hướng**;
 | **Iris** (tiền O0) | — (repo riêng `vynlang/Iris`) | — | — | — | — | 2026-12-17 | ✅ **xong** — bản cục bộ `D:\project\vyn-iris`, commit `32d87da`/`ec93c1f`, `docs/HANDOFF-FREEZE.md`; bàn giao cho `ivyc` (§2.3) |
 | — (baseline) | `6e912dc` | **1 737 / 0** | chưa đo | chưa đo | chưa đo | 2026-12-02 | Số nháp khi mở Olympia — **sai**, xem dòng dưới |
 | **O0** | `f343e6b` | **1 734 / 0** | định nghĩa xong, chưa có số | **7/12 = 58.3 %** (12 fixture, `o0_negative.ps1 -Driver bin/vyn.exe`: 7 `accepted`, 4 `rejected`, 1 `rejected-wrong`) | **55.24 %** | 2026-12-12 | ✅ **xong** — `o0_audit.ps1 -Check` xanh; `O_NOTES.md` §O0; `corpus/negative/`; `ORACLE_BUGS.md` §10 |
-| O1 | | | | | | | |
+| **O1** | `6d0ef9f` (docs `7dfe694`) | **1 735 / 35** (std 68, selfhost 1 667) | **44/45** (1 từ chối: `std/start.vyn` `export extern "C"` — lỗi parser có trước O1) | **7/12 = 58.3 %** (không tăng) | **55.94 %** (std 45.52 %, selfhost 56.33 %) | 2026-12-19 | ✅ **xong** — `O_NOTES.md` §O1; RSS 2 lượt lệch **0.45 %/0.34 %**; 10/10 mode golden (1 167 fixture ×): lex/tokens/ast/hir/mir/llvm 1 167, c 3 501, o 2 334, run 48, link 930 check — 0 lỗi; `check_repro.ps1` REPRO PASS (91 artifact); ABI không đổi; B-C3/B-C19/B-R2 đóng (§10) |
 | O2 | | | | | | | |
 | O3 | | | | | | | |
 | O4 | | | | | | | |

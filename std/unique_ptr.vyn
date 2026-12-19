@@ -1,8 +1,8 @@
 #pragma vyn cnumber
 export module unique_ptr;
 
-extern "C" void*  __vyn_alloc(unsigned long long n);
-extern "C" void   __vyn_free(void* p);
+import alloc;
+
 extern "C" void   __vyn_panic(const char* msg, int line);
 
 // vyn::unique_ptr<T> — RAII smart pointer, move-only ownership.
@@ -42,11 +42,14 @@ struct unique_ptr {
         }
     }
 
-    // Destructor — free the pointee (if any).
+    // Destructor - free the pointee (if any).
     ~unique_ptr() {
+        // O1: `new` storage comes from the runtime allocator, so release it
+        // through the Alloc wrapper.
         unsafe {
             if (this.raw_ != (T*)0) {
-                __vyn_free(this.raw_);
+                Alloc al;
+                al.free_raw((uint64) this.raw_);
                 this.raw_ = (T*)0;
             }
         }
@@ -66,11 +69,13 @@ struct unique_ptr {
         }
     }
 
-    // Reset — free old pointee, adopt new pointer.
+    // Reset - free old pointee, adopt new pointer.
     void reset(T* p) {
+        // O1: release the old runtime allocation through the Alloc wrapper.
         unsafe {
             if (this.raw_ != (T*)0) {
-                __vyn_free(this.raw_);
+                Alloc al;
+                al.free_raw((uint64) this.raw_);
             }
             this.raw_ = p;
         }

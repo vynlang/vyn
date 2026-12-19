@@ -37,8 +37,8 @@ import mir;
 import mir_builder;
 import io;
 import arena;
+import alloc;
 
-extern "C" void  __vyn_free(void* p);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 export struct Cg {
@@ -633,7 +633,10 @@ export struct Cg {
             }
             spp.release();
             slx.release();
-            __vyn_free(text);
+            // O1: the module source was read by `io::read_file`; release that
+            // runtime buffer through the Alloc wrapper.
+            Alloc al;
+            al.free_raw((uint64) text);
         }
     }
 

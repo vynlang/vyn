@@ -34,9 +34,8 @@ export module module_io;
 import ast;
 import parser;
 import io;
-
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import arena;
+import alloc;
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" void* __vyn_file_open_write(const char* path);
@@ -117,11 +116,14 @@ export struct VymBuf {
     char* data_;
     long len_;
     long cap_;
+    // O1: the text buffer and every grown replacement are arena-owned.
+    Arena arena_;
 
     void setup(long cap) {
+        // O1: bump-allocate the text buffer from the buffer arena.
         unsafe {
             if (cap < 64) { cap = 64; }
-            this.data_ = (char*) __vyn_alloc((unsigned long long) cap);
+            this.data_ = (char*) this.arena_.alloc_bytes(cap);
             this.len_ = 0;
             this.cap_ = cap;
             this.data_[0] = 0;
@@ -129,14 +131,14 @@ export struct VymBuf {
     }
 
     void release() {
+        // O1: one release frees the buffer and any grown replacement.
+        this.arena_.free_all();
+        // O1: clear raw pointer fields after the arena chunks are gone.
         unsafe {
-            if (this.data_ != (char*) 0) {
-                __vyn_free(this.data_);
-            }
             this.data_ = (char*) 0;
-            this.len_ = 0;
-            this.cap_ = 0;
         }
+        this.len_ = 0;
+        this.cap_ = 0;
     }
 
     void reset() {
@@ -150,9 +152,10 @@ export struct VymBuf {
             if (need <= this.cap_) { return; }
             long ncap = this.cap_ * 2;
             while (ncap < need) { ncap = ncap * 2; }
-            char* grown = (char*) __vyn_alloc((unsigned long long) ncap);
+            // O1: grow into arena storage; the old block is reclaimed with the
+            // arena in `release`.
+            char* grown = (char*) this.arena_.alloc_bytes(ncap);
             __vyn_memcpy(grown, this.data_, (unsigned long long) (this.len_ + 1));
-            __vyn_free(this.data_);
             this.data_ = grown;
             this.cap_ = ncap;
         }
@@ -551,9 +554,8 @@ export struct ModuleUnit {
     // record itself).
     long method_flag;   // 0 none, 1 ctor, 2 dtor, 3 operator
     const char* method_op;
-    char* arena;        // unescaped/qualified strings owned by the reader
-    long arena_n;
-    long arena_cap;
+    // O1: unescaped/qualified strings and the reader pools are arena-owned.
+    Arena arena_;
 
     // --- small helpers -----------------------------------------------------
 
@@ -744,13 +746,11 @@ export struct ModuleUnit {
         }
     }
 
-    // A heap copy, used when the reader arena is full (a fallback that cannot
-    // be reached with the harness inputs; it leaks, which is acceptable for a
-    // diagnostic-only path).
+    // O1: arena-owned copy of `s` (no fixed-capacity fallback needed).
     const char* heap_dup(const char* s) {
         unsafe {
             long n = this.cstr_len(s);
-            char* p = (char*) __vyn_alloc((unsigned long long) (n + 1));
+            char* p = (char*) this.arena_.alloc_bytes(n + 1);
             __vyn_memcpy(p, s, (unsigned long long) (n + 1));
             return p;
         }
@@ -758,27 +758,26 @@ export struct ModuleUnit {
     }
 
     const char* arena_dup(const char* s, long n) {
+        // O1: bump-allocate the unescaped string from the reader arena.
         unsafe {
-            if (this.arena_n + n + 1 > this.arena_cap) { return this.heap_dup(s); }
-            char* p = this.arena + this.arena_n;
+            char* p = (char*) this.arena_.alloc_bytes(n + 1);
             long i = 0;
             while (i < n) {
                 p[i] = s[i];
                 i = i + 1;
             }
             p[n] = 0;
-            this.arena_n = this.arena_n + n + 1;
             return p;
         }
         return "";
     }
 
     const char* arena_qual(const char* a, const char* b) {
+        // O1: bump-allocate `a::b` from the reader arena.
         unsafe {
             long la = this.cstr_len(a);
             long lb = this.cstr_len(b);
-            if (this.arena_n + la + 2 + lb + 1 > this.arena_cap) { return this.heap_dup(b); }
-            char* p = this.arena + this.arena_n;
+            char* p = (char*) this.arena_.alloc_bytes(la + 2 + lb + 1);
             long o = 0;
             long i = 0;
             while (i < la) { p[o] = a[i]; o = o + 1; i = i + 1; }
@@ -787,7 +786,6 @@ export struct ModuleUnit {
             i = 0;
             while (i < lb) { p[o] = b[i]; o = o + 1; i = i + 1; }
             p[o] = 0;
-            this.arena_n = this.arena_n + o + 1;
             return p;
         }
         return "";
@@ -814,6 +812,9 @@ export struct ModuleUnit {
     void alloc_pools(long cf, long cs, long ce, long cu, long cc,
                      long cp, long cfl, long cb, long ct, long cm, long cen,
                      long cr, long cts) {
+        // O1: the unit owns every pool and string in one arena; start empty
+        // before bump-allocating the pools.
+        this.arena_.head_ = 0;
         unsafe {
         this.capfuncs = cf;
         this.capstructs = cs;
@@ -831,68 +832,68 @@ export struct ModuleUnit {
         this.captstack = cts;
         unsafe {
             if (cf > 0) {
-                this.funcs = (ModFunc*) __vyn_alloc((unsigned long long) (cf * 112));
+                this.funcs = (ModFunc*) this.arena_.alloc_bytes(cf * 112);
             } else {
                 this.funcs = (ModFunc*) 0;
             }
             if (cs > 0) {
-                this.structs = (ModStruct*) __vyn_alloc((unsigned long long) (cs * 80));
+                this.structs = (ModStruct*) this.arena_.alloc_bytes(cs * 80);
             } else {
                 this.structs = (ModStruct*) 0;
             }
             if (ce > 0) {
-                this.enums = (ModEnum*) __vyn_alloc((unsigned long long) (ce * 80));
+                this.enums = (ModEnum*) this.arena_.alloc_bytes(ce * 80);
             } else {
                 this.enums = (ModEnum*) 0;
             }
             if (cu > 0) {
-                this.usings = (ModUsing*) __vyn_alloc((unsigned long long) (cu * 56));
+                this.usings = (ModUsing*) this.arena_.alloc_bytes(cu * 56);
             } else {
                 this.usings = (ModUsing*) 0;
             }
             if (cc > 0) {
-                this.concepts = (ModConcept*) __vyn_alloc((unsigned long long) (cc * 32));
+                this.concepts = (ModConcept*) this.arena_.alloc_bytes(cc * 32);
             } else {
                 this.concepts = (ModConcept*) 0;
             }
             if (cp > 0) {
-                this.params = (ModParam*) __vyn_alloc((unsigned long long) (cp * 56));
+                this.params = (ModParam*) this.arena_.alloc_bytes(cp * 56);
             } else {
                 this.params = (ModParam*) 0;
             }
             if (cfl > 0) {
-                this.fields = (AField*) __vyn_alloc((unsigned long long) (cfl * 88));
+                this.fields = (AField*) this.arena_.alloc_bytes(cfl * 88);
             } else {
                 this.fields = (AField*) 0;
             }
             if (cb > 0) {
-                this.bases = (AType*) __vyn_alloc((unsigned long long) (cb * 48));
+                this.bases = (AType*) this.arena_.alloc_bytes(cb * 48);
             } else {
                 this.bases = (AType*) 0;
             }
             if (ct > 0) {
-                this.tpls = (ATemplateParam*) __vyn_alloc((unsigned long long) (ct * 96));
+                this.tpls = (ATemplateParam*) this.arena_.alloc_bytes(ct * 96);
             } else {
                 this.tpls = (ATemplateParam*) 0;
             }
             if (cm > 0) {
-                this.methods = (ModMethod*) __vyn_alloc((unsigned long long) (cm * 120));
+                this.methods = (ModMethod*) this.arena_.alloc_bytes(cm * 120);
             } else {
                 this.methods = (ModMethod*) 0;
             }
             if (cen > 0) {
-                this.ens = (AEnumerator*) __vyn_alloc((unsigned long long) (cen * 32));
+                this.ens = (AEnumerator*) this.arena_.alloc_bytes(cen * 32);
             } else {
                 this.ens = (AEnumerator*) 0;
             }
             if (cr > 0) {
-                this.reqpool = (long*) __vyn_alloc((unsigned long long) (cr * 8));
+                this.reqpool = (long*) this.arena_.alloc_bytes(cr * 8);
             } else {
                 this.reqpool = (long*) 0;
             }
             if (cts > 0) {
-                this.types = (AType*) __vyn_alloc((unsigned long long) (cts * 48));
-                this.tstack = (AType*) __vyn_alloc((unsigned long long) (cts * 48));
+                this.types = (AType*) this.arena_.alloc_bytes(cts * 48);
+                this.tstack = (AType*) this.arena_.alloc_bytes(cts * 48);
             } else {
                 this.types = (AType*) 0;
                 this.tstack = (AType*) 0;
@@ -912,9 +913,6 @@ export struct ModuleUnit {
         this.nreqs = 0;
         this.ntypes = 0;
         this.ntstack = 0;
-        this.arena = (char*) 0;
-        this.arena_n = 0;
-        this.arena_cap = 0;
         this.buf = (char*) 0;
         this.len = 0;
         this.method_flag = 0;
@@ -923,23 +921,10 @@ export struct ModuleUnit {
     }
 
     void release() {
+        // O1: one release frees every pool, string and the copied file text.
+        this.arena_.free_all();
+        // O1: clear raw pointer fields after the arena chunks are gone.
         unsafe {
-            if (this.funcs != (ModFunc*) 0) { __vyn_free(this.funcs); }
-            if (this.structs != (ModStruct*) 0) { __vyn_free(this.structs); }
-            if (this.enums != (ModEnum*) 0) { __vyn_free(this.enums); }
-            if (this.usings != (ModUsing*) 0) { __vyn_free(this.usings); }
-            if (this.concepts != (ModConcept*) 0) { __vyn_free(this.concepts); }
-            if (this.params != (ModParam*) 0) { __vyn_free(this.params); }
-            if (this.fields != (AField*) 0) { __vyn_free(this.fields); }
-            if (this.bases != (AType*) 0) { __vyn_free(this.bases); }
-            if (this.tpls != (ATemplateParam*) 0) { __vyn_free(this.tpls); }
-            if (this.methods != (ModMethod*) 0) { __vyn_free(this.methods); }
-            if (this.ens != (AEnumerator*) 0) { __vyn_free(this.ens); }
-            if (this.reqpool != (long*) 0) { __vyn_free(this.reqpool); }
-            if (this.types != (AType*) 0) { __vyn_free(this.types); }
-            if (this.tstack != (AType*) 0) { __vyn_free(this.tstack); }
-            if (this.buf != (char*) 0) { __vyn_free(this.buf); }
-            if (this.arena != (char*) 0) { __vyn_free(this.arena); }
             this.funcs = (ModFunc*) 0;
         this.structs = (ModStruct*) 0;
         this.enums = (ModEnum*) 0;
@@ -955,8 +940,22 @@ export struct ModuleUnit {
         this.types = (AType*) 0;
         this.tstack = (AType*) 0;
         this.buf = (char*) 0;
-        this.arena = (char*) 0;
         }
+        this.nfuncs = 0;
+        this.nstructs = 0;
+        this.nenums = 0;
+        this.nusings = 0;
+        this.nconcepts = 0;
+        this.nparams = 0;
+        this.nfields = 0;
+        this.nbases = 0;
+        this.ntpls = 0;
+        this.nmethods = 0;
+        this.nens = 0;
+        this.nreqs = 0;
+        this.ntypes = 0;
+        this.ntstack = 0;
+        this.len = 0;
     }
 
     void push_func(ModFunc f) {
@@ -1368,10 +1367,6 @@ export struct ModuleUnit {
         this.alloc_pools(capd, capd, capd, capd, capd,
                          capp, capp, capp, capp, capp, capp, capp, capp);
         this.len = n;
-        this.arena_cap = n * 2 + 4096;
-        unsafe {
-            this.arena = (char*) __vyn_alloc((unsigned long long) this.arena_cap);
-        }
     }
 
     bool magic_ok(const char* s, long n) {
@@ -1819,6 +1814,13 @@ export struct ModuleUnit {
         }
         long n = (long) __vyn_strlen(content);
         this.init(n);
+        // O1: copy the runtime-read file text into the unit arena so the
+        // reader owns one lifetime, then release the runtime buffer.
+        char* copy = (char*) this.arena_.alloc_bytes(n + 1);
+        __vyn_memcpy(copy, content, (unsigned long long) (n + 1));
+        Alloc al;
+        al.free_raw((uint64) content);
+        content = copy;
         this.buf = content;
         this.len = n;
 

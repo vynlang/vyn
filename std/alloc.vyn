@@ -26,8 +26,9 @@
 #pragma vyn cnumber
 export module alloc;
 
-// C2: Vyn-safe allocator - wraps libc malloc.
-extern "C" void* __vyn_alloc(unsigned long n);
+// C2: Vyn-safe allocator - wraps libc malloc.  The parameter type matches the
+// runtime definition (`uint64` == `unsigned long long` on Win64).
+extern "C" void* __vyn_alloc(unsigned long long n);
 // C2: Vyn-safe deallocator - wraps libc free (null-safe).
 extern "C" void __vyn_free(void* p);
 
@@ -37,7 +38,7 @@ export struct Alloc {
     uint64 alloc_raw(uint64 n) {
         // O1: crossing the C ABI boundary for the runtime allocator.
         unsafe {
-            return (uint64) __vyn_alloc((unsigned long) n);
+            return (uint64) __vyn_alloc((unsigned long long) n);
         }
     }
 

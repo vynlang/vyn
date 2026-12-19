@@ -3475,7 +3475,7 @@ function
   return double math::clamp(double val, double lo, double hi)
   (declaration only)
 
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 1035 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 862 0
 function 
   return int main()
   block
@@ -3509,18 +3509,10 @@ function
           ident io        string "unique_ptr ok"    return
       int 0
 function [extern "C"] 
-  return void* __vyn_alloc(unsigned long long n)
-  (declaration only)
-
-function [extern "C"] 
-  return void __vyn_free(void* p)
-  (declaration only)
-
-function [extern "C"] 
   return void __vyn_panic(const char* msg, int line)
   (declaration only)
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 1487 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 1314 0
 function 
   return int main()
   block
@@ -3567,14 +3559,6 @@ function
           ident io        string "{} {}"        index
           ident v          int 1        ident s    return
       int 0
-function [extern "C"] 
-  return void* __vyn_alloc(unsigned long long n)
-  (declaration only)
-
-function [extern "C"] 
-  return void __vyn_free(void* p)
-  (declaration only)
-
 function [extern "C"] 
   return void __vyn_memcpy(void* dst, const void* src, unsigned long long n)
   (declaration only)

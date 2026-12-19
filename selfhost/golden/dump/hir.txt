@@ -5528,13 +5528,13 @@ function math::clamp
   return double(double val, double lo, double hi)
   (declaration only)
 
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 4638 0
-function __vyn_alloc [extern "C"]
-  return void*(unsigned long long n)
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 4837 0
+function Alloc::alloc_raw
+  return unsigned uint64_t(Alloc& this, unsigned uint64_t n)
   (declaration only)
 
-function __vyn_free [extern "C"]
-  return void(void* p)
+function Alloc::free_raw
+  return void(Alloc& this, unsigned uint64_t p)
   (declaration only)
 
 function __vyn_panic [extern "C"]
@@ -5657,10 +5657,13 @@ function unique_ptr<int32_t>::~unique_ptr
             C-cast
               int 0
           block
+            decl Alloc al
             expr
-              call '__vyn_free' : void
-                member . raw_
-                  this
+              call 'Alloc::free_raw' : void
+                ident al
+                C-cast
+                  member . raw_
+                    this
             expr
               assign '=' : int32_t*
                 member . raw_
@@ -5704,10 +5707,13 @@ function unique_ptr<int32_t>::reset
             C-cast
               int 0
           block
+            decl Alloc al
             expr
-              call '__vyn_free' : void
-                member . raw_
-                  this
+              call 'Alloc::free_raw' : void
+                ident al
+                C-cast
+                  member . raw_
+                    this
         expr
           assign '=' : int32_t*
             member . raw_
@@ -5736,13 +5742,37 @@ function unique_ptr<int32_t>::operator*
               member . raw_
                 this
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 8627 0
-function __vyn_alloc [extern "C"]
-  return void*(unsigned long long n)
+@@ selfhost/corpus/codegen/249_std_vector.vyn 9489 0
+function Arena::Arena
+  return void(Arena& this)
   (declaration only)
 
-function __vyn_free [extern "C"]
-  return void(void* p)
+function Arena::alloc_bytes
+  return unsigned uint64_t(Arena& this, long n)
+  (declaration only)
+
+function Arena::arena_free_all
+  return void(Arena& this)
+  (declaration only)
+
+function Arena::arena_reset
+  return void(Arena& this)
+  (declaration only)
+
+function Arena::free_all
+  return void(Arena& this)
+  (declaration only)
+
+function Arena::reset
+  return void(Arena& this)
+  (declaration only)
+
+function Alloc::alloc_raw
+  return unsigned uint64_t(Alloc& this, unsigned uint64_t n)
+  (declaration only)
+
+function Alloc::free_raw
+  return void(Alloc& this, unsigned uint64_t p)
   (declaration only)
 
 function __vyn_memcpy [extern "C"]
@@ -5863,6 +5893,12 @@ function main
 function vector<int32_t>::vector
   return void(vector<int32_t>& this)
   block
+    expr
+      assign '=' : unsigned uint64_t
+        member . head_
+          member . arena_
+            this
+        int 0
     unsafe
       block
         expr
@@ -5885,6 +5921,12 @@ function vector<int32_t>::vector
 function vector<int32_t>::vector
   return void(vector<int32_t>& this, vector<int32_t> other)
   block
+    expr
+      assign '=' : unsigned uint64_t
+        member . head_
+          member . arena_
+            this
+        int 0
     unsafe
       block
         expr
@@ -5916,11 +5958,14 @@ function vector<int32_t>::vector
                 member . data_
                   this
                 C-cast
-                  call '__vyn_alloc' : void*
-                    binary '*' : unsigned uint64_t
-                      member . cap_
-                        ident other
-                      int 4
+                  call 'Arena::alloc_bytes' : unsigned uint64_t
+                    member . arena_
+                      this
+                    C-cast
+                      binary '*' : unsigned uint64_t
+                        member . cap_
+                          ident other
+                        int 4
             expr
               call '__vyn_memcpy' : void
                 member . data_
@@ -5935,12 +5980,12 @@ function vector<int32_t>::vector
 function vector<int32_t>::~vector
   return void(vector<int32_t>& this)
   block
+    expr
+      call 'Arena::free_all' : void
+        member . arena_
+          this
     unsafe
       block
-        expr
-          call '__vyn_free' : void
-            member . data_
-              this
         expr
           assign '=' : int32_t*
             member . data_
@@ -5993,10 +6038,13 @@ function vector<int32_t>::push
                     int 4
             decl int32_t* buf =
               C-cast
-                call '__vyn_alloc' : void*
-                  binary '*' : unsigned uint64_t
-                    ident newCap
-                    int 4
+                call 'Arena::alloc_bytes' : unsigned uint64_t
+                  member . arena_
+                    this
+                  C-cast
+                    binary '*' : unsigned uint64_t
+                      ident newCap
+                      int 4
             if
               binary '!=' : bool
                 member . data_
@@ -6013,10 +6061,6 @@ function vector<int32_t>::push
                       member . len_
                         this
                       int 4
-            expr
-              call '__vyn_free' : void
-                member . data_
-                  this
             expr
               assign '=' : int32_t*
                 member . data_

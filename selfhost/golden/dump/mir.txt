@@ -5302,12 +5302,12 @@ function math::max
 function math::clamp
   return double(double val, double lo, double hi)
 
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 3869 0
-function __vyn_alloc [extern "C"]
-  return void*(unsigned long long n)
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 4072 0
+function Alloc::alloc_raw
+  return unsigned uint64_t(Alloc& this, unsigned uint64_t n)
 
-function __vyn_free [extern "C"]
-  return void(void* p)
+function Alloc::free_raw
+  return void(Alloc& this, unsigned uint64_t p)
 
 function __vyn_panic [extern "C"]
   return void(const char* msg, int line)
@@ -5412,10 +5412,13 @@ function unique_ptr<int32_t>::~unique_ptr
           int 0
   block 1
   block 2
+    alloca Alloc al [unsafe]
     eval [unsafe]
       call : void
-        member .raw_ : int32_t*
-          this
+        ident al
+        C-cast : unsigned uint64_t
+          member .raw_ : int32_t*
+            this
     store [unsafe]
       member .raw_ : int32_t*
         this
@@ -5459,10 +5462,13 @@ function unique_ptr<int32_t>::reset
         this
       ident p [lt: unknown]
   block 2
+    alloca Alloc al [unsafe]
     eval [unsafe]
       call : void
-        member .raw_ : int32_t*
-          this
+        ident al
+        C-cast : unsigned uint64_t
+          member .raw_ : int32_t*
+            this
     jump [unsafe]
 
 function unique_ptr<int32_t>::operator*
@@ -5487,12 +5493,30 @@ function unique_ptr<int32_t>::operator*
         int 0
     jump [unsafe]
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 7355 0
-function __vyn_alloc [extern "C"]
-  return void*(unsigned long long n)
+@@ selfhost/corpus/codegen/249_std_vector.vyn 7956 0
+function Arena::Arena
+  return void(Arena& this)
 
-function __vyn_free [extern "C"]
-  return void(void* p)
+function Arena::alloc_bytes
+  return unsigned uint64_t(Arena& this, long n)
+
+function Arena::arena_free_all
+  return void(Arena& this)
+
+function Arena::arena_reset
+  return void(Arena& this)
+
+function Arena::free_all
+  return void(Arena& this)
+
+function Arena::reset
+  return void(Arena& this)
+
+function Alloc::alloc_raw
+  return unsigned uint64_t(Alloc& this, unsigned uint64_t n)
+
+function Alloc::free_raw
+  return void(Alloc& this, unsigned uint64_t p)
 
 function __vyn_memcpy [extern "C"]
   return void(void* dst, const void* src, unsigned long long n)
@@ -5612,6 +5636,11 @@ function main
 function vector<int32_t>::vector
   return void(vector<int32_t>& this)
   block 0
+    store
+      member .head_ : unsigned uint64_t
+        member .arena_ : Arena
+          this
+      int 0
     store [unsafe]
       member .data_ : int32_t*
         this
@@ -5629,6 +5658,11 @@ function vector<int32_t>::vector
 function vector<int32_t>::vector
   return void(vector<int32_t>& this, vector<int32_t> other)
   block 0
+    store
+      member .head_ : unsigned uint64_t
+        member .arena_ : Arena
+          this
+      int 0
     store [unsafe]
       member .data_ : int32_t*
         this
@@ -5654,12 +5688,15 @@ function vector<int32_t>::vector
     store [unsafe]
       member .data_ : int32_t*
         this
-      C-cast : int32_t* [lt: unknown]
-        call : void* [lt: unknown]
-          binary '*' : unsigned uint64_t
-            member .cap_ : unsigned uint64_t
-              ident other
-            int 4
+      C-cast : int32_t*
+        call : unsigned uint64_t
+          member .arena_ : Arena
+            this
+          C-cast : long
+            binary '*' : unsigned uint64_t
+              member .cap_ : unsigned uint64_t
+                ident other
+              int 4
     eval [unsafe]
       call : void
         member .data_ : int32_t*
@@ -5675,9 +5712,9 @@ function vector<int32_t>::vector
 function vector<int32_t>::~vector
   return void(vector<int32_t>& this)
   block 0
-    eval [unsafe]
+    eval
       call : void
-        member .data_ : int32_t*
+        member .arena_ : Arena
           this
     store [unsafe]
       member .data_ : int32_t*
@@ -5744,11 +5781,14 @@ function vector<int32_t>::push
         int 0
   block 3
     alloca int32_t* buf [unsafe]
-      C-cast : int32_t* [lt: unknown]
-        call : void* [lt: unknown]
-          binary '*' : unsigned uint64_t
-            ident newCap
-            int 4
+      C-cast : int32_t*
+        call : unsigned uint64_t
+          member .arena_ : Arena
+            this
+          C-cast : long
+            binary '*' : unsigned uint64_t
+              ident newCap
+              int 4
     condbranch [unsafe]
       binary '!=' : bool
         member .data_ : int32_t*
@@ -5761,14 +5801,10 @@ function vector<int32_t>::push
       int 4
     jump [unsafe]
   block 5
-    eval [unsafe]
-      call : void
-        member .data_ : int32_t*
-          this
     store [unsafe]
       member .data_ : int32_t*
         this
-      ident buf [lt: unknown]
+      ident buf
     store [unsafe]
       member .cap_ : unsigned uint64_t
         this
@@ -5777,7 +5813,7 @@ function vector<int32_t>::push
   block 6
     eval [unsafe]
       call : void
-        ident buf [lt: unknown]
+        ident buf
         member .data_ : int32_t*
           this
         binary '*' : unsigned uint64_t

@@ -403,7 +403,11 @@ if ($Check) {
     # O1 rebaseline (2026-12-19): std gained std/arena.vyn and its alloc/vector/
     # string/hash_map/hash_set migrations, so the counts moved from
     # blocks=1734, std=61, selfhost=1673 to 1735 / 68 / 1667.
-    $expected = @{ blocks = 1735; std = 68; sh = 1667 }
+    #
+    # O2 rebaseline (2026-12-19): mir_builder.vyn added the borrow-counter
+    # accounting snapshot/trace under --audit-unsafe (8 new `unsafe` blocks),
+    # so the counts moved from 1735 / 68 / 1667 to 1743 / 68 / 1675.
+    $expected = @{ blocks = 1743; std = 68; sh = 1675 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

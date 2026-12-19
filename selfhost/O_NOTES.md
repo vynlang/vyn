@@ -228,8 +228,11 @@ new `__vyn_*` symbol, no public header (law §2.3 / ABI).
   the expression pool with index -1.  The old read was out of bounds and only
   happened to spell the oracle's line under the malloc layout; the arena moved
   the pool and exposed it (fixtures 156, 157, 160).
+- `selfhost/golden/manifest.txt`: `runtime_sha256` re-frozen to the O1
+  `rt.obj` (see "Golden and repro gates"); O1 explicitly includes this
+  manifest update.
 
-### The numbers (HEAD `6d0ef9f`, 2026-12-19)
+### The numbers (HEAD `c32c374`, 2026-12-19)
 
 Run directory: `D:\AppData\Local\Temp\opencode\o1build6\h95_bootstrap_20261219_121722_380_19312`
 (stage 1 == stage 2, SHA-256 `CA050EB5037804D5B072EDCA52C975E7F4CD5CDBE27382E103386E011A719BFE`,
@@ -280,16 +283,16 @@ Golden run dir above (run mode by mode with the same driver, runtime and
   "h10_C19_record_across_call.vyn"` → 14 checks, 0 failures, PASS; `-Filter
   "24[789]_*"` → 42 checks, 0 failures, PASS.
 - `rt.obj` built by stage 0/1 has SHA-256
-  `DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`, while
-  `golden/manifest.txt` still pins the frozen O0 value
-  `0C728BCF64B28E4CC84F2086A2D64A91A499D9E88F1784198A0B15982ECB31FD`.
-  `check_golden.ps1` prints a **warning only** (not a failure) because the
-  runtime source changed in O1 (`std/rt.vyn` internals now call UCRT
-  `malloc`/`free` directly instead of the `__vyn_alloc`/`__vyn_free` entry
-  points).  The link/run records are unaffected and stay green.  The frozen
-  `runtime_sha256` in `manifest.txt` is intentionally left at the O0 value
-  until the golden baseline is re-frozen (or the manifest updated) outside the
-  O1 acceptance gate; the warning names the current runtime object on every run.
+  `DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`
+  (11 743 B).  The O0 manifest pinned `0C728BCF64B28E4CC84F2086A2D64A91A499D9E88F1784198A0B15982ECB31FD`,
+  so `check_golden.ps1` warned (warning only, never a failure) because
+  `std/rt.vyn` changed its internal allocation path in O1.  **O1 includes
+  re-freezing that hash**: `golden/manifest.txt` now records the O1
+  `runtime_sha256` above (size unchanged at 11 743 B), following the H10.6 /
+  H10.8 precedent of updating the two manifest lines when the runtime changes.
+  No golden record changed and `check_golden.ps1` no longer prints the runtime
+  warning; the manifest edit was re-checked with
+  `-Filter "h10_R2_format_stress.vyn"` (14 checks, 0 failures, PASS, no warning).
 - `check_repro.ps1 -TempRoot D:\AppData\Local\Temp\opencode\o1repro2`: **REPRO
   PASS** — 91 artifacts (46 objects, 42 `.vym`, 3 executables) byte-identical
   between the two trees at different depths; stage 1 SHA-256

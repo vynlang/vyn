@@ -23,8 +23,8 @@
 #pragma vyn cnumber
 export module hash_map;
 
-extern "C" void*  __vyn_alloc(unsigned long long n);
-extern "C" void   __vyn_free(void* p);
+import arena;
+
 extern "C" void   __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" void   __vyn_memset(void* dst, int c, unsigned long long n);
 extern "C" void   __vyn_panic(const char* msg, int line);
@@ -36,9 +36,12 @@ struct hash_map {
     char*  states_;
     uint64 cap_;
     uint64 count_;
+    // O1: all three parallel arrays live in one arena and are freed together.
+    Arena  arena_;
 
-    // Default constructor — empty.
+    // Default constructor - empty.
     hash_map() {
+        this.arena_.head_ = 0;
         unsafe {
             this.keys_ = (K*)0;
             this.vals_ = (V*)0;
@@ -48,12 +51,12 @@ struct hash_map {
         this.count_ = 0;
     }
 
-    // Destructor — free all buffers.
+    // Destructor - free all buffers.
     ~hash_map() {
+        // O1: one release frees all arrays and every rehashed replacement.
+        this.arena_.free_all();
+        // O1: clear raw pointer fields after the arena chunks are gone.
         unsafe {
-            __vyn_free(this.keys_);
-            __vyn_free(this.vals_);
-            __vyn_free(this.states_);
             this.keys_ = (K*)0;
             this.vals_ = (V*)0;
             this.states_ = (char*)0;
@@ -93,9 +96,11 @@ struct hash_map {
 
             this.cap_ = newCap;
             this.count_ = 0;
-            this.keys_ = (K*)__vyn_alloc(newCap * sizeof(K));
-            this.vals_ = (V*)__vyn_alloc(newCap * sizeof(V));
-            this.states_ = (char*)__vyn_alloc(newCap);
+            // O1: the new arrays are bump-allocated from the map arena; the
+            // old blocks are reclaimed with it.
+            this.keys_ = (K*)this.arena_.alloc_bytes((long)(newCap * sizeof(K)));
+            this.vals_ = (V*)this.arena_.alloc_bytes((long)(newCap * sizeof(V)));
+            this.states_ = (char*)this.arena_.alloc_bytes((long)newCap);
             __vyn_memset(this.states_, 0, newCap);
 
             // Re-insert all occupied slots.
@@ -124,9 +129,6 @@ struct hash_map {
                 i = i + 1;
             }
 
-            __vyn_free(oldKeys);
-            __vyn_free(oldVals);
-            __vyn_free(oldStates);
         }
     }
 
@@ -136,9 +138,10 @@ struct hash_map {
             // Initialize on first use.
             if (this.cap_ == 0) {
                 this.cap_ = 16;
-                this.keys_ = (K*)__vyn_alloc(this.cap_ * sizeof(K));
-                this.vals_ = (V*)__vyn_alloc(this.cap_ * sizeof(V));
-                this.states_ = (char*)__vyn_alloc(this.cap_);
+                // O1: first-use arrays are bump-allocated from the map arena.
+                this.keys_ = (K*)this.arena_.alloc_bytes((long)(this.cap_ * sizeof(K)));
+                this.vals_ = (V*)this.arena_.alloc_bytes((long)(this.cap_ * sizeof(V)));
+                this.states_ = (char*)this.arena_.alloc_bytes((long)this.cap_);
                 __vyn_memset(this.states_, 0, this.cap_);
             }
 

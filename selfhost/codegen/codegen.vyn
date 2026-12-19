@@ -28,12 +28,10 @@ import c <llvm-c/Analysis.h>;
 import c <llvm-c/IRReader.h>;
 import c <llvm-c/Target.h>;
 import c <llvm-c/TargetMachine.h>;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
-extern "C" char* __vyn_strdup(const char* s);
 
 // ---------------------------------------------------------------------------
 // H6.4: C runtime used by linker orchestration
@@ -653,16 +651,20 @@ struct StrBuf {
     char* data_;
     unsigned long long len_;
     unsigned long long cap_;
+    Arena arena_;
 
     void setup(unsigned long long cap) {
         unsafe {
             if (cap < 32) {
                 cap = 32;
             }
-            this.data_ = (char*) __vyn_alloc(cap);
+            this.arena_.head_ = 0;
+            this.data_ = (char*) this.arena_.alloc_bytes((long) cap);
             this.len_ = 0;
             this.cap_ = cap;
-            this.data_[0] = 0;
+            if (this.data_ != (char*) 0) {
+                this.data_[0] = 0;
+            }
         }
     }
 
@@ -676,9 +678,11 @@ struct StrBuf {
             while (ncap < need) {
                 ncap = ncap * 2;
             }
-            char* grown = (char*) __vyn_alloc(ncap);
+            char* grown = (char*) this.arena_.alloc_bytes((long) ncap);
+            if (grown == (char*) 0) {
+                return;
+            }
             __vyn_memcpy(grown, this.data_, this.len_ + 1);
-            __vyn_free(this.data_);
             this.data_ = grown;
             this.cap_ = ncap;
         }
@@ -752,14 +756,12 @@ struct StrBuf {
     }
 
     void release() {
+        this.arena_.free_all();
         unsafe {
-            if (this.data_ != (char*) 0) {
-                __vyn_free(this.data_);
-            }
             this.data_ = (char*) 0;
-            this.len_ = 0;
-            this.cap_ = 0;
         }
+        this.len_ = 0;
+        this.cap_ = 0;
     }
 };
 
@@ -826,6 +828,34 @@ export struct Linker {
     char** ch_;
     long nch_;
     long capch_;
+    // O1: all strings and pointer tables owned by this Linker live in one
+    // arena; release() frees them together once the driver finishes.
+    Arena arena_;
+
+    // Copy `s` into the Linker arena and return the copy.  Created strings stay
+    // valid until `release()`.
+    char* arena_dup(const char* s) {
+        unsafe {
+            long n = (long) __vyn_strlen(s);
+            char* r = (char*) this.arena_.alloc_bytes(n + 1);
+            if (r == (char*) 0) {
+                return (char*) 0;
+            }
+            long k = 0;
+            while (k < n) {
+                r[k] = s[k];
+                k = k + 1;
+            }
+            r[n] = 0;
+            return r;
+        }
+        unsafe { return (char*) 0; }
+    }
+
+    // Release every string and table owned by this Linker.
+    void release() {
+        this.arena_.free_all();
+    }
 
     // `CodeGen::setModuleObjects` / `moduleObjPaths_.push_back` (D1).
     void add_module_object(const char* p) {
@@ -833,14 +863,11 @@ export struct Linker {
             if (this.nmod_ >= this.capmod_) {
                 long ncap = this.capmod_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) __vyn_alloc((unsigned long long) (ncap * 8));
+                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
                 long k = 0;
                 while (k < this.nmod_) {
                     nb[k] = this.mods_[k];
                     k = k + 1;
-                }
-                if (this.mods_ != (char**) 0) {
-                    __vyn_free((void*) this.mods_);
                 }
                 this.mods_ = nb;
                 this.capmod_ = ncap;
@@ -858,14 +885,11 @@ export struct Linker {
             if (this.ncpph_ >= this.capcpph_) {
                 long ncap = this.capcpph_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) __vyn_alloc((unsigned long long) (ncap * 8));
+                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
                 long k = 0;
                 while (k < this.ncpph_) {
                     nb[k] = this.cpph_[k];
                     k = k + 1;
-                }
-                if (this.cpph_ != (char**) 0) {
-                    __vyn_free((void*) this.cpph_);
                 }
                 this.cpph_ = nb;
                 this.capcpph_ = ncap;
@@ -881,14 +905,11 @@ export struct Linker {
             if (this.nch_ >= this.capch_) {
                 long ncap = this.capch_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) __vyn_alloc((unsigned long long) (ncap * 8));
+                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
                 long k = 0;
                 while (k < this.nch_) {
                     nb[k] = this.ch_[k];
                     k = k + 1;
-                }
-                if (this.ch_ != (char**) 0) {
-                    __vyn_free((void*) this.ch_);
                 }
                 this.ch_ = nb;
                 this.capch_ = ncap;
@@ -921,14 +942,11 @@ export struct Linker {
             if (this.nextra_ >= this.capextra_) {
                 long ncap = this.capextra_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) __vyn_alloc((unsigned long long) (ncap * 8));
+                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
                 long k = 0;
                 while (k < this.nextra_) {
                     nb[k] = this.extra_[k];
                     k = k + 1;
-                }
-                if (this.extra_ != (char**) 0) {
-                    __vyn_free((void*) this.extra_);
                 }
                 this.extra_ = nb;
                 this.capextra_ = ncap;
@@ -948,7 +966,7 @@ export struct Linker {
         unsafe {
             long dl = (long) __vyn_strlen(dir);
             long nl = (long) __vyn_strlen(name);
-            char* r = (char*) __vyn_alloc((unsigned long long) (dl + nl + 2));
+            char* r = (char*) this.arena_.alloc_bytes(dl + nl + 2);
             long k = 0;
             while (k < dl) { r[k] = dir[k]; k = k + 1; }
             r[dl] = 92;
@@ -970,7 +988,7 @@ export struct Linker {
             sb.add_char(34);
             sb.add_char(32);
             sb.add(arg);
-            char* out = __vyn_strdup(sb.str());
+            char* out = this.arena_dup(sb.str());
             sb.release();
             return out;
         }
@@ -982,21 +1000,24 @@ export struct Linker {
         unsafe {
             void* pipe = _popen(command, "r");
             if (pipe == (void*) 0) {
-                char* empty = (char*) __vyn_alloc(1);
-                empty[0] = 0;
+                char* empty = (char*) this.arena_.alloc_bytes(1);
+                if (empty != (char*) 0) {
+                    empty[0] = 0;
+                }
                 return empty;
             }
             StrBuf sb;
             sb.setup(4096);
-            char* line = (char*) __vyn_alloc(8192);
-            char* got = fgets(line, 8192, pipe);
-            while (got != (char*) 0) {
-                sb.add(line);
-                got = fgets(line, 8192, pipe);
+            char* line = (char*) this.arena_.alloc_bytes(8192);
+            if (line != (char*) 0) {
+                char* got = fgets(line, 8192, pipe);
+                while (got != (char*) 0) {
+                    sb.add(line);
+                    got = fgets(line, 8192, pipe);
+                }
             }
-            __vyn_free(line);
             _pclose(pipe);
-            char* out = __vyn_strdup(sb.str());
+            char* out = this.arena_dup(sb.str());
             sb.release();
             return out;
         }
@@ -1029,17 +1050,15 @@ export struct Linker {
         unsafe {
             char* env = getenv("LLVM_ROOT");
             if (env != (char*) 0 && env[0] != 0) {
-                return __vyn_strdup(env);
+                return this.arena_dup(env);
             }
             char* probe = this.join2((char*) "D:\\Cpp\\Clang", "bin\\llvm-config.exe");
             bool ok = this.file_exists(probe);
-            __vyn_free(probe);
             if (ok) {
-                return __vyn_strdup("D:\\Cpp\\Clang");
+                return this.arena_dup("D:\\Cpp\\Clang");
             }
             char* cmd = this.quote_join(cfg, "--prefix");
             char* out = this.capture_cmd(cmd);
-            __vyn_free(cmd);
             this.trim_end(out);
             return out;
         }
@@ -1050,7 +1069,7 @@ export struct Linker {
     char* lower_dup(const char* s) {
         unsafe {
             long n = (long) __vyn_strlen(s);
-            char* r = (char*) __vyn_alloc((unsigned long long) (n + 1));
+            char* r = (char*) this.arena_.alloc_bytes(n + 1);
             long k = 0;
             while (k < n) {
                 int c = (int) s[k];
@@ -1111,12 +1130,12 @@ export struct Linker {
     void collect_system_lib(const char* tok, const char* libdir) {
         unsafe {
             if (!this.ends_with_lib(tok)) {
-                this.add_extra(__vyn_strdup(tok));
+                this.add_extra(this.arena_dup(tok));
                 return;
             }
             long n = (long) __vyn_strlen(tok);
             long bl = n - 4;
-            char* base = (char*) __vyn_alloc((unsigned long long) (bl + 1));
+            char* base = (char*) this.arena_.alloc_bytes(bl + 1);
             long k = 0;
             while (k < bl) { base[k] = tok[k]; k = k + 1; }
             base[bl] = 0;
@@ -1124,7 +1143,6 @@ export struct Linker {
             bool installed = false;
             char* cand = this.join2(libdir, tok);
             if (this.file_exists(cand)) { installed = true; }
-            __vyn_free(cand);
             if (!installed) {
                 char* env = getenv("LIB");
                 if (env != (char*) 0 && env[0] != 0) {
@@ -1134,15 +1152,13 @@ export struct Linker {
                         long start = i;
                         while (env[i] != 0 && env[i] != 59) { i = i + 1; }
                         if (i > start) {
-                            char* dir = (char*) __vyn_alloc((unsigned long long) (i - start + 1));
+                            char* dir = (char*) this.arena_.alloc_bytes(i - start + 1);
                             long m = start;
                             long o = 0;
                             while (m < i) { dir[o] = env[m]; o = o + 1; m = m + 1; }
                             dir[o] = 0;
                             char* c2 = this.join2(dir, tok);
                             if (this.file_exists(c2)) { installed = true; }
-                            __vyn_free(c2);
-                            __vyn_free(dir);
                         }
                     }
                 }
@@ -1151,20 +1167,16 @@ export struct Linker {
             char* low = this.lower_dup(base);
             char* sdk = (char*) "advapi32 bcrypt comdlg32 crypt32 dbghelp gdi32 imm32 iphlpapi kernel32 mpr mfuuid netapi32 ntdll ole32 oleacc oleaut32 powrprof psapi secur32 setupapi shell32 shlwapi user32 uuid version wbemuuid winhttp winmm ws2_32 wsock32";
             if (!installed && !this.in_list(sdk, low)) {
-                __vyn_free(low);
-                __vyn_free(base);
                 return;
             }
-            __vyn_free(low);
 
-            char* frag = (char*) __vyn_alloc((unsigned long long) (bl + 3));
+            char* frag = (char*) this.arena_.alloc_bytes(bl + 3);
             frag[0] = 45;   // '-'
             frag[1] = 108;  // 'l'
             k = 0;
             while (k < bl) { frag[2 + k] = base[k]; k = k + 1; }
             frag[bl + 2] = 0;
             this.add_extra(frag);
-            __vyn_free(base);
         }
     }
 
@@ -1175,7 +1187,7 @@ export struct Linker {
             sb.add_char(34);
             sb.add(p);
             sb.add_char(34);
-            this.add_extra(__vyn_strdup(sb.str()));
+            this.add_extra(this.arena_dup(sb.str()));
             sb.release();
         }
     }
@@ -1193,7 +1205,7 @@ export struct Linker {
                 while (i < n && !this.is_space(text[i])) { i = i + 1; }
                 if (i > start) {
                     long len = i - start;
-                    char* tok = (char*) __vyn_alloc((unsigned long long) (len + 1));
+                    char* tok = (char*) this.arena_.alloc_bytes(len + 1);
                     long k = 0;
                     while (k < len) { tok[k] = text[start + k]; k = k + 1; }
                     tok[len] = 0;
@@ -1202,7 +1214,6 @@ export struct Linker {
                     } else {
                         this.add_quoted_extra(tok);
                     }
-                    __vyn_free(tok);
                 }
             }
         }
@@ -1217,31 +1228,24 @@ export struct Linker {
             char* env = getenv("LLVM_ROOT");
             if (env != (char*) 0 && env[0] != 0) {
                 char* cand = this.join2(env, "bin\\llvm-config.exe");
-                if (this.file_exists(cand)) { cfg = cand; } else { __vyn_free(cand); }
+                if (this.file_exists(cand)) { cfg = cand; }
             }
             if (cfg == (char*) 0) {
                 char* cand = this.join2((char*) "D:\\Cpp\\Clang", "bin\\llvm-config.exe");
-                if (this.file_exists(cand)) { cfg = cand; } else { __vyn_free(cand); }
+                if (this.file_exists(cand)) { cfg = cand; }
             }
             if (cfg == (char*) 0) {
-                cfg = __vyn_strdup("llvm-config");
+                cfg = this.arena_dup("llvm-config");
             }
             char* root = this.llvm_root(cfg);
             char* libdir = this.join2(root, "lib");
             char* cmd = this.quote_join(cfg, "--libs x86");
             char* out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 0);
-            __vyn_free(out);
-            __vyn_free(cmd);
             cmd = this.quote_join(cfg, "--system-libs");
             out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 1);
-            __vyn_free(out);
-            __vyn_free(cmd);
-            this.add_extra(__vyn_strdup("-Wl,/Brepro"));
-            __vyn_free(libdir);
-            __vyn_free(root);
-            __vyn_free(cfg);
+            this.add_extra(this.arena_dup("-Wl,/Brepro"));
         }
     }
 
@@ -1278,7 +1282,7 @@ export struct Linker {
                 stem_end = dot;
             }
 
-            char* out = (char*) __vyn_alloc((unsigned long long) (n + 16));
+            char* out = (char*) this.arena_.alloc_bytes(n + 16);
             long o = 0;
             i = 0;
             while (i < start) {
@@ -1323,9 +1327,8 @@ export struct Linker {
             }
             sb.add_int(ix);
             sb.add(".obj");
-            char* r = __vyn_strdup(sb.str());
+            char* r = this.arena_dup(sb.str());
             sb.release();
-            __vyn_free(t);
             return r;
         }
         unsafe { return (char*)0; }
@@ -1352,7 +1355,7 @@ export struct Linker {
             c.add_quoted(header);
             c.add(" -o ");
             c.add_quoted(obj);
-            this.hdr_cmd_ = __vyn_strdup(c.str());
+            this.hdr_cmd_ = this.arena_dup(c.str());
 
             StrBuf run;
             run.setup((unsigned long long) (c.length() + 4));
@@ -1373,14 +1376,14 @@ export struct Linker {
         unsafe {
             char* env = getenv("VYN_LINKER");
             if (env != (char*) 0 && env[0] != 0) {
-                return __vyn_strdup(env);
+                return this.arena_dup(env);
             }
 
             void* pipe = _popen("where clang++", "r");
             if (pipe == (void*) 0) {
                 return (char*) 0;
             }
-            char* buf = (char*) __vyn_alloc(1024);
+            char* buf = (char*) this.arena_.alloc_bytes(1024);
             char* got = fgets(buf, 1024, pipe);
             char* found = (char*) 0;
             if (got != (char*) 0) {
@@ -1390,10 +1393,9 @@ export struct Linker {
                     n = n - 1;
                 }
                 if (n > 0) {
-                    found = __vyn_strdup(buf);
+                    found = this.arena_dup(buf);
                 }
             }
-            __vyn_free(buf);
             _pclose(pipe);
             return found;
         }
@@ -1419,18 +1421,13 @@ export struct Linker {
                 this.code_ = 1;
                 this.emit_code_ = oe.code();
                 this.err_ = oe.err();
-                __vyn_free(obj_path);
                 return 1;
             }
 
             // 3) Locate the linker.
             char* linker = this.find_linker();
             if (linker == (char*) 0 || linker[0] == 0) {
-                if (linker != (char*) 0) {
-                    __vyn_free(linker);
-                }
                 remove(obj_path);
-                __vyn_free(obj_path);
                 this.code_ = 2;
                 this.err_ = "cannot locate a linker (clang++); set VYN_LINKER or add clang++ to PATH";
                 return 2;
@@ -1440,7 +1437,7 @@ export struct Linker {
             //     temporary objects (codegen.cpp:2869-2960).  The objects are
             //     linked after the program object and before the modules.
             long ntot = this.ncpph_ + this.nch_;
-            char** hobj = (char**) __vyn_alloc((unsigned long long) ((ntot + 1) * 8));
+            char** hobj = (char**) this.arena_.alloc_bytes((long) ((ntot + 1) * 8));
             long nh = 0;
             long hk = 0;
             while (hk < this.ncpph_) {
@@ -1457,17 +1454,14 @@ export struct Linker {
                     m.add_int(hrc);
                     m.add("): ");
                     m.add(this.hdr_cmd_);
-                    this.err_ = m.str();  // kept for diagnostics
+                    this.err_ = this.arena_dup(m.str());  // kept for diagnostics
+                    m.release();
                     long j = 0;
                     while (j < nh) {
                         remove(hobj[j]);
                         j = j + 1;
                     }
                     remove(obj_path);
-                    __vyn_free((void*) hobj);
-                    __vyn_free(op);
-                    __vyn_free(linker);
-                    __vyn_free(obj_path);
                     this.code_ = 4;
                     return 4;
                 }
@@ -1491,17 +1485,14 @@ export struct Linker {
                     m.add_int(hrc);
                     m.add("): ");
                     m.add(this.hdr_cmd_);
-                    this.err_ = m.str();
+                    this.err_ = this.arena_dup(m.str());
+                    m.release();
                     long j = 0;
                     while (j < nh) {
                         remove(hobj[j]);
                         j = j + 1;
                     }
                     remove(obj_path);
-                    __vyn_free((void*) hobj);
-                    __vyn_free(op);
-                    __vyn_free(linker);
-                    __vyn_free(obj_path);
                     this.code_ = 4;
                     return 4;
                 }
@@ -1565,8 +1556,10 @@ export struct Linker {
                     cmd.add_quoted(vynrt_lib);
                 }
             }
-            // Keep the buffer (no release): `cmd()` must stay valid.
-            this.cmd_own_ = (char*) cmd.str();
+            // Copy into the Linker arena so `cmd()` stays valid until
+            // `release()`.
+            this.cmd_own_ = this.arena_dup(cmd.str());
+            cmd.release();
 
             // 5) Run it. system() goes through cmd.exe, which strips the
             // first and last quote when the command line holds more than two
@@ -1586,8 +1579,6 @@ export struct Linker {
             if (rc != 0) {
                 // Link failed - keep the temp object for debugging.
                 this.code_ = 3;
-                __vyn_free(linker);
-                __vyn_free(obj_path);
                 return 3;
             }
 
@@ -1596,12 +1587,8 @@ export struct Linker {
             ho = 0;
             while (ho < nh) {
                 remove(hobj[ho]);
-                __vyn_free(hobj[ho]);
                 ho = ho + 1;
             }
-            __vyn_free((void*) hobj);
-            __vyn_free(linker);
-            __vyn_free(obj_path);
             return 0;
         }
     }

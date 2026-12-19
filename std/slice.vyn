@@ -1,8 +1,6 @@
 #pragma vyn cnumber
 export module slice;
 
-extern "C" void*  __vyn_alloc(unsigned long long n);
-extern "C" void   __vyn_free(void* p);
 extern "C" void   __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" void   __vyn_panic(const char* msg, int line);
 

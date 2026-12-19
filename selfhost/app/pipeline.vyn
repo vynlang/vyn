@@ -1277,6 +1277,9 @@ export struct Cg {
             this.pa.release();
             this.pp_.release();
             this.lx_.release();
+            // O1: release the import scanner arena before the Cg arena; no
+            // header or import pointer outlives `release()`.
+            this.im.release();
             // O1: release the arena after every owner of its memory is done.
             this.arena_.free_all();
             this.tpl_ = (long*)0;

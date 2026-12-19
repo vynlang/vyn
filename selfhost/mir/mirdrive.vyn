@@ -30,13 +30,13 @@ import hir_builder;
 import mir;
 import mir_builder;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
 // Run the pipeline over the files that are read from stdin.  Returns 1 when
 // a stage reported a diagnostic (the oracle exits with 1 in that case).
 long run() {
+    Alloc al;
     long failed = 0;
     while (true) {
         unsafe {
@@ -57,7 +57,7 @@ long run() {
                 if (failed == 0) {
                     failed = 2;
                 }
-                __vyn_free(line);
+                al.free_raw((uint64) line);
                 continue;
             }
             {
@@ -164,9 +164,9 @@ long run() {
                     pp.release();
                 }
                 lx.release();
-                __vyn_free(content);
+                al.free_raw((uint64) content);
             }
-            __vyn_free(line);
+            al.free_raw((uint64) line);
         }
     }
     return failed;

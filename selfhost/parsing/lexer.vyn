@@ -22,9 +22,8 @@
 export module lexer;
 import token;
 import diagnostic;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 
 export struct Lexer {
@@ -41,6 +40,10 @@ export struct Lexer {
     long tokcap_;
     long tokcount_;
     Diags diags_;
+    // O1: the token buffer is arena-owned; `scratch_` holds the per-token
+    // lexeme copy used by `emit()` and is rewound after each print.
+    Arena arena_;
+    Arena scratch_;
 
     void setup(char* source, uint64 len, char* path) {
         this.src_ = source;
@@ -68,8 +71,9 @@ export struct Lexer {
     // Lexer diagnostics are collected in `diags_`; the driver prints them with
     // `print_diags` / `print_diags_out` after the pass.
     void lex_all(long cap) {
+        // O1: bump-allocate the token buffer from the lexer arena.
         unsafe {
-            this.toks_ = (Token*) __vyn_alloc(cap * 32);
+            this.toks_ = (Token*) this.arena_.alloc_bytes(cap * 32);
         }
         this.tokcap_ = cap;
         this.tokcount_ = 0;
@@ -87,11 +91,15 @@ export struct Lexer {
     }
 
     void release() {
+        // O1: the token buffer and print scratch are freed with the arena.
+        this.arena_.free_all();
+        this.scratch_.free_all();
+        // O1: clear the raw pointer after releasing the arena chunks.
         unsafe {
-            if (this.toks_ != (Token*)0) {
-                __vyn_free(this.toks_);
-            }
+            this.toks_ = (Token*)0;
         }
+        this.tokcap_ = 0;
+        this.tokcount_ = 0;
         this.diags_.release();
     }
 
@@ -698,8 +706,10 @@ export struct Lexer {
         if (this.quiet_) {
             return;
         }
+        // O1: the lexeme copy lives in the scratch arena and is rewound once
+        // the token has been printed, so the scratch never grows per token.
         unsafe {
-            char* buf = (char*)__vyn_alloc(n + 1);
+            char* buf = (char*)this.scratch_.alloc_bytes(n + 1);
             __vyn_memcpy(buf, this.src_ + off, n);
             buf[n] = 0;
             io::print("{}:{}\t", line, col);
@@ -707,8 +717,8 @@ export struct Lexer {
             io::print("\t'");
             io::print(buf);
             io::println("'");
-            __vyn_free(buf);
         }
+        this.scratch_.reset();
     }
 
     // `vyn --lex` prints the EndOfFile token as `line:col<TAB>eof` with no

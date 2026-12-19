@@ -1165,3 +1165,5 @@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn
 selfhost/corpus/hir/type/e_69_private_method_call.vyn
 selfhost/corpus/hir/type/e_70_private_method_member.vyn
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn

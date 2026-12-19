@@ -30323,3 +30323,48 @@ define i32 @main() {
 
 @@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 276 1
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:14:5: error: cannot assign to 'x' — it is mutably borrowed
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 834 0
+; LLVM IR emitted by vyn
+define void @"?shared_nested@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+%z.4 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %b.2
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+%tmp.2 = load ptr, ptr %a.1
+%tmp.3 = load i32, ptr %tmp.2
+store i32 %tmp.3, ptr %z.4
+ret void
+}
+
+define void @"?mut_sequential@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%y.2 = alloca i32
+%b.3 = alloca ptr
+%z.4 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.2
+store ptr %x.0, ptr %b.3
+%tmp.2 = load ptr, ptr %b.3
+%tmp.3 = load i32, ptr %tmp.2
+store i32 %tmp.3, ptr %z.4
+ret void
+}
+

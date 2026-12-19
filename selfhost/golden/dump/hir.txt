@@ -23827,3 +23827,53 @@ function main
 
 @@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 515 1
+function nested_mut_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    block
+      decl int32_t& b =
+        ident x
+    expr
+      assign '=' : int32_t
+        ident x
+        int 2
+
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:14:5: error: cannot assign to 'x' — it is mutably borrowed
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 513 0
+function shared_nested
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl const int32_t& a =
+      ident x
+    block
+      decl const int32_t& b =
+        ident x
+      decl int32_t y =
+        ident b
+    decl int32_t z =
+      ident a
+
+function mut_sequential
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    block
+      decl int32_t& a =
+        ident x
+      decl int32_t y =
+        ident a
+    block
+      decl int32_t& b =
+        ident x
+      decl int32_t z =
+        ident b
+

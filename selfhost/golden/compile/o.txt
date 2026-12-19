@@ -1224,3 +1224,5 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/hir/type/e_69_private_method_call.vyn 0 0
 @@ selfhost/corpus/hir/type/e_70_private_method_member.vyn 0 0
 @@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 0 0

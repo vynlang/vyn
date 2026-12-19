@@ -1165,3 +1165,5 @@ selfhost/corpus/hir/type/e_68_designator_shadow_base.vyn	06DDEDDDD9DB1D33FD9B8AD
 selfhost/corpus/hir/type/e_69_private_method_call.vyn	-	0	-	0
 selfhost/corpus/hir/type/e_70_private_method_member.vyn	BA59073A90BD59DF6031C39474CAFE33927C2BDBEC13E8E8A7B69E0BB7B904BE	895	-	0
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn	C672562CA743A0EB279657F93397BB8710F96AAE8737F08AEA9549E4F23B8D3C	735	-	0

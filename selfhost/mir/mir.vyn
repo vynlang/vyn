@@ -534,7 +534,17 @@ export struct MirDumper {
                 unsafe {
                     ai = this.mu.args[e.astart + j];
                 }
-                this.dump_expr(ai, depth + 1);
+                if (ai < 0) {
+                    // O1: a missing init-list element (HIR `<zero-init>`, kind
+                    // -1) is the oracle's default `int 0` with an unknown
+                    // lifetime; never index the expression pool with -1.
+                    this.pad(depth + 1);
+                    io::print("int 0");
+                    this.print_lt(4, "");
+                    io::println("");
+                } else {
+                    this.dump_expr(ai, depth + 1);
+                }
                 j = j + 1;
             }
             return;

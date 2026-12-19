@@ -271,10 +271,14 @@ Golden run dir above (run mode by mode with the same driver, runtime and
 - `-Modes mir` → 1 167 checks, 0 failures, PASS (after the `mir.vyn` zero-init
   fix; fixtures 156, 157, 160 were the only failures before it)
 - `-Modes llvm` → 1 167 checks, 0 failures, PASS
-- `-Modes c,o,run,link`: **in progress in this session**;
-  `check_golden.ps1 -Filter "h10_B-C3_addr_of_struct.vyn"` → 14 checks,
-  0 failures, PASS; `-Filter "h10_C19_record_across_call.vyn"` → 14 checks,
-  0 failures, PASS; `-Filter "24[789]_*"` → 42 checks, 0 failures, PASS.
+- `-Modes c` → 3 501 checks, 0 failures, PASS
+- `-Modes o` → 2 334 checks, 0 failures, PASS
+- `-Modes run` → 48 checks, 0 failures, PASS
+- `-Modes link` → 930 checks, 0 failures, PASS
+- B-C3 / B-C19 / 24[789] fixtures: `check_golden.ps1 -Filter
+  "h10_B-C3_addr_of_struct.vyn"` → 14 checks, 0 failures, PASS; `-Filter
+  "h10_C19_record_across_call.vyn"` → 14 checks, 0 failures, PASS; `-Filter
+  "24[789]_*"` → 42 checks, 0 failures, PASS.
 - `rt.obj` built by stage 0/1 has SHA-256
   `DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`, while
   `golden/manifest.txt` still pins the frozen O0 value

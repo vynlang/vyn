@@ -24,9 +24,8 @@ import lexer;
 import preprocessor;
 import ast;
 import diagnostic;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" void  __vyn_memset(void* dst, int c, unsigned long long n);
 // The C library's decimal-to-double conversion: the oracle parses float
@@ -50,8 +49,11 @@ export struct AParamList {
 // sizeof fields: pointers are 8 bytes on the target. Pools use fixed record
 // sizes (AAttr 40, AParam 128, AFunction 264, AExpr 168, AStruct 112,
 // ATemplateParam 96, AConcept 48, AType 48, ALifetime 8, ALegacyLifetime 40)
-// so `__vyn_alloc` can be used.
+// and live in the parser arena.
 export struct Parser {
+    // O1: all AST pools, scratch tables and template-argument blocks live in
+    // one arena; release() returns every block at once.
+    Arena arena_;
     Token* toks_;
     long n_;
     long pos_;
@@ -288,6 +290,7 @@ export struct Parser {
     long gt_split_;
 
     void setup(Token* input, long in_count, char* arena, long src_len) {
+        this.arena_.head_ = 0;
         this.toks_ = input;
         this.n_ = in_count;
         this.pos_ = 0;
@@ -370,49 +373,49 @@ export struct Parser {
         this.cv_ = 0;
         this.pure_virtual_ = 0;
         unsafe {
-        this.fpool_ = (AFunction*) __vyn_alloc(this.fn_cap_ * 264);
-        this.apool_ = (AAttr*) __vyn_alloc(this.ap_cap_ * 40);
-        this.ppool_ = (AParam*) __vyn_alloc(this.pp_cap_ * 128);
-        this.sbuf_ = (char*) __vyn_alloc(this.sb_cap_);
+        this.fpool_ = (AFunction*) this.arena_.alloc_bytes(this.fn_cap_ * 264);
+        this.apool_ = (AAttr*) this.arena_.alloc_bytes(this.ap_cap_ * 40);
+        this.ppool_ = (AParam*) this.arena_.alloc_bytes(this.pp_cap_ * 128);
+        this.sbuf_ = (char*) this.arena_.alloc_bytes(this.sb_cap_);
         // The float scratch buffer holds the cleaned text of a float
         // literal: it must be able to hold the whole literal, otherwise the
         // value of the literal would be computed from a truncated text.
         this.fb_cap_ = src_len + 16;
-        this.fbuf_ = (char*) __vyn_alloc(this.fb_cap_);
+        this.fbuf_ = (char*) this.arena_.alloc_bytes(this.fb_cap_);
         this.fb_n_ = 0;
         this.fval_ = 0.0;
-        this.epool_ = (AExpr*) __vyn_alloc(this.ep_cap_ * 176);
-        this.spool_ = (AStmt*) __vyn_alloc(this.sp_cap_ * 136);
-        this.cargs_ = (long*) __vyn_alloc(this.ca_cap_ * 8);
-        this.argn_idx_ = (long*) __vyn_alloc(this.argn_cap_ * 8);
-        this.argn_next_ = (long*) __vyn_alloc(this.argn_cap_ * 8);
-        this.casepool_ = (ACase*) __vyn_alloc(this.cp_cap_ * 32);
-        this.dpool_ = (long*) __vyn_alloc(this.dp_cap_ * 8);
-        this.sbnm_ = (long*) __vyn_alloc(this.sbnm_cap_ * 8);
+        this.epool_ = (AExpr*) this.arena_.alloc_bytes(this.ep_cap_ * 176);
+        this.spool_ = (AStmt*) this.arena_.alloc_bytes(this.sp_cap_ * 136);
+        this.cargs_ = (long*) this.arena_.alloc_bytes(this.ca_cap_ * 8);
+        this.argn_idx_ = (long*) this.arena_.alloc_bytes(this.argn_cap_ * 8);
+        this.argn_next_ = (long*) this.arena_.alloc_bytes(this.argn_cap_ * 8);
+        this.casepool_ = (ACase*) this.arena_.alloc_bytes(this.cp_cap_ * 32);
+        this.dpool_ = (long*) this.arena_.alloc_bytes(this.dp_cap_ * 8);
+        this.sbnm_ = (long*) this.arena_.alloc_bytes(this.sbnm_cap_ * 8);
         this.mi_cap_ = in_count + 1024;
-        this.miname_ = (long*) __vyn_alloc(this.mi_cap_ * 8);
-        this.miarg_ = (long*) __vyn_alloc(this.mi_cap_ * 8);
+        this.miname_ = (long*) this.arena_.alloc_bytes(this.mi_cap_ * 8);
+        this.miarg_ = (long*) this.arena_.alloc_bytes(this.mi_cap_ * 8);
         this.mi_n_ = 0;
-        this.tnames_ = (long*) __vyn_alloc(this.tn_cap_ * 8);
-        this.tpnames_ = (long*) __vyn_alloc(this.tp_cap_ * 8);
-        this.stpool_ = (AStruct*) __vyn_alloc(this.st_cap_ * 112);
-        this.fldpool_ = (AField*) __vyn_alloc(this.fld_cap_ * 88);
-        this.mpool_ = (AFunction*) __vyn_alloc(this.m_cap_ * 264);
-        this.enpool_ = (AEnum*) __vyn_alloc(this.en_cap_ * 96);
-        this.enupool_ = (AEnumerator*) __vyn_alloc(this.enu_cap_ * 32);
-        this.alpool_ = (AAlias*) __vyn_alloc(this.al_cap_ * 56);
-        this.tppool_ = (ATemplateParam*) __vyn_alloc(this.tpp_cap_ * 96);
-        this.conpool_ = (AConcept*) __vyn_alloc(this.con_cap_ * 48);
-        this.ltpool_ = (ALifetime*) __vyn_alloc(this.lt_cap_ * 8);
-        this.llpool_ = (ALegacyLifetime*) __vyn_alloc(this.ll_cap_ * 40);
-        this.reqpool_ = (long*) __vyn_alloc(this.req_cap_ * 8);
-        this.argstack_ = (AType*) __vyn_alloc(this.argst_cap_ * 48);
-        this.argblk_ = (long*) __vyn_alloc(this.argblk_cap_ * 8);
-        this.bpool_ = (AType*) __vyn_alloc(this.b_cap_ * 48);
+        this.tnames_ = (long*) this.arena_.alloc_bytes(this.tn_cap_ * 8);
+        this.tpnames_ = (long*) this.arena_.alloc_bytes(this.tp_cap_ * 8);
+        this.stpool_ = (AStruct*) this.arena_.alloc_bytes(this.st_cap_ * 112);
+        this.fldpool_ = (AField*) this.arena_.alloc_bytes(this.fld_cap_ * 88);
+        this.mpool_ = (AFunction*) this.arena_.alloc_bytes(this.m_cap_ * 264);
+        this.enpool_ = (AEnum*) this.arena_.alloc_bytes(this.en_cap_ * 96);
+        this.enupool_ = (AEnumerator*) this.arena_.alloc_bytes(this.enu_cap_ * 32);
+        this.alpool_ = (AAlias*) this.arena_.alloc_bytes(this.al_cap_ * 56);
+        this.tppool_ = (ATemplateParam*) this.arena_.alloc_bytes(this.tpp_cap_ * 96);
+        this.conpool_ = (AConcept*) this.arena_.alloc_bytes(this.con_cap_ * 48);
+        this.ltpool_ = (ALifetime*) this.arena_.alloc_bytes(this.lt_cap_ * 8);
+        this.llpool_ = (ALegacyLifetime*) this.arena_.alloc_bytes(this.ll_cap_ * 40);
+        this.reqpool_ = (long*) this.arena_.alloc_bytes(this.req_cap_ * 8);
+        this.argstack_ = (AType*) this.arena_.alloc_bytes(this.argst_cap_ * 48);
+        this.argblk_ = (long*) this.arena_.alloc_bytes(this.argblk_cap_ * 8);
+        this.bpool_ = (AType*) this.arena_.alloc_bytes(this.b_cap_ * 48);
         // H7.3: exported-declaration flags start cleared.
-        this.fexp_ = (long*) __vyn_alloc(this.fn_cap_ * 8);
-        this.sexp_ = (long*) __vyn_alloc(this.st_cap_ * 8);
-        this.eexp_ = (long*) __vyn_alloc(this.en_cap_ * 8);
+        this.fexp_ = (long*) this.arena_.alloc_bytes(this.fn_cap_ * 8);
+        this.sexp_ = (long*) this.arena_.alloc_bytes(this.st_cap_ * 8);
+        this.eexp_ = (long*) this.arena_.alloc_bytes(this.en_cap_ * 8);
         __vyn_memset(this.fexp_, 0, (unsigned long long)(this.fn_cap_ * 8));
         __vyn_memset(this.sexp_, 0, (unsigned long long)(this.st_cap_ * 8));
         __vyn_memset(this.eexp_, 0, (unsigned long long)(this.en_cap_ * 8));
@@ -427,49 +430,8 @@ export struct Parser {
     }
 
     void release() {
-        unsafe {
-            __vyn_free(this.fpool_);
-            __vyn_free(this.apool_);
-            __vyn_free(this.ppool_);
-            __vyn_free(this.sbuf_);
-            __vyn_free(this.fbuf_);
-            __vyn_free(this.epool_);
-            __vyn_free(this.spool_);
-            __vyn_free(this.cargs_);
-        __vyn_free(this.argn_idx_);
-        __vyn_free(this.argn_next_);
-            __vyn_free(this.casepool_);
-            __vyn_free(this.dpool_);
-            __vyn_free(this.sbnm_);
-            __vyn_free(this.miname_);
-            __vyn_free(this.miarg_);
-            __vyn_free(this.tnames_);
-            __vyn_free(this.tpnames_);
-            __vyn_free(this.stpool_);
-            __vyn_free(this.fldpool_);
-            __vyn_free(this.mpool_);
-            __vyn_free(this.enpool_);
-            __vyn_free(this.enupool_);
-            __vyn_free(this.alpool_);
-            __vyn_free(this.tppool_);
-            __vyn_free(this.conpool_);
-            __vyn_free(this.ltpool_);
-            __vyn_free(this.llpool_);
-            __vyn_free(this.reqpool_);
-            __vyn_free(this.argstack_);
-            unsafe {
-                long bi = 0;
-                while (bi < this.argblk_n_) {
-                    __vyn_free((void*) this.argblk_[bi]);
-                    bi = bi + 1;
-                }
-            }
-            __vyn_free(this.argblk_);
-            __vyn_free((void*)this.bpool_);
-            __vyn_free(this.fexp_);
-            __vyn_free(this.sexp_);
-            __vyn_free(this.eexp_);
-        }
+        // O1: all parser pools and template-argument blocks are returned at once.
+        this.arena_.free_all();
         this.diags_.release();
     }
 
@@ -4813,7 +4775,7 @@ export struct Parser {
             if (n <= 0) {
                 return (AType*)0;
             }
-            AType* blk = (AType*) __vyn_alloc(n * 48);
+            AType* blk = (AType*) this.arena_.alloc_bytes(n * 48);
             __vyn_memcpy(blk, (void*)(this.argstack_ + mark),
                          (unsigned long long)(n * 48));
             if (this.argblk_n_ < this.argblk_cap_) {

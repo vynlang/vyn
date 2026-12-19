@@ -232,7 +232,7 @@ new `__vyn_*` symbol, no public header (law §2.3 / ABI).
   `rt.obj` (see "Golden and repro gates"); O1 explicitly includes this
   manifest update.
 
-### The numbers (HEAD `c32c374`, 2026-12-19)
+### The numbers (code `6d0ef9f`, manifest `c32c374`, 2026-12-19)
 
 Run directory: `D:\AppData\Local\Temp\opencode\o1build6\h95_bootstrap_20261219_121722_380_19312`
 (stage 1 == stage 2, SHA-256 `CA050EB5037804D5B072EDCA52C975E7F4CD5CDBE27382E103386E011A719BFE`,

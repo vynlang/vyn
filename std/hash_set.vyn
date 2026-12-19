@@ -21,8 +21,8 @@
 #pragma vyn cnumber
 export module hash_set;
 
-extern "C" void*  __vyn_alloc(unsigned long long n);
-extern "C" void   __vyn_free(void* p);
+import arena;
+
 extern "C" void   __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" void   __vyn_memset(void* dst, int c, unsigned long long n);
 extern "C" void   __vyn_panic(const char* msg, int line);
@@ -33,9 +33,12 @@ struct hash_set {
     char*  states_;
     uint64 cap_;
     uint64 count_;
+    // O1: both parallel arrays live in one arena and are freed together.
+    Arena  arena_;
 
-    // Default constructor — empty.
+    // Default constructor - empty.
     hash_set() {
+        this.arena_.head_ = 0;
         unsafe {
             this.keys_ = (T*)0;
             this.states_ = (char*)0;
@@ -44,11 +47,12 @@ struct hash_set {
         this.count_ = 0;
     }
 
-    // Destructor — free buffers.
+    // Destructor - free buffers.
     ~hash_set() {
+        // O1: one release frees both arrays and every rehashed replacement.
+        this.arena_.free_all();
+        // O1: clear raw pointer fields after the arena chunks are gone.
         unsafe {
-            __vyn_free(this.keys_);
-            __vyn_free(this.states_);
             this.keys_ = (T*)0;
             this.states_ = (char*)0;
             this.cap_ = 0;
@@ -84,8 +88,10 @@ struct hash_set {
 
             this.cap_ = newCap;
             this.count_ = 0;
-            this.keys_ = (T*)__vyn_alloc(newCap * sizeof(T));
-            this.states_ = (char*)__vyn_alloc(newCap);
+            // O1: the new arrays are bump-allocated from the set arena; the
+            // old blocks are reclaimed with it.
+            this.keys_ = (T*)this.arena_.alloc_bytes((long)(newCap * sizeof(T)));
+            this.states_ = (char*)this.arena_.alloc_bytes((long)newCap);
             __vyn_memset(this.states_, 0, newCap);
 
             uint64 i = 0;
@@ -107,8 +113,6 @@ struct hash_set {
                 i = i + 1;
             }
 
-            __vyn_free(oldKeys);
-            __vyn_free(oldStates);
         }
     }
 
@@ -117,8 +121,9 @@ struct hash_set {
         unsafe {
             if (this.cap_ == 0) {
                 this.cap_ = 16;
-                this.keys_ = (T*)__vyn_alloc(this.cap_ * sizeof(T));
-                this.states_ = (char*)__vyn_alloc(this.cap_);
+                // O1: first-use arrays are bump-allocated from the set arena.
+                this.keys_ = (T*)this.arena_.alloc_bytes((long)(this.cap_ * sizeof(T)));
+                this.states_ = (char*)this.arena_.alloc_bytes((long)this.cap_);
                 __vyn_memset(this.states_, 0, this.cap_);
             }
 

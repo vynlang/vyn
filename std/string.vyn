@@ -10,8 +10,8 @@
 #pragma vyn cnumber
 export module string;
 
-extern "C" void*  __vyn_alloc(unsigned long long n);
-extern "C" void   __vyn_free(void* p);
+import arena;
+
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" void   __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" int    __vyn_strcmp(const char* a, const char* b);
@@ -20,9 +20,12 @@ export struct string {
     char*  data_;
     uint64 len_;
     uint64 cap_;
+    // O1: the character buffer is arena-owned and released as a whole.
+    Arena  arena_;
 
-    // Default constructor — empty string.
+    // Default constructor - empty string.
     string() {
+        this.arena_.head_ = 0;
         unsafe {
             this.data_ = (char*)0;
         }
@@ -32,11 +35,13 @@ export struct string {
 
     // Construct from a C string literal (copies the bytes).
     string(const char* s) {
+        // O1: the copy is bump-allocated from this string's arena.
+        this.arena_.head_ = 0;
         unsafe {
             this.data_ = (char*)0;
             uint64 n = __vyn_strlen(s);
             if (n > 0) {
-                char* buf = (char*)__vyn_alloc(n + 1);
+                char* buf = (char*)this.arena_.alloc_bytes((long)(n + 1));
                 __vyn_memcpy(buf, s, n + 1);
                 this.data_ = buf;
                 this.len_ = n;
@@ -48,13 +53,16 @@ export struct string {
         }
     }
 
-    // Copy constructor — deep copy of the buffer.
+    // Copy constructor - deep copy of the buffer into a fresh arena.
     string(string other) {
+        // O1: a copy owns its own arena so the two lifetimes are independent.
+        this.arena_.head_ = 0;
         unsafe {
             this.data_ = (char*)0;
             if (other.data_ != (char*)0) {
                 uint64 n = other.len_;
-                char* buf = (char*)__vyn_alloc(n + 1);
+                // O1: bump-allocate the copied buffer from this arena.
+                char* buf = (char*)this.arena_.alloc_bytes((long)(n + 1));
                 __vyn_memcpy(buf, other.data_, n + 1);
                 this.data_ = buf;
                 this.len_ = n;
@@ -66,10 +74,12 @@ export struct string {
         }
     }
 
-    // Destructor — release the buffer.
+    // Destructor - release the buffer.
     ~string() {
+        // O1: one release frees the character buffer.
+        this.arena_.free_all();
+        // O1: clear raw pointer fields after the arena chunks are gone.
         unsafe {
-            __vyn_free(this.data_);
             this.data_ = (char*)0;
             this.len_ = 0;
             this.cap_ = 0;
@@ -94,8 +104,10 @@ export struct string {
     // Append `other` to the end of this string, returning a new string.
     string append(string other) {
         uint64 total = this.len_ + other.len_;
+        string result;
+        // O1: the result owns the new buffer in its own arena.
         unsafe {
-            char* buf = (char*)__vyn_alloc(total + 1);
+            char* buf = (char*)result.arena_.alloc_bytes((long)(total + 1));
             if (this.data_ != (char*)0) {
                 __vyn_memcpy(buf, this.data_, this.len_);
             }
@@ -105,13 +117,11 @@ export struct string {
             // NUL-terminate
             char zero = 0;
             __vyn_memcpy(buf + total, &zero, 1);
-            string result;
             result.data_ = buf;
             result.len_ = total;
             result.cap_ = total + 1;
-            return result;
         }
-        return string();
+        return result;
     }
 
     // Substring of `count` bytes starting at `start`.
@@ -123,19 +133,19 @@ export struct string {
         if (count > avail) {
             count = avail;
         }
+        string result;
+        // O1: the result owns the slice copy in its own arena.
         unsafe {
-            char* buf = (char*)__vyn_alloc(count + 1);
+            char* buf = (char*)result.arena_.alloc_bytes((long)(count + 1));
             __vyn_memcpy(buf, this.data_ + start, count);
             // NUL-terminate
             char zero = 0;
             __vyn_memcpy(buf + count, &zero, 1);
-            string result;
             result.data_ = buf;
             result.len_ = count;
             result.cap_ = count + 1;
-            return result;
         }
-        return string();
+        return result;
     }
 
     // Equality — lexicographic compare.

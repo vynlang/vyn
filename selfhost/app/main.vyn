@@ -81,11 +81,11 @@ import codegen;
 import io;
 import buildinfo;
 import arena;
+import alloc;
 
 extern "C" int*   __p___argc();
 extern "C" char*** __p___argv();
 extern "C" char*  getenv(const char* name);
-extern "C" void   __vyn_free(void* p);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" int    _access(const char* path, int mode);
 extern "C" int    _open(const char* path, int flags, int mode);
@@ -99,6 +99,9 @@ struct Driver {
     // O1: every temporary path, source copy and IR buffer owned by the
     // driver lives in one arena, released when `run()` returns.
     Arena arena_;
+    // O1: the parsed command line owns its `-I` node list in its own arena,
+    // released with the driver arena when `run()` returns.
+    CliArgs args_;
     // I2: mirrors `--audit-unsafe`; passed to the emitter (the HIR/MIR
     // builders are armed by `Cg::set_audit`).
     long audit_;
@@ -250,7 +253,10 @@ struct Driver {
                 return this.append_str(base, ".ll");
             }
             char* r = this.append_str(base, ".ll");
-            __vyn_free(base);
+            // O1: `_tempnam` returns a runtime-allocated buffer; release it
+            // through the Alloc wrapper instead of a raw `__vyn_free` call.
+            Alloc al;
+            al.free_raw((uint64) base);
             return r;
         }
         unsafe { return (char*)0; }
@@ -270,12 +276,16 @@ struct Driver {
             long n = this.slen(raw);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
             if (r == (char*) 0) {
-                __vyn_free(raw);
+                // O1: release the runtime file buffer via the Alloc wrapper.
+                Alloc al;
+                al.free_raw((uint64) raw);
                 return (char*) 0;
             }
             long k = 0;
             while (k <= n) { r[k] = raw[k]; k = k + 1; }
-            __vyn_free(raw);
+            // O1: release the runtime file buffer via the Alloc wrapper.
+            Alloc al;
+            al.free_raw((uint64) raw);
             return r;
         }
         // O1: unreachable fallback for a null raw pointer return.
@@ -547,6 +557,9 @@ struct Driver {
     long run(char* argv0) {
         this.arena_.head_ = 0;
         long r = this.run_inner(argv0);
+        // O1: the CLI arena is independent of the driver arena, so release it
+        // first, then the driver arena.
+        this.args_.release();
         this.arena_.free_all();
         return r;
     }
@@ -564,9 +577,8 @@ struct Driver {
                 return 0;
             }
 
-            CliArgs args;
-            args.init();
-            int32 rc = args.parse(argc, argv);
+            this.args_.init();
+            int32 rc = this.args_.parse(argc, argv);
             if (rc >= 0) {
                 return (long) rc;  // help (0) or a CLI diagnostic (2)
             }
@@ -576,33 +588,33 @@ struct Driver {
             im.init();
             char* libdir = im.auto_lib_dir();
             if (libdir != (char*)0) {
-                args.push_include(this.arena_copy(libdir));
+                this.args_.push_include(this.arena_copy(libdir));
             }
             im.release();
 
             char* dump = getenv("VYN_CLI_DUMP");
             if (dump != (char*)0 && dump[0] != 0) {
-                args.dump();
+                this.args_.dump();
                 return 0;
             }
 
             // run(): open the source (`main.cpp:831-835`).
-            char* path = args.file;
+            char* path = this.args_.file;
             char* content = this.read_file_arena(path);
             if (content == (char*)0) {
                 io::eprint("vyn: error: cannot open file '");
-                args.print_path_quoted(path);
+                this.args_.print_path_quoted(path);
                 io::eprintln("'");
                 return 2;
             }
 
             long len = (long) __vyn_strlen(content);
             Cg cg;
-            if (args.audit_unsafe != 0) {
+            if (this.args_.audit_unsafe != 0) {
                 this.audit_ = 1;
             }
             cg.set_audit(this.audit_);
-            cg.set_audit_mir_after_hir_error(args.audit_mir_after_hir_error);
+            cg.set_audit_mir_after_hir_error(this.args_.audit_mir_after_hir_error);
 
             // main.cpp:838-846: the lexer runs first; its diagnostics abort.
             if (cg.lex_stage(path, content, len) != 0) {
@@ -612,7 +624,7 @@ struct Driver {
 
             // main.cpp:848-860: `--lex` dumps the raw token stream (directives
             // visible, the lexer's own eof position) and stops.
-            if (args.show_lex != 0) {
+            if (this.args_.show_lex != 0) {
                 cg.dump_lex();
                 cg.release();
                 return 0;
@@ -625,32 +637,32 @@ struct Driver {
             }
 
             // main.cpp:894-903: `-o *.i|*.ii` writes the reconstructed source.
-            if (args.out_preprocessed() != 0) {
-                long wrc = cg.write_preprocessed(args.out_path);
+            if (this.args_.out_preprocessed() != 0) {
+                long wrc = cg.write_preprocessed(this.args_.out_path);
                 cg.release();
                 if (wrc != 0) {
                     io::eprintln("vyn: error: cannot open output file '{}'",
-                                 args.out_path);
+                                 this.args_.out_path);
                     return 2;
                 }
                 return 0;
             }
 
             // main.cpp:905-913: `--tokens` dumps the post-pp stream.
-            if (args.show_tokens != 0) {
+            if (this.args_.show_tokens != 0) {
                 cg.dump_tokens();
                 cg.release();
                 return 0;
             }
 
             // main.cpp:915-1301: imports, parse, merge, splice, `.vym`.
-            if (cg.parse_stage(path, len, args.includes, args.out_path) != 0) {
+            if (cg.parse_stage(path, len, this.args_.includes, this.args_.out_path) != 0) {
                 cg.release();
                 return 1;
             }
 
             // main.cpp:1303: `--ast` is printed before the HIR build.
-            if (args.show_ast != 0) {
+            if (this.args_.show_ast != 0) {
                 cg.dump_ast();
             }
 
@@ -659,14 +671,14 @@ struct Driver {
             long hir_failed = 0;
             if (cg.hir_stage() != 0) {
                 hir_failed = 1;
-                if (args.audit_mir_after_hir_error == 0) {
+                if (this.args_.audit_mir_after_hir_error == 0) {
                     cg.release();
                         return 1;
                 }
             }
 
             // main.cpp:1313: `--hir` is printed before the MIR build.
-            if (args.show_hir != 0) {
+            if (this.args_.show_hir != 0) {
                 cg.dump_hir();
             }
 
@@ -683,7 +695,7 @@ struct Driver {
             }
 
             // main.cpp:1323.
-            if (args.show_mir != 0) {
+            if (this.args_.show_mir != 0) {
                 cg.dump_mir();
             }
 
@@ -691,7 +703,7 @@ struct Driver {
             char* fname = cg.diag_file();
 
             // main.cpp:1325-1338: `--run` interprets the MIR directly.
-            if (args.do_run != 0) {
+            if (this.args_.do_run != 0) {
                 InterpRunner ir;
                 long rrc = ir.exec(mu, fname);
                 cg.release();
@@ -702,9 +714,9 @@ struct Driver {
                 return rrc;
             }
 
-            if (args.compile_only != 0) {
+            if (this.args_.compile_only != 0) {
                 // 8.1: compile to a native object (main.cpp:1340-1365).
-                char* obj_path = args.out_path;
+                char* obj_path = this.args_.out_path;
                 char* owned = (char*)0;
                 if (obj_path == (char*)0 || obj_path[0] == 0) {
                     owned = this.with_ext(path, ".obj");
@@ -715,11 +727,11 @@ struct Driver {
                 return r;
             }
 
-            if (args.link_mode != 0) {
+            if (this.args_.link_mode != 0) {
                 // D1: a module interface unit (no `main`) is not linked into
                 // an executable; emit its object instead (main.cpp:1367-1397).
                 if (!mu.has_main()) {
-                    char* obj_path = args.out_path;
+                    char* obj_path = this.args_.out_path;
                     char* owned = (char*)0;
                     if (obj_path == (char*)0 || obj_path[0] == 0) {
                         owned = this.with_ext(path, ".obj");
@@ -730,20 +742,20 @@ struct Driver {
                         return r;
                 }
                 // 8.2: compile and link to a native executable.
-                char* exe_path = args.out_path;
+                char* exe_path = this.args_.out_path;
                 char* owned = (char*)0;
                 if (exe_path == (char*)0 || exe_path[0] == 0) {
                     owned = this.with_ext(path, ".exe");
                     exe_path = owned;
                 }
                 long r = this.link_executable(cg, mu, fname, exe_path, argv0,
-                                              (long) args.self_link);
+                                              (long) this.args_.self_link);
                 cg.release();
                 return r;
             }
 
-            if (args.show_llvm != 0) {
-                long r = this.write_llvm(mu, fname, args.out_path);
+            if (this.args_.show_llvm != 0) {
+                long r = this.write_llvm(mu, fname, this.args_.out_path);
                 cg.release();
                 return r;
             }

@@ -48,9 +48,8 @@ export module preprocessor;
 import token;
 import lexer;
 import diagnostic;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 
 // sizeof(MacroRec): 8 * 8 = 64 bytes.
@@ -128,6 +127,10 @@ export struct Preprocessor {
     long ex_col_;
     // H7.4: shared diagnostics collection (record + message text).
     Diags diags_;
+    // O1: the arena owns every long-lived pool buffer; the scratch arena holds
+    // per-expansion temporaries and is rewound after each top-level token.
+    Arena arena_;
+    Arena scratch_;
 
     void setup(Token* input, long in_count, char* src, long src_len,
                char* path, long path_len, long out_cap, long macro_cap) {
@@ -140,24 +143,24 @@ export struct Preprocessor {
         this.arena_cap_ = src_len + 1048576;
         this.file_len_ = path_len;
         unsafe {
-            this.src_ = (char*) __vyn_alloc(this.arena_cap_);
+            this.src_ = (char*) this.arena_.alloc_bytes(this.arena_cap_);
             __vyn_memcpy(this.src_, src, (unsigned long long)src_len);
             this.src_[src_len] = 0;
             // Extended token buffer: the input tokens followed by room for
             // synthetic macro-body tokens (predefined macros' bodies).
-            this.in_ = (Token*) __vyn_alloc(this.in_cap_ * 32);
+            this.in_ = (Token*) this.arena_.alloc_bytes(this.in_cap_ * 32);
             __vyn_memcpy(this.in_, input, (unsigned long long)(in_count * 32));
-            this.file_ = (char*) __vyn_alloc(path_len + 1);
+            this.file_ = (char*) this.arena_.alloc_bytes(path_len + 1);
             __vyn_memcpy(this.file_, path, (unsigned long long)path_len);
             this.file_[path_len] = 0;
-            this.out_ = (Token*) __vyn_alloc(out_cap * 32);
-            this.macros_ = (MacroRec*) __vyn_alloc(macro_cap * 64);
-            this.stack_ = (long*) __vyn_alloc(macro_cap * 16);
-            this.param_off_ = (long*) __vyn_alloc(8192 * 8);
-            this.param_len_ = (long*) __vyn_alloc(8192 * 8);
-            this.conds_ = (CondRec*) __vyn_alloc(256 * 32);
-            this.ex_ = (ETok*) __vyn_alloc(65536 * 32);
-            this.lfile_ = (char*) __vyn_alloc(512);
+            this.out_ = (Token*) this.arena_.alloc_bytes(out_cap * 32);
+            this.macros_ = (MacroRec*) this.arena_.alloc_bytes(macro_cap * 64);
+            this.stack_ = (long*) this.arena_.alloc_bytes(macro_cap * 16);
+            this.param_off_ = (long*) this.arena_.alloc_bytes(8192 * 8);
+            this.param_len_ = (long*) this.arena_.alloc_bytes(8192 * 8);
+            this.conds_ = (CondRec*) this.arena_.alloc_bytes(256 * 32);
+            this.ex_ = (ETok*) this.arena_.alloc_bytes(65536 * 32);
+            this.lfile_ = (char*) this.arena_.alloc_bytes(512);
         }
         this.src_n_ = src_len;
         unsafe {
@@ -228,19 +231,9 @@ export struct Preprocessor {
     }
 
     void release() {
-        unsafe {
-            __vyn_free(this.out_);
-            __vyn_free(this.macros_);
-            __vyn_free(this.stack_);
-            __vyn_free(this.param_off_);
-            __vyn_free(this.param_len_);
-            __vyn_free(this.conds_);
-            __vyn_free(this.ex_);
-            __vyn_free(this.src_);
-            __vyn_free(this.in_);
-            __vyn_free(this.file_);
-            __vyn_free(this.lfile_);
-        }
+        // O1: one release frees every pool and scratch chunk.
+        this.arena_.free_all();
+        this.scratch_.free_all();
         this.diags_.release();
     }
 
@@ -609,21 +602,20 @@ export struct Preprocessor {
     void diag_slice2(long line, long col, const char* p1, long aoff, long alen,
                      const char* p2, bool warn) {
         unsafe {
-            char* out = (char*) __vyn_alloc(alen + 256);
+            char* out = (char*) this.scratch_.alloc_bytes(alen + 256);
             long o = 0;
             o = this.put_cstr(out, o, p1);
             o = this.put_slice(out, o, aoff, alen);
             o = this.put_cstr(out, o, p2);
             out[o] = 0;
             this.diags_.add(line, col, out, warn);
-            __vyn_free(out);
         }
     }
 
     // Append the decimal form of `v` at `out[n]`; returns the new length.
     long put_num(char* out, long n, long v) {
         unsafe {
-            char* num_buf = (char*) __vyn_alloc(24);
+            char* num_buf = (char*) this.scratch_.alloc_bytes(24);
             long k = 0;
             long x = v;
             if (x <= 0) {
@@ -641,7 +633,6 @@ export struct Preprocessor {
                 out[n + i] = num_buf[k - 1 - i];
                 i = i + 1;
             }
-            __vyn_free(num_buf);
             return n + k;
         }
         return n;
@@ -653,7 +644,7 @@ export struct Preprocessor {
     void diag_arity(long line, long col, const char* p1, long aoff, long alen,
                     const char* p2, long want, const char* p3, long got) {
         unsafe {
-            char* out = (char*) __vyn_alloc(alen + 256);
+            char* out = (char*) this.scratch_.alloc_bytes(alen + 256);
             long o = 0;
             o = this.put_cstr(out, o, p1);
             o = this.put_slice(out, o, aoff, alen);
@@ -663,7 +654,6 @@ export struct Preprocessor {
             o = this.put_num(out, o, got);
             out[o] = 0;
             this.diags_.add(line, col, out, false);
-            __vyn_free(out);
         }
     }
 
@@ -672,7 +662,7 @@ export struct Preprocessor {
     void diag_paste(long line, long col, const char* p1, long loff, long llen,
                     const char* p2, long roff, long rlen, const char* p3) {
         unsafe {
-            char* out = (char*) __vyn_alloc(llen + rlen + 256);
+            char* out = (char*) this.scratch_.alloc_bytes(llen + rlen + 256);
             long o = 0;
             o = this.put_cstr(out, o, p1);
             o = this.put_slice(out, o, loff, llen);
@@ -681,7 +671,6 @@ export struct Preprocessor {
             o = this.put_cstr(out, o, p3);
             out[o] = 0;
             this.diags_.add(line, col, out, false);
-            __vyn_free(out);
         }
     }
 
@@ -880,7 +869,6 @@ export struct Preprocessor {
                                           0, nameTok);
         Token* sub = this.sub_p_;
         this.expand_range(sub, sub_n, 0, sub_n);
-        __vyn_free(sub);
         this.pop_stack();
       }
     }
@@ -906,10 +894,10 @@ export struct Preprocessor {
 
         // --- parse actual arguments: balanced parens, comma-separated. -----
         long maxargs = n + 2;
-        long* as = (long*) __vyn_alloc(maxargs * 8);
-        long* ae = (long*) __vyn_alloc(maxargs * 8);
-        long* so = (long*) __vyn_alloc(maxargs * 8);  // separator comma offsets
-        long* sl = (long*) __vyn_alloc(maxargs * 8);
+        long* as = (long*) this.scratch_.alloc_bytes(maxargs * 8);
+        long* ae = (long*) this.scratch_.alloc_bytes(maxargs * 8);
+        long* so = (long*) this.scratch_.alloc_bytes(maxargs * 8);  // separator comma offsets
+        long* sl = (long*) this.scratch_.alloc_bytes(maxargs * 8);
 
         long p = p0 + 1;  // past `(`
         long cur_start = p;
@@ -962,7 +950,6 @@ export struct Preprocessor {
                              nameTok.off, nameTok.len, "", false);
             this.next_ = p;
             unsafe {
-                __vyn_free(as); __vyn_free(ae); __vyn_free(so); __vyn_free(sl);
             }
             return;
         }
@@ -975,7 +962,6 @@ export struct Preprocessor {
                                 pcnt, " argument(s), got ", nargs);
                 this.next_ = p;
                 unsafe {
-                    __vyn_free(as); __vyn_free(ae); __vyn_free(so); __vyn_free(sl);
                 }
                 return;
             }
@@ -985,7 +971,6 @@ export struct Preprocessor {
                             pcnt, " argument(s), got ", nargs);
             this.next_ = p;
             unsafe {
-                __vyn_free(as); __vyn_free(ae); __vyn_free(so); __vyn_free(sl);
             }
             return;
         }
@@ -1004,12 +989,12 @@ export struct Preprocessor {
         }
 
         long acap = (n + body_count) * 16 + 1024;
-        Token* raw = (Token*) __vyn_alloc(acap * 32);
-        Token* exp = (Token*) __vyn_alloc(acap * 32);
-        long* rawo = (long*) __vyn_alloc((slots + 1) * 8);
-        long* rawc = (long*) __vyn_alloc((slots + 1) * 8);
-        long* expo = (long*) __vyn_alloc((slots + 1) * 8);
-        long* expc = (long*) __vyn_alloc((slots + 1) * 8);
+        Token* raw = (Token*) this.scratch_.alloc_bytes(acap * 32);
+        Token* exp = (Token*) this.scratch_.alloc_bytes(acap * 32);
+        long* rawo = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
+        long* rawc = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
+        long* expo = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
+        long* expc = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
         long raw_n = 0;
 
         long si = 0;
@@ -1115,9 +1100,6 @@ export struct Preprocessor {
             this.out_push(nameTok);
             this.next_ = p;
             unsafe {
-                __vyn_free(as); __vyn_free(ae); __vyn_free(so); __vyn_free(sl);
-                __vyn_free(raw); __vyn_free(exp); __vyn_free(rawo); __vyn_free(rawc);
-                __vyn_free(expo); __vyn_free(expc);
             }
             return;
         }
@@ -1128,9 +1110,6 @@ export struct Preprocessor {
             this.out_push(nameTok);
             this.next_ = p;
             unsafe {
-                __vyn_free(as); __vyn_free(ae); __vyn_free(so); __vyn_free(sl);
-                __vyn_free(raw); __vyn_free(exp); __vyn_free(rawo); __vyn_free(rawc);
-                __vyn_free(expo); __vyn_free(expc);
             }
             return;
         }
@@ -1143,11 +1122,7 @@ export struct Preprocessor {
         Token* sub = this.sub_p_;
         this.expand_range(sub, sub_n, 0, sub_n);
         this.pop_stack();
-        __vyn_free(sub);
 
-        __vyn_free(as); __vyn_free(ae); __vyn_free(so); __vyn_free(sl);
-        __vyn_free(raw); __vyn_free(exp); __vyn_free(rawo); __vyn_free(rawc);
-        __vyn_free(expo); __vyn_free(expc);
         this.next_ = p;
       }
     }
@@ -1189,7 +1164,7 @@ export struct Preprocessor {
             }
             k = k + 1;
         }
-        char* buf = (char*) __vyn_alloc(total * 2 + 4);
+        char* buf = (char*) this.scratch_.alloc_bytes(total * 2 + 4);
         long n = 0;
         unsafe {
             buf[n] = 34;  // opening quote
@@ -1235,7 +1210,6 @@ export struct Preprocessor {
             buf[n] = 0;
         }
         long soff = this.syn_puts(buf, n);
-        __vyn_free(buf);
         Token st;
         unsafe {
             st.kind = (char*)"string";
@@ -1254,7 +1228,7 @@ export struct Preprocessor {
       unsafe {
         long llen = left.len;
         long rlen = right.len;
-        char* buf = (char*) __vyn_alloc(llen + rlen + 1);
+        char* buf = (char*) this.scratch_.alloc_bytes(llen + rlen + 1);
         unsafe {
             __vyn_memcpy(buf, this.src_ + left.off, (unsigned long long)llen);
             __vyn_memcpy(buf + llen, this.src_ + right.off, (unsigned long long)rlen);
@@ -1292,7 +1266,6 @@ export struct Preprocessor {
         }
         lx.release();
         result.off = this.syn_puts(buf, llen + rlen);
-        __vyn_free(buf);
         return result;
       }
     }
@@ -1306,7 +1279,7 @@ export struct Preprocessor {
                          long slots, Token nameTok) {
       unsafe {
         long cap = bc * 8 + 4096;
-        Token* res = (Token*) __vyn_alloc(cap * 32);
+        Token* res = (Token*) this.scratch_.alloc_bytes(cap * 32);
         long rn = 0;
         long i = 0;
         while (i < bc) {
@@ -2676,6 +2649,8 @@ export struct Preprocessor {
         this.register_predefined("__TIME__", "string", "\"\"");
         long i = 0;
         while (i < this.in_n_ && !this.tok_eof(i)) {
+            // O1: temporaries from the previous top-level token are dead.
+            this.scratch_.reset();
             Token t = this.at(i);
             if (this.kind_eq(t, "#")) {
                 long before = i;
@@ -2745,7 +2720,8 @@ export struct Preprocessor {
     // H9.2: `-o *.i|*.ii` output, mirroring Preprocessor::reconstructSource()
     // (src/parsing/preprocessor.cpp:1742-1759): tokens are separated by one
     // space, a token on a later source line starts a new line, and the text
-    // ends with a final newline.  The caller owns the returned buffer.
+    // ends with a final newline.  O1: the preprocessor arena owns the buffer;
+    // it stays valid until elease().
     char* reconstruct_source() {
         long total = 0;
         uint32 line = 1;
@@ -2770,7 +2746,7 @@ export struct Preprocessor {
                 i = i + 1;
             }
             total = total + 1;  // the final newline
-            char* r = (char*) __vyn_alloc((unsigned long long) total + 1);
+            char* r = (char*) this.arena_.alloc_bytes(total + 1);
             long o = 0;
             line = 1;
             at_line_start = true;
@@ -2835,6 +2811,7 @@ export struct TokenPrinter {
     }
 
     void show() {
+        Arena arena;
         long i = 0;
         while (i < this.n) {
             Token t;
@@ -2844,21 +2821,24 @@ export struct TokenPrinter {
             io::print("{}:{}\t", t.line, t.col);
             io::print(t.kind);
             if (this.is_eof(t)) {
+                arena.free_all();
                 return;
             }
             if (t.len > 0) {
+                // O1: copy the token slice into an arena buffer for printing.
                 unsafe {
-                    char* buf = (char*) __vyn_alloc(t.len + 1);
+                    char* buf = (char*) arena.alloc_bytes(t.len + 1);
                     __vyn_memcpy(buf, this.src + t.off, t.len);
                     buf[t.len] = 0;
                     io::print("\t'");
                     io::print("{}", buf);
                     io::print("'");
-                    __vyn_free(buf);
                 }
+                arena.reset();
             }
             io::println("");
             i = i + 1;
         }
+        arena.free_all();
     }
 };

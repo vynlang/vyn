@@ -156,7 +156,11 @@ foreach ($f in $files) {
         }
         $reason = $false
         if ($startLine -gt 0) {
-            $prev = Get-LineText ($startLine - 1)
+            # O1: the masked copy blanks comments, so read the previous
+            # source line from the original text (same line offsets).
+            $ps = $startsArr[$startLine - 1]
+            $pe = if ($startLine -lt $lineCount) { $startsArr[$startLine] - 1 } else { $text.Length }
+            $prev = if ($pe -gt $ps) { $text.Substring($ps, $pe - $ps) } else { '' }
             if ($prev -match '//\s*O\d+\s*:') { $reason = $true }
         }
 

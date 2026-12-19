@@ -13,8 +13,8 @@
 #pragma vyn cnumber
 export module vector;
 
-extern "C" void*  __vyn_alloc(unsigned long long n);
-extern "C" void   __vyn_free(void* p);
+import arena;
+
 extern "C" void   __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" void   __vyn_panic(const char* msg, int line);
 
@@ -23,9 +23,12 @@ struct vector {
     T*     data_;
     uint64 len_;
     uint64 cap_;
+    // O1: the element buffer (and any grown replacement) is arena-owned.
+    Arena  arena_;
 
-    // Default constructor — empty vector.
+    // Default constructor - empty vector.
     vector() {
+        this.arena_.head_ = 0;
         unsafe {
             this.data_ = (T*)0;
         }
@@ -33,23 +36,28 @@ struct vector {
         this.cap_ = 0;
     }
 
-    // Copy constructor — deep copy of the buffer.
+    // Copy constructor - deep copy of the buffer into a fresh arena.
     vector(vector other) {
+        // O1: a copy owns its own arena so the two lifetimes are independent.
+        this.arena_.head_ = 0;
         unsafe {
             this.data_ = (T*)0;
             this.len_ = other.len_;
             this.cap_ = other.cap_;
             if (other.cap_ > 0) {
-                this.data_ = (T*)__vyn_alloc(other.cap_ * sizeof(T));
+                // O1: bump-allocate the copied buffer from this arena.
+                this.data_ = (T*)this.arena_.alloc_bytes((long)(other.cap_ * sizeof(T)));
                 __vyn_memcpy(this.data_, other.data_, other.len_ * sizeof(T));
             }
         }
     }
 
-    // Destructor — release the buffer.
+    // Destructor - release the buffer.
     ~vector() {
+        // O1: one release frees the buffer and every grown replacement.
+        this.arena_.free_all();
+        // O1: clear raw pointer fields after the arena chunks are gone.
         unsafe {
-            __vyn_free(this.data_);
             this.data_ = (T*)0;
             this.len_ = 0;
             this.cap_ = 0;
@@ -70,11 +78,12 @@ struct vector {
                 if (newCap == 0) {
                     newCap = 4;
                 }
-                T* buf = (T*)__vyn_alloc(newCap * sizeof(T));
+                // O1: grow into arena storage; the old block is reclaimed
+                // with the vector's arena.
+                T* buf = (T*)this.arena_.alloc_bytes((long)(newCap * sizeof(T)));
                 if (this.data_ != (T*)0) {
                     __vyn_memcpy(buf, this.data_, this.len_ * sizeof(T));
                 }
-                __vyn_free(this.data_);
                 this.data_ = buf;
                 this.cap_ = newCap;
             }

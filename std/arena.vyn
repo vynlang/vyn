@@ -1,0 +1,152 @@
+// std/arena.vyn - O1 (Prometheus): bump-pointer arena.
+//
+// The arena owns every chunk it allocates.  Individual allocations are never
+// freed one by one: `arena_reset` rewinds every chunk so its bytes are handed
+// out again, and `arena_free_all` returns all chunks to the runtime allocator.
+// Ownership never leaves the arena (there is no per-object release), and the
+// arena adds no C ABI surface: no new `extern "C"` declaration, no new
+// `__vyn_*` symbol, no public header.
+//
+// Chunks come from the existing runtime allocator via `alloc::Alloc` (which
+// wraps `__vyn_alloc` / `__vyn_free`).  Each chunk is a 32-byte header
+// (4 x 8: next, cap, used, pad) followed by `cap` payload bytes; every returned
+// pointer is 16-byte aligned.  A request that fits in no existing chunk
+// reserves a fresh chunk, so old pointers never move and never dangle while the
+// arena lives.
+//
+// Typed allocation:
+//
+//   Arena arena;
+//   ArenaAlloc<Node> nodes;
+//   Node* p = nodes.arena_alloc(arena);
+//   Node* a = nodes.arena_alloc_array(arena, count);
+//   arena.arena_free_all();
+//   arena.arena_reset();
+//
+// `ArenaAlloc<T>` is a template struct because the bootstrap compiler
+// (stage 0) instantiates template *struct* methods from an imported module;
+// free function templates are not part of the `.vym` interface.  Likewise
+// `arena_free_all` / `arena_reset` are methods on `Arena` rather than free
+// functions: transitive free functions are duplicated by the bootstrap's
+// module merge, while struct methods are deduplicated by name.  `free_all` and
+// `reset` are short aliases.  Callers need no `unsafe` block to call
+// `arena_free_all` / `arena_reset`; `arena_alloc` / `arena_alloc_array` hand
+// out a raw pointer, so using that pointer belongs inside the caller's
+// `unsafe` block.
+
+#pragma vyn cnumber
+export module arena;
+
+import alloc;
+
+struct ArenaChunk {
+    ArenaChunk* next_;
+    long cap_;
+    long used_;
+    long pad_;
+};
+
+export struct Arena {
+    // Head of the chunk list as a raw address (an ArenaChunk*); kept as an
+    // integer so the exported interface exposes no pointer field.
+    uint64 head_;
+
+    Arena() {
+        this.head_ = 0;
+    }
+
+    // Reserve `n` bytes (rounded up to 16) and return their address as an
+    // integer.  Returns 0 for `n <= 0` or when the runtime allocator fails.
+    uint64 alloc_bytes(long n) {
+        if (n <= 0) {
+            return 0;
+        }
+        long a = ((n + 15) / 16) * 16;
+        // Bump-pointer walk over the chunk list and fresh runtime reserve.
+        // O1: raw chunk header access and runtime chunk allocation.
+        unsafe {
+            ArenaChunk* c = (ArenaChunk*) this.head_;
+            while (c != (ArenaChunk*) 0) {
+                if (c->cap_ - c->used_ >= a) {
+                    uint64 p = (uint64) c + 32 + (uint64) c->used_;
+                    c->used_ = c->used_ + a;
+                    return p;
+                }
+                c = c->next_;
+            }
+            long cap = a;
+            if (cap < 65536) {
+                cap = 65536;
+            }
+            Alloc al;
+            c = (ArenaChunk*) al.alloc_raw((uint64) (cap + 32));
+            if (c == (ArenaChunk*) 0) {
+                return 0;
+            }
+            c->next_ = (ArenaChunk*) this.head_;
+            c->cap_ = cap;
+            c->used_ = a;
+            c->pad_ = 0;
+            this.head_ = (uint64) c;
+            return (uint64) c + 32;
+        }
+    }
+
+    // Hand every chunk back to the runtime allocator and become empty.
+    void arena_free_all() {
+        // O1: walk the chunk list and release each block.
+        unsafe {
+            Alloc al;
+            ArenaChunk* c = (ArenaChunk*) this.head_;
+            while (c != (ArenaChunk*) 0) {
+                ArenaChunk* next = c->next_;
+                al.free_raw((uint64) c);
+                c = next;
+            }
+            this.head_ = 0;
+        }
+    }
+
+    // Rewind every chunk in place so its bytes can be handed out again.
+    void arena_reset() {
+        // O1: reset the used counter of each chunk.
+        unsafe {
+            ArenaChunk* c = (ArenaChunk*) this.head_;
+            while (c != (ArenaChunk*) 0) {
+                c->used_ = 0;
+                c = c->next_;
+            }
+        }
+    }
+
+    // Short aliases kept for callers that read the operations as a pair.
+    void free_all() {
+        this.arena_free_all();
+    }
+
+    void reset() {
+        this.arena_reset();
+    }
+};
+
+// A typed view over an Arena.  It is stateless: the arena is passed by
+// reference on each call, so the view never stores or leaks an address.
+export template <typename T>
+struct ArenaAlloc {
+    T* arena_alloc(Arena& a) {
+        // O1: typed view over raw arena storage.
+        unsafe {
+            return (T*) a.alloc_bytes((long) sizeof(T));
+        }
+    }
+
+    T* arena_alloc_array(Arena& a, long n) {
+        // O1: typed view over raw arena storage.
+        unsafe {
+            if (n <= 0) {
+                return (T*) 0;
+            }
+            return (T*) a.alloc_bytes(n * (long) sizeof(T));
+        }
+    }
+};

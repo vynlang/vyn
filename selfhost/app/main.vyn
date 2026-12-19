@@ -425,7 +425,7 @@ struct Driver {
     }
 
     // Link `exe_path` from the captured IR text plus the D1 module objects.
-    long link_executable(Cg cg, MUnit mu, char* fname, char* exe_path, char* argv0,
+    long link_executable(Cg& cg, MUnit mu, char* fname, char* exe_path, char* argv0,
                          long self_link) {
         long result = 1;
         unsafe {
@@ -473,14 +473,9 @@ struct Driver {
                         io::eprintln("vyn: '{}' generated", exe_path);
                         result = 0;
                     }
-                    // The module object path strings are owned by the caller
-                    // of `module_object()`; the Linker arena owns its pointer
-                    // tables and is released once below.
-                    i = 0;
-                    while (i < lk.nmod_) {
-                        __vyn_free(lk.mods_[i]);
-                        i = i + 1;
-                    }
+                    // O1: the module object strings are owned by `cg`'s arena
+                    // (released by the caller after this function returns);
+                    // `lk.release()` frees the linker's own tables.
                     lk.release();
                 }
             }

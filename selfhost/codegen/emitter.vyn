@@ -85,9 +85,8 @@ export module emitter;
 import ast;
 import mir;
 import io;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
 // A lowered expression value.  The oracle represents values as strings; the
@@ -115,6 +114,9 @@ export struct VRef {
 // `&mu`, so setup() copies the 25 MUnit fields into a 256-byte allocation
 // (the same idiom as selfhost/mir/interpdrive.vyn).
 export struct Emitter {
+    // O1: every string, scratch buffer and pointer table owned by this
+    // emitter lives in one arena; release() returns all of it at once.
+    Arena arena_;
     MUnit* mu;
     long temp_;
     long alloca_;
@@ -237,8 +239,9 @@ export struct Emitter {
     // --- setup / teardown -------------------------------------------------
 
     void setup(MUnit u) {
+        this.arena_.head_ = 0;
         unsafe {
-            void* raw = __vyn_alloc(320);
+            void* raw = (void*) this.arena_.alloc_bytes(320);
             MUnit* p = (MUnit*) raw;
             p->fns = u.fns;
             p->fn_n = u.fn_n;
@@ -323,47 +326,29 @@ export struct Emitter {
         this.cap_bcap_ = 8192;
         this.cap_xcap_ = 4096;
         unsafe {
-            this.vnames_ = __vyn_alloc((unsigned long long) this.vcap_ * 8);
-            this.vnums_ = __vyn_alloc((unsigned long long) this.vcap_ * 8);
-            this.vrefs_ = __vyn_alloc((unsigned long long) this.vcap_ * 8);
-            this.vbids_ = __vyn_alloc((unsigned long long) this.vcap_ * 8);
-            this.arg_vals_ = __vyn_alloc((unsigned long long) this.arg_cap_ * 40);
-            this.arg_tys_ = __vyn_alloc((unsigned long long) this.arg_cap_ * 8);
-            this.str_bytes_ = __vyn_alloc((unsigned long long) this.str_cap_ * 8);
-            this.str_lens_ = __vyn_alloc((unsigned long long) this.str_cap_ * 8);
-            this.sm_keys_ = __vyn_alloc((unsigned long long) this.sm_cap_ * 8);
-            this.sm_klens_ = __vyn_alloc((unsigned long long) this.sm_cap_ * 8);
-            this.sm_idx_ = __vyn_alloc((unsigned long long) this.sm_cap_ * 8);
-            this.cap_a_ = __vyn_alloc((unsigned long long) this.cap_acap_);
-            this.cap_b_ = __vyn_alloc((unsigned long long) this.cap_bcap_);
-            this.cap_x_ = __vyn_alloc((unsigned long long) this.cap_xcap_);
-            this.num_buf_ = __vyn_alloc(64);
-            this.mangle_buf_ = __vyn_alloc(1024);
-            this.dcl_names_ = __vyn_alloc((unsigned long long) this.dcl_cap_ * 8);
+            this.vnames_ = (void*) this.arena_.alloc_bytes(this.vcap_ * 8);
+            this.vnums_ = (void*) this.arena_.alloc_bytes(this.vcap_ * 8);
+            this.vrefs_ = (void*) this.arena_.alloc_bytes(this.vcap_ * 8);
+            this.vbids_ = (void*) this.arena_.alloc_bytes(this.vcap_ * 8);
+            this.arg_vals_ = (void*) this.arena_.alloc_bytes(this.arg_cap_ * 40);
+            this.arg_tys_ = (void*) this.arena_.alloc_bytes(this.arg_cap_ * 8);
+            this.str_bytes_ = (void*) this.arena_.alloc_bytes(this.str_cap_ * 8);
+            this.str_lens_ = (void*) this.arena_.alloc_bytes(this.str_cap_ * 8);
+            this.sm_keys_ = (void*) this.arena_.alloc_bytes(this.sm_cap_ * 8);
+            this.sm_klens_ = (void*) this.arena_.alloc_bytes(this.sm_cap_ * 8);
+            this.sm_idx_ = (void*) this.arena_.alloc_bytes(this.sm_cap_ * 8);
+            this.cap_a_ = (void*) this.arena_.alloc_bytes(this.cap_acap_);
+            this.cap_b_ = (void*) this.arena_.alloc_bytes(this.cap_bcap_);
+            this.cap_x_ = (void*) this.arena_.alloc_bytes(this.cap_xcap_);
+            this.num_buf_ = (void*) this.arena_.alloc_bytes(64);
+            this.mangle_buf_ = (void*) this.arena_.alloc_bytes(1024);
+            this.dcl_names_ = (void*) this.arena_.alloc_bytes(this.dcl_cap_ * 8);
         }
     }
 
     void release() {
-        unsafe {
-            __vyn_free(this.vnames_);
-            __vyn_free(this.vnums_);
-            __vyn_free(this.vrefs_);
-            __vyn_free(this.vbids_);
-            __vyn_free(this.arg_vals_);
-            __vyn_free(this.arg_tys_);
-            __vyn_free(this.str_bytes_);
-            __vyn_free(this.str_lens_);
-            __vyn_free(this.sm_keys_);
-            __vyn_free(this.sm_klens_);
-            __vyn_free(this.sm_idx_);
-            __vyn_free(this.cap_a_);
-            __vyn_free(this.cap_b_);
-            __vyn_free(this.cap_x_);
-            __vyn_free(this.num_buf_);
-            __vyn_free(this.mangle_buf_);
-            __vyn_free(this.dcl_names_);
-            __vyn_free((void*) this.mu);
-        }
+        // O1: all emitter-owned strings and tables are returned at once.
+        this.arena_.free_all();
     }
 
     long has_error() { return this.failed_; }
@@ -444,7 +429,7 @@ export struct Emitter {
     long make_array_type(long n, const char* elem) {
         unsafe {
             long elen = (long) __vyn_strlen(elem);
-            char* buf = (char*) __vyn_alloc((unsigned long long) (elen + 48));
+            char* buf = (char*) this.arena_.alloc_bytes(elen + 48);
             long o = 0;
             buf[o] = '['; o = o + 1;
             o = this.put_uint(buf, o, n);
@@ -470,7 +455,7 @@ export struct Emitter {
     long make_struct_type_name(const char* name) {
         unsafe {
             long n = (long) __vyn_strlen(name);
-            char* buf = (char*) __vyn_alloc((unsigned long long) (n + 9));
+            char* buf = (char*) this.arena_.alloc_bytes(n + 9);
             const char* pre = "%struct.";
             long o = 0;
             while (pre[o] != 0) {
@@ -569,7 +554,7 @@ export struct Emitter {
     // caller frees it after the raw-bytes string table has copied the key.
     long make_panic_msg(long line) {
         unsafe {
-            char* buf = (char*) __vyn_alloc(64);
+            char* buf = (char*) this.arena_.alloc_bytes(64);
             const char* pre = "index out of bounds (line ";
             long o = 0;
             long i = 0;
@@ -594,7 +579,7 @@ export struct Emitter {
     // before release(), which does not own this block).
     long not_assignable_msg(MExpr e) {
         unsafe {
-            char* buf = (char*) __vyn_alloc(256);
+            char* buf = (char*) this.arena_.alloc_bytes(256);
             long o = 0;
             const char* pre = "expression is not assignable [nodeIdx=";
             long i = 0;
@@ -776,7 +761,7 @@ export struct Emitter {
                 return 0;
             }
             long len = close - open - 1;
-            char* out = (char*) __vyn_alloc((unsigned long long) (len + 1));
+            char* out = (char*) this.arena_.alloc_bytes(len + 1);
             i = 0;
             while (i < len) {
                 out[i] = raw[open + 1 + i];
@@ -791,7 +776,7 @@ export struct Emitter {
             return 0;
         }
         long bodylen = (n - off) - 2;
-        char* out = (char*) __vyn_alloc((unsigned long long) (bodylen + 1));
+        char* out = (char*) this.arena_.alloc_bytes(bodylen + 1);
         long bl = this.decode_body(raw + off + 1, bodylen, out);
         if (bl < 0) {
             return 0;
@@ -816,7 +801,7 @@ export struct Emitter {
             return -1;
         }
         long bodylen = (n - off) - 2;
-        char* out = (char*) __vyn_alloc((unsigned long long) (bodylen + 1));
+        char* out = (char*) this.arena_.alloc_bytes(bodylen + 1);
         long bl = this.decode_body(raw + off + 1, bodylen, out);
         if (bl < 0) {
             return -1;
@@ -826,7 +811,6 @@ export struct Emitter {
             return -1;
         }
         long v = ((long) out[0]) & 255;
-        __vyn_free(out);
         return v;
         }
         return -1;
@@ -906,7 +890,7 @@ export struct Emitter {
             if (gi >= 0) {
                 return gi;
             }
-            char* cp = (char*) __vyn_alloc((unsigned long long) (len + 1));
+            char* cp = (char*) this.arena_.alloc_bytes(len + 1);
             long i = 0;
             while (i < len) {
                 cp[i] = bytes[i];
@@ -1027,7 +1011,6 @@ export struct Emitter {
             const char* mb = reinterpret_cast<const char*>(mp);
             long mlen = (long) __vyn_strlen(mb);
             long gi = this.intern_cstring(mb, mlen);
-            __vyn_free((void*) mp);
             VRef msg = this.new_temp();
             this.emit_val(msg);
             this.ps(" = getelementptr i8, ptr @.str.");
@@ -1055,8 +1038,7 @@ export struct Emitter {
     // stays verbatim, every other byte becomes `\XX` (uppercase hex).
     void emit_escaped(const char* bytes, long n) {
         unsafe {
-            char* out = (char*) __vyn_alloc(
-                (unsigned long long) (n * 4 + 1));
+            char* out = (char*) this.arena_.alloc_bytes(n * 4 + 1);
             long o = 0;
             long i = 0;
             while (i < n) {
@@ -1076,7 +1058,6 @@ export struct Emitter {
             }
             out[o] = 0;
             this.out_str(out);
-            __vyn_free(out);
         }
     }
 
@@ -1489,13 +1470,12 @@ export struct Emitter {
             }
             if (len + n + 1 > cap) {
                 long ncap = cap * 2 + n + 16;
-                char* nb = (char*) __vyn_alloc((unsigned long long) ncap);
+                char* nb = (char*) this.arena_.alloc_bytes(ncap);
                 long i = 0;
                 while (i < len) {
                     nb[i] = dst[i];
                     i = i + 1;
                 }
-                __vyn_free(dst);
                 dst = nb;
                 cap = ncap;
             }
@@ -1730,7 +1710,7 @@ export struct Emitter {
             // value = mant * 2^(bexp - 1075); 2^63 implies an exponent >= 11.
             long e = bexp - 1075;
             // little-endian limbs, base 1e9; 309 digits fit in 35 limbs.
-            long* limbs = (long*) __vyn_alloc(128 * 8);
+            long* limbs = (long*) this.arena_.alloc_bytes(128 * 8);
             long n = 0;
             uint64 rest = mant;
             while (rest != 0) {
@@ -1771,7 +1751,6 @@ export struct Emitter {
                 i = i - 1;
             }
             this.ps(".000000");
-            __vyn_free(limbs);
         }
     }
 
@@ -3626,7 +3605,7 @@ export struct Emitter {
     // matches neither the emitted declare nor the runtime (`lib/vyn.h`).
     void emit_builtin_symbol(const char* name) {
         unsafe {
-            char* buf = (char*) __vyn_alloc(256);
+            char* buf = (char*) this.arena_.alloc_bytes(256);
             long i = 0;
             long n = 0;
             while (name[i] != 0 && n < 255) {
@@ -3643,7 +3622,6 @@ export struct Emitter {
             }
             buf[n] = 0;
             this.ps(buf);
-            __vyn_free(buf);
         }
     }
 
@@ -4234,7 +4212,7 @@ export struct Emitter {
         if (has_fmt != 0) {
             unsafe {
                 const char* fp = reinterpret_cast<const char*>(fmtp);
-                char* seg = (char*) __vyn_alloc(
+                char* seg = (char*) this.arena_.alloc_bytes(
                     (unsigned long long) (fmt_len + 1));
                 long seg_len = 0;
                 long arg_idx = 1;
@@ -4265,7 +4243,6 @@ export struct Emitter {
                     VRef g = this.emit_string_gep(gi);
                     this.emit_write_str(fd, g);
                 }
-                __vyn_free(seg);
             }
         } else {
             long ai = 0;
@@ -5435,7 +5412,7 @@ export struct Emitter {
     void emit_vtable_symbol(const char* name) {
         unsafe {
             long n = (long) __vyn_strlen(name);
-            char* buf = (char*) __vyn_alloc((unsigned long long) (n + 6));
+            char* buf = (char*) this.arena_.alloc_bytes(n + 6);
             buf[0] = '@';
             buf[1] = '_';
             buf[2] = 'Z';
@@ -5454,7 +5431,6 @@ export struct Emitter {
             }
             buf[5 + n] = 0;
             this.ps(buf);
-            __vyn_free(buf);
         }
     }
 
@@ -5599,7 +5575,7 @@ export struct Emitter {
         }
         // H10.7 (C6): only the needed struct definitions are printed.
         unsafe {
-            long* used = (long*) __vyn_alloc((unsigned long long) ((this.mu->st_n + 1) * 8));
+            long* used = (long*) this.arena_.alloc_bytes((this.mu->st_n + 1) * 8);
             long ui = 0;
             while (ui < this.mu->st_n) {
                 used[ui] = 0;

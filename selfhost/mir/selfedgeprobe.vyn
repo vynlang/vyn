@@ -42,9 +42,7 @@ import ast;
 import mir;
 import interpreter;
 import io;
-
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import arena;
 
 // The record strides, spelled out instead of `sizeof(...)`: the compiler
 // under-reports a struct that embeds an imported nested struct when `ast` is
@@ -54,6 +52,9 @@ extern "C" void  __vyn_free(void* p);
 // fields around the 48-byte AType; `mir.vyn`'s "136" comment is stale).
 
 export struct SelfEdgeProbe {
+    // O1: the hand-built MIR graph lives in one arena owned by the probe.
+    Arena arena_;
+
     void zero(char* p, long n) {
         long i = 0;
         unsafe {
@@ -68,10 +69,11 @@ export struct SelfEdgeProbe {
     // zeroed MUnit; returns 0, or 1 when an allocation failed.
     long fill(MUnit* u) {
         unsafe {
-            MExpr* ex = (MExpr*) __vyn_alloc(6 * 176);
-            MInst* insts = (MInst*) __vyn_alloc(5 * 152);
-            MBlock* bl = (MBlock*) __vyn_alloc(3 * 16);
-            MFunction* fns = (MFunction*) __vyn_alloc(168);
+            // O1: bump-allocate the graph records from the probe arena.
+            MExpr* ex = (MExpr*) this.arena_.alloc_bytes(6 * 176);
+            MInst* insts = (MInst*) this.arena_.alloc_bytes(5 * 152);
+            MBlock* bl = (MBlock*) this.arena_.alloc_bytes(3 * 16);
+            MFunction* fns = (MFunction*) this.arena_.alloc_bytes(168);
             if (ex == (MExpr*) 0 || insts == (MInst*) 0 ||
                 bl == (MBlock*) 0 || fns == (MFunction*) 0) {
                 return 1;
@@ -163,10 +165,12 @@ export struct SelfEdgeProbe {
     int32 run() {
         long rc = 0;
         long failures = 0;
+        // O1: every probe block and graph record is arena-owned.
+        this.arena_.head_ = 0;
         unsafe {
             // The interpreter takes a `MUnit*`, and Vyn rejects `&mu`, so the
-            // unit lives on the heap (the same trick as InterpRunner::exec).
-            MUnit* u = (MUnit*) __vyn_alloc(512);
+            // unit lives in arena storage (the same trick as InterpRunner::exec).
+            MUnit* u = (MUnit*) this.arena_.alloc_bytes(512);
             if (u == (MUnit*) 0) {
                 io::eprintln("selfedgeprobe: out of memory");
                 return 2;
@@ -175,11 +179,13 @@ export struct SelfEdgeProbe {
             rc = this.fill(u);
             if (rc != 0) {
                 io::eprintln("selfedgeprobe: out of memory");
+                this.arena_.free_all();
                 return 2;
             }
             InterpreterModel im;
             if (im.setup() == 0) {
                 io::eprintln("selfedgeprobe: cannot initialize the interpreter");
+                this.arena_.free_all();
                 return 2;
             }
             IResult r = im.call_by_name(u, "main", -1, 0);
@@ -194,7 +200,7 @@ export struct SelfEdgeProbe {
                 failures = 1;
             }
             im.release();
-            __vyn_free((void*) u);
+            this.arena_.free_all();
         }
         if (failures != 0) {
             return 1;

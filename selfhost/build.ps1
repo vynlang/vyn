@@ -243,6 +243,8 @@ $moduleDirs = @("selfhost\common", "selfhost\parsing", "selfhost\hir", "selfhost
 $modules = @(
     @($runDir, "buildinfo"),
     @("std", "io"),
+    @("std", "alloc"),
+    @("std", "arena"),
     @("selfhost\common", "diagnostic"),
     @("selfhost\parsing", "token"),
     @("selfhost\parsing", "lexer"),
@@ -271,7 +273,7 @@ $mainSrc = Join-Path $repo "selfhost\app\main.vyn"
 $linkOrder = @("diagnostic", "token", "lexer", "preprocessor", "ast", "parser",
                "module_io", "imports", "cli", "hir", "hir_builder", "mir",
                "mir_builder", "interpreter", "pipeline", "emitter", "codegen",
-               "io", "buildinfo")
+               "io", "alloc", "arena", "buildinfo")
 
 # Include path: the run directory first (the `.vym` files written there), then
 # the source directories.

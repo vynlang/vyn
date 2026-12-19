@@ -9,8 +9,7 @@
 #pragma vyn cnumber
 export module token;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import arena;
 
 // sizeof(Token): kind(8) + line(4) + col(4) + off(8) + len(8) = 32 bytes.
 export struct Token {
@@ -27,10 +26,13 @@ export struct TokenBuffer {
     Token* data;
     long len;
     long cap;
+    // O1: the backing token array is arena-owned and released as a whole.
+    Arena arena_;
 
     void alloc(long capacity) {
+        // O1: bump-allocate the token array from the buffer arena.
         unsafe {
-            this.data = (Token*) __vyn_alloc(capacity * 32);
+            this.data = (Token*) this.arena_.alloc_bytes(capacity * 32);
         }
         this.cap = capacity;
         this.len = 0;
@@ -51,8 +53,12 @@ export struct TokenBuffer {
     }
 
     void release() {
+        this.arena_.free_all();
+        // O1: clear the dangling pointer after releasing the arena chunks.
         unsafe {
-            __vyn_free(this.data);
+            this.data = (Token*) 0;
         }
+        this.len = 0;
+        this.cap = 0;
     }
 };

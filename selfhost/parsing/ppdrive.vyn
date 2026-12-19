@@ -14,15 +14,15 @@ import token;
 import lexer;
 import preprocessor;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
+import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
 // H9.2: the `--tokens` printer is shared with the real driver
 // (`preprocessor.TokenPrinter`), so this driver only feeds it.
 
 void run() {
+    Alloc al;
     while (true) {
         unsafe {
             char* line = io::read_line();
@@ -79,9 +79,9 @@ void run() {
                     pp.release();
                 }
                 lx.release();
-                __vyn_free(content);
+                al.free_raw((uint64) content);
             }
-            __vyn_free(line);
+            al.free_raw((uint64) line);
         }
     }
 }

@@ -31,11 +31,11 @@
 import codegen;
 import io;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
+import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
 long run() {
+    Alloc al;
     long result = 1;
     unsafe {
         char* ir_path = io::read_line();
@@ -52,7 +52,7 @@ long run() {
         char* exe_path = io::read_line();
         if (exe_path == (char*) 0) {
             io::eprintln("linkdrive: no executable path on stdin");
-            __vyn_free(ir_path);
+            al.free_raw((uint64) ir_path);
             return 2;
         }
         n = (long) __vyn_strlen(exe_path);
@@ -75,7 +75,7 @@ long run() {
         // `VYNRT_LIB_PATH` fallback to an empty string.
         char* vynrt_lib = io::read_line();
         if (vynrt_lib == (char*) 0) {
-            vynrt_lib = (char*) __vyn_alloc(1);
+            vynrt_lib = (char*) al.alloc_raw(1);
             vynrt_lib[0] = 0;
         } else {
             n = (long) __vyn_strlen(vynrt_lib);
@@ -90,12 +90,12 @@ long run() {
             io::eprint("vyn: error: cannot open file '");
             io::eprint(ir_path);
             io::eprintln("'");
-            __vyn_free(ir_path);
-            __vyn_free(exe_path);
+            al.free_raw((uint64) ir_path);
+            al.free_raw((uint64) exe_path);
             if (src_path != (char*) 0) {
-                __vyn_free(src_path);
+                al.free_raw((uint64) src_path);
             }
-            __vyn_free(vynrt_lib);
+            al.free_raw((uint64) vynrt_lib);
             return 2;
         }
 
@@ -118,7 +118,7 @@ long run() {
                 dcppi = dcppi + 1;
             }
             ncpp = dcpp;
-            __vyn_free(hcnt);
+            al.free_raw((uint64) hcnt);
         }
         long hk = 0;
         while (hk < ncpp) {
@@ -147,7 +147,7 @@ long run() {
                 dcci = dcci + 1;
             }
             ncc = dcc;
-            __vyn_free(hcnt);
+            al.free_raw((uint64) hcnt);
         }
         hk = 0;
         while (hk < ncc) {
@@ -195,13 +195,13 @@ long run() {
             result = 0;
         }
 
-        __vyn_free(ir);
-        __vyn_free(ir_path);
-        __vyn_free(exe_path);
+        al.free_raw((uint64) ir);
+        al.free_raw((uint64) ir_path);
+        al.free_raw((uint64) exe_path);
         if (src_path != (char*) 0) {
-            __vyn_free(src_path);
+            al.free_raw((uint64) src_path);
         }
-        __vyn_free(vynrt_lib);
+        al.free_raw((uint64) vynrt_lib);
     }
     return result;
 }

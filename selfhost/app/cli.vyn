@@ -37,14 +37,13 @@
 export module cli;
 
 import io;
+import arena;
 
-extern "C" void* __vyn_alloc(unsigned long long n);
-extern "C" void  __vyn_free(void* p);
 extern "C" unsigned long long __vyn_strlen(const char* s);
 extern "C" void  __vyn_write_str(int fd, const char* s);
 
-// One `-I` entry. Nodes are allocated on the heap and never freed (the process
-// exits right after parsing), the string itself points into argv.
+// One `-I` entry. Nodes are arena-owned by `CliArgs` and released with it;
+// the string itself points into argv (or the driver arena).
 export struct CliPath {
     char* value;
     CliPath* next;
@@ -73,8 +72,14 @@ export struct CliArgs {
     int32 audit_unsafe;
     int32 audit_mir_after_hir_error;
     int32 target;        // 0 = unset, 1 = itanium, 2 = msvc
+    // O1: `-I` nodes live in `arena_`; diagnostic/print scratch lives in
+    // `scratch_` and is rewound after each use.
+    Arena arena_;
+    Arena scratch_;
 
     void init() {
+        this.arena_.head_ = 0;
+        this.scratch_.head_ = 0;
         unsafe {
             this.file = (char*)0;
             this.out_path = (char*)0;
@@ -223,9 +228,10 @@ export struct CliArgs {
     }
 
     void push_include(char* p) {
+        // O1: bump-allocate one `-I` node from the CLI arena.
         unsafe {
             // char* (8) + CliPath* (8)
-            CliPath* n = (CliPath*)__vyn_alloc(16);
+            CliPath* n = (CliPath*)this.arena_.alloc_bytes(16);
             n->value = p;
             n->next = (CliPath*)0;
             if (this.includes == (CliPath*)0) {
@@ -236,6 +242,18 @@ export struct CliArgs {
             this.includes_tail = n;
         }
         this.include_count = this.include_count + 1;
+    }
+
+    // O1: release the `-I` list arena and the scratch arena.
+    void release() {
+        this.arena_.free_all();
+        this.scratch_.free_all();
+        // O1: clear raw pointers once the arena chunks are gone.
+        unsafe {
+            this.includes = (CliPath*)0;
+            this.includes_tail = (CliPath*)0;
+        }
+        this.include_count = 0;
     }
 
     // --- usage text ---------------------------------------------------------
@@ -282,7 +300,8 @@ export struct CliArgs {
         unsafe {
             long o = this.ext_off(this.file) + 1;
             long n = (long)__vyn_strlen(this.file) - o;
-            char* e = (char*)__vyn_alloc(n + 1);
+            // O1: scratch spelling in the CLI scratch arena.
+            char* e = (char*)this.scratch_.alloc_bytes(n + 1);
             long k = 0;
             while (k < n) {
                 int c = (int) this.file[o + k];
@@ -292,12 +311,12 @@ export struct CliArgs {
             }
             e[n] = 0;
             if (legacy != 0) {
-                io::eprintln("vyn: error: legacy '.{}' files are no longer accepted — use the .vyn extension (rename to .vyn; C++ interop via 'import cpp ...')", e);
+                io::eprintln("vyn: error: legacy '.{}' files are no longer accepted - use the .vyn extension (rename to .vyn; C++ interop via 'import cpp ...')", e);
             } else {
-                io::eprintln("vyn: error: unrecognized file extension '.{}' — expected .vyn", e);
+                io::eprintln("vyn: error: unrecognized file extension '.{}' - expected .vyn", e);
             }
-            __vyn_free(e);
         }
+        this.scratch_.reset();
     }
 
     // Stream a path exactly like `std::filesystem::path`'s `operator<<`, which
@@ -310,7 +329,8 @@ export struct CliArgs {
             if (q == (char*)0) { q = (char*)""; }
             long n = (long)__vyn_strlen(q);
             // Worst case: every byte escaped, plus two quotes and the NUL.
-            char* out = (char*)__vyn_alloc(n * 2 + 3);
+            // O1: scratch spelling in the CLI scratch arena.
+            char* out = (char*)this.scratch_.alloc_bytes(n * 2 + 3);
             long o = 0;
             out[o] = 34;  // '"'
             o = o + 1;
@@ -329,8 +349,8 @@ export struct CliArgs {
             o = o + 1;
             out[o] = 0;
             io::eprint("{}", out);
-            __vyn_free(out);
         }
+        this.scratch_.reset();
     }
 
     // --- parse --------------------------------------------------------------

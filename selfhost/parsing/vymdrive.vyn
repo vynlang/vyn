@@ -29,6 +29,7 @@ import token;
 import lexer;
 import preprocessor;
 import io;
+import alloc;
 
 extern "C" int*   __p___argc();
 extern "C" char*** __p___argv();
@@ -48,6 +49,9 @@ export struct VymDrive {
     }
 
     int32 write_src(char* path, char* out_path) {
+        // O1: `io::read_file` returns a runtime buffer; release it through the
+        // Alloc wrapper on every exit path.
+        Alloc al;
         unsafe {
             char* content = io::read_file(path);
             if (content == (char*) 0) {
@@ -64,6 +68,7 @@ export struct VymDrive {
             if (lx.had_error()) {
                 lx.print_diags();
                 lx.release();
+                al.free_raw((uint64) content);
                 return 1;
             }
 
@@ -83,6 +88,7 @@ export struct VymDrive {
             if (pp.diag_failed() != 0) {
                 pp.release();
                 lx.release();
+                al.free_raw((uint64) content);
                 return 1;
             }
 
@@ -95,6 +101,7 @@ export struct VymDrive {
                 pa.release();
                 pp.release();
                 lx.release();
+                al.free_raw((uint64) content);
                 return 1;
             }
             if (pa.is_module_export() == 0) {
@@ -102,6 +109,7 @@ export struct VymDrive {
                 pa.release();
                 pp.release();
                 lx.release();
+                al.free_raw((uint64) content);
                 return 1;
             }
 
@@ -112,6 +120,7 @@ export struct VymDrive {
             pa.release();
             pp.release();
             lx.release();
+            al.free_raw((uint64) content);
             if (!ok) { return 1; }
             return 0;
         }

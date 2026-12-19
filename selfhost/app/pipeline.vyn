@@ -90,6 +90,14 @@ export struct Cg {
     long nch_;
     long capch_;
 
+    // O1: objects of modules imported by the imported modules themselves
+    // (e.g. `unique_ptr` -> `alloc`, `vector` -> `arena` -> `alloc`).
+    // `.vym` merges imported declarations but the linker needs the dependency
+    // objects too.
+    char** depobj_;
+    long n_depobj_;
+    long cap_depobj_;
+
     // --- small string helpers ----------------------------------------------
 
     long slen(const char* s) {
@@ -660,6 +668,112 @@ export struct Cg {
         }
     }
 
+    // --- transitive module objects (O1) ------------------------------------
+
+    // Append `p` to the dependency-object list unless it is already listed or
+    // is a direct import object the linker adds itself.
+    void add_dep_obj(const char* p) {
+        unsafe {
+            long i = 0;
+            while (i < this.n_depobj_) {
+                if (this.seq(this.depobj_[i], p)) { return; }
+                i = i + 1;
+            }
+            ImportRec* r = this.im.head;
+            while (r != (ImportRec*)0) {
+                if (this.seq(this.replace_ext(r->path, ".obj"), p)) { return; }
+                r = r->next;
+            }
+            if (this.n_depobj_ >= this.cap_depobj_) {
+                long ncap = this.cap_depobj_ * 2;
+                if (ncap < 4) { ncap = 4; }
+                char** nb = (char**) this.arena_.alloc_bytes(ncap * 8);
+                long k = 0;
+                while (k < this.n_depobj_) {
+                    nb[k] = this.depobj_[k];
+                    k = k + 1;
+                }
+                this.depobj_ = nb;
+                this.cap_depobj_ = ncap;
+            }
+            long len = this.slen(p);
+            char* cp = (char*) this.arena_.alloc_bytes(len + 1);
+            long j = 0;
+            while (j < len) { cp[j] = p[j]; j = j + 1; }
+            cp[len] = 0;
+            this.depobj_[this.n_depobj_] = cp;
+            this.n_depobj_ = this.n_depobj_ + 1;
+        }
+    }
+
+    // Resolve one imported module, record its `.obj` when present and recurse
+    // through the `import` directives of its `.vyn` source.
+    void collect_dep_object(const char* name, CliPath* dirs, long depth) {
+        if (depth > 16) { return; }
+        unsafe {
+            char* vym = this.im.resolve(name, dirs);
+            if (vym == (char*)0) { return; }
+            char* obj = this.replace_ext(vym, ".obj");
+            if (this.im.exists(obj)) {
+                this.add_dep_obj(obj);
+            }
+            char* src = this.im.resolve_source(name, dirs);
+            if (src == (char*)0) { return; }
+            char* text = io::read_file(src);
+            if (text == (char*)0) { return; }
+            long len = (long)__vyn_strlen(text);
+            Lexer dlx;
+            dlx.setup(text, len, src);
+            dlx.lex_all(len + 16);
+            long in_n = dlx.token_count();
+            long out_cap = in_n * 8 + 256;
+            Preprocessor dpp;
+            dpp.setup(dlx.tokens(), in_n, text, len, src,
+                      (long)__vyn_strlen(src), out_cap, 1024);
+            dpp.run();
+            Imports dep;
+            dep.init();
+            dep.scan(dpp.output(), dpp.output_count(), dpp.arena(), dirs);
+            ImportRec* r = dep.head;
+            while (r != (ImportRec*)0) {
+                this.collect_dep_object(r->name, dirs, depth + 1);
+                r = r->next;
+            }
+            dep.release();
+            dpp.release();
+            dlx.release();
+            // O1: release the module source buffer read above.
+            Alloc al;
+            al.free_raw((uint64) text);
+        }
+    }
+
+    // Collect the objects of every transitive module dependency of the direct
+    // imports.  Called once the parse succeeded, before linking.
+    void collect_dep_objects(CliPath* dirs) {
+        unsafe {
+            this.depobj_ = (char**)0;
+            this.n_depobj_ = 0;
+            this.cap_depobj_ = 0;
+            ImportRec* r = this.im.head;
+            while (r != (ImportRec*)0) {
+                this.collect_dep_object(r->name, dirs, 0);
+                r = r->next;
+            }
+        }
+    }
+
+    long dep_object_count() {
+        return this.n_depobj_;
+    }
+
+    char* dep_object(long i) {
+        unsafe {
+            return this.depobj_[i];
+        }
+        unsafe { return (char*)0; }
+    }
+
     // --- module interface output -------------------------------------------
 
     char* parent_path(const char* p) {
@@ -1046,6 +1160,7 @@ export struct Cg {
                     mi = mi + 1;
                 }
                 this.splice_all();
+                this.collect_dep_objects(includes);
 
                 if (this.pa.module_name()[0] != 0 &&
                     this.pa.is_module_export() != 0) {
@@ -1293,6 +1408,9 @@ export struct Cg {
             this.ch_ = (char**)0;
             this.nch_ = 0;
             this.capch_ = 0;
+            this.depobj_ = (char**)0;
+            this.n_depobj_ = 0;
+            this.cap_depobj_ = 0;
         }
     }
 };

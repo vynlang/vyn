@@ -647,7 +647,7 @@ export struct Parser {
     }
 
     const char* diag_msg(long i) {
-        unsafe {
+        unverified {
             return this.diags_.msg(i);
         }
         return "";
@@ -765,7 +765,7 @@ export struct Parser {
     }
 
     const char* intern_tok(Token t) {
-        unsafe {
+        unverified {
             return this.intern(t.off, t.len);
         }
         return "";
@@ -793,13 +793,13 @@ export struct Parser {
     const char* intern_lifetime(Token t) {
         long off = t.off;
         long len = t.len;
-        unsafe {
+        unverified { unsafe {
             if (len > 0 && this.src_[off] == 36) {
                 off = off + 1;
                 len = len - 1;
             }
             return this.intern(off, len);
-        }
+        } }
         return "";
     }
 
@@ -3469,6 +3469,33 @@ export struct Parser {
             s.col = start.col;
             return this.push_stmt(s);
         }
+        // O3 (I3): `unverified { ... }` suppresses B1 messages only.  It never
+        // grants A (`in_unsafe_` is left untouched) and only the block form is
+        // accepted (`unverified fn` is planned for I7 / 0.7.1).
+        if (this.kw("unverified")) {
+            Token ustart = this.peek(0);
+            this.next();
+            if (!this.at("{")) {
+                if (this.kw("fn")) {
+                    this.error_at(ustart,
+                        "'unverified fn' is not supported yet (planned for 0.7.1 / I7); use 'unverified { ... }' inside a function");
+                } else {
+                    this.error_at(ustart,
+                        "expected '{' after 'unverified' (only the block form is supported)");
+                }
+                this.synchronize();
+                AStmt sn = this.fresh_stmt(14);
+                sn.line = ustart.line;
+                sn.col = ustart.col;
+                return this.push_stmt(sn);
+            }
+            long ubody = this.parse_compound();
+            AStmt su = this.fresh_stmt(18);
+            su.a = ubody;
+            su.line = ustart.line;
+            su.col = ustart.col;
+            return this.push_stmt(su);
+        }
         if (this.at("[") && this.kind_eq(this.peek(1), "[")) {
             Token start = this.peek(0);
             AAttrList st = this.parse_attrs();
@@ -4771,7 +4798,7 @@ export struct Parser {
     // allocated block and pop them off the stack.
     AType* take_args(long mark, long n) {
         this.argst_n_ = mark;
-        unsafe {
+        unverified { unsafe {
             if (n <= 0) {
                 return (AType*)0;
             }
@@ -4783,7 +4810,7 @@ export struct Parser {
                 this.argblk_n_ = this.argblk_n_ + 1;
             }
             return blk;
-        }
+        } }
     }
 
     // H10.11 (P1): `>>` is a single token, so a nested template-id
@@ -5396,6 +5423,30 @@ export struct Parser {
                 AAttrList a = this.parse_attrs();
                 this.parse_function(a, 0, this.ce_, this.cv_, this.no_tpl(), this.no_lt(),
                                     dstart.line, dstart.col);
+                continue;
+            }
+            // O3 (I3): `unverified` is a block keyword only; `unverified fn`
+            // is planned for 0.7.1 (I7).  Report it once and parse the
+            // following declaration so the unit still makes progress.
+            if (this.kw("unverified")) {
+                Token utok = this.peek(0);
+                this.error_at(utok,
+                    "'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead");
+                this.next();
+                if (this.kw("fn")) {
+                    Token dstart = this.peek(0);
+                    this.next();
+                    AAttrList a = this.parse_attrs();
+                    this.parse_fn_trailing(a, 0, 0, 0, this.no_tpl(), this.no_lt(),
+                                           dstart.line, dstart.col);
+                } else if (this.is_type_start() != 0) {
+                    Token dstart = this.peek(0);
+                    AAttrList a = this.parse_attrs();
+                    this.parse_function(a, 0, 0, 0, this.no_tpl(), this.no_lt(),
+                                        dstart.line, dstart.col);
+                } else {
+                    this.synchronize();
+                }
                 continue;
             }
             // A5: `lifetime<$a, $b>` — the lifetime declaration prefix.

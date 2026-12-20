@@ -11,14 +11,14 @@ knows it) or when a fix must reach the first generation.
 
 | | |
 |---|---|
-| size | 27 239 424 bytes |
-| SHA-256 | `B643661C6F3796002B12520199911AA43D495C6949CF307586B63390F402047A` |
-| built from | the O3 (Themis) sources — working tree on top of `ebbcd48`; older seeds cannot parse `unverified { }` |
-| built by | `selfhost/build.ps1 -SelfLink` with a transitional O3 stage-0 compiler (previous seed `89405B0D…` cannot lex `unverified`); stage 1 and stage 2 agreed |
+| size | 27 254 784 bytes |
+| SHA-256 | `DBF69163F16A54A1BB4974D85D5020D5E845D5C5A436EDD71F2D7CA89336C5D6` |
+| built from | the O4 (Hermes) sources — working tree on top of `41ab36d`; older seeds cannot lex `discard` or print provenance |
+| built by | `selfhost/build.ps1 -SelfLink` with a transitional O4 stage-0 compiler (previous seed `B643661C…` cannot lex `discard`); stage 1 and stage 2 agreed |
 | runtime | `rt.obj` from `std/rt.vyn` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86` + `--system-libs`, `-Wl,/Brepro` |
 
-The seed's `--version` reports `ebbcd48a5607`, the parent commit it was built
+The seed's `--version` reports `41ab36db7bad`, the parent commit it was built
 on: a seed cannot embed the hash of the commit that adds it.
 
 `selfhost/build.ps1` verifies the hash before using the seed

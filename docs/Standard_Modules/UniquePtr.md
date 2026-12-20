@@ -54,9 +54,10 @@ int32 val = p.get();    // 42 (T&, panic nếu null)
 p.get() = 7;            // ghi qua T&
 *p = 9;                 // operator* cũng trả T&
 
-// Đọc chỉ — cặp const T& đi kèm
-const int32& ro = p.cget();  // const T&
-const int32& ro2 = p.cref(); // const T&
+// Đọc chỉ — overload cùng tên trên receiver const (O5-D3)
+const vyn::unique_ptr<int32>& cp = p;
+const int32& ro = cp.get();  // const T&
+const int32& ro2 = *cp;      // const T&
 
 // Member access cho struct/class
 vyn::unique_ptr<Point> pt = vyn::make_unique<Point>(3, 4);
@@ -64,8 +65,9 @@ int32 x = pt.get().x;  // 3
 ```
 
 > **O5:** accessor trả `T&`/`const T&` thay cho `T*`, nên `p.get()`/`*p` dùng
-> được ngoài `unsafe` (panic nếu null). Vì subset chưa overload được method
-> theo `const`, dạng read-only dùng tên khác (`cget`/`cref`).
+> được ngoài `unsafe` (panic nếu null). **O5-D3:** method overload theo
+> trailing `const`, nên bản read-only dùng cùng tên (`get() const`,
+> `operator*() const`) và được chọn khi receiver là `const`.
 
 ---
 
@@ -110,10 +112,10 @@ p = vyn::make_unique<int32>(99);
 | Method | Signature | Mô tả |
 |--------|-----------|-------|
 | `get()` | `T& get()` | Truy cập/ghi giá trị (panic nếu null) |
-| `cget()` | `const T& cget() const` | Truy cập read-only (cặp của `get`) |
+| `get()` const | `const T& get() const` | Truy cập read-only (O5-D3, overload của `get`) |
 | `operator*` | `T& operator*()` | Deref mutable (panic nếu null) |
-| `cref()` | `const T& cref() const` | Deref read-only (cặp của `operator*`) |
-| `has_value()` | `bool has_value()` | `true` nếu sở hữu giá trị |
+| `operator*` const | `const T& operator*() const` | Deref read-only (O5-D3, overload của `operator*`) |
+| `has_value()` | `bool has_value() const` | `true` nếu sở hữu giá trị |
 | `reset(p)` | `void reset(T* p)` | Free giá trị cũ, nhận raw pointer (ranh giới ownership) |
 | `release()` | `T* release()` | **Unsafe** — trả raw pointer, từ bỏ ownership |
 

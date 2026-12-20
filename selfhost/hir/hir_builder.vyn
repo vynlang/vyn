@@ -207,6 +207,7 @@ export struct HirBuilder {
     long ilcap_;
     long ab_cap_;
     long unsafe_depth_;   // nesting depth of `unsafe` blocks
+    long unverified_depth_;   // O3: nesting depth of `unverified` blocks
     long has_return_;     // current function body contains a `return`
     AField found_field_;  // last field matched by lookup_field
     // I1d-9: the struct that DECLARES the field `lookup_field` matched (a
@@ -574,6 +575,7 @@ export struct HirBuilder {
         this.op_owner_ = "";
         this.op_name_ = "";
             this.unsafe_depth_ = 0;
+            this.unverified_depth_ = 0;
             this.has_return_ = 0;
             this.in_assign_lhs_ = 0;
             this.ovl_cap_ = ntoks + 64;
@@ -856,7 +858,7 @@ export struct HirBuilder {
         if (n < 0) {
             n = 0;
         }
-        unsafe {
+        unverified { unsafe {
             char* p = (char*) this.arena_.alloc_bytes(n + 1);
             if (p == (char*)0) {
                 this.db_n_ = 0;
@@ -869,7 +871,7 @@ export struct HirBuilder {
             this.db_n_ = 0;
             this.db_start_ = 0;
             return p;
-        }
+        } }
         return "";
     }
 
@@ -5577,6 +5579,17 @@ export struct HirBuilder {
             s.a = body;
             return this.push_stmt(s);
         }
+        // O3 (I3): `unverified { ... }` is a statement node of its own.  It
+        // does not touch `unsafe_depth_`: A is still required inside, and the
+        // HIR move-state checks keep running.
+        if (a.kind == 18) {
+            this.unverified_depth_ = this.unverified_depth_ + 1;
+            long ubody = this.build_stmt(a.a);
+            this.unverified_depth_ = this.unverified_depth_ - 1;
+            HStmt su = this.new_stmt(15, a.line, a.col);
+            su.a = ubody;
+            return this.push_stmt(su);
+        }
         if (a.kind == 14) {
             HStmt s = this.new_stmt(13, a.line, a.col);
             return this.push_stmt(s);
@@ -8004,7 +8017,7 @@ export struct HirBuilder {
                 this.fbuf_[n] = 0;
             }
         }
-        unsafe {
+        unverified {
             return this.intern_float_text(this.fbuf_, n);
         }
         return "";
@@ -8560,7 +8573,7 @@ export struct HirBuilder {
     // Copy the scratch buffer into a stable arena allocation and return it.
     const char* sb_save() {
         long n = this.sb_n_;
-        unsafe {
+        unverified { unsafe {
             char* p = (char*) this.arena_.alloc_bytes(n + 1);
             if (p == (char*)0) {
                 return "";
@@ -8568,7 +8581,7 @@ export struct HirBuilder {
             __vyn_memcpy((void*)p, (void*)this.sb_, (unsigned long long)n);
             p[n] = 0;
             return p;
-        }
+        } }
         return "";
     }
 
@@ -8591,7 +8604,7 @@ export struct HirBuilder {
     // never reused: a substituted type keeps the pointer to its argument
     // list for the whole run of the builder.
     AType* alloc_types(long n) {
-        unsafe {
+        unverified { unsafe {
             if (n <= 0) {
                 return (AType*)0;
             }
@@ -8611,7 +8624,7 @@ export struct HirBuilder {
             AType* p = this.tpcur_ + this.tpcur_n_;
             this.tpcur_n_ = this.tpcur_n_ + n;
             return p;
-        }
+        } }
     }
 
     // --- the template-parameter mapping ---------------------------------
@@ -9002,7 +9015,7 @@ export struct HirBuilder {
     // (I1d-2), then " unsigned", " const" and the pointer stars; the
     // arguments are separated by a comma without a space.
     const char* mangle_args(const char* name, AType* args, long n) {
-        unsafe {
+        unverified { unsafe {
         this.sb_reset();
         this.sb_put(name);
         this.sb_put("<");
@@ -9017,7 +9030,7 @@ export struct HirBuilder {
         }
         this.sb_put(">");
         return this.sb_save();
-        }
+        } }
         return "";
     }
 

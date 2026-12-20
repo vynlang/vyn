@@ -12,11 +12,17 @@
 //
 // Methods:
 //   insert(k, v) — insert or update key→value
-//   get(k)       — return pointer to value, or null if absent
+//   get(k)       — mutable access, returns V& (panics if absent)
+//   cget(k)      — read-only access, returns const V& (panics if absent)
 //   contains(k)  — return true if key present
 //   remove(k)    — remove key (tombstone marker)
 //   len()        — number of occupied slots
-//   operator[]   — bounds-checked access, panic if absent
+//   operator[]   — bounds-checked access, returns V& (panics if absent)
+//   at(k)        — read-only access, returns const V& (panics if absent)
+//
+// O5: no accessor returns a raw V* any more; lookups go through the
+// internal find_slot() (a slot index, not a pointer) and the accessors
+// hand back `V&` / `const V&`.
 //
 // RAII: frees keys_/vals_/states_ on destruction.
 
@@ -195,17 +201,18 @@ struct hash_map {
         }
     }
 
-    // Get a pointer to the value for `key`, or null if absent.
-    V* get(K key) {
+    // O5 internal: locate the slot holding `key`, or -1 when absent.
+    // Returns an index, never a raw pointer.
+    long find_slot(K key) {
+        if (this.cap_ == 0) {
+            return -1;
+        }
         unsafe {
-            if (this.cap_ == 0) {
-                return (V*)0;
-            }
             uint64 idx = this.hashKey(key);
             uint64 probes = 0;
             while (probes < this.cap_) {
                 if (this.states_[idx] == 0) {
-                    return (V*)0;
+                    return -1;
                 }
                 if (this.states_[idx] == 1) {
                     K existing = *(K*)((char*)this.keys_ + idx * sizeof(K));
@@ -214,7 +221,7 @@ struct hash_map {
                     __vyn_memcpy(&a, &existing, sizeof(K));
                     __vyn_memcpy(&b, &key, sizeof(K));
                     if (a == b) {
-                        return (V*)((char*)this.vals_ + idx * sizeof(V));
+                        return (long)idx;
                     }
                 }
                 idx = idx + 1;
@@ -223,16 +230,36 @@ struct hash_map {
                 }
                 probes = probes + 1;
             }
-            return (V*)0;
+        }
+        return -1;
+    }
+
+    // O5: mutable accessor, returns V& (panics if absent).
+    V& get(K key) {
+        long i = this.find_slot(key);
+        if (i < 0) {
+            __vyn_panic("hash_map key not found", 0);
+        }
+        unsafe {
+            return *(V*)((char*)this.vals_ + (uint64)i * sizeof(V));
         }
     }
 
-    // Check if key is present.
-    bool contains(K key) {
-        unsafe {
-            V* p = this.get(key);
-            return p != (V*)0;
+    // O5: read-only accessor paired with get(), returns const V&.
+    const V& cget(K key) const {
+        long i = this.find_slot(key);
+        if (i < 0) {
+            __vyn_panic("hash_map key not found", 0);
         }
+        unsafe {
+            return *(V*)((char*)this.vals_ + (uint64)i * sizeof(V));
+        }
+    }
+
+    // Check if key is present.  O5: no pointer local - uses find_slot().
+    bool contains(K key) {
+        long i = this.find_slot(key);
+        return i >= 0;
     }
 
     // Remove a key (marks slot as tombstone).
@@ -270,12 +297,23 @@ struct hash_map {
 
     // Bounds-checked element access.  Panics if key not found.
     V& operator[](K key) {
+        long i = this.find_slot(key);
+        if (i < 0) {
+            __vyn_panic("hash_map key not found", 0);
+        }
         unsafe {
-            V* p = this.get(key);
-            if (p == (V*)0) {
-                __vyn_panic("hash_map key not found", 0);
-            }
-            return *p;
+            return *(V*)((char*)this.vals_ + (uint64)i * sizeof(V));
+        }
+    }
+
+    // O5: read-only bounds-checked access paired with operator[].
+    const V& at(K key) const {
+        long i = this.find_slot(key);
+        if (i < 0) {
+            __vyn_panic("hash_map key not found", 0);
+        }
+        unsafe {
+            return *(V*)((char*)this.vals_ + (uint64)i * sizeof(V));
         }
     }
 };

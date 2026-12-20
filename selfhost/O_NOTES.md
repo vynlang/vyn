@@ -942,6 +942,16 @@ later pass (L11 is satisfied by `std/`, the place that sets the pattern).
   `C17C742B…` driver gives 11 checks, 0 failures.  With M2 closed and P5
   (O0) and B-C3/B-C19/B-R2 (O1) already closed, `ORACLE_BUGS.md` §10 has
   0 `accepted`, 0 `open`, 0 overdue rows.
+- **Reason comments for O4/O5 blocks (follow-up, 2026-12-21, `eac698c`).**
+  The independent audit found only 44/1 801 unsafe blocks carried a
+  `// O<n>: reason` line directly above (O1 35, O2 9, O3–O5 0).  Added 84
+  reason comments (`// O4:`/`// O5:`) to the O4–O5 blocks in 9 files
+  (`selfhost/app/pipeline.vyn` 1, `selfhost/hir/hir_builder.vyn` 14,
+  `selfhost/mir/mir_builder.vyn` 55, `selfhost/parsing/module_io.vyn` 1,
+  `selfhost/parsing/parser.vyn` 5, `std/hash_map.vyn` 2, `std/slice.vyn` 1,
+  `std/unique_ptr.vyn` 4, `std/vector.vyn` 1).  `o0_audit.ps1` now reports
+  **128/1 801** blocks with a reason; `unsafe` stays 1 801, coverage 56.33 %,
+  R-false-accept 6/12 = 50.0 %, `o0_audit.ps1 -Check` OK.
 
 ### Measurements
 

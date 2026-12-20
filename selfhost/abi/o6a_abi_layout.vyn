@@ -1,0 +1,282 @@
+// O6a (Demeter): MSVC / LLP64 ABI layout fixture.
+//
+// The fixture prints one deterministic line per type geometry fact:
+// `sizeof`, `alignof`, field offsets and vptr offsets.  Field offsets are
+// measured by zeroing the object's bytes and storing a one-byte marker in each
+// field, then scanning for the marker; vptr offsets are measured by comparing
+// aligned 8-byte words of three separate zero-field objects (a vtable pointer
+// is the only word that is non-zero and equal in all three).
+//
+// The matching C++ reference is `o6a_abi_ref.cpp`; `o6a_abi.ps1` compares this
+// fixture's native output with that reference compiled for
+// `x86_64-pc-windows-msvc`.  The expected MSVC layout is the golden baseline,
+// not what this compiler happens to emit today.
+#pragma vyn cnumber
+
+struct S1 { char a; long b; int c; void* p; };
+struct S2 { char a; long long b; int c; void* p; };
+struct S3 { char a; int b; char c; };
+struct Inner { char x; long y; };
+struct Outer { char a; Inner in; char b; };
+
+struct P {
+    virtual int32 f() { return 7; }
+    int32 x;
+    char c;
+};
+
+struct A {
+    virtual int32 fa() { return 1; }
+    int32 a;
+};
+
+struct B {
+    virtual int32 fb() { return 2; }
+    int32 b;
+};
+
+struct C : public A, public B { int32 c; };
+
+struct AbiProbe {
+    // O6a: byte-scan helpers read/write raw object storage for the layout fixture.
+    int64 find_byte(char* raw, int64 n, int64 marker) {
+        // O6a: raw byte scan of an object's storage.
+        unsafe {
+            for (int64 i = 0; i < n; i++) {
+                if ((int64)(unsigned char)raw[i] == marker) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    uint64 load_word(char* raw, int64 off) {
+        uint64 v = 0;
+        // O6a: raw word load from an object's storage.
+        unsafe {
+            for (int64 k = 0; k < 8; k++) {
+                v = v | ((uint64)(unsigned char)raw[off + k] << (8 * k));
+            }
+        }
+        return v;
+    }
+
+
+};
+
+int32 main() {
+    AbiProbe probe;
+    io::println("prim char sizeof={} align={}", sizeof(char), alignof(char));
+    io::println("prim short sizeof={} align={}", sizeof(short), alignof(short));
+    io::println("prim int sizeof={} align={}", sizeof(int), alignof(int));
+    io::println("prim long sizeof={} align={}", sizeof(long), alignof(long));
+    io::println("prim longlong sizeof={} align={}", sizeof(long long), alignof(long long));
+    io::println("prim float sizeof={} align={}", sizeof(float), alignof(float));
+    io::println("prim double sizeof={} align={}", sizeof(double), alignof(double));
+    io::println("prim ptr sizeof={} align={}", sizeof(void*), alignof(void*));
+    io::println("prim max_align_t sizeof={} align={}", sizeof(max_align_t), alignof(max_align_t));
+
+    // S1: `char`, `long`, `int`, pointer -- the LLP64 padding probe.
+    S1 s1 = {};
+    int64 s1a = -1;
+    int64 s1b = -1;
+    int64 s1c = -1;
+    int64 s1p = -1;
+    unsafe {
+        char* raw = (char*)&s1;
+        for (int64 i = 0; i < sizeof(S1); i = i + 1) { raw[i] = 0; }
+        s1.a = 17;
+        s1.b = 0x22222222;
+        s1.c = 0x33333333;
+        s1.p = (void*)0x44444444;
+        s1a = probe.find_byte(raw, sizeof(S1), 17);
+        s1b = probe.find_byte(raw, sizeof(S1), 34);
+        s1c = probe.find_byte(raw, sizeof(S1), 51);
+        s1p = probe.find_byte(raw, sizeof(S1), 68);
+    }
+    io::println("struct S1 sizeof={} align={}", sizeof(S1), alignof(S1));
+    io::println("field S1.a offset={}", s1a);
+    io::println("field S1.b offset={}", s1b);
+    io::println("field S1.c offset={}", s1c);
+    io::println("field S1.p offset={}", s1p);
+
+    // S2: fixed 8-byte `long long` control: already the same on both ABIs.
+    S2 s2 = {};
+    int64 s2a = -1;
+    int64 s2b = -1;
+    int64 s2c = -1;
+    int64 s2p = -1;
+    unsafe {
+        char* raw = (char*)&s2;
+        for (int64 i = 0; i < sizeof(S2); i = i + 1) { raw[i] = 0; }
+        s2.a = 17;
+        s2.b = 0x22222222;
+        s2.c = 0x33333333;
+        s2.p = (void*)0x44444444;
+        s2a = probe.find_byte(raw, sizeof(S2), 17);
+        s2b = probe.find_byte(raw, sizeof(S2), 34);
+        s2c = probe.find_byte(raw, sizeof(S2), 51);
+        s2p = probe.find_byte(raw, sizeof(S2), 68);
+    }
+    io::println("struct S2 sizeof={} align={}", sizeof(S2), alignof(S2));
+    io::println("field S2.a offset={}", s2a);
+    io::println("field S2.b offset={}", s2b);
+    io::println("field S2.c offset={}", s2c);
+    io::println("field S2.p offset={}", s2p);
+
+    // S3: tail padding / int alignment.
+    S3 s3 = {};
+    int64 s3a = -1;
+    int64 s3b = -1;
+    int64 s3c = -1;
+    unsafe {
+        char* raw = (char*)&s3;
+        for (int64 i = 0; i < sizeof(S3); i = i + 1) { raw[i] = 0; }
+        s3.a = 17;
+        s3.b = 0x22222222;
+        s3.c = 51;
+        s3a = probe.find_byte(raw, sizeof(S3), 17);
+        s3b = probe.find_byte(raw, sizeof(S3), 34);
+        s3c = probe.find_byte(raw, sizeof(S3), 51);
+    }
+    io::println("struct S3 sizeof={} align={}", sizeof(S3), alignof(S3));
+    io::println("field S3.a offset={}", s3a);
+    io::println("field S3.b offset={}", s3b);
+    io::println("field S3.c offset={}", s3c);
+
+    // Nested: Inner has `long`, so its size/alignment and Outer's layout move.
+    Inner in = {};
+    int64 inx = -1;
+    int64 iny = -1;
+    unsafe {
+        char* raw = (char*)&in;
+        for (int64 i = 0; i < sizeof(Inner); i = i + 1) { raw[i] = 0; }
+        in.x = 17;
+        in.y = 0x22222222;
+        inx = probe.find_byte(raw, sizeof(Inner), 17);
+        iny = probe.find_byte(raw, sizeof(Inner), 34);
+    }
+    io::println("struct Inner sizeof={} align={}", sizeof(Inner), alignof(Inner));
+    io::println("field Inner.x offset={}", inx);
+    io::println("field Inner.y offset={}", iny);
+
+    Outer o = {};
+    int64 oa = -1;
+    int64 ox = -1;
+    int64 oy = -1;
+    int64 ob = -1;
+    unsafe {
+        char* raw = (char*)&o;
+        for (int64 i = 0; i < sizeof(Outer); i = i + 1) { raw[i] = 0; }
+        o.a = 17;
+        o.in.x = 34;
+        o.in.y = 0x33333333;
+        o.b = 68;
+        oa = probe.find_byte(raw, sizeof(Outer), 17);
+        ox = probe.find_byte(raw, sizeof(Outer), 34);
+        oy = probe.find_byte(raw, sizeof(Outer), 51);
+        ob = probe.find_byte(raw, sizeof(Outer), 68);
+    }
+    io::println("struct Outer sizeof={} align={}", sizeof(Outer), alignof(Outer));
+    io::println("field Outer.a offset={}", oa);
+    io::println("field Outer.in offset={}", ox);
+    io::println("field Outer.in.x offset={}", ox);
+    io::println("field Outer.in.y offset={}", oy);
+    io::println("field Outer.b offset={}", ob);
+
+    // P: one vtable pointer, then `int`, `char`.
+    int64 px = -1;
+    int64 pc = -1;
+    unsafe {
+        P* pp = new P();
+        char* raw = (char*)pp;
+        for (int64 i = 0; i < sizeof(P); i = i + 1) { raw[i] = 0; }
+        pp->x = 0x22222222;
+        pp->c = 17;
+        px = probe.find_byte(raw, sizeof(P), 34);
+        pc = probe.find_byte(raw, sizeof(P), 17);
+    }
+    io::println("struct P sizeof={} align={}", sizeof(P), alignof(P));
+    io::println("field P.x offset={}", px);
+    io::println("field P.c offset={}", pc);
+
+    P p1 = {};
+    P p2 = {};
+    P p3 = {};
+    p1.x = 0; p1.c = 0;
+    p2.x = 0; p2.c = 0;
+    p3.x = 0; p3.c = 0;
+    int64 pvc = 0;
+    int64 pv0 = -1;
+    int64 pv1 = -1;
+    unsafe {
+        char* a = (char*)&p1;
+        char* b = (char*)&p2;
+        char* d = (char*)&p3;
+        for (int64 off = 0; off + 8 <= sizeof(P); off = off + 8) {
+            uint64 va = probe.load_word(a, off);
+            uint64 vb = probe.load_word(b, off);
+            uint64 vd = probe.load_word(d, off);
+            if (va != 0 && va == vb && va == vd) {
+                if (pvc == 0) { pv0 = off; }
+                if (pvc == 1) { pv1 = off; }
+                pvc = pvc + 1;
+            }
+        }
+    }
+    io::println("vptr P count={}", pvc);
+    io::println("vptr P.0 offset={}", pv0);
+    io::println("vptr P.1 offset={}", pv1);
+
+    // C: multiple inheritance.  MSVC lays out A at 0 and B at 16, each with its
+    // own vtable pointer; `c` follows at 32, total 40.
+    int64 ca = -1;
+    int64 cb = -1;
+    int64 cc = -1;
+    unsafe {
+        C* cp = new C();
+        char* raw = (char*)cp;
+        for (int64 i = 0; i < sizeof(C); i = i + 1) { raw[i] = 0; }
+        cp->a = 17;
+        cp->b = 0x22222222;
+        cp->c = 0x33333333;
+        ca = probe.find_byte(raw, sizeof(C), 17);
+        cb = probe.find_byte(raw, sizeof(C), 34);
+        cc = probe.find_byte(raw, sizeof(C), 51);
+    }
+    io::println("struct C sizeof={} align={}", sizeof(C), alignof(C));
+    io::println("field C.a offset={}", ca);
+    io::println("field C.b offset={}", cb);
+    io::println("field C.c offset={}", cc);
+
+    C c1 = {};
+    C c2 = {};
+    C c3 = {};
+    c1.a = 0; c1.b = 0; c1.c = 0;
+    c2.a = 0; c2.b = 0; c2.c = 0;
+    c3.a = 0; c3.b = 0; c3.c = 0;
+    int64 cvc = 0;
+    int64 cv0 = -1;
+    int64 cv1 = -1;
+    unsafe {
+        char* a = (char*)&c1;
+        char* b = (char*)&c2;
+        char* d = (char*)&c3;
+        for (int64 off = 0; off + 8 <= sizeof(C); off = off + 8) {
+            uint64 va = probe.load_word(a, off);
+            uint64 vb = probe.load_word(b, off);
+            uint64 vd = probe.load_word(d, off);
+            if (va != 0 && va == vb && va == vd) {
+                if (cvc == 0) { cv0 = off; }
+                if (cvc == 1) { cv1 = off; }
+                cvc = cvc + 1;
+            }
+        }
+    }
+    io::println("vptr C count={}", cvc);
+    io::println("vptr C.0 offset={}", cv0);
+    io::println("vptr C.1 offset={}", cv1);
+
+    return 0;
+}

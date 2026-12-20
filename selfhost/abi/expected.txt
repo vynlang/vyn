@@ -1,0 +1,45 @@
+prim char sizeof=1 align=1
+prim short sizeof=2 align=2
+prim int sizeof=4 align=4
+prim long sizeof=4 align=4
+prim longlong sizeof=8 align=8
+prim float sizeof=4 align=4
+prim double sizeof=8 align=8
+prim ptr sizeof=8 align=8
+prim max_align_t sizeof=8 align=8
+struct S1 sizeof=24 align=8
+field S1.a offset=0
+field S1.b offset=4
+field S1.c offset=8
+field S1.p offset=16
+struct S2 sizeof=32 align=8
+field S2.a offset=0
+field S2.b offset=8
+field S2.c offset=16
+field S2.p offset=24
+struct S3 sizeof=12 align=4
+field S3.a offset=0
+field S3.b offset=4
+field S3.c offset=8
+struct Inner sizeof=8 align=4
+field Inner.x offset=0
+field Inner.y offset=4
+struct Outer sizeof=16 align=4
+field Outer.a offset=0
+field Outer.in offset=4
+field Outer.in.x offset=4
+field Outer.in.y offset=8
+field Outer.b offset=12
+struct P sizeof=16 align=8
+field P.x offset=8
+field P.c offset=12
+vptr P count=1
+vptr P.0 offset=0
+vptr P.1 offset=-1
+struct C sizeof=40 align=8
+field C.a offset=8
+field C.b offset=24
+field C.c offset=32
+vptr C count=2
+vptr C.0 offset=0
+vptr C.1 offset=16

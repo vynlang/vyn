@@ -1,0 +1,121 @@
+// O6a (Demeter): C++ reference for o6a_abi_layout.vyn.
+//
+// Compiled by `clang++ -target x86_64-pc-windows-msvc`.  It prints the same
+// lines as the Vyn fixture so the native Vyn output can be compared byte for
+// byte against the MSVC ABI geometry.
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <new>
+
+struct S1 { char a; long b; int c; void* p; };
+struct S2 { char a; long long b; int c; void* p; };
+struct S3 { char a; int b; char c; };
+struct Inner { char x; long y; };
+struct Outer { char a; Inner in; char b; };
+
+struct P {
+    virtual int f() { return 7; }
+    int x;
+    char c;
+};
+
+struct A {
+    virtual int fa() { return 1; }
+    int a;
+};
+
+struct B {
+    virtual int fb() { return 2; }
+    int b;
+};
+
+struct C : public A, public B { int c; };
+
+static std::size_t offset_of(const void* base, const void* field) {
+    return static_cast<std::size_t>(static_cast<const char*>(field) -
+                                   static_cast<const char*>(base));
+}
+
+template <class T>
+static void print_vptrs(const char* name) {
+    alignas(T) unsigned char buf[sizeof(T)] = {};
+    // The buffer is zero-initialised before placement new; the constructor
+    // writes only the vtable pointers, so every field stays zero and padding
+    // is already zero.
+    new (buf) T();
+    int count = 0;
+    long offs[2] = { -1, -1 };
+    for (std::size_t off = 0; off + 8 <= sizeof(T); off += 8) {
+        std::uint64_t w = 0;
+        const unsigned char* p = buf + off;
+        for (int k = 0; k < 8; ++k) w |= static_cast<std::uint64_t>(p[k]) << (8 * k);
+        if (w != 0) {
+            if (count < 2) offs[count] = static_cast<long>(off);
+            ++count;
+        }
+    }
+    std::printf("vptr %s count=%d\n", name, count);
+    std::printf("vptr %s.0 offset=%ld\n", name, offs[0]);
+    std::printf("vptr %s.1 offset=%ld\n", name, offs[1]);
+}
+
+int main() {
+    std::printf("prim char sizeof=%zu align=%zu\n", sizeof(char), alignof(char));
+    std::printf("prim short sizeof=%zu align=%zu\n", sizeof(short), alignof(short));
+    std::printf("prim int sizeof=%zu align=%zu\n", sizeof(int), alignof(int));
+    std::printf("prim long sizeof=%zu align=%zu\n", sizeof(long), alignof(long));
+    std::printf("prim longlong sizeof=%zu align=%zu\n", sizeof(long long), alignof(long long));
+    std::printf("prim float sizeof=%zu align=%zu\n", sizeof(float), alignof(float));
+    std::printf("prim double sizeof=%zu align=%zu\n", sizeof(double), alignof(double));
+    std::printf("prim ptr sizeof=%zu align=%zu\n", sizeof(void*), alignof(void*));
+    std::printf("prim max_align_t sizeof=%zu align=%zu\n", sizeof(max_align_t), alignof(max_align_t));
+
+    S1 s1 = {};
+    std::printf("struct S1 sizeof=%zu align=%zu\n", sizeof(S1), alignof(S1));
+    std::printf("field S1.a offset=%zu\n", offset_of(&s1, &s1.a));
+    std::printf("field S1.b offset=%zu\n", offset_of(&s1, &s1.b));
+    std::printf("field S1.c offset=%zu\n", offset_of(&s1, &s1.c));
+    std::printf("field S1.p offset=%zu\n", offset_of(&s1, &s1.p));
+
+    S2 s2 = {};
+    std::printf("struct S2 sizeof=%zu align=%zu\n", sizeof(S2), alignof(S2));
+    std::printf("field S2.a offset=%zu\n", offset_of(&s2, &s2.a));
+    std::printf("field S2.b offset=%zu\n", offset_of(&s2, &s2.b));
+    std::printf("field S2.c offset=%zu\n", offset_of(&s2, &s2.c));
+    std::printf("field S2.p offset=%zu\n", offset_of(&s2, &s2.p));
+
+    S3 s3 = {};
+    std::printf("struct S3 sizeof=%zu align=%zu\n", sizeof(S3), alignof(S3));
+    std::printf("field S3.a offset=%zu\n", offset_of(&s3, &s3.a));
+    std::printf("field S3.b offset=%zu\n", offset_of(&s3, &s3.b));
+    std::printf("field S3.c offset=%zu\n", offset_of(&s3, &s3.c));
+
+    Inner in = {};
+    std::printf("struct Inner sizeof=%zu align=%zu\n", sizeof(Inner), alignof(Inner));
+    std::printf("field Inner.x offset=%zu\n", offset_of(&in, &in.x));
+    std::printf("field Inner.y offset=%zu\n", offset_of(&in, &in.y));
+
+    Outer o = {};
+    std::printf("struct Outer sizeof=%zu align=%zu\n", sizeof(Outer), alignof(Outer));
+    std::printf("field Outer.a offset=%zu\n", offset_of(&o, &o.a));
+    std::printf("field Outer.in offset=%zu\n", offset_of(&o, &o.in));
+    std::printf("field Outer.in.x offset=%zu\n", offset_of(&o, &o.in.x));
+    std::printf("field Outer.in.y offset=%zu\n", offset_of(&o, &o.in.y));
+    std::printf("field Outer.b offset=%zu\n", offset_of(&o, &o.b));
+
+    P p = {};
+    std::printf("struct P sizeof=%zu align=%zu\n", sizeof(P), alignof(P));
+    std::printf("field P.x offset=%zu\n", offset_of(&p, &p.x));
+    std::printf("field P.c offset=%zu\n", offset_of(&p, &p.c));
+    print_vptrs<P>("P");
+
+    C c = {};
+    std::printf("struct C sizeof=%zu align=%zu\n", sizeof(C), alignof(C));
+    std::printf("field C.a offset=%zu\n", offset_of(&c, &c.a));
+    std::printf("field C.b offset=%zu\n", offset_of(&c, &c.b));
+    std::printf("field C.c offset=%zu\n", offset_of(&c, &c.c));
+    print_vptrs<C>("C");
+
+    return 0;
+}

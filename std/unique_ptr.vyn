@@ -14,8 +14,8 @@ extern "C" void   __vyn_panic(const char* msg, int line);
 // Access:
 //   • operator*  — mutable dereference, returns T& (panics on null)
 //   • get()      — mutable dereference, returns T& (panics on null)
-//   • cref()     — read-only dereference, returns const T&
-//   • cget()     — read-only dereference, returns const T&
+//   • operator*() const / get() const — read-only overloads returning
+//                  const T& (O5-D3 const-method overloading)
 //   • has_value()- true when an object is owned
 //   • release()  — raw ownership hand-over, returns T* (unsafe; nulls
 //                  the internal pointer)
@@ -74,18 +74,18 @@ struct unique_ptr {
         }
     }
 
-    // O5: read-only accessor paired with get(), returns const T&.
-    const T& cget() const {
+    // O5-D3: read-only overload paired with get(), returns const T&.
+    const T& get() const {
         unsafe {
             if (this.raw_ == (T*)0) {
-                __vyn_panic("unique_ptr cget of null", 0);
+                __vyn_panic("unique_ptr get of null", 0);
             }
             return *(T*)this.raw_;
         }
     }
 
     // O5: ownership check, no raw pointer escapes to the caller.
-    bool has_value() {
+    bool has_value() const {
         unsafe {
             return this.raw_ != (T*)0;
         }
@@ -124,11 +124,11 @@ struct unique_ptr {
         }
     }
 
-    // O5: read-only dereference paired with operator*.
-    const T& cref() const {
+    // O5-D3: read-only overload paired with operator*.
+    const T& operator*() const {
         unsafe {
             if (this.raw_ == (T*)0) {
-                __vyn_panic("unique_ptr cref of null", 0);
+                __vyn_panic("unique_ptr dereference of null", 0);
             }
             return *(T*)this.raw_;
         }

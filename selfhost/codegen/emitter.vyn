@@ -1229,10 +1229,10 @@ export struct Emitter {
         long en = this.find_enum(t.base);
         if (en >= 0) {
             AType ut;
-            unsafe {
+            unverified { unsafe {
                 ut = this.mu->enums[en].underlying;
                 return this.llvm_type(ut, drop_ref);
-            }
+            } }
             return "i8";
         }
         if (this.streq(t.base, "void")) return "void";
@@ -1280,7 +1280,7 @@ export struct Emitter {
         if (elem.ptr_depth == 0 && this.streq(elem.base, "void")) {
             elem.base = "char";
         }
-        unsafe {
+        unverified {
             return this.llvm_type(elem, 0);
         }
         return "i8";

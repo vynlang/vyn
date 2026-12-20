@@ -14,7 +14,7 @@ knows it) or when a fix must reach the first generation.
 | size | 27 239 424 bytes |
 | SHA-256 | `B643661C6F3796002B12520199911AA43D495C6949CF307586B63390F402047A` |
 | built from | the O3 (Themis) sources — working tree on top of `ebbcd48`; older seeds cannot parse `unverified { }` |
-| built by | `selfhost/build.ps1 -SelfLink` - one generation built by the O2 seed `89405B0D…`, then re-bootstrapped from that stage 1 until stage 1 and stage 2 agreed |
+| built by | `selfhost/build.ps1 -SelfLink` with a transitional O3 stage-0 compiler (previous seed `89405B0D…` cannot lex `unverified`); stage 1 and stage 2 agreed |
 | runtime | `rt.obj` from `std/rt.vyn` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86` + `--system-libs`, `-Wl,/Brepro` |
 

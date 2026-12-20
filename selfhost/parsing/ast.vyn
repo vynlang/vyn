@@ -323,6 +323,7 @@ export struct AExpr {
 //   1 compound  2 decl  3 if  4 while  5 dowhile  6 for  7 rangefor
 //   8 return  9 break  10 continue  11 nextcase  12 exprstmt  13 unsafe
 //   14 null  15 switch  16 structbind  17 static_assert  18 unverified
+//   19 discard (O4)
 //
 // H6.2w: a structured binding (`auto [a, b] = expr;`) stores its initializer
 // in `a` and its names as a run of `sn` interned name pointers starting at
@@ -781,6 +782,12 @@ export struct AstDumper {
         if (s.kind == 18) {
             io::println("unverified");
             this.dump_stmt(s.a, depth + 1);
+            return;
+        }
+        // O4: `discard expr;`.
+        if (s.kind == 19) {
+            io::println("discard");
+            this.dump_expr(s.a, depth + 1);
             return;
         }
         if (s.kind == 14) {

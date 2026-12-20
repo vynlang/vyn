@@ -75,6 +75,8 @@ export struct ModMethod {
     // interface keeps the method label.
     long is_private;
     long is_protected;
+    // O5-D3: trailing `const` of the method declaration (`#c` suffix).
+    long is_const;
 };
 
 export struct ModStruct {
@@ -313,6 +315,11 @@ export struct VymBuf {
         unsafe {
         this.ch(32);
         this.esc(m.name);
+        // O5-D3: the trailing `const` marker, glued to the name.
+        if (m.is_const != 0) {
+            this.ch(35);
+            this.ch(99);
+        }
         this.ch(32);
         this.type(m.ret);
         this.ch(32);
@@ -598,6 +605,20 @@ export struct ModuleUnit {
         return 0;
     }
 
+    // O5-D3: trailing `#c` marker on a method-record name token.
+    long strip_method_const(const char* raw) {
+        unsafe {
+            char* name = (char*) raw;
+            if (name == (char*) 0) { return 0; }
+            long n = this.cstr_len(name);
+            if (n < 2) { return 0; }
+            if (name[n - 2] != 35 || name[n - 1] != 99) { return 0; }
+            name[n - 2] = 0;
+            return 1;
+        }
+        return 0;
+    }
+
     // I1d-10: same trailing-`#p`/`#r` marker on a method-record token.
     long strip_method_access(const char* raw) {
         unsafe {
@@ -806,7 +827,7 @@ export struct ModuleUnit {
     // `sizeof` folds a *struct field* to 8 bytes (`sizeof(ModParam)` is 16,
     // not 56), so it cannot size these pools.  The numbers are the ABI
     // layout of the records above:
-    //   ModParam 56, ModFunc 112, ModMethod 120, ModStruct 80, ModEnum 80,
+    //   ModParam 56, ModFunc 112, ModMethod 128, ModStruct 80, ModEnum 80,
     //   ModUsing 56, ModConcept 32, AField 88, AType 48,
     //   ATemplateParam 96, AEnumerator 32.
     void alloc_pools(long cf, long cs, long ce, long cu, long cc,
@@ -877,7 +898,7 @@ export struct ModuleUnit {
                 this.tpls = (ATemplateParam*) 0;
             }
             if (cm > 0) {
-                this.methods = (ModMethod*) this.arena_.alloc_bytes(cm * 120);
+                this.methods = (ModMethod*) this.arena_.alloc_bytes(cm * 128);
             } else {
                 this.methods = (ModMethod*) 0;
             }
@@ -1225,6 +1246,8 @@ export struct ModuleUnit {
                         // I1d-10: the access label travels with the record.
                         mm.is_private = am.is_private;
                         mm.is_protected = am.is_protected;
+                        // O5-D3: the trailing `const` travels with the record.
+                        mm.is_const = pa.method_const_at(s.methods, j);
                         if (this.method_flag == 1) {
                             mm.is_ctor = 1;
                         } else if (this.method_flag == 2) {
@@ -1559,6 +1582,7 @@ export struct ModuleUnit {
         // `method`); the label opening the record is otherwise read at the end.
         m.is_private = 0;
         m.is_protected = 0;
+        m.is_const = 0;
         if (this.cur.more_on_line() == 2) {
             long racc = this.strip_method_access(name);
             if (racc == 1) {
@@ -1566,6 +1590,9 @@ export struct ModuleUnit {
             } else if (racc == 2) {
                 m.is_protected = 1;
             }
+        }
+        if (this.strip_method_const(name) != 0) {
+            m.is_const = 1;
         }
         this.unesc(name);
         this.unesc(rets);

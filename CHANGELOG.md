@@ -134,8 +134,35 @@ stage1/2 và self-link byte-identical
   `parser/err/o3_unverified_fn.vyn`; corpus âm `n7`/`n10` nay bị từ chối
   (`R-false-accept` 6/12 = 50.0 %).
 
+#### Giá trị `expected<T, E>` không còn được bỏ qua ngầm; thêm `discard e;` (Olympia/O4)
+
+- **Cũ**: một câu lệnh biểu thức kiểu `expected<T, E>` (ví dụ `result;`) bị
+  bỏ ngầm, không báo lỗi.
+- **Mới**: lint phía HIR báo
+  `error: unused expected value; use 'discard' to ignore it` (exit 1) khi một
+  expression statement kiểu `expected<T, E>` không được dùng.
+  `discard e;` là keyword mới (không phải attribute): đánh giá `e` rồi bỏ giá
+  trị có chủ ý, đồng thời được miễn lint must-use. `discard` ghi một dòng vào
+  provenance side-table (whitelist ident→ident của `spec/ownership.md` §7.6);
+  cờ `--audit-provenance` in dòng
+  `provenance: <file>:<line>:<col> | discard | <fn> | <name> <- <source>` ra
+  stderr. Cờ chỉ điều khiển hiển thị, không đổi ngữ nghĩa/borrow/diagnostics.
+- **Migrate**: thay `result;` thành `discard result;` (hoặc dùng giá trị).
+  `discard` cần biểu thức và `;` (`expected expression after 'discard'`,
+  `expected ';' after 'discard'`).
+- **Pin**: `codegen/o4_expected_discard.vyn`, `codegen/o4_expected_api.vyn`,
+  `hir/type/o4_expected_drop_rejected.vyn`, `parser/err/o4_discard_syntax.vyn`;
+  cổng `selfhost/o4_provenance.ps1`.
+
 ### Added
 
+- `discard e;` + lint must-use cho `expected<T, E>` + provenance dump
+  `--audit-provenance` (Olympia/O4, xem mục Breaking ở trên).
+- API tối thiểu cho `expected<T, E>` (Olympia/O4): method `has()`,
+  `value_or(T d)` và hàm template tự do
+  `export template <typename T, typename E, typename F> expected<T, E> map(expected<T, E> r, F f)`
+  trong `std/expected.vyn` (`map` gọi với đối số template tường minh; body
+  template function được compiler splice từ source khi import qua `.vym`).
 - `unverified { }` block (Olympia/O3): suppress **thông điệp** B1 (4 diagnostic
   borrow/lifetime), giữ state B2 và move guard C1, không cấp quyền A và không
   tắt bounds check C2. `--audit-unsafe` ghi site B1 bên trong `unverified`.

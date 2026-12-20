@@ -10,8 +10,9 @@
 #   pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check
 #   pwsh -NoProfile -File selfhost/o0_audit.ps1 -Json
 #
-# Source set: 44 files = 31 under selfhost/{app,codegen,common,hir,mir,parsing}
-# + 13 in std/.  `corpus/` and `golden/` are never counted.
+# Source set: 45 files = 31 under selfhost/{app,codegen,common,hir,mir,parsing}
+# + 14 in std/ (std/start.vyn joined in O5-D2).  `corpus/` and `golden/` are
+# never counted.
 #
 # Two things this script gets right that a one-line regex does not:
 #
@@ -417,7 +418,14 @@ if ($Check) {
     # and std/ gained the const T& counterparts (cget/cref/at/find_slot etc.:
     # std 68 -> 76, +8).  The lexed count is blocks=1794, std=76,
     # selfhost=1718.  (O4's 1740 was within 2% of 1723 and was not rebaselined.)
-    $expected = @{ blocks = 1794; std = 76; sh = 1718 }
+    #
+    # O5-D3 rebaseline (2026-12-20): const-method overloading (`parser.vyn`
+    # side-table, `module_io.vyn` #c marker, `hir_builder.vyn` receiver rank
+    # and const body selection, `mir_builder.vyn` receiver lifetime, plus
+    # `emitter.vyn` ABV mangle) added 7 `unsafe` blocks in selfhost/
+    # (1718 -> 1725); std/ unchanged (76).  The lexed count is blocks=1801,
+    # std=76, selfhost=1725; coverage stays 56.33% (not below the O5 baseline).
+    $expected = @{ blocks = 1801; std = 76; sh = 1725 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

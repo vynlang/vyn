@@ -229,6 +229,27 @@ export struct MirBuilder {
     long lt_kind_;
     const char* lt_name_;
 
+    // O5: NLL-lite last-use side tables.  `lu_*` holds one entry per
+    // reference declaration whose last use is known in the enclosing
+    // statement list: release the borrow after the statement with index
+    // `lu_at_` is built.  `su_*` is the scratch map of the current list
+    // (last statement index that mentions each name).
+    long* lu_at_;
+    long* lu_name_;      // (long) const char* - the reference variable
+    long lu_n_;
+    long lu_cap_;
+    long* su_name_;      // (long) const char*
+    long* su_stmt_;
+    long su_n_;
+    long su_cap_;
+    // O5: the source variable of a reference result produced by a call
+    // (implicit reborrow through a method / a T& parameter), handed from
+    // ex_call to st_decl.  `rr_ok_` is 0 when the initializer produced no
+    // tracked reference.
+    long rr_ok_;
+    const char* rr_src_;
+    long rr_mut_;
+
     // --- helpers ---------------------------------------------------------
 
     long slen(const char* s) {
@@ -717,6 +738,20 @@ export struct MirBuilder {
             this.mvs_cap_ = u.st_n + 64;
             this.mvs_ = (long*) this.arena_.alloc_bytes(this.mvs_cap_ * 8);
             this.mvs_n_ = 0;
+
+            // O5: the NLL-lite last-use side tables and call-result
+            // reborrow handoff.
+            this.lu_cap_ = u.st_n + 64;
+            this.lu_at_ = (long*) this.arena_.alloc_bytes(this.lu_cap_ * 8);
+            this.lu_name_ = (long*) this.arena_.alloc_bytes(this.lu_cap_ * 8);
+            this.lu_n_ = 0;
+            this.su_cap_ = u.ex_n + 64;
+            this.su_name_ = (long*) this.arena_.alloc_bytes(this.su_cap_ * 8);
+            this.su_stmt_ = (long*) this.arena_.alloc_bytes(this.su_cap_ * 8);
+            this.su_n_ = 0;
+            this.rr_ok_ = 0;
+            this.rr_src_ = "";
+            this.rr_mut_ = 0;
 
             this.in_assign_lhs_ = 0;
 
@@ -1506,77 +1541,578 @@ export struct MirBuilder {
         }
         long i = start;
         while (i < this.ar_n_) {
-            long rel = 0;
-            unsafe {
-                rel = this.ar_[i].released;
-            }
-            if (rel == 0) {
-                long src = 0;
-                long ism = 0;
-                unsafe {
-                    src = (long) this.ar_[i].source_var;
-                    ism = this.ar_[i].is_mutable;
-                }
-                long hit = -1;
-                long j = this.bs_n_ - 1;
-                while (j >= 0) {
-                    long nm = 0;
-                    unsafe {
-                        nm = (long) this.bs_[j].name;
-                    }
-                    if (this.seq_l(nm, src)) {
-                        hit = j;
-                        break;
-                    }
-                    j = j - 1;
-                }
-                if (hit >= 0) {
-                    if (ism != 0) {
-                        long d = 0;
-                        long sc = 0;
-                        // O2: read the counters before the mutable release.
-                        unsafe {
-                            d = this.bs_[hit].mutable_depth;
-                            sc = this.bs_[hit].shared_count;
-                        }
-                        if (d > 0) {
-                            // O2: decrement mutable_depth on release.
-                            unsafe {
-                                this.bs_[hit].mutable_depth = d - 1;
-                            }
-                            if (this.audit_ != 0) {
-                                this.borrow_trace_counters("release", src, d - 1, sc);
-                            }
-                        } else if (this.audit_ != 0) {
-                            this.borrow_trace_underflow(src);
-                        }
-                    } else {
-                        long c = 0;
-                        long dd = 0;
-                        unsafe {
-                            c = this.bs_[hit].shared_count;
-                            dd = this.bs_[hit].mutable_depth;
-                        }
-                        if (c > 0) {
-                            unsafe {
-                                this.bs_[hit].shared_count = c - 1;
-                            }
-                            if (this.audit_ != 0) {
-                                this.borrow_trace_counters("release", src, dd, c - 1);
-                            }
-                        } else if (this.audit_ != 0) {
-                            this.borrow_trace_underflow(src);
-                        }
-                    }
-                }
-                unsafe {
-                    this.ar_[i].released = 1;
-                }
-            }
+            this.release_active_ref(i);
             i = i + 1;
         }
         this.ar_n_ = start;
         this.ars_n_ = this.ars_n_ - 1;
+    }
+
+    // O5: release one active-reference entry (decrement the counter of its
+    // source variable and mark it released).  The scope release and the
+    // NLL-lite early release share this body.
+    void release_active_ref(long i) {
+        long rel = 0;
+        unsafe {
+            rel = this.ar_[i].released;
+        }
+        if (rel != 0) {
+            return;
+        }
+        long src = 0;
+        long ism = 0;
+        unsafe {
+            src = (long) this.ar_[i].source_var;
+            ism = this.ar_[i].is_mutable;
+        }
+        long hit = -1;
+        long j = this.bs_n_ - 1;
+        while (j >= 0) {
+            long nm = 0;
+            unsafe {
+                nm = (long) this.bs_[j].name;
+            }
+            if (this.seq_l(nm, src)) {
+                hit = j;
+                break;
+            }
+            j = j - 1;
+        }
+        if (hit >= 0) {
+            if (ism != 0) {
+                long d = 0;
+                long sc = 0;
+                // O2: read the counters before the mutable release.
+                unsafe {
+                    d = this.bs_[hit].mutable_depth;
+                    sc = this.bs_[hit].shared_count;
+                }
+                if (d > 0) {
+                    // O2: decrement mutable_depth on release.
+                    unsafe {
+                        this.bs_[hit].mutable_depth = d - 1;
+                    }
+                    if (this.audit_ != 0) {
+                        this.borrow_trace_counters("release", src, d - 1, sc);
+                    }
+                } else if (this.audit_ != 0) {
+                    this.borrow_trace_underflow(src);
+                }
+            } else {
+                long c = 0;
+                long dd = 0;
+                unsafe {
+                    c = this.bs_[hit].shared_count;
+                    dd = this.bs_[hit].mutable_depth;
+                }
+                if (c > 0) {
+                    unsafe {
+                        this.bs_[hit].shared_count = c - 1;
+                    }
+                    if (this.audit_ != 0) {
+                        this.borrow_trace_counters("release", src, dd, c - 1);
+                    }
+                } else if (this.audit_ != 0) {
+                    this.borrow_trace_underflow(src);
+                }
+            }
+        }
+        unsafe {
+            this.ar_[i].released = 1;
+        }
+    }
+
+    // O5: the innermost unreleased active reference named `name` (-1 none).
+    long find_active_ref(const char* name) {
+        long j = this.ar_n_ - 1;
+        while (j >= 0) {
+            long rel = 0;
+            long rv = 0;
+            unsafe {
+                rel = this.ar_[j].released;
+                rv = (long) this.ar_[j].ref_var;
+            }
+            if (rel == 0 && this.seq_p(rv, name)) {
+                return j;
+            }
+            j = j - 1;
+        }
+        return -1;
+    }
+
+    const char* active_ref_src(long ei) {
+        unsafe {
+            return this.ar_[ei].source_var;
+        }
+        return "";
+    }
+
+    long active_ref_is_mut(long ei) {
+        long m = 0;
+        unsafe {
+            m = this.ar_[ei].is_mutable;
+        }
+        return m;
+    }
+
+    // O5: how many unreleased active references borrow `src`.
+    long active_ref_source_count(const char* src) {
+        long n = 0;
+        long i = 0;
+        while (i < this.ar_n_) {
+            long rel = 0;
+            long sv = 0;
+            unsafe {
+                rel = this.ar_[i].released;
+                sv = (long) this.ar_[i].source_var;
+            }
+            if (rel == 0 && this.seq_p(sv, src)) {
+                n = n + 1;
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // O5: a mutable reborrow through an active reference increments the
+    // source's mutable_depth beyond 1 (the nested reborrow shares the one
+    // exclusive borrow; its release decrements the same counter).  Shared
+    // sources keep the ordinary B1 rejection and fall back to check_borrow.
+    bool reborrow_into(const char* src, long is_mut, long line, long col) {
+        if (this.bsc_n_ <= 0) {
+            return true;
+        }
+        if (is_mut == 0) {
+            return this.check_borrow(src, 0, line, col);
+        }
+        long hit = -1;
+        long j = this.bs_n_ - 1;
+        while (j >= 0) {
+            long nm = 0;
+            unsafe {
+                nm = (long) this.bs_[j].name;
+            }
+            if (this.seq_p(nm, src)) {
+                hit = j;
+                break;
+            }
+            j = j - 1;
+        }
+        if (hit < 0) {
+            return this.check_borrow(src, 1, line, col);
+        }
+        long shared = 0;
+        long mut = 0;
+        unsafe {
+            shared = this.bs_[hit].shared_count;
+            mut = this.bs_[hit].mutable_depth;
+        }
+        if (shared > 0) {
+            return this.check_borrow(src, 1, line, col);
+        }
+        unsafe {
+            this.bs_[hit].mutable_depth = mut + 1;
+        }
+        if (this.audit_ != 0) {
+            this.borrow_trace_counters_p("borrow", src, mut + 1, shared);
+        }
+        return true;
+    }
+
+    // O5: release the active reference named `name` early (NLL-lite: the
+    // borrow ends after its last use in the enclosing statement list).
+    void release_early(const char* name) {
+        long j = this.ar_n_ - 1;
+        while (j >= 0) {
+            long rel = 0;
+            long rv = 0;
+            unsafe {
+                rel = this.ar_[j].released;
+                rv = (long) this.ar_[j].ref_var;
+            }
+            if (rel == 0 && this.seq_p(rv, name)) {
+                this.release_active_ref(j);
+                return;
+            }
+            j = j - 1;
+        }
+    }
+
+    // O5: register-based wrappers (the names are kept as `long` in the
+    // side tables so the casts live in one place).
+    void release_early_l(long name_l) {
+        unsafe {
+            this.release_early(reinterpret_cast<const char*>(name_l));
+        }
+    }
+
+    long find_active_ref_l(long name_l) {
+        unsafe {
+            return this.find_active_ref(reinterpret_cast<const char*>(name_l));
+        }
+        return -1;
+    }
+
+    long active_ref_src_l(long ei) {
+        unsafe {
+            return (long) this.ar_[ei].source_var;
+        }
+        return 0;
+    }
+
+    bool check_borrow_l(long src_l, long is_mut, long line, long col) {
+        unsafe {
+            return this.check_borrow(reinterpret_cast<const char*>(src_l),
+                                     is_mut, line, col);
+        }
+        return false;
+    }
+
+    bool reborrow_into_l(long src_l, long is_mut, long line, long col) {
+        unsafe {
+            return this.reborrow_into(reinterpret_cast<const char*>(src_l),
+                                      is_mut, line, col);
+        }
+        return false;
+    }
+
+    void register_borrower_l(long ref_l, long src_l, long is_mut, long line,
+                             long col) {
+        unsafe {
+            this.register_borrower(reinterpret_cast<const char*>(ref_l),
+                                   reinterpret_cast<const char*>(src_l),
+                                   is_mut, line, col);
+        }
+    }
+
+    long rr_src_l() {
+        unsafe {
+            return (long) this.rr_src_;
+        }
+        return 0;
+    }
+
+    // --- O5: NLL-lite last-use scan --------------------------------------
+
+    void su_set_l(long name, long stmt) {
+        long i = 0;
+        while (i < this.su_n_) {
+            long sn = 0;
+            unsafe {
+                sn = this.su_name_[i];
+            }
+            if (this.seq_l(sn, name)) {
+                unsafe {
+                    this.su_stmt_[i] = stmt;
+                }
+                return;
+            }
+            i = i + 1;
+        }
+        if (this.su_n_ >= this.su_cap_) {
+            long ncap = this.su_cap_ * 2 + 64;
+            unsafe {
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                long k = 0;
+                while (k < this.su_n_) {
+                    q[k] = this.su_name_[k];
+                    r[k] = this.su_stmt_[k];
+                    k = k + 1;
+                }
+                this.su_name_ = q;
+                this.su_stmt_ = r;
+            }
+            this.su_cap_ = ncap;
+        }
+        unsafe {
+            this.su_name_[this.su_n_] = name;
+            this.su_stmt_[this.su_n_] = stmt;
+        }
+        this.su_n_ = this.su_n_ + 1;
+    }
+
+    long su_get(const char* name) {
+        long i = 0;
+        while (i < this.su_n_) {
+            long sn = 0;
+            unsafe {
+                sn = this.su_name_[i];
+            }
+            if (this.seq_p(sn, name)) {
+                unsafe {
+                    return this.su_stmt_[i];
+                }
+            }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    void scan_expr_uses(long ei, long pos) {
+        if (ei < 0 || ei >= this.hu.ex_n) {
+            return;
+        }
+        long k = 0;
+        long a = -1;
+        long b = -1;
+        long c = -1;
+        long ast = -1;
+        long an = 0;
+        long nm = 0;
+        unsafe {
+            k = this.ep[ei].kind;
+            a = this.ep[ei].a;
+            b = this.ep[ei].b;
+            c = this.ep[ei].c;
+            ast = this.ep[ei].astart;
+            an = this.ep[ei].an;
+            nm = (long) this.ep[ei].sval;
+        }
+        if (k == 8) {
+            this.su_set_l(nm, pos);
+            return;
+        }
+        if (k == 12 || k == 19 || k == 20) {
+            long j = 0;
+            while (j < an) {
+                long ai = -1;
+                unsafe {
+                    ai = this.ha[ast + j];
+                }
+                this.scan_expr_uses(ai, pos);
+                j = j + 1;
+            }
+        }
+        if (k != 12 && k != 19 && a >= 0) {
+            this.scan_expr_uses(a, pos);
+        }
+        if ((k == 10 || k == 11 || k == 13 || k == 15) && b >= 0) {
+            this.scan_expr_uses(b, pos);
+        }
+        if (k == 11 && c >= 0) {
+            this.scan_expr_uses(c, pos);
+        }
+    }
+
+    void scan_stmt_uses(long si, long pos) {
+        if (si < 0) {
+            return;
+        }
+        long k = 0;
+        long a = -1;
+        long b = -1;
+        long c = -1;
+        long ss = -1;
+        unsafe {
+            k = this.sp[si].kind;
+            a = this.sp[si].a;
+            b = this.sp[si].b;
+            c = this.sp[si].c;
+            ss = this.sp[si].sstart;
+        }
+        if (k == 1) {
+            long s2 = ss;
+            while (s2 >= 0) {
+                this.scan_stmt_uses(s2, pos);
+                unsafe {
+                    s2 = this.sp[s2].next;
+                }
+            }
+        } else if (k == 2) {
+            this.scan_expr_uses(a, pos);
+        } else if (k == 3) {
+            this.scan_expr_uses(a, pos);
+            this.scan_stmt_uses(b, pos);
+            this.scan_stmt_uses(c, pos);
+        } else if (k == 4) {
+            this.scan_expr_uses(a, pos);
+            this.scan_stmt_uses(b, pos);
+        } else if (k == 5) {
+            this.scan_stmt_uses(a, pos);
+            this.scan_expr_uses(b, pos);
+        } else if (k == 6) {
+            this.scan_stmt_uses(a, pos);
+            this.scan_expr_uses(b, pos);
+            this.scan_expr_uses(c, pos);
+            this.scan_stmt_uses(ss, pos);
+        } else if (k == 7 || k == 11 || k == 16) {
+            this.scan_expr_uses(a, pos);
+        } else if (k == 12 || k == 15) {
+            this.scan_stmt_uses(a, pos);
+        } else if (k == 14) {
+            this.scan_expr_uses(a, pos);
+            long ci = ss;
+            while (ci >= 0) {
+                long val = -1;
+                long first = -1;
+                long nxt = -1;
+                unsafe {
+                    val = this.hc[ci].value;
+                    first = this.hc[ci].sstart;
+                    nxt = this.hc[ci].next;
+                }
+                this.scan_expr_uses(val, pos);
+                long s2 = first;
+                while (s2 >= 0) {
+                    this.scan_stmt_uses(s2, pos);
+                    unsafe {
+                        s2 = this.sp[s2].next;
+                    }
+                }
+                ci = nxt;
+            }
+        }
+    }
+
+    void add_lu(long at, long name_l) {
+        if (this.lu_n_ >= this.lu_cap_) {
+            long ncap = this.lu_cap_ * 2 + 64;
+            unsafe {
+                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
+                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                long k = 0;
+                while (k < this.lu_n_) {
+                    q[k] = this.lu_at_[k];
+                    r[k] = this.lu_name_[k];
+                    k = k + 1;
+                }
+                this.lu_at_ = q;
+                this.lu_name_ = r;
+            }
+            this.lu_cap_ = ncap;
+        }
+        unsafe {
+            this.lu_at_[this.lu_n_] = at;
+            this.lu_name_[this.lu_n_] = name_l;
+        }
+        this.lu_n_ = this.lu_n_ + 1;
+    }
+
+    // Scan the nested statement lists of `si` for their own declarations.
+    void scan_child_list(long si) {
+        if (si < 0) {
+            return;
+        }
+        long k = 0;
+        long a = -1;
+        long b = -1;
+        long c = -1;
+        long ss = -1;
+        unsafe {
+            k = this.sp[si].kind;
+            a = this.sp[si].a;
+            b = this.sp[si].b;
+            c = this.sp[si].c;
+            ss = this.sp[si].sstart;
+        }
+        if (k == 1) {
+            this.scan_list(ss, 1);
+        } else if (k == 3) {
+            this.scan_child_stmt(b);
+            this.scan_child_stmt(c);
+        } else if (k == 4) {
+            this.scan_child_stmt(b);
+        } else if (k == 5) {
+            this.scan_child_stmt(a);
+        } else if (k == 6) {
+            this.scan_child_stmt(a);
+            this.scan_child_stmt(ss);
+        } else if (k == 12 || k == 15) {
+            this.scan_child_stmt(a);
+        } else if (k == 14) {
+            long ci = ss;
+            while (ci >= 0) {
+                long first = -1;
+                long nxt = -1;
+                unsafe {
+                    first = this.hc[ci].sstart;
+                    nxt = this.hc[ci].next;
+                }
+                this.scan_list(first, 1);
+                ci = nxt;
+            }
+        }
+    }
+
+    void scan_child_stmt(long si) {
+        if (si < 0) {
+            return;
+        }
+        long k = 0;
+        unsafe {
+            k = this.sp[si].kind;
+        }
+        if (k == 1) {
+            long ss = -1;
+            unsafe {
+                ss = this.sp[si].sstart;
+            }
+            this.scan_list(ss, 1);
+        } else {
+            this.scan_list(si, 0);
+        }
+    }
+
+    void scan_list(long first, long follow) {
+        this.su_n_ = 0;
+        long k = first;
+        while (k >= 0) {
+            this.scan_stmt_uses(k, k);
+            if (follow == 0) {
+                break;
+            }
+            unsafe {
+                k = this.sp[k].next;
+            }
+        }
+        k = first;
+        while (k >= 0) {
+            long kind = 0;
+            long isref = 0;
+            long name_l = 0;
+            unsafe {
+                kind = this.sp[k].kind;
+                name_l = (long) this.sp[k].sval;
+                if (this.sp[k].type.is_ref) {
+                    isref = 1;
+                }
+            }
+            if (kind == 2 && isref != 0) {
+                long last = -1;
+                unsafe {
+                    last = this.su_get(reinterpret_cast<const char*>(name_l));
+                }
+                if (last > k) {
+                    this.add_lu(last, name_l);
+                }
+            }
+            if (follow == 0) {
+                break;
+            }
+            unsafe {
+                k = this.sp[k].next;
+            }
+        }
+    }
+
+    void flush_releases(long idx) {
+        long i = 0;
+        while (i < this.lu_n_) {
+            long at = 0;
+            long nm = 0;
+            unsafe {
+                at = this.lu_at_[i];
+                nm = this.lu_name_[i];
+            }
+            if (at == idx) {
+                unsafe {
+                    this.lu_at_[i] = -1;
+                }
+                this.release_early_l(nm);
+            }
+            i = i + 1;
+        }
     }
 
     // --- the move tracker (B3) -------------------------------------------
@@ -2418,6 +2954,67 @@ export struct MirBuilder {
             this.set_arg(argstart + j, mi);
             j = j + 1;
         }
+        // O5: a call that returns a reference reborrows the variable behind
+        // its first reference parameter (the method receiver `this`, or a
+        // `T&`/`const T&` parameter).  Remember that source so a reference
+        // binding (`T& r = obj.get()`) tracks the borrow and releases it by
+        // NLL-lite like a plain `T& r = x`.
+        this.rr_ok_ = 0;
+        this.rr_src_ = "";
+        this.rr_mut_ = 0;
+        long rty_ref = 0;
+        long rty_const = 0;
+        unsafe {
+            rty_ref = this.ep[idx].type.is_ref != 0 ? 1 : 0;
+            rty_const = this.ep[idx].type.is_const ? 1 : 0;
+        }
+        if (rty_ref != 0) {
+            long sval_l = 0;
+            unsafe {
+                sval_l = (long) this.ep[idx].sval;
+            }
+            long cfi = this.find_hfn_l(sval_l, an);
+            if (cfi >= 0) {
+                long pstart = -1;
+                long pn = 0;
+                unsafe {
+                    pstart = this.hu.fns[cfi].pstart;
+                    pn = this.hu.fns[cfi].pn;
+                }
+                long kk = 0;
+                while (kk < an && kk < pn) {
+                    long pref = 0;
+                    long pconst = 0;
+                    unsafe {
+                        pref = this.hp[pstart + kk].type.is_ref ? 1 : 0;
+                        pconst = this.hp[pstart + kk].type.is_const ? 1 : 0;
+                    }
+                    if (pref != 0) {
+                        long mi = -1;
+                        unsafe {
+                            mi = this.mu.args[argstart + kk];
+                        }
+                        long mk = 0;
+                        long mnm = 0;
+                        if (mi >= 0) {
+                            unsafe {
+                                mk = this.mu.exprs[mi].kind;
+                                mnm = (long) this.mu.exprs[mi].sval;
+                            }
+                        }
+                        if (mk == 6) {
+                            this.rr_ok_ = 1;
+                            unsafe {
+                                this.rr_src_ = reinterpret_cast<const char*>(mnm);
+                            }
+                            this.rr_mut_ = (pconst != 0 || rty_const != 0) ? 0 : 1;
+                            break;
+                        }
+                    }
+                    kk = kk + 1;
+                }
+            }
+        }
         // H14: a call result keeps the callee's declared return lifetime
         // (the oracle's `call.returnLifetime`, mir_builder.cpp:595-602) and
         // falls back to Unknown only for a pointer/reference result without
@@ -2873,8 +3470,10 @@ export struct MirBuilder {
         unsafe {
             k = this.sp[idx].sstart;
         }
+        this.scan_list(k, 1);
         while (k >= 0) {
             this.build_stmt(k);
+            this.flush_releases(k);
             unsafe {
                 k = this.sp[k].next;
             }
@@ -2905,6 +3504,9 @@ export struct MirBuilder {
             this.mu.insts[inst].type = this.sp[idx].type;
         }
         if (init >= 0) {
+            this.rr_ok_ = 0;
+            this.rr_src_ = "";
+            this.rr_mut_ = 0;
             long ii = this.build_expr(init);
             long lk = 0;
             unsafe {
@@ -2923,22 +3525,39 @@ export struct MirBuilder {
                 this.check_ref_binding(ii, line, col);
                 long ik = 0;
                 long inm = 0;
+                long init_kind = 0;
                 unsafe {
                     ik = this.mu.exprs[ii].kind;
                     inm = (long) this.mu.exprs[ii].sval;
+                    init_kind = this.ep[init].kind;
                 }
                 if (ik == 6) {
+                    // O5: a reborrow through an active reference keeps the
+                    // original source so the counters of the owner balance.
                     long is_mut = is_const != 0 ? 0 : 1;
+                    long isrc = inm;
+                    long iar = this.find_active_ref_l(isrc);
                     bool allowed = false;
-                    unsafe {
-                        allowed = this.check_borrow(reinterpret_cast<const char*>(inm), is_mut, line, col);
+                    if (iar >= 0) {
+                        isrc = this.active_ref_src_l(iar);
+                        allowed = this.reborrow_into_l(isrc, is_mut, line, col);
+                    } else {
+                        allowed = this.check_borrow_l(isrc, is_mut, line, col);
                     }
                     if (allowed) {
-                        unsafe {
-                            this.register_borrower(reinterpret_cast<const char*>(name_l),
-                                                   reinterpret_cast<const char*>(inm), is_mut,
-                                                   line, col);
-                        }
+                        this.register_borrower_l(name_l, isrc, is_mut, line, col);
+                    }
+                } else if (init_kind == 12 && this.rr_ok_ != 0) {
+                    long is_mut = this.rr_mut_;
+                    long rsrc = this.rr_src_l();
+                    long rar = this.find_active_ref_l(rsrc);
+                    if (rar >= 0) {
+                        rsrc = this.active_ref_src_l(rar);
+                    }
+                    bool allowed = false;
+                    allowed = this.reborrow_into_l(rsrc, is_mut, line, col);
+                    if (allowed) {
+                        this.register_borrower_l(name_l, rsrc, is_mut, line, col);
                     }
                 }
             }
@@ -3520,8 +4139,10 @@ export struct MirBuilder {
             this.cur_blk_ = b;
             this.case_index_ = j;
             long k = first;
+            this.scan_list(k, 1);
             while (k >= 0) {
                 this.build_stmt(k);
+                this.flush_releases(k);
                 unsafe {
                     k = this.sp[k].next;
                 }
@@ -3611,6 +4232,35 @@ export struct MirBuilder {
             return this.seq(reinterpret_cast<const char*>(a), b);
         }
         return false;
+    }
+
+    // O5: the HIR function named `name` with `an` parameters (a matching
+    // arity wins over a same-name overload with another arity; -1 none).
+    long find_hfn_l(long name, long an) {
+        long n = 0;
+        unsafe {
+            n = this.hu.fn_n;
+        }
+        long fallback = -1;
+        long i = 0;
+        while (i < n) {
+            long fnm = 0;
+            long pn = 0;
+            unsafe {
+                fnm = (long) this.hu.fns[i].name;
+                pn = this.hu.fns[i].pn;
+            }
+            if (this.seq_l(fnm, name)) {
+                if (pn == an) {
+                    return i;
+                }
+                if (fallback < 0) {
+                    fallback = i;
+                }
+            }
+            i = i + 1;
+        }
+        return fallback;
     }
 
     // The block that the case label `name` names in the innermost switch
@@ -3848,9 +4498,12 @@ export struct MirBuilder {
         unsafe {
             first = this.sp[body].sstart;
         }
+        this.lu_n_ = 0;
+        this.scan_list(first, 1);
         long st = first;
         while (st >= 0) {
             this.build_stmt(st);
+            this.flush_releases(st);
             unsafe {
                 st = this.sp[st].next;
             }

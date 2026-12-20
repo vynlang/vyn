@@ -414,10 +414,10 @@ export struct HirBuilder {
             this.rfc_ = 0;
             this.module_name_ = p.module_name();
             this.u.fn_cap = ntoks + 1024;
-            this.u.fns = (HFunction*) this.arena_.alloc_bytes(this.u.fn_cap * 168);
+            this.u.fns = (HFunction*) this.arena_.alloc_bytes(this.u.fn_cap * 176);
             this.u.fn_n = 0;
             this.u.ex_cap = ntoks * 8 + 16384;
-            this.u.exprs = (HExpr*) this.arena_.alloc_bytes(this.u.ex_cap * 152);
+            this.u.exprs = (HExpr*) this.arena_.alloc_bytes(this.u.ex_cap * 160);
             this.u.ex_n = 0;
             this.u.st_cap = ntoks * 3 + 4096;
             this.u.stmts = (HStmt*) this.arena_.alloc_bytes(this.u.st_cap * 136);
@@ -4140,7 +4140,7 @@ export struct HirBuilder {
         this.finish_function(idx);
     }
 
-    void build_method_signature(AStruct sd, AFunction mf) {
+    void build_method_signature(AStruct sd, AFunction mf, long is_const) {
         // The return type and the parameter types are resolved before the
         // parameters are pushed (see build_free_signature).
         AType ret = this.resolve_template_struct_type(this.resolve_alias(mf.ret),
@@ -4172,6 +4172,10 @@ export struct HirBuilder {
             AType tt = this.ty_empty();
             tt.base = sd.name;
             tt.is_ref = 1;
+            // O5-D3: a `const` method takes `const S& this`.
+            if (is_const != 0) {
+                tt.is_const = 1;
+            }
             pstart = this.u.p_n;
             this.push_param(tt, "this", mf.line, mf.col);
             long k = 0;
@@ -4329,6 +4333,7 @@ export struct HirBuilder {
                 unsafe {
                     mf = sd.methods[j];
                 }
+                long mconst = this.pa.method_const_at(sd.methods, j);
                 // H10.11 (P3): a member function template is kept in the AST
                 // but is not built as an ordinary method.  Instantiating it is
                 // deferred to the member-template pass (T6/T7).
@@ -4336,7 +4341,7 @@ export struct HirBuilder {
                     j = j + 1;
                     continue;
                 }
-                this.build_method_signature(sd, mf);
+                this.build_method_signature(sd, mf, mconst);
                 j = j + 1;
             }
             i = i + 1;
@@ -6026,6 +6031,12 @@ export struct HirBuilder {
         // emitter can size it and find its fields.
         e.type = this.resolve_template_struct_type(
             this.resolve_alias(f.type), a.line, a.col);
+        // O5-D3: reading a field through a `const` receiver yields a `const`
+        // value, so an assignment to it is rejected (and `const` methods
+        // propagate through member access).
+        if (bt.is_const != 0 && e.type.ptr_depth == 0) {
+            e.type.is_const = 1;
+        }
         return this.push_expr(e);
     }
 
@@ -6142,6 +6153,31 @@ export struct HirBuilder {
             pt.is_ref = 0;
             AType at = this.arg_type(argstart + i);
             at.is_ref = 0;
+            if (i == 0 && this.seq(p.name, "this")) {
+                // O5-D3: the implicit receiver obeys `const` overloading.
+                // A non-const method cannot bind a `const` receiver, and a
+                // const method on a mutable receiver loses to the non-const
+                // overload of the same name and parameter list.
+                if (pt.ptr_depth != at.ptr_depth) {
+                    return 0;
+                }
+                if (!this.seq(pt.base, at.base) &&
+                    !this.derives_from(at.base, pt.base)) {
+                    return 0;
+                }
+                if (pt.is_const == 0 && at.is_const != 0) {
+                    return 0;
+                }
+                if (pt.is_const != 0 && at.is_const != 0) {
+                    score = score + 100;
+                } else if (pt.is_const != 0) {
+                    score = score + 90;
+                } else {
+                    score = score + 100;
+                }
+                i = i + 1;
+                continue;
+            }
             if (this.same_type(pt, at)) {
                 score = score + 100;
             } else if (this.is_numeric(pt) && this.is_numeric(at)) {
@@ -6192,6 +6228,21 @@ export struct HirBuilder {
             long only = -1;
             unsafe {
                 only = this.ovl_[0];
+            }
+            // O5-D3: even a lone method overload rejects a `const` receiver
+            // when the method is non-const (the ranking path is bypassed).
+            HFunction hf;
+            unsafe { hf = this.u.fns[only]; }
+            if (hf.pn > 0 && argcount > 0) {
+                HParam p0;
+                unsafe { p0 = this.u.params[hf.pstart]; }
+                if (this.seq(p0.name, "this") && p0.type.is_const == 0) {
+                    AType at = this.arg_type(argstart);
+                    if (at.is_const != 0) {
+                        this.diag(line, col, "no matching overload for argument types");
+                        return -1;
+                    }
+                }
             }
             return only;
         }
@@ -10305,6 +10356,9 @@ export struct HirBuilder {
             AType tt = this.ty_empty();
             tt.base = mangled;
             tt.is_ref = 1;
+            if (this.pa.method_const_at(tpl.methods, j) != 0) {
+                tt.is_const = 1;
+            }
             long np = mf.nparams;
             long pstart = 0;
             AType* ptypes = (AType*)0;
@@ -10544,7 +10598,7 @@ export struct HirBuilder {
     // parameter types (the oracle matches the body to its signature).
     // `skip` is the number of leading HIR parameters to ignore (1 for a
     // method, whose first parameter is the implicit `this`).
-    long find_fn_sig(AFunction af, long skip) {
+    long find_fn_sig(AFunction af, long skip, long is_const) {
         // H6.2aa: a free function of a module interface unit is registered
         // under its qualified name.
         unsafe {
@@ -10559,6 +10613,18 @@ export struct HirBuilder {
                 f = this.u.fns[i];
                 if (this.seq(f.name, want) && f.pn == af.nparams + skip) {
                     long k = 0;
+                    if (skip != 0) {
+                        // O5-D3: a `const` method and its non-const overload
+                        // share the name and parameter list; the receiver
+                        // `const` selects which HIR body gets built.
+                        HParam rp;
+                        rp = this.u.params[f.pstart];
+                        long rc = rp.type.is_const != 0 ? 1 : 0;
+                        if (rc != is_const) {
+                            i = i + 1;
+                            continue;
+                        }
+                    }
                     long ok = 1;
                     while (k < af.nparams && ok != 0) {
                         AParam p;
@@ -10610,7 +10676,7 @@ export struct HirBuilder {
         while (i < n) {
             AFunction f = this.pa.get_fn(i);
             if (f.body >= 0 && f.tpl_n == 0) {
-                long fi = this.find_fn_sig(f, 0);
+                long fi = this.find_fn_sig(f, 0, 0);
                 if (fi >= 0) {
                     this.build_body(fi, f, f.line, f.col);
                 }
@@ -10627,8 +10693,9 @@ export struct HirBuilder {
                 unsafe {
                     mf = sd.methods[j];
                 }
+                long mconst = this.pa.method_const_at(sd.methods, j);
                 if (mf.body >= 0 && mf.tpl_n == 0) {
-                    long fi = this.find_fn_sig(mf, 1);
+                    long fi = this.find_fn_sig(mf, 1, mconst);
                     if (fi >= 0) {
                         this.build_body(fi, mf, mf.line, mf.col);
                     }

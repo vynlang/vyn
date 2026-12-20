@@ -249,6 +249,10 @@ export struct Parser {
     long cv_;   // consteval flag
     long pure_virtual_;  // set by parse_method_tail for `= 0` methods
     long is_override_;   // set by parse_method_tail for `override` methods
+    // O5-D3: trailing `const` of a method declaration (scratch consumed by
+    // push_method_record) and its per-method flag, parallel to mpool_.
+    long method_const_;
+    long* mconst_;
 
     // H6.2aa: saved state of the main unit while an imported module source is
     // parsed into the same pools (`begin_module_source` / `end_module_source`).
@@ -372,6 +376,7 @@ export struct Parser {
         this.ce_ = 0;
         this.cv_ = 0;
         this.pure_virtual_ = 0;
+        this.method_const_ = 0;
         unsafe {
         this.fpool_ = (AFunction*) this.arena_.alloc_bytes(this.fn_cap_ * 264);
         this.apool_ = (AAttr*) this.arena_.alloc_bytes(this.ap_cap_ * 40);
@@ -416,9 +421,11 @@ export struct Parser {
         this.fexp_ = (long*) this.arena_.alloc_bytes(this.fn_cap_ * 8);
         this.sexp_ = (long*) this.arena_.alloc_bytes(this.st_cap_ * 8);
         this.eexp_ = (long*) this.arena_.alloc_bytes(this.en_cap_ * 8);
+        this.mconst_ = (long*) this.arena_.alloc_bytes(this.m_cap_ * 8);
         __vyn_memset(this.fexp_, 0, (unsigned long long)(this.fn_cap_ * 8));
         __vyn_memset(this.sexp_, 0, (unsigned long long)(this.st_cap_ * 8));
         __vyn_memset(this.eexp_, 0, (unsigned long long)(this.en_cap_ * 8));
+        __vyn_memset(this.mconst_, 0, (unsigned long long)(this.m_cap_ * 8));
         }
         // H7.4: shared diagnostics collection (grows on demand, so the old
         // `in_count + 16` hard cap is only the initial capacity).
@@ -2098,6 +2105,21 @@ export struct Parser {
             this.m_n_ = this.m_n_ + 1;
         }
         return i;
+    }
+
+    // O5-D3: per-method `const` flag, parallel to mpool_ (the AFunction pool).
+    void set_method_const(long i, long v) {
+        if (i < 0 || i >= this.m_cap_) { return; }
+        unsafe { this.mconst_[i] = v; }
+    }
+
+    // `const` flag of method `i` in the run starting at `base`.
+    long method_const_at(AFunction* base, long i) {
+        long d = 0;
+        unsafe { d = reinterpret_cast<long>(base) - reinterpret_cast<long>(this.mpool_); }
+        long k = d / 264 + i;
+        if (k < 0 || k >= this.m_cap_) { return 0; }
+        unsafe { return this.mconst_[k]; }
     }
 
     void push_struct(AStruct s) {
@@ -4391,7 +4413,9 @@ export struct Parser {
     long parse_method_tail() {
         this.pure_virtual_ = 0;
         this.is_override_ = 0;
+        this.method_const_ = 0;
         if (this.kw("const")) {
+            this.method_const_ = 1;
             this.next();
         }
         if (this.kw("override")) {
@@ -4446,7 +4470,9 @@ export struct Parser {
         m.is_pure_virtual = is_pure;
         m.is_private = access == 1 ? 1 : 0;
         m.is_protected = access == 2 ? 1 : 0;
-        this.push_method(m);
+        long mi = this.push_method(m);
+        this.set_method_const(mi, this.method_const_);
+        this.method_const_ = 0;
     }
 
     void parse_struct_members(const char* bare, long is_class) {

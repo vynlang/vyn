@@ -932,6 +932,16 @@ later pass (L11 is satisfied by `std/`, the place that sets the pattern).
   PASS, `audit_unsafe.ps1` corpus `files=1206 failed=433 A=426 B1=31 C2=4`,
   selfhost `files=31 failed=0 A=5620 B1=96 C2=30` (B1 110→96: a method call
   now forwards its receiver's lifetime), std `files=14 failed=0 A=206`.
+- **M2 closed (follow-up, 2026-12-20).**  The last `accepted` row in
+  `ORACLE_BUGS.md` §10 (due at O3) is closed: the oracle's `serializeType`
+  no longer exists, and `module_io.vyn` `type()` escapes the base name in
+  every position while the reader `unesc`es it, because the `.vym` line format
+  is space-delimited (M1 fixed the free-function return type in H10.15, so the
+  format is uniform).  This is a disappeared oracle bug, not bug-compat.
+  Verified: `check_golden.ps1 -Filter 17_export_long_long.vyn` on the stage 1
+  `C17C742B…` driver gives 11 checks, 0 failures.  With M2 closed and P5
+  (O0) and B-C3/B-C19/B-R2 (O1) already closed, `ORACLE_BUGS.md` §10 has
+  0 `accepted`, 0 `open`, 0 overdue rows.
 
 ### Measurements
 

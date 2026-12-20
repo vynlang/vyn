@@ -2,7 +2,7 @@
 // The GEP for `p + n` already advances by 8, so the wrong divisor made the
 // distance come back as 2 instead of 1.
 int32 main() {
-    unsafe {
+    unverified { unsafe {
         int32 v = 7;
         int32* cell = &v;
         int32** base = &cell;
@@ -18,6 +18,6 @@ int32 main() {
         if (e != 2) {
             return 2;
         }
-    }
+    } }
     return 0;
 }

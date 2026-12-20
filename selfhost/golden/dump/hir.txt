@@ -24739,3 +24739,15 @@ function method_accessor
 
 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 94 1
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable
+@@ selfhost/corpus/parser/module/18_export_extern_c.vyn 251 0
+vyn: module interface written to 'selfhost/corpus/parser/module\o5d2_extern.vym'
+function vyn_main [extern "C"]
+  return int32_t()
+  (declaration only)
+
+function main [extern "C"]
+  return int32_t()
+  block
+    return
+      call 'vyn_main' : int32_t
+

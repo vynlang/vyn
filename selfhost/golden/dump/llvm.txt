@@ -31100,3 +31100,14 @@ ret void
 
 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 94 1
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable
+@@ selfhost/corpus/parser/module/18_export_extern_c.vyn 218 0
+vyn: module interface written to 'selfhost/corpus/parser/module\o5d2_extern.vym'
+; LLVM IR emitted by vyn
+declare i32 @vyn_main()
+define i32 @main() {
+br label %bb0
+bb0:
+%tmp.0 = call i32 @vyn_main()
+ret i32 %tmp.0
+}
+

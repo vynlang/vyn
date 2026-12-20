@@ -1186,3 +1186,4 @@ selfhost/corpus/parser/err/o4_discard_syntax.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/o5_nll_release.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn	EF2B2B4237EE3B77BA7ECF570B7ADE26DEAE6AE67028E4EE1DF8BAC4C88CB760	1222	-	0
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn	-	0	-	0
+selfhost/corpus/parser/module/18_export_extern_c.vyn	A4D08BF1352254467BEC422A65262A4E821A9AC18210F92CBB0789CF81A27F0C	569	3240AA93223F9C367C942E2A2421BA3E4D53A33A6CE06C0FE07A8B821D9D9A37	55

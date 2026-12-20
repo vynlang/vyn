@@ -1245,3 +1245,4 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/mir/lifetime/o5_nll_release.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 0 0
+@@ selfhost/corpus/parser/module/18_export_extern_c.vyn 0 0

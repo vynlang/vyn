@@ -19525,3 +19525,15 @@ function
       assign =
         ident a        int 2
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable
+@@ selfhost/corpus/parser/module/18_export_extern_c.vyn 254 0
+vyn: module interface written to 'selfhost/corpus/parser/module\o5d2_extern.vym'
+function [extern "C"] 
+  return int32_t vyn_main()
+  (declaration only)
+
+function [extern "C"] 
+  return int32_t main()
+  block
+    return
+      call
+        ident vyn_main

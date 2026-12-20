@@ -2710,3 +2710,6 @@ selfhost/corpus/mir/lifetime/o5_nll_release.vyn:26:5: error: cannot create a sec
 vyn: '<OUT>\out.obj' generated
 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 94 1
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable
+@@ selfhost/corpus/parser/module/18_export_extern_c.vyn 80 0
+vyn: module interface written to '<OUT>\out.vym'
+vyn: '<OUT>\out.obj' generated

@@ -1186,3 +1186,4 @@ selfhost/corpus/parser/err/o4_discard_syntax.vyn
 selfhost/corpus/mir/lifetime/o5_nll_release.vyn
 selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn
+selfhost/corpus/parser/module/18_export_extern_c.vyn

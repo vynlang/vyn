@@ -2262,7 +2262,15 @@ export struct Emitter {
                 unsafe {
                     p = this.mu->params[f.pstart + j];
                 }
-                this.emit_mangle_type(p.type, line, col);
+                // O5-D3: the implicit receiver of a `const` method mangles
+                // apart from the non-const overload (`const S& this` is
+                // "ABV", a plain reference stays "AAV").
+                if (j == 0 && this.streq(p.name, "this") &&
+                    p.type.is_ref != 0 && p.type.is_const != 0) {
+                    this.ps("ABV");
+                } else {
+                    this.emit_mangle_type(p.type, line, col);
+                }
                 j = j + 1;
             }
         }

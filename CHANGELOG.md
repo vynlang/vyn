@@ -111,8 +111,36 @@ stage1/2 và self-link byte-identical
 - **Migrate**: `p.x` → `p->x`.
 - **Pin**: `hir/type/e_60_dot_on_pointer.vyn`.
 
+#### `unsafe` không còn tắt borrow/lifetime; thêm `unverified { }` (Olympia/O3)
+
+- **Cũ**: `unsafe` tắt cả năm nhóm — A, B1 (4 diagnostic borrow/lifetime),
+  B2 (state borrow), C1 (move guard ở MIR) và C2 (bounds check mảng tĩnh) —
+  bằng early-return ở `check_borrow` / `check_assign_borrow` / `check_return` /
+  `check_ref_binding` / `register_borrower`; code dựa vào đó biên dịch được
+  dù borrow sai.
+- **Mới**: `unsafe` = **A + C2** — chỉ cấp quyền thao tác thô và vẫn bỏ
+  bounds check mảng tĩnh (`emitter.vyn:958`, `:960`); B1/B2 **luôn chạy**
+  như safe code, nên borrow sai trong `unsafe` bị từ chối (exit 1).
+  Muốn tắt **thông điệp** B1 (không tắt state B2, không tắt C1/C2, không cấp
+  A) thì viết `unverified { ... }` — keyword mới, chỉ dạng block;
+  `unverified fn` báo lỗi sạch trỏ 0.7.1 / `I7`
+  (`parsing/parser.vyn:3481`, `:5434`).
+- **Migrate**: block chỉ dựa vào B1 → `unverified { }`; block cần cả A lẫn
+  tắt B1 → lồng `unverified { unsafe { ... } }` (một keyword một việc).
+  Code dựa vào B2 bị bỏ qua thì không có keyword thay thế — sửa code.
+  `--audit-unsafe` không còn ghi B1/B2 cho `unsafe`; nhãn B1 chỉ phát bên
+  trong `unverified`.
+- **Pin**: 12 fixture mới `mir/lifetime/o3_*.vyn` +
+  `parser/err/o3_unverified_fn.vyn`; corpus âm `n7`/`n10` nay bị từ chối
+  (`R-false-accept` 6/12 = 50.0 %).
+
 ### Added
 
+- `unverified { }` block (Olympia/O3): suppress **thông điệp** B1 (4 diagnostic
+  borrow/lifetime), giữ state B2 và move guard C1, không cấp quyền A và không
+  tắt bounds check C2. `--audit-unsafe` ghi site B1 bên trong `unverified`.
+  Pin: `mir/lifetime/o3_unverified_{borrow,return,ref_temp,nest,accounting}.vyn`,
+  `o3_{borrow,return,ref_binding,move_c1,move_hir,no_a}_rejected.vyn`.
 - `static_cast` giữa con trỏ của hai lớp có quan hệ base/derived, **cả hai**
   chiều (`static_cast<D*>(pb)` và `static_cast<PB*>(pd)`), kể cả base khai
   báo bằng template-id (`TB<int32>` / `TD<int32>`); con trỏ không liên quan

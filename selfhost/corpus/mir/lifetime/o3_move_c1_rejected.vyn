@@ -1,0 +1,9 @@
+// O3: `unverified` keeps the MIR move guard (C1): HIR builds the `for`
+// increment before the body, so only the MIR guard sees the move in the body
+// and rejects the use at the increment (spec/ownership.md §7.4).
+void f() {
+    int32 i = 0;
+    for (i = 0; i < 3; i = i + 1) {
+        unverified { move(i); }
+    }
+}

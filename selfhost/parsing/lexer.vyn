@@ -250,6 +250,8 @@ export struct Lexer {
         if (this.eq(off, n, "unsafe")) return true;
         // O3 (I3): the only keyword Olympia adds: `unverified { ... }`.
         if (this.eq(off, n, "unverified")) return true;
+        // O4 (Hermes): `discard e;` (expected must-use escape hatch).
+        if (this.eq(off, n, "discard")) return true;
         if (this.eq(off, n, "fn")) return true;
         if (this.eq(off, n, "lifetime")) return true;
         if (this.eq(off, n, "nextcase")) return true;

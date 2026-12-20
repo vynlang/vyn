@@ -95,32 +95,48 @@ if (result.hasValue) {
 
 ### 5. Methods
 
+`std/expected.vyn` (Olympia/O4) cung cấp API tối thiểu:
+
 ```vyn
-vyn::expected<int32, FileError> result = readFile("data.txt");
+import expected;
 
-// valueOr — giá trị mặc định khi lỗi
-int32 size = result.valueOr(0);
+expected<int32, FileError> result = readFile("data.txt");
 
-// transform — biến đổi giá trị thành công (giữ error type)
-// LƯU Ý: cần function value để truyền phép biến đổi. Vyn 0.7 chưa có lambda lẫn
-// con trỏ hàm (xem spec/deferred.md §2.1), nên `transform` chỉ là API dự kiến;
-// muốn dùng ngay thì viết hàm có tên rồi tự rẽ nhánh:
-if (result.hasValue) {
-    int32 n = result.value;
-    // xử lý n
-} else {
-    FileError e = result.error;
+if (result.has()) {                  // cờ thành công
+    int32 n = result.value_or(0);    // value nếu thành công, 0 nếu lỗi
 }
-```
 
-> **Trạng thái**: `std/expected.vyn` (23 dòng) hiện chỉ có `struct expected` với ba field
-> `hasValue` / `value` / `error`. Toàn bộ method dưới đây là **API dự kiến**, chưa implement;
-> `transform` còn cần function value (chờ thiết kế — `spec/deferred.md` §2.1).
+struct Inc {
+    int32 operator()(int32 x) { return x + 1; }
+};
+Inc inc;
+expected<int32, FileError> mapped = map<int32, FileError, Inc>(result, inc);
+```
 
 | Method | Signature | Mô tả |
 |--------|-----------|-------|
-| `valueOr(T defaultVal)` | `T valueOr(T defaultVal) const` | Trả `value` nếu thành công, `defaultVal` nếu lỗi |
-| `transform(Fn f)` | `expected<U, E> transform(Fn f) const` | Áp dụng `f(value)` nếu thành công, pass-through error nếu lỗi |
+| `has()` | `bool has()` | Trả `hasValue` |
+| `value_or(T d)` | `T value_or(T d)` | Trả `value` nếu thành công, `d` nếu lỗi |
+| `map<T, E, F>(r, f)` | `expected<T, E> map(expected<T, E> r, F f)` | Hàm template tự do, export từ module: áp `f(r.value)` nếu thành công, giữ nguyên lỗi nếu thất bại. Cần truyền đối số template tường minh (`map<int32, FileError, Inc>(...)`) |
+
+`map` là **hàm template tự do** (không phải method): giao diện `.vym` không mang
+được danh sách tham số template, nên compiler splice phần thân từ
+`std/expected.vyn` khi import. `transform` / `valueOr` viết kiểu cũ **không**
+được ship; tên đúng là `value_or`.
+
+### 5b. Must-use và `discard`
+
+Giá trị `expected<T, E>` không được bỏ qua ngầm: một câu lệnh biểu thức kiểu
+`expected<T, E>` phải được dùng hoặc ghi rõ `discard`:
+
+```vyn
+result;        // error: unused expected value; use 'discard' to ignore it
+discard result; // OK — bỏ có chủ ý, ghi vào provenance (spec/ownership.md §7.6)
+```
+
+`--audit-provenance` in chuỗi nguồn của `discard` ra stderr (ví dụ
+`provenance: file.vyn:7:5 | discard | main | a <- r`) nhưng chỉ điều khiển hiển
+thị, không đổi ngữ nghĩa hay chẩn đoán.
 
 ---
 

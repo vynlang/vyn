@@ -1,0 +1,9 @@
+// O3: `unverified` does not turn off the HIR move check (spec/ownership.md
+// §7.4): the plain use of a moved-out variable is still rejected.
+void f() {
+    int32 x = 1;
+    unverified {
+        move(x);
+        int32 y = x;
+    }
+}

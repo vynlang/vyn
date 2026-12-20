@@ -175,6 +175,25 @@ export struct HirBuilder {
     long audit_;
     char* audit_file_;
 
+    // O4 (Hermes): provenance side-table (only `discard` in this milestone,
+    // §7.6).  Collected on every build; `--audit-provenance` only controls
+    // the display.  The ident->ident alias table is the §7.6 whitelist used
+    // to build the displayed chain.
+    long* prov_kind_;
+    long* prov_line_;
+    long* prov_col_;
+    long* prov_fn_;
+    long* prov_name_;
+    long prov_n_;
+    long prov_cap_;
+    long* al_dst_;
+    long* al_src_;
+    long* al_fn_;
+    long al_n_;
+    long al_cap_;
+    long prov_show_;
+    char* prov_file_;
+
     long cur_fn_;
     AType cur_ret_;
     // H6.2aa: the module name of the unit being built.  A module interface
@@ -563,6 +582,20 @@ export struct HirBuilder {
             this.db_start_ = 0;
             this.audit_ = 0;
             this.audit_file_ = (char*) "";
+            this.prov_cap_ = ntoks + 64;
+            this.prov_kind_ = (long*) this.arena_.alloc_bytes(this.prov_cap_ * 8);
+            this.prov_line_ = (long*) this.arena_.alloc_bytes(this.prov_cap_ * 8);
+            this.prov_col_ = (long*) this.arena_.alloc_bytes(this.prov_cap_ * 8);
+            this.prov_fn_ = (long*) this.arena_.alloc_bytes(this.prov_cap_ * 8);
+            this.prov_name_ = (long*) this.arena_.alloc_bytes(this.prov_cap_ * 8);
+            this.prov_n_ = 0;
+            this.al_cap_ = ntoks + 64;
+            this.al_dst_ = (long*) this.arena_.alloc_bytes(this.al_cap_ * 8);
+            this.al_src_ = (long*) this.arena_.alloc_bytes(this.al_cap_ * 8);
+            this.al_fn_ = (long*) this.arena_.alloc_bytes(this.al_cap_ * 8);
+            this.al_n_ = 0;
+            this.prov_show_ = 0;
+            this.prov_file_ = (char*) "";
 
         this.cur_fn_ = -1;
         this.tmp_ = "";
@@ -1134,6 +1167,151 @@ export struct HirBuilder {
             io::eprintln("audit: {}:{}:{} | {} | main | {}", this.audit_file_,
                          line, col, cls, what);
         }
+    }
+
+    // O4 (Hermes): provenance display flag.  The side-table is always
+    // collected; `--audit-provenance` only turns the display on, so the
+    // flag never changes semantics or diagnostics.
+    void set_provenance(long on, char* file) {
+        this.prov_show_ = on;
+        unsafe {
+            this.prov_file_ = file;
+        }
+    }
+
+    // Record an ident->ident alias (the §7.6 whitelist: plain assignment or
+    // initialization inside the same function).
+    void prov_alias(const char* dst, const char* src) {
+        if (this.slen(dst) == 0 || this.slen(src) == 0) { return; }
+        if (this.seq(dst, src)) { return; }
+        if (this.al_n_ >= this.al_cap_) { return; }
+        unsafe {
+            this.al_dst_[this.al_n_] = (long) dst;
+            this.al_src_[this.al_n_] = (long) src;
+            this.al_fn_[this.al_n_] = (long) this.current_fn_name();
+        }
+        this.al_n_ = this.al_n_ + 1;
+    }
+
+    // Record an alias when the initializer is a plain identifier.
+    void prov_alias_expr(const char* dst, long exprIdx) {
+        if (exprIdx < 0) { return; }
+        AExpr se = this.get_expr(exprIdx);
+        if (se.kind != 8) { return; }
+        this.prov_alias(dst, se.sval);
+    }
+
+    // Record a `discard` site (kind 0).  `name` is the discarded identifier or
+    // "<expr>" for a non-identifier expression.
+    void prov_discard(const char* name, long line, long col) {
+        if (this.prov_n_ >= this.prov_cap_) { return; }
+        unsafe {
+            this.prov_kind_[this.prov_n_] = 0;
+            this.prov_line_[this.prov_n_] = line;
+            this.prov_col_[this.prov_n_] = col;
+            this.prov_fn_[this.prov_n_] = (long) this.current_fn_name();
+            this.prov_name_[this.prov_n_] = (long) name;
+        }
+        this.prov_n_ = this.prov_n_ + 1;
+    }
+
+    // Latest ident->ident alias of `name` in function `fn`, or -1.
+    long prov_find_alias(const char* name, const char* fnm) {
+        long i = this.al_n_ - 1;
+        while (i >= 0) {
+            unsafe {
+                if (this.seq(reinterpret_cast<const char*>(this.al_fn_[i]), fnm) &&
+                    this.seq(reinterpret_cast<const char*>(this.al_dst_[i]), name)) {
+                    return i;
+                }
+            }
+            i = i - 1;
+        }
+        return -1;
+    }
+
+    const char* ptr_text(long p) {
+        unsafe {
+            return reinterpret_cast<const char*>(p);
+        }
+        return "";
+    }
+
+    long prov_fn_at(long i) {
+        unsafe {
+            return this.prov_fn_[i];
+        }
+        return 0;
+    }
+
+    long prov_name_at(long i) {
+        unsafe {
+            return this.prov_name_[i];
+        }
+        return 0;
+    }
+
+    long prov_line_at(long i) {
+        unsafe {
+            return this.prov_line_[i];
+        }
+        return 0;
+    }
+
+    long prov_col_at(long i) {
+        unsafe {
+            return this.prov_col_[i];
+        }
+        return 0;
+    }
+
+    long al_src_at(long i) {
+        unsafe {
+            return this.al_src_[i];
+        }
+        return 0;
+    }
+
+    // Print the provenance side-table on stderr:
+    // `provenance: file:line:col | discard | fn | name <- source <- ...`
+    // Only called when `--audit-provenance` is set.
+    void dump_provenance() {
+        long i = 0;
+        while (i < this.prov_n_) {
+            long fnp = this.prov_fn_at(i);
+            long nmp = this.prov_name_at(i);
+            long line = this.prov_line_at(i);
+            long col = this.prov_col_at(i);
+            io::eprint("provenance: ");
+            io::eprint(this.prov_file_name());
+            io::eprint(":");
+            io::eprint("{}", line);
+            io::eprint(":");
+            io::eprint("{}", col);
+            io::eprint(" | discard | ");
+            io::eprint(this.ptr_text(fnp));
+            io::eprint(" | ");
+            io::eprint(this.ptr_text(nmp));
+            long cur = nmp;
+            long hops = 0;
+            while (hops < 32) {
+                long ai = this.prov_find_alias(this.ptr_text(cur),
+                                               this.ptr_text(fnp));
+                if (ai < 0) { break; }
+                long src = this.al_src_at(ai);
+                if (this.seq(this.ptr_text(src), this.ptr_text(cur))) { break; }
+                io::eprint(" <- ");
+                io::eprint(this.ptr_text(src));
+                cur = src;
+                hops = hops + 1;
+            }
+            io::eprintln("");
+            i = i + 1;
+        }
+    }
+
+    const char* prov_file_name() {
+        return this.prov_file_;
     }
 
     // requireUnsafe in hir_builder.cpp: report `what` when not inside an
@@ -5034,6 +5212,7 @@ export struct HirBuilder {
                 this.require_unsafe(a.line, a.col, "raw pointer variable declaration");
             }
             this.declare(a.sval, t, a.line, a.col);
+            this.prov_alias_expr(a.sval, a.a);
             HStmt s = this.new_stmt(2, a.line, a.col);
             s.type = t;
             s.sval = a.sval;
@@ -5073,6 +5252,9 @@ export struct HirBuilder {
             }
         }
         this.declare(a.sval, t, a.line, a.col);
+        if (a.a >= 0) {
+            this.prov_alias_expr(a.sval, a.a);
+        }
 
         // H6.2s: constructor injection (buildDeclaration in hir_builder.cpp).
         // A struct with a user-declared constructor is initialized by a
@@ -5567,6 +5749,18 @@ export struct HirBuilder {
         }
         if (a.kind == 12) {
             long val = this.build_expr(a.a);
+            // O4 (Hermes): an expected<T, E> value must be used or
+            // explicitly discarded; dropping it implicitly is rejected.
+            if (val >= 0) {
+                HExpr ve;
+                unsafe {
+                    ve = this.u.exprs[val];
+                }
+                if (this.is_expected_struct(ve.type)) {
+                    this.diag(a.line, a.col,
+                              "unused expected value; use 'discard' to ignore it");
+                }
+            }
             HStmt s = this.new_stmt(11, a.line, a.col);
             s.a = val;
             return this.push_stmt(s);
@@ -5599,6 +5793,21 @@ export struct HirBuilder {
         }
         if (a.kind == 16) {
             return this.build_structbind(a);
+        }
+        if (a.kind == 19) {
+            // O4 (Hermes): `discard e;` evaluates `e` and records the
+            // deliberate drop in the provenance side-table.  It is exempt
+            // from the expected must-use lint.
+            long dval = this.build_expr(a.a);
+            unsafe {
+                const char* dn = "<expr>";
+                AExpr de = this.ep_[a.a];
+                if (de.kind == 8) { dn = de.sval; }
+                this.prov_discard(dn, a.line, a.col);
+            }
+            HStmt ds = this.new_stmt(16, a.line, a.col);
+            ds.a = dval;
+            return this.push_stmt(ds);
         }
         if (a.kind == 17) {
             // A7 (I1): static_assert - the condition must be a constant
@@ -7592,6 +7801,9 @@ export struct HirBuilder {
         unsafe {
             le = this.u.exprs[lhs];
             re = this.u.exprs[rhs];
+        }
+        if (this.seq(a.sval, "=") && le.kind == 8 && rhs0.kind == 8) {
+            this.prov_alias(le.sval, rhs0.sval);
         }
         HExpr e = this.new_expr(15, a.line, a.col);
         e.sval = a.sval;
@@ -10424,6 +10636,10 @@ export struct HirBuilder {
                 j = j + 1;
             }
             si = si + 1;
+        }
+        // O4 (Hermes): display-only provenance dump.
+        if (this.prov_show_ != 0) {
+            this.dump_provenance();
         }
     }
 };

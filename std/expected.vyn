@@ -1,18 +1,27 @@
-// Vyn Standard Library — expected<T, E> module
+// Vyn Standard Library - expected<T, E> module
 // Result type: success (T) or error (E), replacing try/catch.
 //
 // Usage:
 //   import expected;
 //   expected<int32, ErrorCode> result = computeResult(42);
-//   if (result.hasValue) {
-//       int32 value = result.value;
+//   if (result.has()) {
+//       int32 value = result.value_or(0);
 //   } else {
 //       ErrorCode err = result.error;
+//       discard result;  // the only way to drop a result you ignore
 //   }
 //
+// API (O4):
+//   has()         -> bool       success flag
+//   value_or(d)   -> T          value on success, `d` on error
+//   map(r, f)     -> expected   apply functor `f` to the value on success
+//
+// An expected value must be used or explicitly dropped with `discard`;
+// silently ignoring one is a compile error.
+//
 // Implicit conversions:
-//   - T → expected<T, E>  (success: hasValue=true)
-//   - E → expected<T, E>  (error:   hasValue=false)
+//   - T  -> expected<T, E>  (success: hasValue=true)
+//   - E  -> expected<T, E>  (error:   hasValue=false)
 export module expected;
 
 export template <typename T, typename E>
@@ -20,4 +29,25 @@ struct expected {
     bool hasValue;
     T value;
     E error;
+
+    bool has() {
+        return this.hasValue;
+    }
+
+    T value_or(T d) {
+        if (this.hasValue) {
+            return this.value;
+        }
+        return d;
+    }
 };
+
+// O4: map a success value with functor `f`, keeping the error untouched.
+// Explicit template arguments are required (`map<int32, int32, Inc>(r, inc)`).
+export template <typename T, typename E, typename F>
+expected<T, E> map(expected<T, E> r, F f) {
+    if (r.hasValue) {
+        r.value = f(r.value);
+    }
+    return r;
+}

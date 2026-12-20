@@ -75,6 +75,19 @@ struct slice {
         }
     }
 
+    // O5: read-only bounds-checked access paired with operator[].
+    // Methods cannot be overloaded on a trailing `const` in this subset,
+    // so the shared form has its own name (`at`).
+    const T& at(uint64 i) const {
+        if (this.len_ == 0 || i >= this.len_) {
+            __vyn_panic("slice index out of range", 0);
+        }
+        unsafe {
+            char* slot = (char*)this.data_ + i * sizeof(T);
+            return *(T*)slot;
+        }
+    }
+
     // Sub-slice: returns a view of elements [start, end).
     // Calls __vyn_panic if the range is invalid.
     slice<T> subslice(uint64 start, uint64 end) {

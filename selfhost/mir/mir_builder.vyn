@@ -2929,11 +2929,13 @@ export struct MirBuilder {
         long an = 0;
         long eline = 0;
         long ecol = 0;
+        long sval_l = 0;
         unsafe {
             start = this.ep[idx].astart;
             an = this.ep[idx].an;
             eline = this.ep[idx].line;
             ecol = this.ep[idx].col;
+            sval_l = (long) this.ep[idx].sval;
         }
         // The run of the arguments is reserved BEFORE the arguments are
         // built: an argument may itself be a call and the nested call
@@ -2969,10 +2971,6 @@ export struct MirBuilder {
             rty_const = this.ep[idx].type.is_const ? 1 : 0;
         }
         if (rty_ref != 0) {
-            long sval_l = 0;
-            unsafe {
-                sval_l = (long) this.ep[idx].sval;
-            }
             long cfi = this.find_hfn_l(sval_l, an);
             if (cfi >= 0) {
                 long pstart = -1;
@@ -3113,8 +3111,39 @@ export struct MirBuilder {
                     this.lt_name_ = reinterpret_cast<const char*>(retlt);
                 }
             } else {
-                this.lt_kind_ = 4;
-                this.lt_name_ = "";
+                // O5-D3: a method call that returns a reference borrows the
+                // receiver's lifetime (like member access on `this`), so
+                // `return this.get();` inside a `const`/`T&` accessor keeps
+                // the declared result lifetime instead of Unknown.
+                long mth = 0;
+                long cfi = this.find_hfn_l(sval_l, an);
+                if (cfi >= 0) {
+                    long pstart = -1;
+                    long pn = 0;
+                    unsafe {
+                        pstart = this.hu.fns[cfi].pstart;
+                        pn = this.hu.fns[cfi].pn;
+                        if (pn > 0 && this.seq(this.hp[pstart].name, "this")) {
+                            mth = 1;
+                        }
+                    }
+                }
+                long mi = -1;
+                if (mth != 0 && an > 0) {
+                    unsafe {
+                        mi = this.mu.args[argstart];
+                        if (mi >= 0) {
+                            this.lt_kind_ = this.mu.exprs[mi].lt;
+                            this.lt_name_ = this.mu.exprs[mi].ltname;
+                        }
+                    }
+                }
+                if (mi < 0) {
+                    this.lt_kind_ = 4;
+                }
+                if (this.lt_kind_ != 1) {
+                    this.lt_name_ = "";
+                }
             }
         }
         long i = this.add_expr(11);

@@ -115,4 +115,17 @@ struct vector {
             return *(T*)slot;
         }
     }
+
+    // O5: read-only bounds-checked access paired with operator[].
+    // Methods cannot be overloaded on a trailing `const` in this subset,
+    // so the shared form has its own name (`at`).
+    const T& at(uint64 i) const {
+        if (this.len_ == 0 || i >= this.len_) {
+            __vyn_panic("vector index out of range", 0);
+        }
+        unsafe {
+            char* slot = (char*)this.data_ + i * sizeof(T);
+            return *(T*)slot;
+        }
+    }
 };

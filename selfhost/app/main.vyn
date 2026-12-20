@@ -149,7 +149,7 @@ struct Driver {
     // `<dir of p>` (everything before the last separator; "" when none).
     char* dir_of(const char* p) {
         long sep = this.last_sep(p);
-        unsafe {
+        unverified { unsafe {
             if (sep < 0) {
                 char* r0 = (char*) this.arena_.alloc_bytes(1);
                 r0[0] = 0;
@@ -160,7 +160,7 @@ struct Driver {
             while (k < sep) { r[k] = p[k]; k = k + 1; }
             r[sep] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -187,7 +187,7 @@ struct Driver {
     char* with_ext(const char* p, const char* ext) {
         long end = this.stem_end(p);
         long el = this.slen(ext);
-        unsafe {
+        unverified { unsafe {
             char* r = (char*) this.arena_.alloc_bytes(end + el + 1);
             long k = 0;
             while (k < end) { r[k] = p[k]; k = k + 1; }
@@ -195,7 +195,7 @@ struct Driver {
             while (m < el) { r[end + m] = ext[m]; m = m + 1; }
             r[end + el] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -205,7 +205,7 @@ struct Driver {
         long nl = this.slen(name);
         long el = this.slen(ext);
         long sep = 0;
-        unsafe {
+        unverified { unsafe {
             if (dl > 0) {
                 char last = dir[dl - 1];
                 if (last != 92 && last != 47) { sep = 1; }
@@ -221,7 +221,7 @@ struct Driver {
             while (i < el) { r[o] = ext[i]; o = o + 1; i = i + 1; }
             r[o] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -229,7 +229,7 @@ struct Driver {
     char* append_str(const char* p, const char* s) {
         long pl = this.slen(p);
         long sl = this.slen(s);
-        unsafe {
+        unverified { unsafe {
             char* r = (char*) this.arena_.alloc_bytes(pl + sl + 1);
             long k = 0;
             while (k < pl) { r[k] = p[k]; k = k + 1; }
@@ -237,13 +237,13 @@ struct Driver {
             while (k < sl) { r[pl + k] = s[k]; k = k + 1; }
             r[pl + sl] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // A unique scratch path in TEMP/TMP, ending in `.ll`.
     char* temp_ir_path() {
-        unsafe {
+        unverified { unsafe {
             char* t = getenv("TEMP");
             if (t == (char*)0 || t[0] == 0) { t = getenv("TMP"); }
             if (t == (char*)0) { t = (char*) ""; }
@@ -258,7 +258,7 @@ struct Driver {
             Alloc al;
             al.free_raw((uint64) base);
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -268,7 +268,7 @@ struct Driver {
     // `io::read_file` is released here, so callers never own a raw string.
     char* read_file_arena(const char* path) {
         // O1: read runtime file buffer into arena-owned storage.
-        unsafe {
+        unverified { unsafe {
             char* raw = io::read_file(path);
             if (raw == (char*) 0) {
                 return (char*) 0;
@@ -287,7 +287,7 @@ struct Driver {
             Alloc al;
             al.free_raw((uint64) raw);
             return r;
-        }
+        } }
         // O1: unreachable fallback for a null raw pointer return.
         unsafe { return (char*) 0; }
     }
@@ -295,7 +295,7 @@ struct Driver {
     // O1: copy `s` into the driver arena; valid until `run()` returns.
     char* arena_copy(const char* s) {
         // O1: allocate and copy bytes from the source string into the arena.
-        unsafe {
+        unverified { unsafe {
             long n = this.slen(s);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
             if (r == (char*) 0) { return (char*) 0; }
@@ -303,7 +303,7 @@ struct Driver {
             while (k < n) { r[k] = s[k]; k = k + 1; }
             r[n] = 0;
             return r;
-        }
+        } }
         // O1: unreachable fallback for a null raw pointer return.
         unsafe { return (char*) 0; }
     }
@@ -355,7 +355,7 @@ struct Driver {
     // (argv[0]).  H9.1: the runtime is `rt.obj`, built from std/rt.vyn.
     // Returns an owned string; "" means "link without a runtime".
     char* find_vynrt(char* argv0) {
-        unsafe {
+        unverified { unsafe {
             char* env = getenv("VYNRT_LIB_PATH");
             if (env != (char*)0 && env[0] != 0) {
                 long n = this.slen(env);
@@ -373,7 +373,7 @@ struct Driver {
             char* empty = (char*) this.arena_.alloc_bytes(1);
             empty[0] = 0;
             return empty;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 

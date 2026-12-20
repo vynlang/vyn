@@ -433,6 +433,15 @@ khởi tạo từ biểu thức chứa `unverified`, thoát trực tiếp khỏi
 chưa có summary, cast, con trỏ: **bỏ note**, không đoán. Nhiều block: liệt kê đủ theo thứ tự
 dataflow, không chọn block gần nhất.
 
+**O4 (Hermes) — phần đầu đã ship**: side-table `prov_*` và bảng alias `al_*`
+(ident→ident trong cùng hàm, đúng whitelist trên) được `HirBuilder` thu thập
+luôn; `discard e;` ghi kind 0 (tên định danh hoặc `<expr>` nếu không phải định
+danh); `--audit-provenance` chỉ in dòng
+`provenance: <file>:<line>:<col> | discard | <fn> | <name> <- <src> ...`.
+Chưa có summary callee / field / element / cast / con trỏ; phần whitelist còn
+lại thuộc 0.7.2/I8. Lint must-use cho `expected<T, E>` nằm phía HIR và không
+phải diagnostic provenance.
+
 **Không thêm field vào `HExpr`/`HStmt`/`BorrowState`.** Các pool dùng stride viết cứng
 (`hir_builder.vyn:401` `HExpr*152`, `:404` `HStmt*136`, `parser.vyn:387` `AExpr*176`,
 `parser.vyn:388` `AStmt*136`, `mir_builder.vyn:700` `BorrowState*24`, `:708` `ActiveRef*32`),
@@ -458,6 +467,7 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.0 | I2 | `--audit-unsafe` (phân loại A/B1/B2/C1/C2 theo entry point) + `--audit-mir-after-hir-error` | không đổi ngôn ngữ |
 | 0.7.0 | I3 + I3b | `unverified { }` + fixture âm/dương + tài liệu; **breaking**: `unsafe` mất B1/B2 | không đổi codegen, không đụng C2 |
 | 0.7.1 | I7 | `unverified fn` **nếu** có nhu cầu API public/FFI thật | chưa cam kết |
+| Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
 | 0.7.2 | I8 | provenance side-table theo whitelist §7.6 + lint opt-in `--warn-unverified-escape` | chưa có summary callee |
 | sau 0.7.2 | — | provenance xuyên call qua summary callee | chưa có lịch |
 
@@ -498,7 +508,15 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 
 - [ ] `unverified fn`: chỉ mở khi có use case API public/FFI cụ thể.
 
-### 0.7.2 — I8: provenance + lint
+### Olympia/O4 - I8 (một phần): `expected` must-use + `discard`
+
+- [x] `discard e;` (keyword, không attribute): AST kind 19, HIR kind 16, MIR eval.
+- [x] Lint must-use `expected<T, E>` phía HIR: expression statement bị bỏ ngầm → `unused expected value; use 'discard' to ignore it`.
+- [x] Provenance side-table (arena, không thêm field pool) cho `discard`, whitelist ident→ident §7.6; `--audit-provenance` chỉ điều khiển hiển thị.
+- [x] API tối thiểu: `has()`, `value_or()`, `map()` (template tự do, splice từ `std/expected.vyn`).
+- [ ] Provenance đầy đủ (§7.6) và lint opt-in `--warn-unverified-escape` (0.7.2/I8).
+
+### 0.7.2 - I8: provenance + lint
 
 - [ ] Provenance note (side-table) theo whitelist §7.6; flag chỉ điều khiển hiển thị.
 - [ ] Lint opt-in `--warn-unverified-escape`, default-off.

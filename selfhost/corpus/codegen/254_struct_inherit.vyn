@@ -20,7 +20,7 @@ struct Poly {
 struct PolyD : public Poly { int32 y; };
 
 int32 main() {
-    unsafe {
+    unverified { unsafe {
         C1 c1;
         if ((&c1 + 1) - &c1 != 1) { return 1; }
         C2 c2;
@@ -41,6 +41,6 @@ int32 main() {
         p->y = 9;
         if (p->x != 8) { return 8; }
         if (p->y != 9) { return 9; }
-    }
+    } }
     return 0;
 }

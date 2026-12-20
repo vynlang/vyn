@@ -14,17 +14,18 @@
 
 > ### A note on how this project is built
 >
-> A large part of this codebase — including most of the compiler under
-> `selfhost/` — was written with AI assistance. That is simply how modern
-> software is made now, and it says nothing about the quality of the work.
-> **Please do not insult or dismiss the project because of it.** Judge it by
-> what it does: the bootstrap chain reproduces byte-identical objects, the
-> golden suite pins 1167 fixtures across 10 modes, and every known compiler bug
-> is written down in [`selfhost/ORACLE_BUGS.md`](selfhost/ORACLE_BUGS.md) as
-> either fixed (`fixed`) or deliberately kept (`accepted`) rather than quietly
-> forgotten. "AI wrote it" is not a bug report, and it is not a compliment
-> either — a concrete finding is worth more than a verdict on the toolchain
-> that produced the code.
+> **The entire Vyn source code was written by an AI agent — specifically
+> models in the DeepSeek family.** The compiler, runtime, standard library,
+> tooling and tests were all produced this way; no part of the codebase was
+> written by hand. Judge the project by what it does: the bootstrap chain
+> reproduces byte-identical objects, the golden suite pins 1167 fixtures
+> across 10 modes, and every known compiler bug is written down in
+> [`selfhost/ORACLE_BUGS.md`](selfhost/ORACLE_BUGS.md) as either fixed
+> (`fixed`) or deliberately kept (`accepted`) rather than quietly forgotten.
+> Concrete findings are welcome and worth more than a verdict on the
+> toolchain that produced the code. If you do not agree with this way of
+> working, note that [Goose](https://github.com/aardappel/goose) is built the
+> same way.
 
 Vyn is a modern systems programming language built on the syntax, features, ABI
 and libraries of C++. It is a successor to C++ in the spirit of Carbon: it keeps

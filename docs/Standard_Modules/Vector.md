@@ -43,11 +43,12 @@ vyn::vector<int32> v = {10, 20, 30};
 
 int32 a = v[0];        // 10 — bounds-checked, panic nếu out-of-range
 v[1] = 25;             // ghi qua T&
-const int32& c = v.at(0); // const T& — dạng đọc-only của operator[]
+const vyn::vector<int32>& cv = v;
+const int32& c = cv[0]; // const T& — overload const của operator[] (O5-D3)
 size len = v.len();    // 3
 ```
 
-> Bounds check: truy cập `v[i]` với `i >= v.len()` gọi `__vyn_panic` — chương trình dừng ngay với error message rõ ràng. **O5:** `operator[]` trả `T&`, `at(i) const` trả `const T&` (cặp shared); subset hiện chỉ có `len`, `push(T)`, `pop()`, `operator[]`, `at` — `front`/`back`/`empty`/`capacity`/`unsafeGet` trong tài liệu cũ chưa có trong code.
+> Bounds check: truy cập `v[i]` với `i >= v.len()` gọi `__vyn_panic` — chương trình dừng ngay với error message rõ ràng. **O5:** `operator[]` trả `T&`, bản `const` trả `const T&` (O5-D3 overload cùng tên); subset hiện chỉ có `len`, `push(T)`, `pop()`, `operator[]` — `front`/`back`/`empty`/`capacity`/`unsafeGet` trong tài liệu cũ chưa có trong code.
 
 ---
 
@@ -72,7 +73,7 @@ uint64 length = v.len();     // 3
 | `push(val)` | `void push(T val)` | Thêm phần tử cuối (grow 2x) |
 | `pop()` | `void pop()` | Giảm `len` một (không realloc) |
 | `operator[]` | `T& operator[](uint64 i)` | Truy cập/ghi bounds-checked |
-| `at(i)` | `const T& at(uint64 i) const` | Truy cập read-only bounds-checked (O5, cặp của `operator[]`) |
+| `operator[]` const | `const T& operator[](uint64 i) const` | Truy cập read-only bounds-checked (O5-D3, overload của `operator[]`) |
 
 > Các method `capacity`/`empty`/`front`/`back`/`insert`/`remove`/`clear`/
 > `reserve`/`contains`/`iter`/`slice` trong tài liệu cũ chưa có trong code.

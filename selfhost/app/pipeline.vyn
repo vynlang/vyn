@@ -777,7 +777,7 @@ export struct Cg {
     // --- module interface output -------------------------------------------
 
     char* parent_path(const char* p) {
-        unsafe {
+        unverified { unsafe {
             long n = this.slen(p);
             long i = n - 1;
             while (i >= 0) {
@@ -794,7 +794,7 @@ export struct Cg {
             while (k < i) { r[k] = p[k]; k = k + 1; }
             r[i] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -823,7 +823,7 @@ export struct Cg {
     // `std::filesystem::path::replace_extension(ext)` on `p`: drop the final
     // extension when the file name has one, then append `ext`.
     char* replace_ext(const char* p, const char* ext) {
-        unsafe {
+        unverified { unsafe {
             long n = this.slen(p);
             long end = n;
             if (this.out_has_ext(p)) {
@@ -849,17 +849,17 @@ export struct Cg {
             }
             r[o] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // `<out_dir>/<out_stem>.vym` when `-o` has an extension, `<out>.vym`
     // otherwise (`vymOut.replace_extension(".vym")`).
     char* vym_from_out(const char* p) {
-        unsafe {
+        unverified { unsafe {
             char* r = this.replace_ext(p, ".vym");
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -872,7 +872,7 @@ export struct Cg {
     // H8.1: the `.obj` path of import `i` when that file exists (D1 module
     // objects, main.cpp:969-982 / 1003-1016). Returns an owned string or NULL.
     char* module_object(long i) {
-        unsafe {
+        unverified { unsafe {
             ImportRec* r = this.im.head;
             long k = 0;
             while (r != (ImportRec*)0 && k < i) {
@@ -885,7 +885,7 @@ export struct Cg {
                 return (char*)0;
             }
             return obj;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -895,7 +895,7 @@ export struct Cg {
     // trailing separator, then cut after the last one; no separator means the
     // empty path.  A drive root keeps its separator (`C:\a` -> `C:\`).
     char* parent_dir(const char* p) {
-        unsafe {
+        unverified { unsafe {
             long n = (long) __vyn_strlen(p);
             while (n > 1 && (p[n - 1] == 92 || p[n - 1] == 47)) { n = n - 1; }
             long cut = -1;
@@ -916,7 +916,7 @@ export struct Cg {
             while (i < keep) { r[i] = p[i]; i = i + 1; }
             r[keep] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 

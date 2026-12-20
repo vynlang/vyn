@@ -1,0 +1,23 @@
+// O3: `unverified` suppresses only the message - B2 bookkeeping still runs
+// and stays balanced (spec/ownership.md §7.2).  Under `--audit-unsafe` a
+// rejected borrow inside `unverified` does not raise the counter and is not
+// registered, so the scope release after the block never goes negative and
+// the outer borrow stays live.
+void shared_outer() {
+    int32 x = 1;
+    const int32& a = x;
+    unverified {
+        const int32& b = x;
+        int32 y = b;
+    }
+    int32 z = a;
+}
+
+void mut_rejected_inner() {
+    int32 x = 1;
+    int32& a = x;
+    unverified {
+        int32& b = x;
+    }
+    int32 y = a;
+}

@@ -5337,6 +5337,27 @@ export struct Parser {
             // UsingDecl has no isExported: the writer emits every alias.
             return;
         }
+        if (this.kw("extern")) {
+            Token etok = this.peek(0);  // the `extern` keyword
+            this.next();
+            if (this.at("string") && this.lexeme_eq(this.peek(0).off, this.peek(0).len, "\"C\"")) {
+                this.next();
+                AAttrList a = this.parse_attrs();
+                long fn0 = this.fn_count();
+                this.parse_extern_c(a, etok.line, etok.col);
+                // O5-D2: every function declared by the `extern "C"` block or
+                // single declaration is exported, like any other `export`.
+                long k = fn0;
+                while (k < this.fn_count()) {
+                    this.mark_fn_exported(k);
+                    k = k + 1;
+                }
+            } else {
+                this.error_at(this.peek(0), "only 'extern \"C\"' is supported in the Vyn subset");
+                this.synchronize();
+            }
+            return;
+        }
         if (this.kw("template")) {
             // O4: remember the pool sizes so a template *function* that
             // follows a template struct in the same module is still marked

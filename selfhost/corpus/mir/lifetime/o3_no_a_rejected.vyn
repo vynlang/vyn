@@ -1,0 +1,8 @@
+// O3: `unverified` never grants A.  A C-style cast inside it still needs
+// `unsafe`.
+void f() {
+    unverified {
+        int32* p = (int32*)0;
+        int32 x = p == (int32*)0;
+    }
+}

@@ -444,7 +444,7 @@ export struct ModLine {
 
     char* tok() {
         unsafe {
-        unsafe {
+        unverified { unsafe {
             while (this.pos < this.n) {
                 char c = this.s[this.pos];
                 if (c == 32 || c == 9 || c == 13) {
@@ -466,7 +466,7 @@ export struct ModLine {
                 this.pos = this.pos + 1;
             }
             return r;
-        }
+        } }
         return (char*) 0;
         }
     }
@@ -748,18 +748,18 @@ export struct ModuleUnit {
 
     // O1: arena-owned copy of `s` (no fixed-capacity fallback needed).
     const char* heap_dup(const char* s) {
-        unsafe {
+        unverified { unsafe {
             long n = this.cstr_len(s);
             char* p = (char*) this.arena_.alloc_bytes(n + 1);
             __vyn_memcpy(p, s, (unsigned long long) (n + 1));
             return p;
-        }
+        } }
         return "";
     }
 
     const char* arena_dup(const char* s, long n) {
         // O1: bump-allocate the unescaped string from the reader arena.
-        unsafe {
+        unverified { unsafe {
             char* p = (char*) this.arena_.alloc_bytes(n + 1);
             long i = 0;
             while (i < n) {
@@ -768,13 +768,13 @@ export struct ModuleUnit {
             }
             p[n] = 0;
             return p;
-        }
+        } }
         return "";
     }
 
     const char* arena_qual(const char* a, const char* b) {
         // O1: bump-allocate `a::b` from the reader arena.
-        unsafe {
+        unverified { unsafe {
             long la = this.cstr_len(a);
             long lb = this.cstr_len(b);
             char* p = (char*) this.arena_.alloc_bytes(la + 2 + lb + 1);
@@ -787,7 +787,7 @@ export struct ModuleUnit {
             while (i < lb) { p[o] = b[i]; o = o + 1; i = i + 1; }
             p[o] = 0;
             return p;
-        }
+        } }
         return "";
     }
 

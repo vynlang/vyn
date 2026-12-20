@@ -862,7 +862,10 @@ later pass (L11 is satisfied by `std/`, the place that sets the pattern).
   `error:` line).  Reproduced with a driver built from clean HEAD `cd3a545`
   in a separate worktree, so it predates O5; `o5_borrow.ps1` counts a file
   whose object was written with no diagnostic as accepted ("teardown-crash
-  after codegen"), keeping R-ref at the O1-O4 baseline 44/45.
+  after codegen"), keeping R-ref at the O1-O4 baseline 44/45.  The two
+  pre-existing bugs found in O5 (`cgdrive.vyn` teardown crash, `std/start.vyn`
+  `export extern` parse failure) plus the no-`const`-overload limitation are
+  recorded in `selfhost/ORACLE_BUGS.md` §1.8 (`O5-D1`, `O5-D2`, `O5-D3`).
 
 ### Measurements
 

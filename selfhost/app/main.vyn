@@ -105,6 +105,8 @@ struct Driver {
     // I2: mirrors `--audit-unsafe`; passed to the emitter (the HIR/MIR
     // builders are armed by `Cg::set_audit`).
     long audit_;
+    // O4: mirrors `--audit-provenance`; display-only, passed to Cg.
+    long prov_;
 
     // --- small path helpers ------------------------------------------------
 
@@ -576,6 +578,7 @@ struct Driver {
 
     long run_inner(char* argv0) {
         this.audit_ = 0;
+        this.prov_ = 0;
         unsafe {
             int* argc_p = __p___argc();
             char** argv = *__p___argv();
@@ -623,8 +626,12 @@ struct Driver {
             if (this.args_.audit_unsafe != 0) {
                 this.audit_ = 1;
             }
+            if (this.args_.audit_provenance != 0) {
+                this.prov_ = 1;
+            }
             cg.set_audit(this.audit_);
             cg.set_audit_mir_after_hir_error(this.args_.audit_mir_after_hir_error);
+            cg.set_provenance(this.prov_);
 
             // main.cpp:838-846: the lexer runs first; its diagnostics abort.
             if (cg.lex_stage(path, content, len) != 0) {

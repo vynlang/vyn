@@ -15,6 +15,10 @@ int main() {
     if (v[1] != 2) {
         return 2;
     }
+    const int32& first = v.at(0);
+    if (first != 1) {
+        return 4;
+    }
     v[1] = 20;
     int32 s = 0;
     for (int32 x : v) {

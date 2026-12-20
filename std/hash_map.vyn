@@ -13,12 +13,12 @@
 // Methods:
 //   insert(k, v) — insert or update key→value
 //   get(k)       — mutable access, returns V& (panics if absent)
-//   cget(k)      — read-only access, returns const V& (panics if absent)
+//   get(k) const — read-only access, returns const V& (panics if absent)
 //   contains(k)  — return true if key present
 //   remove(k)    — remove key (tombstone marker)
 //   len()        — number of occupied slots
 //   operator[]   — bounds-checked access, returns V& (panics if absent)
-//   at(k)        — read-only access, returns const V& (panics if absent)
+//   operator[] const — read-only access, returns const V& (panics if absent)
 //
 // O5: no accessor returns a raw V* any more; lookups go through the
 // internal find_slot() (a slot index, not a pointer) and the accessors
@@ -78,7 +78,7 @@ struct hash_map {
 
     // Internal: hash a key into [0, cap_).
     // Uses integer modulo.  Caller must ensure cap_ > 0.
-    uint64 hashKey(K key) {
+    uint64 hashKey(K key) const {
         unsafe {
             // Interpret key as uint64 via memcpy to avoid signed issues.
             uint64 k = 0;
@@ -203,7 +203,7 @@ struct hash_map {
 
     // O5 internal: locate the slot holding `key`, or -1 when absent.
     // Returns an index, never a raw pointer.
-    long find_slot(K key) {
+    long find_slot(K key) const {
         if (this.cap_ == 0) {
             return -1;
         }
@@ -245,8 +245,8 @@ struct hash_map {
         }
     }
 
-    // O5: read-only accessor paired with get(), returns const V&.
-    const V& cget(K key) const {
+    // O5-D3: read-only overload paired with get(), returns const V&.
+    const V& get(K key) const {
         long i = this.find_slot(key);
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);
@@ -257,7 +257,7 @@ struct hash_map {
     }
 
     // Check if key is present.  O5: no pointer local - uses find_slot().
-    bool contains(K key) {
+    bool contains(K key) const {
         long i = this.find_slot(key);
         return i >= 0;
     }
@@ -306,8 +306,8 @@ struct hash_map {
         }
     }
 
-    // O5: read-only bounds-checked access paired with operator[].
-    const V& at(K key) const {
+    // O5-D3: read-only overload paired with operator[].
+    const V& operator[](K key) const {
         long i = this.find_slot(key);
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);

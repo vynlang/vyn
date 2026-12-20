@@ -1,0 +1,9 @@
+// O5-D2: `export extern "C"` parses, marks the function exported, keeps its C
+// symbol `main` (not `vyn_main`) and emits no synthetic entry wrapper.
+export module o5d2_extern;
+
+extern "C" int32 vyn_main();
+
+export extern "C" int32 main() {
+    return vyn_main();
+}

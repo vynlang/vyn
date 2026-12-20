@@ -450,7 +450,7 @@ Rà lại toàn bộ ID sau khi H10.0–H10.17 xong, theo **Tiêu chí thoát H1
 
 | Loại | Số mục | Trạng thái cuối |
 |---|---|---|
-| **A** - bug-compat | 57 | **fixed** hết, trừ M2/P5 *accepted* có lý do ngay trong dòng: mỗi dòng ở §1 có `H10.x` (H29: `H9.x`) ở cột Port, kèm fixture hồi quy và record golden (`expected:H10.x` trong `manifest.txt`) |
+| **A** - bug-compat | 57 | **fixed** hết (H10.18); riêng M2/P5 lúc đó *accepted* — sau Olympia P5 đóng ở O0, M2 chốt ở O5-D3 (xem ghi chú ngay dưới bảng và §10). Mỗi dòng ở §1 có `H10.x` (H29: `H9.x`) hoặc `O5-D3` ở cột Port, kèm fixture hồi quy và record golden (`expected:H10.x` trong `manifest.txt`) |
 | **B** - không tái hiện | 5 | **accepted**: R2 (A→B ở H10.8), C19, B-C3 (H10.1 có fixture), B-C19 (không giữ state qua call), B-R2 (H10.17) |
 | **C** - input cấm | 1 | H27: oracle crash `--hir`/`--mir`; port xử lý, golden đóng băng ở H10.9, `exceptions.txt` chỉ còn header (H10.17) |
 | **D** - gap | 15 + M3 | G1–G15 vẫn ngoài scope 0.6.0; **M3** đã sửa ở H9.4 bằng `--self-link`, không phải bug-compat |

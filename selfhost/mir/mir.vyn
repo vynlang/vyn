@@ -113,7 +113,7 @@ export struct MLifetime {
 
 // A MIR function.
 //
-// sizeof(MFunction) is 136 bytes: eleven 8-byte fields plus the 48-byte AType.
+// sizeof(MFunction) is 168 bytes: fifteen 8-byte fields plus the 48-byte AType.
 export struct MFunction {
     const char* name;    // the qualified name ("math::abs", "Counter::get")
     AType ret;           // the return type

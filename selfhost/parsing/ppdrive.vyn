@@ -37,7 +37,7 @@ void run() {
             char* content = io::read_file(line);
             if (content != (char*)0) {
                 uint64 len = __vyn_strlen(content);
-                long cap = (long)len + 16;
+                int64 cap = (int64)len + 16;
 
                 Lexer lx;
                 lx.setup(content, len, line);
@@ -48,10 +48,10 @@ void run() {
                     // (quoted path, no token dump after a lex error).
                     lx.print_diags_out();
                 } else {
-                    long in_n = lx.token_count();
-                    long out_cap = in_n * 8 + 256;
+                    int64 in_n = lx.token_count();
+                    int64 out_cap = in_n * 8 + 256;
                     Preprocessor pp;
-                    pp.setup(lx.tokens(), in_n, content, (long)len, line, (long)np,
+                    pp.setup(lx.tokens(), in_n, content, (int64)len, line, (int64)np,
                              out_cap, 1024);
                     pp.run();
                     bool failed = false;

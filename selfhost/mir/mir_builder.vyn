@@ -44,8 +44,8 @@ import arena;
 // `shared_count`; the record stays 24 bytes).
 export struct BorrowState {
     const char* name;
-    long shared_count;
-    long mutable_depth;
+    int64 shared_count;
+    int64 mutable_depth;
 };
 
 // One active reference binding (`ActiveRef` of src/mir/mir_builder.cpp): the
@@ -55,15 +55,15 @@ export struct BorrowState {
 export struct ActiveRef {
     const char* ref_var;
     const char* source_var;
-    long is_mutable;
-    long released;
+    int64 is_mutable;
+    int64 released;
 };
 
 // The move state of one binding (`MoveState` of src/mir/mir_builder.cpp):
 // 0 = Initialized, 1 = MovedOut.
 export struct MoveState {
     const char* name;
-    long state;
+    int64 state;
 };
 
 export struct MirBuilder {
@@ -78,62 +78,62 @@ export struct MirBuilder {
     HStmt* sp;
     HParam* hp;
     HCase* hc;
-    long* ha;
-    long* hlt;
+    int64* ha;
+    int64* hlt;
 
     // The MIR unit.
     MUnit mu;
 
     // The function that is currently built, the block that is currently
     // filled and the nesting depth of the `unsafe` blocks.
-    long cur_fn_;
-    long cur_blk_;
-    long unsafe_depth_;
+    int64 cur_fn_;
+    int64 cur_blk_;
+    int64 unsafe_depth_;
     // O3: nesting depth of `unverified` blocks.
-    long unverified_depth_;
+    int64 unverified_depth_;
     // I2: `--audit-unsafe` (see `set_audit`).
-    long audit_;
+    int64 audit_;
     char* audit_file_;
     // I2: `--audit-mir-after-hir-error` (see `set_audit_mir`).
-    long audit_mir_;
+    int64 audit_mir_;
 
     // The scopes: the lifetime of every local variable.  The scope stack
     // (`sc_start_`) marks the first entry of every scope; the entries of
     // the innermost scope are the last ones.
-    long* sc_name_;      // (long) const char* - the variable names
-    long* sc_lt_;        // the lifetime kinds
-    long* sc_ltn_;       // (long) const char* - the lifetime names
+    int64* sc_name_;      // (long) const char* - the variable names
+    int64* sc_lt_;        // the lifetime kinds
+    int64* sc_ltn_;       // (long) const char* - the lifetime names
     // H10.4 (C1): unique binding id per declaration.  The emitter keys its
     // stack-slot table by this id (not by the source name), so two locals that
     // shadow each other in different scopes get different slots.
-    long* sc_bid_;
+    int64* sc_bid_;
     // H10.4 (C1): every declaration of the function, in order, live or not.
     // The HIR builder puts the destructor calls of a `break`/loop-body scope
     // at a location where the scope is already closed, so the *scope* stack
     // no longer knows the name; the most recent declaration of that name is
     // still the binding the synthesized call meant (this mirrors the oracle's
     // name-keyed "last wins" slot on purpose, but only as a fallback).
-    long* hn_name_;      // (long) const char* - the declaration names
-    long* hn_bid_;       // the binding ids
-    long hn_n_;
-    long hn_cap_;
-    long bid_next_;
-    long bind_id_;
-    long sc_n_;
-    long sc_cap_;
-    long* sc_start_;     // the scope stack
-    long scs_n_;
-    long scs_cap_;
+    int64* hn_name_;      // (long) const char* - the declaration names
+    int64* hn_bid_;       // the binding ids
+    int64 hn_n_;
+    int64 hn_cap_;
+    int64 bid_next_;
+    int64 bind_id_;
+    int64 sc_n_;
+    int64 sc_cap_;
+    int64* sc_start_;     // the scope stack
+    int64 scs_n_;
+    int64 scs_cap_;
 
     // The lifetimes of the parameters of the current function.
-    long* pm_name_;      // (long) const char* - the parameter names
-    long* pm_lt_;        // the lifetime kinds
-    long* pm_ltn_;       // (long) const char* - the lifetime names
+    int64* pm_name_;      // (long) const char* - the parameter names
+    int64* pm_lt_;        // the lifetime kinds
+    int64* pm_ltn_;       // (long) const char* - the lifetime names
     // H10.4 (C1): the binding id of each named parameter (negative, so it can
     // never collide with a local declaration's id).
-    long* pm_bid_;
-    long pm_n_;
-    long pm_cap_;
+    int64* pm_bid_;
+    int64 pm_n_;
+    int64 pm_cap_;
 
     // The borrow checker (B1 in the oracle): one flat pool of borrow states
     // plus the depth of the borrow scopes.  The oracle keeps one map per
@@ -141,43 +141,43 @@ export struct MirBuilder {
     // fallback always creates it in the *outermost* scope, so the flat pool
     // is equivalent (see the note in check_borrow).
     BorrowState* bs_;
-    long bs_n_;
-    long bs_cap_;
-    long bsc_n_;         // the number of open borrow scopes
+    int64 bs_n_;
+    int64 bs_cap_;
+    int64 bsc_n_;         // the number of open borrow scopes
     // O2: per-borrow-scope snapshot of the sum of the counters (audit only).
-    long* bas_;
-    long bas_n_;
-    long bas_cap_;
+    int64* bas_;
+    int64 bas_n_;
+    int64 bas_cap_;
 
     // The active reference bindings: one flat pool, released per scope.  The
     // scope stack (`ars_`) marks the first entry of every scope, like the
     // lifetime scope stack.
     ActiveRef* ar_;
-    long ar_n_;
-    long ar_cap_;
-    long* ars_;          // the active-ref scope stack
-    long ars_n_;
-    long ars_cap_;
+    int64 ar_n_;
+    int64 ar_cap_;
+    int64* ars_;          // the active-ref scope stack
+    int64 ars_n_;
+    int64 ars_cap_;
 
     // The move tracker (B3 in the oracle): one flat pool and one scope stack
     // (the oracle keeps one map per scope).
     MoveState* mv_;
-    long mv_n_;
-    long mv_cap_;
-    long* mvs_;          // the move-state scope stack
-    long mvs_n_;
-    long mvs_cap_;
+    int64 mv_n_;
+    int64 mv_cap_;
+    int64* mvs_;          // the move-state scope stack
+    int64 mvs_n_;
+    int64 mvs_cap_;
 
     // True while the left-hand side of an assignment is built; it bypasses
     // the use-after-move check (the assignment re-initializes the variable).
-    long in_assign_lhs_;
+    int64 in_assign_lhs_;
 
     // The loop context stack: the condition block, the increment block and
     // the exit block of every enclosing loop (a switch pushes a context
     // with only an exit block).
-    long* lp_cond_;
-    long* lp_incr_;
-    long* lp_exit_;
+    int64* lp_cond_;
+    int64* lp_incr_;
+    int64* lp_exit_;
     // The switch data of every loop context: the base of the case blocks in
     // `sw_blocks_`, the number of the case blocks, the base of the case
     // labels in `lbl_name_`/`lbl_blk_` and the number of the labels.  A
@@ -187,46 +187,46 @@ export struct MirBuilder {
     // `caseLabels` of a switch context are empty for a loop context), so the
     // innermost context decides whether a `nextcase` can jump to a case
     // block or to a case label.
-    long* lp_sw_base_;
-    long* lp_sw_n_;
-    long* lp_lbl_base_;
-    long* lp_lbl_n_;
-    long lp_n_;
-    long lp_cap_;
+    int64* lp_sw_base_;
+    int64* lp_sw_n_;
+    int64* lp_lbl_base_;
+    int64* lp_lbl_n_;
+    int64 lp_n_;
+    int64 lp_cap_;
 
     // The blocks of the case clauses of the switches that are currently
     // built (a stack: the run of the innermost switch starts at the base
     // that its loop context records).
-    long* sw_blocks_;
-    long sw_n_;
-    long sw_cap_;
+    int64* sw_blocks_;
+    int64 sw_n_;
+    int64 sw_cap_;
 
     // The case labels of the switches that are currently built: the label
     // name and the block it names.  The oracle keeps them in the
     // `caseLabels` map of the switch's `LoopCtx`.
-    long* lbl_name_;      // (long) const char* - the case label names
-    long* lbl_blk_;       // the block the label names
-    long lbl_n_;
-    long lbl_cap_;
+    int64* lbl_name_;      // (long) const char* - the case label names
+    int64* lbl_blk_;       // the block the label names
+    int64 lbl_n_;
+    int64 lbl_cap_;
     // The index of the case clause that is currently built (the unlabelled
     // `nextcase` jumps to the next one).
-    long case_index_;
+    int64 case_index_;
 
     // The diagnostics (the checks that report them are H5.2).
-    long* dline_;
-    long* dcol_;
-    long* dmsg_;
-    long dn_;
-    long dcap_;
-    long failed_;
+    int64* dline_;
+    int64* dcol_;
+    int64* dmsg_;
+    int64 dn_;
+    int64 dcap_;
+    int64 failed_;
 
     // The scratch buffer the diagnostic messages are built in.
     char* dbuf_;
-    long db_n_;
-    long db_cap_;
+    int64 db_n_;
+    int64 db_cap_;
 
     // The out-parameters of the lifetime helpers.
-    long lt_kind_;
+    int64 lt_kind_;
     const char* lt_name_;
 
     // O5: NLL-lite last-use side tables.  `lu_*` holds one entry per
@@ -234,26 +234,26 @@ export struct MirBuilder {
     // statement list: release the borrow after the statement with index
     // `lu_at_` is built.  `su_*` is the scratch map of the current list
     // (last statement index that mentions each name).
-    long* lu_at_;
-    long* lu_name_;      // (long) const char* - the reference variable
-    long lu_n_;
-    long lu_cap_;
-    long* su_name_;      // (long) const char*
-    long* su_stmt_;
-    long su_n_;
-    long su_cap_;
+    int64* lu_at_;
+    int64* lu_name_;      // (long) const char* - the reference variable
+    int64 lu_n_;
+    int64 lu_cap_;
+    int64* su_name_;      // (long) const char*
+    int64* su_stmt_;
+    int64 su_n_;
+    int64 su_cap_;
     // O5: the source variable of a reference result produced by a call
     // (implicit reborrow through a method / a T& parameter), handed from
     // ex_call to st_decl.  `rr_ok_` is 0 when the initializer produced no
     // tracked reference.
-    long rr_ok_;
+    int64 rr_ok_;
     const char* rr_src_;
-    long rr_mut_;
+    int64 rr_mut_;
 
     // --- helpers ---------------------------------------------------------
 
-    long slen(const char* s) {
-        long i = 0;
+    int64 slen(const char* s) {
+        int64 i = 0;
         unsafe {
             while (s[i] != 0) {
                 i = i + 1;
@@ -264,7 +264,7 @@ export struct MirBuilder {
 
     bool seq(const char* a, const char* b) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (a[i] != 0) {
                 if (b[i] != a[i]) {
                     return false;
@@ -294,7 +294,7 @@ export struct MirBuilder {
     // --- the pools -------------------------------------------------------
 
     // A zero-initialised expression record.
-    MExpr new_mexpr(long kind) {
+    MExpr new_mexpr(int64 kind) {
         MExpr e;
         e.kind = kind;
         e.ival = 0;
@@ -317,7 +317,7 @@ export struct MirBuilder {
     }
 
     // A zero-initialised instruction record.
-    MInst new_minst(long kind) {
+    MInst new_minst(int64 kind) {
         MInst s;
         s.kind = kind;
         s.in_unsafe = 0;
@@ -335,8 +335,8 @@ export struct MirBuilder {
     }
 
     // Append an expression record and return its index.
-    long add_expr(long kind) {
-        long i = this.mu.ex_n;
+    int64 add_expr(int64 kind) {
+        int64 i = this.mu.ex_n;
         if (i >= this.mu.ex_cap) {
             this.grow_exprs();
         }
@@ -349,8 +349,8 @@ export struct MirBuilder {
     }
 
     // Append an instruction record and return its index.
-    long add_inst(long kind) {
-        long i = this.mu.in_n;
+    int64 add_inst(int64 kind) {
+        int64 i = this.mu.in_n;
         if (i >= this.mu.in_cap) {
             this.grow_insts();
         }
@@ -364,10 +364,10 @@ export struct MirBuilder {
 
     // Grow the expression pool (the element size is 176 bytes).
     void grow_exprs() {
-        long ncap = this.mu.ex_cap * 2 + 256;
+        int64 ncap = this.mu.ex_cap * 2 + 256;
         unsafe {
             MExpr* p = (MExpr*) this.arena_.alloc_bytes(ncap * 176);
-            long i = 0;
+            int64 i = 0;
             while (i < this.mu.ex_n) {
                 p[i] = this.mu.exprs[i];
                 i = i + 1;
@@ -379,10 +379,10 @@ export struct MirBuilder {
 
     // Grow the instruction pool (the element size is 136 bytes).
     void grow_insts() {
-        long ncap = this.mu.in_cap * 2 + 256;
+        int64 ncap = this.mu.in_cap * 2 + 256;
         unsafe {
             MInst* p = (MInst*) this.arena_.alloc_bytes(ncap * 136);
-            long i = 0;
+            int64 i = 0;
             while (i < this.mu.in_n) {
                 p[i] = this.mu.insts[i];
                 i = i + 1;
@@ -394,10 +394,10 @@ export struct MirBuilder {
 
     // Grow the block pool (the element size is 16 bytes).
     void grow_blocks() {
-        long ncap = this.mu.bl_cap * 2 + 64;
+        int64 ncap = this.mu.bl_cap * 2 + 64;
         unsafe {
             MBlock* p = (MBlock*) this.arena_.alloc_bytes(ncap * 16);
-            long i = 0;
+            int64 i = 0;
             while (i < this.mu.bl_n) {
                 p[i] = this.mu.blocks[i];
                 i = i + 1;
@@ -409,10 +409,10 @@ export struct MirBuilder {
 
     // Grow the parameter pool (the element size is 80 bytes).
     void grow_mparams() {
-        long ncap = this.mu.pa_cap * 2 + 64;
+        int64 ncap = this.mu.pa_cap * 2 + 64;
         unsafe {
             MParam* p = (MParam*) this.arena_.alloc_bytes(ncap * 80);
-            long i = 0;
+            int64 i = 0;
             while (i < this.mu.pa_n) {
                 p[i] = this.mu.params[i];
                 i = i + 1;
@@ -423,10 +423,10 @@ export struct MirBuilder {
     }
 
     void grow_lts() {
-        long ncap = this.mu.lt_cap * 2 + 64;
+        int64 ncap = this.mu.lt_cap * 2 + 64;
         unsafe {
             MLifetime* p = (MLifetime*) this.arena_.alloc_bytes(ncap * 16);
-            long i = 0;
+            int64 i = 0;
             while (i < this.mu.lt_n) {
                 p[i] = this.mu.lts[i];
                 i = i + 1;
@@ -436,13 +436,13 @@ export struct MirBuilder {
         this.mu.lt_cap = ncap;
     }
 
-    long push_arg(long idx) {
-        long i = this.mu.a_n;
+    int64 push_arg(int64 idx) {
+        int64 i = this.mu.a_n;
         if (i >= this.mu.a_cap) {
-            long ncap = this.mu.a_cap * 2 + 64;
+            int64 ncap = this.mu.a_cap * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.mu.a_n) {
                     q[k] = this.mu.args[k];
                     k = k + 1;
@@ -469,9 +469,9 @@ export struct MirBuilder {
     // resolves to the right expression.  Pushing the arguments as they
     // are built would only keep the run contiguous while the nested call
     // sits at position 0.
-    long reserve_args(long n) {
-        long start = this.mu.a_n;
-        long i = 0;
+    int64 reserve_args(int64 n) {
+        int64 start = this.mu.a_n;
+        int64 i = 0;
         while (i < n) {
             this.push_arg(-1);
             i = i + 1;
@@ -480,25 +480,25 @@ export struct MirBuilder {
     }
 
     // Fill the slot `i` of the args pool (a slot reserved by `reserve_args`).
-    void set_arg(long i, long idx) {
+    void set_arg(int64 i, int64 idx) {
         unsafe {
             this.mu.args[i] = idx;
         }
     }
 
-    long push_arm(long value, long block) {
-        long i = this.mu.arm_n;
+    int64 push_arm(int64 value, int64 block) {
+        int64 i = this.mu.arm_n;
         if (i >= this.mu.arm_cap) {
-            long ncap = this.mu.arm_cap * 2 + 64;
+            int64 ncap = this.mu.arm_cap * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.mu.arm_n) {
                     q[k] = this.mu.arm_val[k];
                     k = k + 1;
                 }
                 this.mu.arm_val = q;
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.mu.arm_n) {
                     r[k] = this.mu.arm_blk[k];
@@ -519,8 +519,8 @@ export struct MirBuilder {
     // --- the diagnostics -------------------------------------------------
 
     void db_put(const char* s) {
-        long n = this.slen(s);
-        long i = 0;
+        int64 n = this.slen(s);
+        int64 i = 0;
         while (i < n) {
             if (this.db_n_ >= this.db_cap_) {
                 this.grow_dbuf();
@@ -544,10 +544,10 @@ export struct MirBuilder {
     }
 
     void grow_dbuf() {
-        long ncap = this.db_cap_ * 2 + 256;
+        int64 ncap = this.db_cap_ * 2 + 256;
         unsafe {
             char* p = (char*) this.arena_.alloc_bytes(ncap);
-            long i = 0;
+            int64 i = 0;
             while (i < this.db_n_) {
                 p[i] = this.dbuf_[i];
                 i = i + 1;
@@ -560,11 +560,11 @@ export struct MirBuilder {
     // Copy the first `n` characters of a string into the builder's arena and
     // return the NUL-terminated copy.  O1: the arena owns the copy until
     // `release`, so there is no per-string free and no tracking list.
-    const char* keep_string(const char* s, long n) {
+    const char* keep_string(const char* s, int64 n) {
         // O1: raw copy into arena storage.
         unverified { unsafe {
             char* p = (char*) this.arena_.alloc_bytes(n + 1);
-            long i = 0;
+            int64 i = 0;
             while (i < n) {
                 p[i] = s[i];
                 i = i + 1;
@@ -577,25 +577,25 @@ export struct MirBuilder {
 
     // Report a diagnostic (the message is copied, the caller keeps the
     // scratch buffer).
-    void diag(long line, long col, const char* msg) {
+    void diag(int64 line, int64 col, const char* msg) {
         if (this.dn_ >= this.dcap_) {
-            long ncap = this.dcap_ * 2 + 64;
+            int64 ncap = this.dcap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.dn_) {
                     q[k] = this.dline_[k];
                     k = k + 1;
                 }
                 this.dline_ = q;
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.dn_) {
                     r[k] = this.dcol_[k];
                     k = k + 1;
                 }
                 this.dcol_ = r;
-                long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* t = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.dn_) {
                     t[k] = this.dmsg_[k];
@@ -605,11 +605,11 @@ export struct MirBuilder {
             }
             this.dcap_ = ncap;
         }
-        long mlen = this.slen(msg);
+        int64 mlen = this.slen(msg);
         unsafe {
             this.dline_[this.dn_] = line;
             this.dcol_[this.dn_] = col;
-            this.dmsg_[this.dn_] = (long) this.keep_string(msg, mlen);
+            this.dmsg_[this.dn_] = (int64) this.keep_string(msg, mlen);
         }
         this.dn_ = this.dn_ + 1;
         this.failed_ = 1;
@@ -627,63 +627,63 @@ export struct MirBuilder {
             this.ha = u.args;
             this.hlt = u.ltnames;
 
-            long nex = u.ex_n * 2 + 256;
+            int64 nex = u.ex_n * 2 + 256;
             this.mu.ex_cap = nex;
             this.mu.exprs = (MExpr*) this.arena_.alloc_bytes(nex * 176);
             this.mu.ex_n = 0;
 
-            long nin = u.st_n * 3 + 256;
+            int64 nin = u.st_n * 3 + 256;
             this.mu.in_cap = nin;
             this.mu.insts = (MInst*) this.arena_.alloc_bytes(nin * 136);
             this.mu.in_n = 0;
 
-            long nbl = u.st_n * 2 + 64;
+            int64 nbl = u.st_n * 2 + 64;
             this.mu.bl_cap = nbl;
             this.mu.blocks = (MBlock*) this.arena_.alloc_bytes(nbl * 16);
             this.mu.bl_n = 0;
 
-            long npa = u.p_n + 16;
+            int64 npa = u.p_n + 16;
             this.mu.pa_cap = npa;
             this.mu.params = (MParam*) this.arena_.alloc_bytes(npa * 80);
             this.mu.pa_n = 0;
 
-            long nlt = u.lt_n + 16;
+            int64 nlt = u.lt_n + 16;
             this.mu.lt_cap = nlt;
             this.mu.lts = (MLifetime*) this.arena_.alloc_bytes(nlt * 16);
             this.mu.lt_n = 0;
 
-            long na = u.a_n * 2 + 64;
+            int64 na = u.a_n * 2 + 64;
             this.mu.a_cap = na;
-            this.mu.args = (long*) this.arena_.alloc_bytes(na * 8);
+            this.mu.args = (int64*) this.arena_.alloc_bytes(na * 8);
             this.mu.a_n = 0;
 
-            long narm = u.st_n + 64;
+            int64 narm = u.st_n + 64;
             this.mu.arm_cap = narm;
-            this.mu.arm_val = (long*) this.arena_.alloc_bytes(narm * 8);
-            this.mu.arm_blk = (long*) this.arena_.alloc_bytes(narm * 8);
+            this.mu.arm_val = (int64*) this.arena_.alloc_bytes(narm * 8);
+            this.mu.arm_blk = (int64*) this.arena_.alloc_bytes(narm * 8);
             this.mu.arm_n = 0;
 
             // H6.2e: the struct definitions and their field run.
-            long nst = u.struct_n + 8;
+            int64 nst = u.struct_n + 8;
             this.mu.st_cap = nst;
             this.mu.structs = (MStruct*) this.arena_.alloc_bytes(nst * 80);
             this.mu.st_n = 0;
-            long nfld = u.fld_n + 8;
+            int64 nfld = u.fld_n + 8;
             this.mu.fld_cap = nfld;
             this.mu.fields = (MField*) this.arena_.alloc_bytes(nfld * 56);
             this.mu.fld_n = 0;
             // H6.2y: the base-class name pool and the vtable entries.
-            long nbn = u.bn_n + 16;
+            int64 nbn = u.bn_n + 16;
             this.mu.bn_cap = nbn;
-            this.mu.bnames = (long*) this.arena_.alloc_bytes(nbn * 8);
+            this.mu.bnames = (int64*) this.arena_.alloc_bytes(nbn * 8);
             this.mu.bn_n = 0;
-            long nvt = u.struct_n * 8 + 64;
+            int64 nvt = u.struct_n * 8 + 64;
             this.mu.vt_cap = nvt;
             this.mu.vts = (MVTable*) this.arena_.alloc_bytes(nvt * 24);
             this.mu.vt_n = 0;
 
             // H6.2m: the enum definitions.
-            long nen = u.enum_n + 8;
+            int64 nen = u.enum_n + 8;
             this.mu.en_cap = nen;
             this.mu.enums = (MEnum*) this.arena_.alloc_bytes(nen * 64);
             this.mu.en_n = 0;
@@ -692,27 +692,27 @@ export struct MirBuilder {
             this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 168);
             this.mu.fn_n = 0;
 
-            long nsc = u.st_n * 2 + 64;
+            int64 nsc = u.st_n * 2 + 64;
             this.sc_cap_ = nsc;
-            this.sc_name_ = (long*) this.arena_.alloc_bytes(nsc * 8);
-            this.sc_lt_ = (long*) this.arena_.alloc_bytes(nsc * 8);
-            this.sc_ltn_ = (long*) this.arena_.alloc_bytes(nsc * 8);
-            this.sc_bid_ = (long*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_name_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_lt_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_ltn_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_bid_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
             this.sc_n_ = 0;
             this.hn_cap_ = nsc;
-            this.hn_name_ = (long*) this.arena_.alloc_bytes(nsc * 8);
-            this.hn_bid_ = (long*) this.arena_.alloc_bytes(nsc * 8);
+            this.hn_name_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
+            this.hn_bid_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
             this.hn_n_ = 0;
             this.bid_next_ = 0;
             this.scs_cap_ = u.st_n + 64;
-            this.sc_start_ = (long*) this.arena_.alloc_bytes(this.scs_cap_ * 8);
+            this.sc_start_ = (int64*) this.arena_.alloc_bytes(this.scs_cap_ * 8);
             this.scs_n_ = 0;
 
             this.pm_cap_ = u.p_n + 16;
-            this.pm_name_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
-            this.pm_lt_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
-            this.pm_ltn_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
-            this.pm_bid_ = (long*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
+            this.pm_name_ = (int64*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
+            this.pm_lt_ = (int64*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
+            this.pm_ltn_ = (int64*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
+            this.pm_bid_ = (int64*) this.arena_.alloc_bytes(this.pm_cap_ * 8);
             this.pm_n_ = 0;
 
             // The borrow states (24 bytes each, measured), the active
@@ -722,32 +722,32 @@ export struct MirBuilder {
             this.bs_n_ = 0;
             this.bsc_n_ = 0;
             this.bas_cap_ = this.scs_cap_;
-            this.bas_ = (long*) this.arena_.alloc_bytes(this.bas_cap_ * 8);
+            this.bas_ = (int64*) this.arena_.alloc_bytes(this.bas_cap_ * 8);
             this.bas_n_ = 0;
 
             this.ar_cap_ = u.st_n + 64;
             this.ar_ = (ActiveRef*) this.arena_.alloc_bytes(this.ar_cap_ * 32);
             this.ar_n_ = 0;
             this.ars_cap_ = u.st_n + 64;
-            this.ars_ = (long*) this.arena_.alloc_bytes(this.ars_cap_ * 8);
+            this.ars_ = (int64*) this.arena_.alloc_bytes(this.ars_cap_ * 8);
             this.ars_n_ = 0;
 
             this.mv_cap_ = u.st_n * 2 + 64;
             this.mv_ = (MoveState*) this.arena_.alloc_bytes(this.mv_cap_ * 16);
             this.mv_n_ = 0;
             this.mvs_cap_ = u.st_n + 64;
-            this.mvs_ = (long*) this.arena_.alloc_bytes(this.mvs_cap_ * 8);
+            this.mvs_ = (int64*) this.arena_.alloc_bytes(this.mvs_cap_ * 8);
             this.mvs_n_ = 0;
 
             // O5: the NLL-lite last-use side tables and call-result
             // reborrow handoff.
             this.lu_cap_ = u.st_n + 64;
-            this.lu_at_ = (long*) this.arena_.alloc_bytes(this.lu_cap_ * 8);
-            this.lu_name_ = (long*) this.arena_.alloc_bytes(this.lu_cap_ * 8);
+            this.lu_at_ = (int64*) this.arena_.alloc_bytes(this.lu_cap_ * 8);
+            this.lu_name_ = (int64*) this.arena_.alloc_bytes(this.lu_cap_ * 8);
             this.lu_n_ = 0;
             this.su_cap_ = u.ex_n + 64;
-            this.su_name_ = (long*) this.arena_.alloc_bytes(this.su_cap_ * 8);
-            this.su_stmt_ = (long*) this.arena_.alloc_bytes(this.su_cap_ * 8);
+            this.su_name_ = (int64*) this.arena_.alloc_bytes(this.su_cap_ * 8);
+            this.su_stmt_ = (int64*) this.arena_.alloc_bytes(this.su_cap_ * 8);
             this.su_n_ = 0;
             this.rr_ok_ = 0;
             this.rr_src_ = "";
@@ -756,29 +756,29 @@ export struct MirBuilder {
             this.in_assign_lhs_ = 0;
 
             this.lp_cap_ = 64;
-            this.lp_cond_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
-            this.lp_incr_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
-            this.lp_exit_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
-            this.lp_sw_base_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
-            this.lp_sw_n_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
-            this.lp_lbl_base_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
-            this.lp_lbl_n_ = (long*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_cond_ = (int64*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_incr_ = (int64*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_exit_ = (int64*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_sw_base_ = (int64*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_sw_n_ = (int64*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_lbl_base_ = (int64*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
+            this.lp_lbl_n_ = (int64*) this.arena_.alloc_bytes(this.lp_cap_ * 8);
             this.lp_n_ = 0;
 
             this.sw_cap_ = 64;
-            this.sw_blocks_ = (long*) this.arena_.alloc_bytes(this.sw_cap_ * 8);
+            this.sw_blocks_ = (int64*) this.arena_.alloc_bytes(this.sw_cap_ * 8);
             this.sw_n_ = 0;
 
             this.lbl_cap_ = 64;
-            this.lbl_name_ = (long*) this.arena_.alloc_bytes(this.lbl_cap_ * 8);
-            this.lbl_blk_ = (long*) this.arena_.alloc_bytes(this.lbl_cap_ * 8);
+            this.lbl_name_ = (int64*) this.arena_.alloc_bytes(this.lbl_cap_ * 8);
+            this.lbl_blk_ = (int64*) this.arena_.alloc_bytes(this.lbl_cap_ * 8);
             this.lbl_n_ = 0;
             this.case_index_ = -1;
 
             this.dcap_ = 64;
-            this.dline_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
-            this.dcol_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
-            this.dmsg_ = (long*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dline_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dcol_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dmsg_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
             this.dn_ = 0;
             this.failed_ = 0;
 
@@ -808,25 +808,25 @@ export struct MirBuilder {
         return this.mu;
     }
 
-    long diag_count() {
+    int64 diag_count() {
         return this.dn_;
     }
 
-    long diag_line(long i) {
+    int64 diag_line(int64 i) {
         unsafe {
             return this.dline_[i];
         }
         return 0;
     }
 
-    long diag_col(long i) {
+    int64 diag_col(int64 i) {
         unsafe {
             return this.dcol_[i];
         }
         return 0;
     }
 
-    const char* diag_msg(long i) {
+    const char* diag_msg(int64 i) {
         unsafe {
             return (char*) this.dmsg_[i];
         }
@@ -841,17 +841,17 @@ export struct MirBuilder {
 
     void push_scope() {
         if (this.scs_n_ >= this.scs_cap_) {
-            long ncap = this.scs_cap_ * 2 + 64;
+            int64 ncap = this.scs_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.scs_n_) {
                     q[k] = this.sc_start_[k];
                     k = k + 1;
                 }
                 this.sc_start_ = q;
-                long* bq = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long b = 0;
+                int64* bq = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 b = 0;
                 while (b < this.bas_n_) {
                     bq[b] = this.bas_[b];
                     b = b + 1;
@@ -866,7 +866,7 @@ export struct MirBuilder {
         }
         this.scs_n_ = this.scs_n_ + 1;
         if (this.audit_ != 0) {
-            long bt = this.borrow_total();
+            int64 bt = this.borrow_total();
             // O2: record the borrow-counter sum at scope entry (audit only).
             unsafe {
                 this.bas_[this.bas_n_] = bt;
@@ -878,10 +878,10 @@ export struct MirBuilder {
         // and the function body).
         this.bsc_n_ = this.bsc_n_ + 1;
         if (this.ars_n_ >= this.ars_cap_) {
-            long ncap = this.ars_cap_ * 2 + 64;
+            int64 ncap = this.ars_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.ars_n_) {
                     q[k] = this.ars_[k];
                     k = k + 1;
@@ -895,10 +895,10 @@ export struct MirBuilder {
         }
         this.ars_n_ = this.ars_n_ + 1;
         if (this.mvs_n_ >= this.mvs_cap_) {
-            long ncap = this.mvs_cap_ * 2 + 64;
+            int64 ncap = this.mvs_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.mvs_n_) {
                     q[k] = this.mvs_[k];
                     k = k + 1;
@@ -923,15 +923,15 @@ export struct MirBuilder {
         unsafe {
             this.sc_n_ = this.sc_start_[this.scs_n_];
         }
-        long ar_before = this.ar_n_;
+        int64 ar_before = this.ar_n_;
         this.release_borrows_in_scope();
         if (this.audit_ != 0) {
-            long released = 0;
+            int64 released = 0;
             if (this.ar_n_ < ar_before) {
                 released = 1;
             }
-            long after = this.borrow_total();
-            long before = 0;
+            int64 after = this.borrow_total();
+            int64 before = 0;
             if (this.bas_n_ > 0) {
                 // O2: read the scope-entry borrow-counter snapshot (audit only).
                 unsafe {
@@ -956,15 +956,15 @@ export struct MirBuilder {
     // entry that already exists in the same scope is NOT replaced.  Returns
     // the binding id of the declaration (H10.4/C1): a fresh id for a new
     // local, the existing one for a duplicate in the same scope.
-    long declare(const char* name, long kind, const char* lname) {
+    int64 declare(const char* name, int64 kind, const char* lname) {
         if (this.scs_n_ <= 0) {
             return -1;
         }
-        long start = 0;
+        int64 start = 0;
         unsafe {
             start = this.sc_start_[this.scs_n_ - 1];
         }
-        long i = start;
+        int64 i = start;
         while (i < this.sc_n_) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.sc_name_[i]), name)) {
@@ -974,30 +974,30 @@ export struct MirBuilder {
             i = i + 1;
         }
         if (this.sc_n_ >= this.sc_cap_) {
-            long ncap = this.sc_cap_ * 2 + 64;
+            int64 ncap = this.sc_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.sc_n_) {
                     q[k] = this.sc_name_[k];
                     k = k + 1;
                 }
                 this.sc_name_ = q;
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.sc_n_) {
                     r[k] = this.sc_lt_[k];
                     k = k + 1;
                 }
                 this.sc_lt_ = r;
-                long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* t = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.sc_n_) {
                     t[k] = this.sc_ltn_[k];
                     k = k + 1;
                 }
                 this.sc_ltn_ = t;
-                long* b = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* b = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.sc_n_) {
                     b[k] = this.sc_bid_[k];
@@ -1007,26 +1007,26 @@ export struct MirBuilder {
             }
             this.sc_cap_ = ncap;
         }
-        long bid = this.bid_next_;
+        int64 bid = this.bid_next_;
         this.bid_next_ = this.bid_next_ + 1;
         unsafe {
-            this.sc_name_[this.sc_n_] = (long) name;
+            this.sc_name_[this.sc_n_] = (int64) name;
             this.sc_lt_[this.sc_n_] = kind;
-            this.sc_ltn_[this.sc_n_] = (long) lname;
+            this.sc_ltn_[this.sc_n_] = (int64) lname;
             this.sc_bid_[this.sc_n_] = bid;
         }
         this.sc_n_ = this.sc_n_ + 1;
         if (this.hn_n_ >= this.hn_cap_) {
-            long ncap = this.hn_cap_ * 2 + 64;
+            int64 ncap = this.hn_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.hn_n_) {
                     q[k] = this.hn_name_[k];
                     k = k + 1;
                 }
                 this.hn_name_ = q;
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.hn_n_) {
                     r[k] = this.hn_bid_[k];
@@ -1037,7 +1037,7 @@ export struct MirBuilder {
             this.hn_cap_ = ncap;
         }
         unsafe {
-            this.hn_name_[this.hn_n_] = (long) name;
+            this.hn_name_[this.hn_n_] = (int64) name;
             this.hn_bid_[this.hn_n_] = bid;
         }
         this.hn_n_ = this.hn_n_ + 1;
@@ -1048,7 +1048,7 @@ export struct MirBuilder {
     // the innermost local that shadows it, else the named parameter, else -1
     // (a global, enum constant or function - not a stack slot here).
     void lookup_binding(const char* name) {
-        long i = this.sc_n_ - 1;
+        int64 i = this.sc_n_ - 1;
         while (i >= 0) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.sc_name_[i]), name)) {
@@ -1058,7 +1058,7 @@ export struct MirBuilder {
             }
             i = i - 1;
         }
-        long j = 0;
+        int64 j = 0;
         while (j < this.pm_n_) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.pm_name_[j]), name)) {
@@ -1071,7 +1071,7 @@ export struct MirBuilder {
         // The HIR builder may synthesize a destructor call after the scope of
         // the variable has been popped (`break` out of a loop body).  The
         // most recent declaration of that name is the binding it means.
-        long h = this.hn_n_ - 1;
+        int64 h = this.hn_n_ - 1;
         while (h >= 0) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.hn_name_[h]), name)) {
@@ -1086,7 +1086,7 @@ export struct MirBuilder {
 
     // True when the name is a local variable of an enclosing scope.
     bool is_local(const char* name) {
-        long i = this.sc_n_ - 1;
+        int64 i = this.sc_n_ - 1;
         while (i >= 0) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.sc_name_[i]), name)) {
@@ -1101,7 +1101,7 @@ export struct MirBuilder {
     // The lifetime of a name: the innermost local that shadows it, then the
     // parameters.  The result is left in `lt_kind_` / `lt_name_`.
     void lookup(const char* name) {
-        long i = this.sc_n_ - 1;
+        int64 i = this.sc_n_ - 1;
         while (i >= 0) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.sc_name_[i]), name)) {
@@ -1121,7 +1121,7 @@ export struct MirBuilder {
 
     // The lifetime of a parameter (or of a local that shadows it).
     void lookup_param(const char* name) {
-        long j = 0;
+        int64 j = 0;
         while (j < this.pm_n_) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.pm_name_[j]), name)) {
@@ -1141,7 +1141,7 @@ export struct MirBuilder {
     }
 
     // mergeLifetime in mir_builder.cpp.
-    void merge_lt(long ak, const char* an, long bk, const char* bn) {
+    void merge_lt(int64 ak, const char* an, int64 bk, const char* bn) {
         if (ak == 1 && bk == 1 && this.seq(an, bn)) {
             this.lt_kind_ = 1;
             this.lt_name_ = an;
@@ -1163,13 +1163,13 @@ export struct MirBuilder {
 
     // Update the lifetime of a local variable (a store into a variable
     // changes its value lifetime).
-    void update_local_lt(const char* name, long kind, const char* lname) {
-        long i = this.sc_n_ - 1;
+    void update_local_lt(const char* name, int64 kind, const char* lname) {
+        int64 i = this.sc_n_ - 1;
         while (i >= 0) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.sc_name_[i]), name)) {
                     this.sc_lt_[i] = kind;
-                    this.sc_ltn_[i] = (long) lname;
+                    this.sc_ltn_[i] = (int64) lname;
                     return;
                 }
             }
@@ -1181,7 +1181,7 @@ export struct MirBuilder {
     // `params_.contains(name)`).  Unlike `lookup_param` this does not write
     // the out-parameters.
     bool is_param(const char* name) {
-        long j = 0;
+        int64 j = 0;
         while (j < this.pm_n_) {
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.pm_name_[j]), name)) {
@@ -1197,12 +1197,12 @@ export struct MirBuilder {
 
     // O2: sum of the mutable and shared counters over the state pool.  Used
     // by `--audit-unsafe` to check that a scope releases what it borrowed.
-    long borrow_total() {
-        long t = 0;
-        long i = 0;
+    int64 borrow_total() {
+        int64 t = 0;
+        int64 i = 0;
         while (i < this.bs_n_) {
-            long d = 0;
-            long s = 0;
+            int64 d = 0;
+            int64 s = 0;
             // O2: read the borrow counters for the accounting snapshot.
             unsafe {
                 d = this.bs_[i].mutable_depth;
@@ -1217,8 +1217,8 @@ export struct MirBuilder {
     // O2: one trace line per counter change under `--audit-unsafe`.  The
     // prefix is `borrow:` (not `audit:`) so the I2 site taxonomy and counts
     // reported by `audit_unsafe.ps1` stay unchanged.
-    void borrow_trace_counters(const char* what, long name, long depth,
-                               long shared) {
+    void borrow_trace_counters(const char* what, int64 name, int64 depth,
+                               int64 shared) {
         // O2: borrow counter accounting trace (only under --audit-unsafe).
         unsafe {
             io::eprintln("borrow: {} | {} '{}' mutable_depth={} shared_count={}",
@@ -1227,8 +1227,8 @@ export struct MirBuilder {
         }
     }
 
-    void borrow_trace_counters_p(const char* what, const char* name, long depth,
-                                 long shared) {
+    void borrow_trace_counters_p(const char* what, const char* name, int64 depth,
+                                 int64 shared) {
         // O2: borrow counter accounting trace (only under --audit-unsafe).
         unsafe {
             io::eprintln("borrow: {} | {} '{}' mutable_depth={} shared_count={}",
@@ -1236,7 +1236,7 @@ export struct MirBuilder {
         }
     }
 
-    void borrow_trace_scope(long before, long after, long released) {
+    void borrow_trace_scope(int64 before, int64 after, int64 released) {
         // O2: per-scope borrow accounting result (only under --audit-unsafe).
         unsafe {
             if (before == after) {
@@ -1251,7 +1251,7 @@ export struct MirBuilder {
         }
     }
 
-    void borrow_trace_underflow(long name) {
+    void borrow_trace_underflow(int64 name) {
         // O2: borrow accounting underflow report (only under --audit-unsafe).
         unsafe {
             io::eprintln("borrow: {} | ACCOUNTING ERROR underflow '{}'",
@@ -1264,13 +1264,13 @@ export struct MirBuilder {
     // the pool is searched as a whole (innermost to outermost for a lookup and,
     // since O2, for a release too) and a name is never added twice, the state
     // can be kept in the flat pool.
-    long add_borrow_state(const char* name) {
-        long i = this.bs_n_;
+    int64 add_borrow_state(const char* name) {
+        int64 i = this.bs_n_;
         if (i >= this.bs_cap_) {
-            long ncap = this.bs_cap_ * 2 + 64;
+            int64 ncap = this.bs_cap_ * 2 + 64;
             unsafe {
                 BorrowState* p = (BorrowState*) this.arena_.alloc_bytes(ncap * 24);
-                long k = 0;
+                int64 k = 0;
                 while (k < this.bs_n_) {
                     p[k] = this.bs_[k];
                     k = k + 1;
@@ -1290,7 +1290,7 @@ export struct MirBuilder {
 
     // I2: `--audit-unsafe`.  `file` is the diagnostic name the pipeline
     // settled on; `main` is the entry point that reaches this builder.
-    void set_audit(long on, char* file) {
+    void set_audit(int64 on, char* file) {
         this.audit_ = on;
         unsafe {
             this.audit_file_ = file;
@@ -1298,7 +1298,7 @@ export struct MirBuilder {
     }
 
     // I2: arm the "MIR ran although the HIR builder reported" measurement.
-    void set_audit_mir(long on, char* file) {
+    void set_audit_mir(int64 on, char* file) {
         this.audit_mir_ = on;
         unsafe {
             this.audit_file_ = file;
@@ -1307,7 +1307,7 @@ export struct MirBuilder {
 
     // One line per escape-capability site: `file:line:col | class | entry |
     // what`.  It goes to stderr so an object or IR on stdout stays clean.
-    void audit_site(const char* cls, long line, long col, const char* what) {
+    void audit_site(const char* cls, int64 line, int64 col, const char* what) {
         unsafe {
             io::eprintln("audit: {}:{}:{} | {} | main | {}", this.audit_file_,
                          line, col, cls, what);
@@ -1327,17 +1327,17 @@ export struct MirBuilder {
     // the message is suppressed; under `--audit-unsafe` a suppressed message
     // is still reported as a `B1` site (a rejected borrow returns false, so
     // it is not registered).
-    bool check_borrow(const char* name, long is_mut, long line, long col) {
+    bool check_borrow(const char* name, int64 is_mut, int64 line, int64 col) {
         if (this.bsc_n_ <= 0) {
             return true;
         }
         // Find the state innermost to outermost.
-        long hit = -1;
-        long j = this.bs_n_ - 1;
+        int64 hit = -1;
+        int64 j = this.bs_n_ - 1;
         while (j >= 0) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.bs_[j].name;
+                nm = (int64) this.bs_[j].name;
             }
             if (this.seq_p(nm, name)) {
                 hit = j;
@@ -1349,8 +1349,8 @@ export struct MirBuilder {
             hit = this.add_borrow_state(name);
         }
         if (is_mut != 0) {
-            long shared = 0;
-            long mut = 0;
+            int64 shared = 0;
+            int64 mut = 0;
             unsafe {
                 shared = this.bs_[hit].shared_count;
                 mut = this.bs_[hit].mutable_depth;
@@ -1395,7 +1395,7 @@ export struct MirBuilder {
             }
             return true;
         }
-        long mut2 = 0;
+        int64 mut2 = 0;
         unsafe {
             mut2 = this.bs_[hit].mutable_depth;
         }
@@ -1415,7 +1415,7 @@ export struct MirBuilder {
             this.diag(line, col, this.dbuf_);
             return false;
         }
-        long shared2 = 0;
+        int64 shared2 = 0;
         unsafe {
             shared2 = this.bs_[hit].shared_count;
             this.bs_[hit].shared_count = shared2 + 1;
@@ -1432,17 +1432,17 @@ export struct MirBuilder {
     // everywhere, including `unsafe`; `unverified` suppresses only the
     // message (the self-host runtime's `&<local>` out-parameters migrated
     // there, see `mir/interpreter.vyn`).
-    void check_assign_borrow(const char* name, long line, long col) {
+    void check_assign_borrow(const char* name, int64 line, int64 col) {
         if (this.bsc_n_ <= 0) {
             return;
         }
         // Find the state innermost to outermost, exactly like check_borrow.
-        long hit = -1;
-        long j = this.bs_n_ - 1;
+        int64 hit = -1;
+        int64 j = this.bs_n_ - 1;
         while (j >= 0) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.bs_[j].name;
+                nm = (int64) this.bs_[j].name;
             }
             if (this.seq_p(nm, name)) {
                 hit = j;
@@ -1453,8 +1453,8 @@ export struct MirBuilder {
         if (hit < 0) {
             return;
         }
-        long mut = 0;
-        long shared = 0;
+        int64 mut = 0;
+        int64 shared = 0;
         unsafe {
             mut = this.bs_[hit].mutable_depth;
             shared = this.bs_[hit].shared_count;
@@ -1496,16 +1496,16 @@ export struct MirBuilder {
     // innermost scope's active-ref list.  O3: B2 bookkeeping always runs,
     // inside `unsafe` and `unverified` alike (kept balanced with
     // `release_borrows_in_scope`).
-    void register_borrower(const char* ref_var, const char* source_var, long is_mut,
-                           long line, long col) {
+    void register_borrower(const char* ref_var, const char* source_var, int64 is_mut,
+                           int64 line, int64 col) {
         if (this.ars_n_ <= 0) {
             return;
         }
         if (this.ar_n_ >= this.ar_cap_) {
-            long ncap = this.ar_cap_ * 2 + 64;
+            int64 ncap = this.ar_cap_ * 2 + 64;
             unsafe {
                 ActiveRef* p = (ActiveRef*) this.arena_.alloc_bytes(ncap * 32);
-                long k = 0;
+                int64 k = 0;
                 while (k < this.ar_n_) {
                     p[k] = this.ar_[k];
                     k = k + 1;
@@ -1535,11 +1535,11 @@ export struct MirBuilder {
         if (this.ars_n_ <= 0) {
             return;
         }
-        long start = 0;
+        int64 start = 0;
         unsafe {
             start = this.ars_[this.ars_n_ - 1];
         }
-        long i = start;
+        int64 i = start;
         while (i < this.ar_n_) {
             this.release_active_ref(i);
             i = i + 1;
@@ -1551,8 +1551,8 @@ export struct MirBuilder {
     // O5: release one active-reference entry (decrement the counter of its
     // source variable and mark it released).  The scope release and the
     // NLL-lite early release share this body.
-    void release_active_ref(long i) {
-        long rel = 0;
+    void release_active_ref(int64 i) {
+        int64 rel = 0;
         // O5: active-ref side-table raw array read.
         unsafe {
             rel = this.ar_[i].released;
@@ -1560,19 +1560,19 @@ export struct MirBuilder {
         if (rel != 0) {
             return;
         }
-        long src = 0;
-        long ism = 0;
+        int64 src = 0;
+        int64 ism = 0;
         // O5: active-ref side-table raw read for release.
         unsafe {
-            src = (long) this.ar_[i].source_var;
+            src = (int64) this.ar_[i].source_var;
             ism = this.ar_[i].is_mutable;
         }
-        long hit = -1;
-        long j = this.bs_n_ - 1;
+        int64 hit = -1;
+        int64 j = this.bs_n_ - 1;
         while (j >= 0) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.bs_[j].name;
+                nm = (int64) this.bs_[j].name;
             }
             if (this.seq_l(nm, src)) {
                 hit = j;
@@ -1582,8 +1582,8 @@ export struct MirBuilder {
         }
         if (hit >= 0) {
             if (ism != 0) {
-                long d = 0;
-                long sc = 0;
+                int64 d = 0;
+                int64 sc = 0;
                 // O2: read the counters before the mutable release.
                 unsafe {
                     d = this.bs_[hit].mutable_depth;
@@ -1601,8 +1601,8 @@ export struct MirBuilder {
                     this.borrow_trace_underflow(src);
                 }
             } else {
-                long c = 0;
-                long dd = 0;
+                int64 c = 0;
+                int64 dd = 0;
                 // O5: borrow-state side-table raw read.
                 unsafe {
                     c = this.bs_[hit].shared_count;
@@ -1628,15 +1628,15 @@ export struct MirBuilder {
     }
 
     // O5: the innermost unreleased active reference named `name` (-1 none).
-    long find_active_ref(const char* name) {
-        long j = this.ar_n_ - 1;
+    int64 find_active_ref(const char* name) {
+        int64 j = this.ar_n_ - 1;
         while (j >= 0) {
-            long rel = 0;
-            long rv = 0;
+            int64 rel = 0;
+            int64 rv = 0;
             // O5: scan active-ref side-table for the matching source.
             unsafe {
                 rel = this.ar_[j].released;
-                rv = (long) this.ar_[j].ref_var;
+                rv = (int64) this.ar_[j].ref_var;
             }
             if (rel == 0 && this.seq_p(rv, name)) {
                 return j;
@@ -1646,7 +1646,7 @@ export struct MirBuilder {
         return -1;
     }
 
-    const char* active_ref_src(long ei) {
+    const char* active_ref_src(int64 ei) {
         // O5: active-ref side-table raw read (source name).
         unsafe {
             return this.ar_[ei].source_var;
@@ -1654,8 +1654,8 @@ export struct MirBuilder {
         return "";
     }
 
-    long active_ref_is_mut(long ei) {
-        long m = 0;
+    int64 active_ref_is_mut(int64 ei) {
+        int64 m = 0;
         // O5: active-ref side-table raw read (mutability).
         unsafe {
             m = this.ar_[ei].is_mutable;
@@ -1664,16 +1664,16 @@ export struct MirBuilder {
     }
 
     // O5: how many unreleased active references borrow `src`.
-    long active_ref_source_count(const char* src) {
-        long n = 0;
-        long i = 0;
+    int64 active_ref_source_count(const char* src) {
+        int64 n = 0;
+        int64 i = 0;
         while (i < this.ar_n_) {
-            long rel = 0;
-            long sv = 0;
+            int64 rel = 0;
+            int64 sv = 0;
             // O5: scan active-ref side-table for the source variable.
             unsafe {
                 rel = this.ar_[i].released;
-                sv = (long) this.ar_[i].source_var;
+                sv = (int64) this.ar_[i].source_var;
             }
             if (rel == 0 && this.seq_p(sv, src)) {
                 n = n + 1;
@@ -1687,20 +1687,20 @@ export struct MirBuilder {
     // source's mutable_depth beyond 1 (the nested reborrow shares the one
     // exclusive borrow; its release decrements the same counter).  Shared
     // sources keep the ordinary B1 rejection and fall back to check_borrow.
-    bool reborrow_into(const char* src, long is_mut, long line, long col) {
+    bool reborrow_into(const char* src, int64 is_mut, int64 line, int64 col) {
         if (this.bsc_n_ <= 0) {
             return true;
         }
         if (is_mut == 0) {
             return this.check_borrow(src, 0, line, col);
         }
-        long hit = -1;
-        long j = this.bs_n_ - 1;
+        int64 hit = -1;
+        int64 j = this.bs_n_ - 1;
         while (j >= 0) {
-            long nm = 0;
+            int64 nm = 0;
             // O5: scan borrow-state side-table by variable name.
             unsafe {
-                nm = (long) this.bs_[j].name;
+                nm = (int64) this.bs_[j].name;
             }
             if (this.seq_p(nm, src)) {
                 hit = j;
@@ -1711,8 +1711,8 @@ export struct MirBuilder {
         if (hit < 0) {
             return this.check_borrow(src, 1, line, col);
         }
-        long shared = 0;
-        long mut = 0;
+        int64 shared = 0;
+        int64 mut = 0;
         // O5: borrow-state side-table raw read before the borrow check.
         unsafe {
             shared = this.bs_[hit].shared_count;
@@ -1734,14 +1734,14 @@ export struct MirBuilder {
     // O5: release the active reference named `name` early (NLL-lite: the
     // borrow ends after its last use in the enclosing statement list).
     void release_early(const char* name) {
-        long j = this.ar_n_ - 1;
+        int64 j = this.ar_n_ - 1;
         while (j >= 0) {
-            long rel = 0;
-            long rv = 0;
+            int64 rel = 0;
+            int64 rv = 0;
             // O5: scan active-ref side-table for release.
             unsafe {
                 rel = this.ar_[j].released;
-                rv = (long) this.ar_[j].ref_var;
+                rv = (int64) this.ar_[j].ref_var;
             }
             if (rel == 0 && this.seq_p(rv, name)) {
                 this.release_active_ref(j);
@@ -1753,14 +1753,14 @@ export struct MirBuilder {
 
     // O5: register-based wrappers (the names are kept as `long` in the
     // side tables so the casts live in one place).
-    void release_early_l(long name_l) {
+    void release_early_l(int64 name_l) {
         // O5: reinterpret the register-held name back to char*.
         unsafe {
             this.release_early(reinterpret_cast<const char*>(name_l));
         }
     }
 
-    long find_active_ref_l(long name_l) {
+    int64 find_active_ref_l(int64 name_l) {
         // O5: reinterpret the register-held name back to char*.
         unsafe {
             return this.find_active_ref(reinterpret_cast<const char*>(name_l));
@@ -1768,15 +1768,15 @@ export struct MirBuilder {
         return -1;
     }
 
-    long active_ref_src_l(long ei) {
+    int64 active_ref_src_l(int64 ei) {
         // O5: active-ref side-table raw read via long wrapper.
         unsafe {
-            return (long) this.ar_[ei].source_var;
+            return (int64) this.ar_[ei].source_var;
         }
         return 0;
     }
 
-    bool check_borrow_l(long src_l, long is_mut, long line, long col) {
+    bool check_borrow_l(int64 src_l, int64 is_mut, int64 line, int64 col) {
         // O5: reinterpret register-held names back to char*.
         unsafe {
             return this.check_borrow(reinterpret_cast<const char*>(src_l),
@@ -1785,7 +1785,7 @@ export struct MirBuilder {
         return false;
     }
 
-    bool reborrow_into_l(long src_l, long is_mut, long line, long col) {
+    bool reborrow_into_l(int64 src_l, int64 is_mut, int64 line, int64 col) {
         // O5: reinterpret register-held names back to char*.
         unsafe {
             return this.reborrow_into(reinterpret_cast<const char*>(src_l),
@@ -1794,8 +1794,8 @@ export struct MirBuilder {
         return false;
     }
 
-    void register_borrower_l(long ref_l, long src_l, long is_mut, long line,
-                             long col) {
+    void register_borrower_l(int64 ref_l, int64 src_l, int64 is_mut, int64 line,
+                             int64 col) {
         // O5: reinterpret register-held names back to char*.
         unsafe {
             this.register_borrower(reinterpret_cast<const char*>(ref_l),
@@ -1804,20 +1804,20 @@ export struct MirBuilder {
         }
     }
 
-    long rr_src_l() {
+    int64 rr_src_l() {
         // O5: last-use side-table raw read (reborrow source).
         unsafe {
-            return (long) this.rr_src_;
+            return (int64) this.rr_src_;
         }
         return 0;
     }
 
     // --- O5: NLL-lite last-use scan --------------------------------------
 
-    void su_set_l(long name, long stmt) {
-        long i = 0;
+    void su_set_l(int64 name, int64 stmt) {
+        int64 i = 0;
         while (i < this.su_n_) {
-            long sn = 0;
+            int64 sn = 0;
             // O5: scan last-use side-table by name.
             unsafe {
                 sn = this.su_name_[i];
@@ -1831,12 +1831,12 @@ export struct MirBuilder {
             i = i + 1;
         }
         if (this.su_n_ >= this.su_cap_) {
-            long ncap = this.su_cap_ * 2 + 64;
+            int64 ncap = this.su_cap_ * 2 + 64;
             // O5: grow the last-use side-table in the arena (raw casts).
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.su_n_) {
                     q[k] = this.su_name_[k];
                     r[k] = this.su_stmt_[k];
@@ -1855,10 +1855,10 @@ export struct MirBuilder {
         this.su_n_ = this.su_n_ + 1;
     }
 
-    long su_get(const char* name) {
-        long i = 0;
+    int64 su_get(const char* name) {
+        int64 i = 0;
         while (i < this.su_n_) {
-            long sn = 0;
+            int64 sn = 0;
             // O5: last-use side-table raw read (stmt lookup).
             unsafe {
                 sn = this.su_name_[i];
@@ -1874,17 +1874,17 @@ export struct MirBuilder {
         return -1;
     }
 
-    void scan_expr_uses(long ei, long pos) {
+    void scan_expr_uses(int64 ei, int64 pos) {
         if (ei < 0 || ei >= this.hu.ex_n) {
             return;
         }
-        long k = 0;
-        long a = -1;
-        long b = -1;
-        long c = -1;
-        long ast = -1;
-        long an = 0;
-        long nm = 0;
+        int64 k = 0;
+        int64 a = -1;
+        int64 b = -1;
+        int64 c = -1;
+        int64 ast = -1;
+        int64 an = 0;
+        int64 nm = 0;
         // O5: read HIR expr and side-table arrays while scanning uses.
         unsafe {
             k = this.ep[ei].kind;
@@ -1893,16 +1893,16 @@ export struct MirBuilder {
             c = this.ep[ei].c;
             ast = this.ep[ei].astart;
             an = this.ep[ei].an;
-            nm = (long) this.ep[ei].sval;
+            nm = (int64) this.ep[ei].sval;
         }
         if (k == 8) {
             this.su_set_l(nm, pos);
             return;
         }
         if (k == 12 || k == 19 || k == 20) {
-            long j = 0;
+            int64 j = 0;
             while (j < an) {
-                long ai = -1;
+                int64 ai = -1;
                 // O5: read the HIR argument list while scanning uses.
                 unsafe {
                     ai = this.ha[ast + j];
@@ -1922,15 +1922,15 @@ export struct MirBuilder {
         }
     }
 
-    void scan_stmt_uses(long si, long pos) {
+    void scan_stmt_uses(int64 si, int64 pos) {
         if (si < 0) {
             return;
         }
-        long k = 0;
-        long a = -1;
-        long b = -1;
-        long c = -1;
-        long ss = -1;
+        int64 k = 0;
+        int64 a = -1;
+        int64 b = -1;
+        int64 c = -1;
+        int64 ss = -1;
         // O5: read the HIR stmt fields while scanning uses.
         unsafe {
             k = this.sp[si].kind;
@@ -1940,7 +1940,7 @@ export struct MirBuilder {
             ss = this.sp[si].sstart;
         }
         if (k == 1) {
-            long s2 = ss;
+            int64 s2 = ss;
             while (s2 >= 0) {
                 this.scan_stmt_uses(s2, pos);
                 // O5: follow the HIR stmt sibling link.
@@ -1971,11 +1971,11 @@ export struct MirBuilder {
             this.scan_stmt_uses(a, pos);
         } else if (k == 14) {
             this.scan_expr_uses(a, pos);
-            long ci = ss;
+            int64 ci = ss;
             while (ci >= 0) {
-                long val = -1;
-                long first = -1;
-                long nxt = -1;
+                int64 val = -1;
+                int64 first = -1;
+                int64 nxt = -1;
                 // O5: read the HIR call node while scanning uses.
                 unsafe {
                     val = this.hc[ci].value;
@@ -1983,7 +1983,7 @@ export struct MirBuilder {
                     nxt = this.hc[ci].next;
                 }
                 this.scan_expr_uses(val, pos);
-                long s2 = first;
+                int64 s2 = first;
                 while (s2 >= 0) {
                     this.scan_stmt_uses(s2, pos);
                     // O5: follow the HIR stmt sibling link (call arguments).
@@ -1996,14 +1996,14 @@ export struct MirBuilder {
         }
     }
 
-    void add_lu(long at, long name_l) {
+    void add_lu(int64 at, int64 name_l) {
         if (this.lu_n_ >= this.lu_cap_) {
-            long ncap = this.lu_cap_ * 2 + 64;
+            int64 ncap = this.lu_cap_ * 2 + 64;
             // O5: grow the last-use side-table in the arena (raw casts).
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.lu_n_) {
                     q[k] = this.lu_at_[k];
                     r[k] = this.lu_name_[k];
@@ -2023,15 +2023,15 @@ export struct MirBuilder {
     }
 
     // Scan the nested statement lists of `si` for their own declarations.
-    void scan_child_list(long si) {
+    void scan_child_list(int64 si) {
         if (si < 0) {
             return;
         }
-        long k = 0;
-        long a = -1;
-        long b = -1;
-        long c = -1;
-        long ss = -1;
+        int64 k = 0;
+        int64 a = -1;
+        int64 b = -1;
+        int64 c = -1;
+        int64 ss = -1;
         // O5: read the HIR stmt fields while scanning uses.
         unsafe {
             k = this.sp[si].kind;
@@ -2055,10 +2055,10 @@ export struct MirBuilder {
         } else if (k == 12 || k == 15) {
             this.scan_child_stmt(a);
         } else if (k == 14) {
-            long ci = ss;
+            int64 ci = ss;
             while (ci >= 0) {
-                long first = -1;
-                long nxt = -1;
+                int64 first = -1;
+                int64 nxt = -1;
                 // O5: read the HIR call node while scanning uses.
                 unsafe {
                     first = this.hc[ci].sstart;
@@ -2070,17 +2070,17 @@ export struct MirBuilder {
         }
     }
 
-    void scan_child_stmt(long si) {
+    void scan_child_stmt(int64 si) {
         if (si < 0) {
             return;
         }
-        long k = 0;
+        int64 k = 0;
         // O5: read the HIR stmt kind while scanning uses.
         unsafe {
             k = this.sp[si].kind;
         }
         if (k == 1) {
-            long ss = -1;
+            int64 ss = -1;
             // O5: read the HIR stmt start index.
             unsafe {
                 ss = this.sp[si].sstart;
@@ -2091,9 +2091,9 @@ export struct MirBuilder {
         }
     }
 
-    void scan_list(long first, long follow) {
+    void scan_list(int64 first, int64 follow) {
         this.su_n_ = 0;
-        long k = first;
+        int64 k = first;
         while (k >= 0) {
             this.scan_stmt_uses(k, k);
             if (follow == 0) {
@@ -2106,19 +2106,19 @@ export struct MirBuilder {
         }
         k = first;
         while (k >= 0) {
-            long kind = 0;
-            long isref = 0;
-            long name_l = 0;
+            int64 kind = 0;
+            int64 isref = 0;
+            int64 name_l = 0;
             // O5: read the HIR stmt fields for last-use tracking.
             unsafe {
                 kind = this.sp[k].kind;
-                name_l = (long) this.sp[k].sval;
+                name_l = (int64) this.sp[k].sval;
                 if (this.sp[k].type.is_ref) {
                     isref = 1;
                 }
             }
             if (kind == 2 && isref != 0) {
-                long last = -1;
+                int64 last = -1;
                 // O5: reinterpret the name offset to char* for side-table lookup.
                 unsafe {
                     last = this.su_get(reinterpret_cast<const char*>(name_l));
@@ -2137,11 +2137,11 @@ export struct MirBuilder {
         }
     }
 
-    void flush_releases(long idx) {
-        long i = 0;
+    void flush_releases(int64 idx) {
+        int64 i = 0;
         while (i < this.lu_n_) {
-            long at = 0;
-            long nm = 0;
+            int64 at = 0;
+            int64 nm = 0;
             // O5: last-use side-table raw read.
             unsafe {
                 at = this.lu_at_[i];
@@ -2166,15 +2166,15 @@ export struct MirBuilder {
         if (this.mvs_n_ <= 0) {
             return;
         }
-        long start = 0;
+        int64 start = 0;
         unsafe {
             start = this.mvs_[this.mvs_n_ - 1];
         }
-        long j = start;
+        int64 j = start;
         while (j < this.mv_n_) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.mv_[j].name;
+                nm = (int64) this.mv_[j].name;
             }
             if (this.seq_p(nm, name)) {
                 return;
@@ -2182,10 +2182,10 @@ export struct MirBuilder {
             j = j + 1;
         }
         if (this.mv_n_ >= this.mv_cap_) {
-            long ncap = this.mv_cap_ * 2 + 64;
+            int64 ncap = this.mv_cap_ * 2 + 64;
             unsafe {
                 MoveState* p = (MoveState*) this.arena_.alloc_bytes(ncap * 16);
-                long k = 0;
+                int64 k = 0;
                 while (k < this.mv_n_) {
                     p[k] = this.mv_[k];
                     k = k + 1;
@@ -2204,11 +2204,11 @@ export struct MirBuilder {
     // markMovedOut / isMovedOut / reinitialize in mir_builder.cpp: search the
     // move scopes innermost to outermost.
     void mark_moved_out(const char* name) {
-        long j = this.mv_n_ - 1;
+        int64 j = this.mv_n_ - 1;
         while (j >= 0) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.mv_[j].name;
+                nm = (int64) this.mv_[j].name;
             }
             if (this.seq_p(nm, name)) {
                 unsafe {
@@ -2221,14 +2221,14 @@ export struct MirBuilder {
     }
 
     bool is_moved_out(const char* name) {
-        long j = this.mv_n_ - 1;
+        int64 j = this.mv_n_ - 1;
         while (j >= 0) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.mv_[j].name;
+                nm = (int64) this.mv_[j].name;
             }
             if (this.seq_p(nm, name)) {
-                long st = 0;
+                int64 st = 0;
                 unsafe {
                     st = this.mv_[j].state;
                 }
@@ -2240,11 +2240,11 @@ export struct MirBuilder {
     }
 
     void reinitialize(const char* name) {
-        long j = this.mv_n_ - 1;
+        int64 j = this.mv_n_ - 1;
         while (j >= 0) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.mv_[j].name;
+                nm = (int64) this.mv_[j].name;
             }
             if (this.seq_p(nm, name)) {
                 unsafe {
@@ -2260,31 +2260,31 @@ export struct MirBuilder {
 
     // checkReturn in mir_builder.cpp.  The expression is identified by its
     // index (a record must not be kept in a local across a call).
-    void check_return(long vi, long line, long col) {
-        long ptd = 0;
-        long isref = 0;
-        long retlt = 0;
+    void check_return(int64 vi, int64 line, int64 col) {
+        int64 ptd = 0;
+        int64 isref = 0;
+        int64 retlt = 0;
         unsafe {
             ptd = this.mu.fns[this.cur_fn_].ret.ptr_depth;
             isref = this.mu.fns[this.cur_fn_].ret.is_ref ? 1 : 0;
-            retlt = (long) this.mu.fns[this.cur_fn_].return_lifetime;
+            retlt = (int64) this.mu.fns[this.cur_fn_].return_lifetime;
         }
         if (ptd == 0 && isref == 0) {
             return;
         }
-        long k = 0;
-        long n = 0;
-        long ek = 0;
+        int64 k = 0;
+        int64 n = 0;
+        int64 ek = 0;
         unsafe {
             k = this.mu.exprs[vi].lt;
-            n = (long) this.mu.exprs[vi].ltname;
+            n = (int64) this.mu.exprs[vi].ltname;
             ek = this.mu.exprs[vi].kind;
         }
         // The Local synthesis only for a bare IdentRef whose lifetime is None.
         if (k == 0 && ek == 6) {
-            long nm = 0;
+            int64 nm = 0;
             unsafe {
-                nm = (long) this.mu.exprs[vi].sval;
+                nm = (int64) this.mu.exprs[vi].sval;
             }
             bool loc = false;
             bool par = false;
@@ -2298,7 +2298,7 @@ export struct MirBuilder {
             } else if (par) {
                 unsafe {
                     this.lookup_param(reinterpret_cast<const char*>(nm));
-                    n = (long) this.lt_name_;
+                    n = (int64) this.lt_name_;
                 }
                 k = this.lt_kind_;
             }
@@ -2386,10 +2386,10 @@ export struct MirBuilder {
     // (`stage/s8_use_after_destroy.vyn`).  A call that *returns* a reference
     // is a place and stays accepted (`codegen/51_ref_local_call.vyn`).
     // O3: the check runs everywhere; `unverified` suppresses only the message.
-    void check_ref_binding(long vi, long line, long col) {
-        long k = 0;
-        long isref = 0;
-        long ptr = 0;
+    void check_ref_binding(int64 vi, int64 line, int64 col) {
+        int64 k = 0;
+        int64 isref = 0;
+        int64 ptr = 0;
         bool deref = false;
         unsafe {
             k = this.mu.exprs[vi].kind;
@@ -2435,13 +2435,13 @@ export struct MirBuilder {
     // stores `&<local>` into an out-parameter inside `unsafe` on purpose
     // (`mir/interpreter.vyn`: `lenptr.p = &dec_len;`).  Rejecting that would
     // reject the runtime itself.
-    void check_store(long ti, long vi, long line, long col) {
+    void check_store(int64 ti, int64 vi, int64 line, int64 col) {
         if (this.unsafe_depth_ > 0) {
             return;
         }
-        long ptd = 0;
-        long isref = 0;
-        long vk = 0;
+        int64 ptd = 0;
+        int64 isref = 0;
+        int64 vk = 0;
         unsafe {
             ptd = this.mu.exprs[ti].type.ptr_depth;
             isref = this.mu.exprs[ti].type.is_ref ? 1 : 0;
@@ -2462,8 +2462,8 @@ export struct MirBuilder {
 
     // A new block of the current function.  The index of the block in the
     // function's block list is its identity (the dump prints it).
-    long new_block() {
-        long i = this.mu.bl_n;
+    int64 new_block() {
+        int64 i = this.mu.bl_n;
         if (i >= this.mu.bl_cap) {
             this.grow_blocks();
         }
@@ -2480,11 +2480,11 @@ export struct MirBuilder {
     }
 
     // Append an instruction to the block that is currently filled.
-    long emit(long kind) {
-        long i = this.add_inst(kind);
+    int64 emit(int64 kind) {
+        int64 i = this.add_inst(kind);
         unsafe {
             this.mu.insts[i].in_unsafe = this.unsafe_depth_ > 0 ? 1 : 0;
-            long b = this.cur_blk_;
+            int64 b = this.cur_blk_;
             if (this.mu.blocks[b].first < 0) {
                 this.mu.blocks[b].first = i;
             } else {
@@ -2497,15 +2497,15 @@ export struct MirBuilder {
 
     // jumpTo in mir_builder.cpp: a block that already ends in a return must
     // not get a trailing jump.
-    void jump_to(long target) {
-        long last = -1;
+    void jump_to(int64 target) {
+        int64 last = -1;
         unsafe {
             last = this.mu.blocks[this.cur_blk_].last;
             if (last >= 0 && this.mu.insts[last].kind == 3) {
                 return;
             }
         }
-        long i = this.emit(5);
+        int64 i = this.emit(5);
         unsafe {
             this.mu.insts[i].b = target;
         }
@@ -2515,19 +2515,19 @@ export struct MirBuilder {
 
     // The deep copy of an expression tree (the compound-assignment
     // expansion needs the left-hand side twice).
-    long clone_expr(long idx) {
-        long kind = 0;
-        long ival = 0;
+    int64 clone_expr(int64 idx) {
+        int64 kind = 0;
+        int64 ival = 0;
         double fval = 0.0;
-        long flag = 0;
-        long lt = 0;
-        long a = -1;
-        long b = -1;
-        long c = -1;
-        long astart = -1;
-        long an = 0;
-        long line = 0;
-        long col = 0;
+        int64 flag = 0;
+        int64 lt = 0;
+        int64 a = -1;
+        int64 b = -1;
+        int64 c = -1;
+        int64 astart = -1;
+        int64 an = 0;
+        int64 line = 0;
+        int64 col = 0;
         unsafe {
             kind = this.mu.exprs[idx].kind;
             ival = this.mu.exprs[idx].ival;
@@ -2542,7 +2542,7 @@ export struct MirBuilder {
             line = this.mu.exprs[idx].line;
             col = this.mu.exprs[idx].col;
         }
-        long ni = this.add_expr(kind);
+        int64 ni = this.add_expr(kind);
         unsafe {
             this.mu.exprs[ni].ival = ival;
             this.mu.exprs[ni].fval = fval;
@@ -2557,7 +2557,7 @@ export struct MirBuilder {
             this.mu.exprs[ni].col = col;
         }
         if (a >= 0) {
-            long ca = this.clone_expr(a);
+            int64 ca = this.clone_expr(a);
             unsafe {
                 this.mu.exprs[ni].a = ca;
             }
@@ -2571,13 +2571,13 @@ export struct MirBuilder {
                 this.mu.exprs[ni].b = b;
             }
         } else if (b >= 0) {
-            long cb = this.clone_expr(b);
+            int64 cb = this.clone_expr(b);
             unsafe {
                 this.mu.exprs[ni].b = cb;
             }
         }
         if (c >= 0) {
-            long cc = this.clone_expr(c);
+            int64 cc = this.clone_expr(c);
             unsafe {
                 this.mu.exprs[ni].c = cc;
             }
@@ -2586,14 +2586,14 @@ export struct MirBuilder {
             // The run of the cloned arguments is reserved before the
             // arguments are cloned (a cloned argument may itself be a call):
             // see `reserve_args`.
-            long start = this.reserve_args(an);
-            long j = 0;
+            int64 start = this.reserve_args(an);
+            int64 j = 0;
             while (j < an) {
-                long ai = -1;
+                int64 ai = -1;
                 unsafe {
                     ai = this.mu.args[astart + j];
                 }
-                long ci = -1;
+                int64 ci = -1;
                 if (ai >= 0) {
                     ci = this.clone_expr(ai);
                 }
@@ -2612,8 +2612,8 @@ export struct MirBuilder {
     // 1 int 2 float 3 string 4 char 5 bool 6 nullptr 7 this 8 ident
     // 9 unary 10 binary 11 ternary 12 call 13 index 14 member 15 assign
     // 16 sizeof 17 alignof 18 cast 19 init-list.
-    long build_expr(long idx) {
-        long kind = 0;
+    int64 build_expr(int64 idx) {
+        int64 kind = 0;
         unsafe {
             kind = this.ep[idx].kind;
         }
@@ -2677,7 +2677,7 @@ export struct MirBuilder {
         }
         // The oracle's fallback: the default-constructed variant, which is
         // an IntegerLit with the value 0, and an Unknown lifetime.
-        long i = this.add_expr(0);
+        int64 i = this.add_expr(0);
         unsafe {
             this.mu.exprs[i].type = this.ep[idx].type;
             this.mu.exprs[i].lt = 4;
@@ -2687,8 +2687,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_int(long idx) {
-        long i = this.add_expr(0);
+    int64 ex_int(int64 idx) {
+        int64 i = this.add_expr(0);
         unsafe {
             this.mu.exprs[i].ival = this.ep[idx].ival;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -2698,8 +2698,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_float(long idx) {
-        long i = this.add_expr(1);
+    int64 ex_float(int64 idx) {
+        int64 i = this.add_expr(1);
         unsafe {
             this.mu.exprs[i].fval = this.ep[idx].fval;
             this.mu.exprs[i].sval = this.ep[idx].sval;
@@ -2710,8 +2710,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_string(long idx) {
-        long i = this.add_expr(2);
+    int64 ex_string(int64 idx) {
+        int64 i = this.add_expr(2);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -2723,8 +2723,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_char(long idx) {
-        long i = this.add_expr(3);
+    int64 ex_char(int64 idx) {
+        int64 i = this.add_expr(3);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -2734,8 +2734,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_bool(long idx) {
-        long i = this.add_expr(4);
+    int64 ex_bool(int64 idx) {
+        int64 i = this.add_expr(4);
         unsafe {
             this.mu.exprs[i].ival = this.ep[idx].ival;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -2745,8 +2745,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_nullptr(long idx) {
-        long i = this.add_expr(5);
+    int64 ex_nullptr(int64 idx) {
+        int64 i = this.add_expr(5);
         unsafe {
             this.mu.exprs[i].type = this.ep[idx].type;
             this.mu.exprs[i].line = this.ep[idx].line;
@@ -2755,8 +2755,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_this(long idx) {
-        long i = this.add_expr(7);
+    int64 ex_this(int64 idx) {
+        int64 i = this.add_expr(7);
         unsafe {
             this.mu.exprs[i].type = this.ep[idx].type;
             this.mu.exprs[i].line = this.ep[idx].line;
@@ -2768,15 +2768,15 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_ident(long idx) {
+    int64 ex_ident(int64 idx) {
         // B3: reading a moved-out variable is an error, unless the read is the
         // left-hand side of an assignment (which re-initializes it) or inside
         // an unsafe block.
-        long nm = 0;
-        long line = 0;
-        long col = 0;
+        int64 nm = 0;
+        int64 line = 0;
+        int64 col = 0;
         unsafe {
-            nm = (long) this.ep[idx].sval;
+            nm = (int64) this.ep[idx].sval;
             line = this.ep[idx].line;
             col = this.ep[idx].col;
         }
@@ -2805,7 +2805,7 @@ export struct MirBuilder {
                 this.diag(line, col, this.dbuf_);
             }
         }
-        long i = this.add_expr(6);
+        int64 i = this.add_expr(6);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -2822,12 +2822,12 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_unary(long idx) {
-        long opnd = -1;
+    int64 ex_unary(int64 idx) {
+        int64 opnd = -1;
         unsafe {
             opnd = this.ep[idx].a;
         }
-        long oi = this.build_expr(opnd);
+        int64 oi = this.build_expr(opnd);
         // The lifetime of the result.
         this.lt_kind_ = 0;
         this.lt_name_ = "";
@@ -2845,8 +2845,8 @@ export struct MirBuilder {
                     // B1: a `&<ident>` borrow is only counted, never
                     // registered (the oracle does not call registerBorrower
                     // for this temporary borrow).
-                    long onm = (long) this.mu.exprs[oi].sval;
-                    long mutres = this.ep[idx].type.is_const ? 0 : 1;
+                    int64 onm = (int64) this.mu.exprs[oi].sval;
+                    int64 mutres = this.ep[idx].type.is_const ? 0 : 1;
                     this.check_borrow(reinterpret_cast<const char*>(onm), mutres,
                                       this.ep[idx].line, this.ep[idx].col);
                 } else {
@@ -2866,11 +2866,11 @@ export struct MirBuilder {
                     }
                 }
                 // H10.3 (H19): `++`/`--` writes to its operand.
-                long uk = 0;
-                long unm = 0;
+                int64 uk = 0;
+                int64 unm = 0;
                 unsafe {
                     uk = this.mu.exprs[oi].kind;
-                    unm = (long) this.mu.exprs[oi].sval;
+                    unm = (int64) this.mu.exprs[oi].sval;
                 }
                 if (uk == 6) {
                     unsafe {
@@ -2880,7 +2880,7 @@ export struct MirBuilder {
                 }
             }
         }
-        long i = this.add_expr(8);
+        int64 i = this.add_expr(8);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].flag = this.ep[idx].flag;
@@ -2894,15 +2894,15 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_binary(long idx) {
-        long lhs = -1;
-        long rhs = -1;
+    int64 ex_binary(int64 idx) {
+        int64 lhs = -1;
+        int64 rhs = -1;
         unsafe {
             lhs = this.ep[idx].a;
             rhs = this.ep[idx].b;
         }
-        long li = this.build_expr(lhs);
-        long ri = this.build_expr(rhs);
+        int64 li = this.build_expr(lhs);
+        int64 ri = this.build_expr(rhs);
         this.lt_kind_ = 0;
         this.lt_name_ = "";
         unsafe {
@@ -2920,7 +2920,7 @@ export struct MirBuilder {
                 }
             }
         }
-        long i = this.add_expr(9);
+        int64 i = this.add_expr(9);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -2934,26 +2934,26 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_ternary(long idx) {
-        long cond = -1;
-        long thenb = -1;
-        long elseb = -1;
+    int64 ex_ternary(int64 idx) {
+        int64 cond = -1;
+        int64 thenb = -1;
+        int64 elseb = -1;
         unsafe {
             cond = this.ep[idx].a;
             thenb = this.ep[idx].b;
             elseb = this.ep[idx].c;
         }
-        long ci = this.build_expr(cond);
-        long ti = this.build_expr(thenb);
-        long ei = this.build_expr(elseb);
-        long tk = 0;
-        long ek = 0;
+        int64 ci = this.build_expr(cond);
+        int64 ti = this.build_expr(thenb);
+        int64 ei = this.build_expr(elseb);
+        int64 tk = 0;
+        int64 ek = 0;
         unsafe {
             tk = this.mu.exprs[ti].lt;
             ek = this.mu.exprs[ei].lt;
             this.merge_lt(tk, this.mu.exprs[ti].ltname, ek, this.mu.exprs[ei].ltname);
         }
-        long i = this.add_expr(10);
+        int64 i = this.add_expr(10);
         unsafe {
             this.mu.exprs[i].type = this.ep[idx].type;
             this.mu.exprs[i].a = ci;
@@ -2967,32 +2967,32 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_call(long idx) {
-        long start = -1;
-        long an = 0;
-        long eline = 0;
-        long ecol = 0;
-        long sval_l = 0;
+    int64 ex_call(int64 idx) {
+        int64 start = -1;
+        int64 an = 0;
+        int64 eline = 0;
+        int64 ecol = 0;
+        int64 sval_l = 0;
         unsafe {
             start = this.ep[idx].astart;
             an = this.ep[idx].an;
             eline = this.ep[idx].line;
             ecol = this.ep[idx].col;
-            sval_l = (long) this.ep[idx].sval;
+            sval_l = (int64) this.ep[idx].sval;
         }
         // The run of the arguments is reserved BEFORE the arguments are
         // built: an argument may itself be a call and the nested call
         // pushes its own arguments into the same pool.  Reserving the run
         // first keeps it contiguous (the nested run lands after it), so
         // the argument at any position resolves to the right expression.
-        long argstart = this.reserve_args(an);
-        long j = 0;
+        int64 argstart = this.reserve_args(an);
+        int64 j = 0;
         while (j < an) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.ha[start + j];
             }
-            long mi = -1;
+            int64 mi = -1;
             if (ai >= 0) {
                 mi = this.build_expr(ai);
             }
@@ -3007,45 +3007,45 @@ export struct MirBuilder {
         this.rr_ok_ = 0;
         this.rr_src_ = "";
         this.rr_mut_ = 0;
-        long rty_ref = 0;
-        long rty_const = 0;
+        int64 rty_ref = 0;
+        int64 rty_const = 0;
         // O5: read HIR expr type flags for temporary last-use.
         unsafe {
             rty_ref = this.ep[idx].type.is_ref != 0 ? 1 : 0;
             rty_const = this.ep[idx].type.is_const ? 1 : 0;
         }
         if (rty_ref != 0) {
-            long cfi = this.find_hfn_l(sval_l, an);
+            int64 cfi = this.find_hfn_l(sval_l, an);
             if (cfi >= 0) {
-                long pstart = -1;
-                long pn = 0;
+                int64 pstart = -1;
+                int64 pn = 0;
                 // O5: read HIR function metadata from the union pool.
                 unsafe {
                     pstart = this.hu.fns[cfi].pstart;
                     pn = this.hu.fns[cfi].pn;
                 }
-                long kk = 0;
+                int64 kk = 0;
                 while (kk < an && kk < pn) {
-                    long pref = 0;
-                    long pconst = 0;
+                    int64 pref = 0;
+                    int64 pconst = 0;
                     // O5: read HIR param type flags from the pool.
                     unsafe {
                         pref = this.hp[pstart + kk].type.is_ref ? 1 : 0;
                         pconst = this.hp[pstart + kk].type.is_const ? 1 : 0;
                     }
                     if (pref != 0) {
-                        long mi = -1;
+                        int64 mi = -1;
                         // O5: read MIR call arguments from the pool.
                         unsafe {
                             mi = this.mu.args[argstart + kk];
                         }
-                        long mk = 0;
-                        long mnm = 0;
+                        int64 mk = 0;
+                        int64 mnm = 0;
                         if (mi >= 0) {
                             // O5: read MIR argument expression kind and name.
                             unsafe {
                                 mk = this.mu.exprs[mi].kind;
-                                mnm = (long) this.mu.exprs[mi].sval;
+                                mnm = (int64) this.mu.exprs[mi].sval;
                             }
                         }
                         if (mk == 6) {
@@ -3069,12 +3069,12 @@ export struct MirBuilder {
         // next line (its `// virtual: unknown` comment); that assignment is
         // now limited to virtual dispatch, which is what the comment says.
         // A non-pointer, non-reference result has no lifetime at all.
-        long retlt = 0;
-        long is_virtual = 0;
-        long is_ptr = 0;
-        long is_ref = 0;
+        int64 retlt = 0;
+        int64 is_virtual = 0;
+        int64 is_ptr = 0;
+        int64 is_ref = 0;
         unsafe {
-            retlt = (long) this.ep[idx].retlt;
+            retlt = (int64) this.ep[idx].retlt;
             is_virtual = this.ep[idx].flag;
             is_ptr = this.ep[idx].type.ptr_depth > 0 ? 1 : 0;
             is_ref = this.ep[idx].type.is_ref != 0 ? 1 : 0;
@@ -3090,7 +3090,7 @@ export struct MirBuilder {
             // assigned `out->lifetime` from the argument *after* moving it
             // into `call.args`; the moved-from pointer was null, so the
             // call always kept None.  Copy the operand's lifetime instead.
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.mu.args[argstart];
             }
@@ -3101,11 +3101,11 @@ export struct MirBuilder {
                 }
                 // B3: the operand is moved out (only a bare identifier is
                 // tracked; unsafe bypasses the check).
-                long ak = 0;
-                long anm = 0;
+                int64 ak = 0;
+                int64 anm = 0;
                 unsafe {
                     ak = this.mu.exprs[ai].kind;
-                    anm = (long) this.mu.exprs[ai].sval;
+                    anm = (int64) this.mu.exprs[ai].sval;
                 }
                 if (ak == 6 && (this.unsafe_depth_ == 0 || this.audit_ != 0)) {
                     bool moved = false;
@@ -3164,11 +3164,11 @@ export struct MirBuilder {
                 // receiver's lifetime (like member access on `this`), so
                 // `return this.get();` inside a `const`/`T&` accessor keeps
                 // the declared result lifetime instead of Unknown.
-                long mth = 0;
-                long cfi = this.find_hfn_l(sval_l, an);
+                int64 mth = 0;
+                int64 cfi = this.find_hfn_l(sval_l, an);
                 if (cfi >= 0) {
-                    long pstart = -1;
-                    long pn = 0;
+                    int64 pstart = -1;
+                    int64 pn = 0;
                     // O5: read HIR function metadata for method lifetime forwarding.
                     unsafe {
                         pstart = this.hu.fns[cfi].pstart;
@@ -3178,7 +3178,7 @@ export struct MirBuilder {
                         }
                     }
                 }
-                long mi = -1;
+                int64 mi = -1;
                 if (mth != 0 && an > 0) {
                     // O5: read the MIR call receiver argument.
                     unsafe {
@@ -3197,7 +3197,7 @@ export struct MirBuilder {
                 }
             }
         }
-        long i = this.add_expr(11);
+        int64 i = this.add_expr(11);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -3216,20 +3216,20 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_index(long idx) {
-        long base = -1;
-        long index = -1;
+    int64 ex_index(int64 idx) {
+        int64 base = -1;
+        int64 index = -1;
         unsafe {
             base = this.ep[idx].a;
             index = this.ep[idx].b;
         }
-        long bi = this.build_expr(base);
-        long ii = this.build_expr(index);
-        long lk = 0;
+        int64 bi = this.build_expr(base);
+        int64 ii = this.build_expr(index);
+        int64 lk = 0;
         unsafe {
             lk = this.mu.exprs[bi].lt;
         }
-        long i = this.add_expr(12);
+        int64 i = this.add_expr(12);
         unsafe {
             this.mu.exprs[i].type = this.ep[idx].type;
             this.mu.exprs[i].a = bi;
@@ -3244,17 +3244,17 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_member(long idx) {
-        long base = -1;
+    int64 ex_member(int64 idx) {
+        int64 base = -1;
         unsafe {
             base = this.ep[idx].a;
         }
-        long bi = this.build_expr(base);
-        long lk = 0;
+        int64 bi = this.build_expr(base);
+        int64 lk = 0;
         unsafe {
             lk = this.mu.exprs[bi].lt;
         }
-        long i = this.add_expr(13);
+        int64 i = this.add_expr(13);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].flag = this.ep[idx].flag;
@@ -3270,26 +3270,26 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_assign(long idx) {
-        long lhs = -1;
-        long rhs = -1;
-        long opl = 0;
+    int64 ex_assign(int64 idx) {
+        int64 lhs = -1;
+        int64 rhs = -1;
+        int64 opl = 0;
         unsafe {
             lhs = this.ep[idx].a;
             rhs = this.ep[idx].b;
-            opl = (long) this.ep[idx].sval;
+            opl = (int64) this.ep[idx].sval;
         }
         // B3: the left-hand side of an assignment bypasses the use-after-move
         // check (a re-assignment re-initializes the variable).
         this.in_assign_lhs_ = 1;
-        long li = this.build_expr(lhs);
+        int64 li = this.build_expr(lhs);
         this.in_assign_lhs_ = 0;
         // H10.3 (H19): assigning to a variable that has a live borrow.
-        long lkind = 0;
-        long lnm = 0;
+        int64 lkind = 0;
+        int64 lnm = 0;
         unsafe {
             lkind = this.mu.exprs[li].kind;
-            lnm = (long) this.mu.exprs[li].sval;
+            lnm = (int64) this.mu.exprs[li].sval;
         }
         if (lkind == 6) {
             unsafe {
@@ -3297,12 +3297,12 @@ export struct MirBuilder {
                                          this.ep[idx].line, this.ep[idx].col);
             }
         }
-        long ri = this.build_expr(rhs);
-        long lk = 0;
+        int64 ri = this.build_expr(rhs);
+        int64 lk = 0;
         unsafe {
             lk = this.mu.exprs[ri].lt;
         }
-        long i = this.add_expr(14);
+        int64 i = this.add_expr(14);
         unsafe {
             this.mu.exprs[i].sval = this.ep[idx].sval;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -3321,11 +3321,11 @@ export struct MirBuilder {
             plain_eq = this.seq(reinterpret_cast<const char*>(opl), "=");
         }
         if (plain_eq) {
-            long lk2 = 0;
-            long lnm = 0;
+            int64 lk2 = 0;
+            int64 lnm = 0;
             unsafe {
                 lk2 = this.mu.exprs[li].kind;
-                lnm = (long) this.mu.exprs[li].sval;
+                lnm = (int64) this.mu.exprs[li].sval;
             }
             if (lk2 == 6) {
                 unsafe {
@@ -3336,17 +3336,17 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_cast(long idx) {
-        long opnd = -1;
+    int64 ex_cast(int64 idx) {
+        int64 opnd = -1;
         unsafe {
             opnd = this.ep[idx].a;
         }
-        long oi = this.build_expr(opnd);
-        long lk = 0;
+        int64 oi = this.build_expr(opnd);
+        int64 lk = 0;
         unsafe {
             lk = this.mu.exprs[oi].lt;
         }
-        long i = this.add_expr(19);
+        int64 i = this.add_expr(19);
         unsafe {
             this.mu.exprs[i].flag = this.ep[idx].flag;
             this.mu.exprs[i].type = this.ep[idx].type;
@@ -3361,30 +3361,30 @@ export struct MirBuilder {
         return i;
     }
 
-    long ex_initlist(long idx) {
-        long start = -1;
-        long an = 0;
+    int64 ex_initlist(int64 idx) {
+        int64 start = -1;
+        int64 an = 0;
         unsafe {
             start = this.ep[idx].astart;
             an = this.ep[idx].an;
         }
         // The run of the elements is reserved before the elements are built
         // (an element may itself be a call): see `reserve_args`.
-        long elstart = this.reserve_args(an);
-        long j = 0;
+        int64 elstart = this.reserve_args(an);
+        int64 j = 0;
         while (j < an) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.ha[start + j];
             }
-            long mi = -1;
+            int64 mi = -1;
             if (ai >= 0) {
                 mi = this.build_expr(ai);
             }
             this.set_arg(elstart + j, mi);
             j = j + 1;
         }
-        long i = this.add_expr(17);
+        int64 i = this.add_expr(17);
         unsafe {
             this.mu.exprs[i].type = this.ep[idx].type;
             this.mu.exprs[i].astart = elstart;
@@ -3399,12 +3399,12 @@ export struct MirBuilder {
     // (the value of the expression); the emitter recovers `T` by dropping
     // one pointer level.  The arguments are a run in the `args` pool and are
     // built after the run is reserved (an argument may itself be a call).
-    long ex_new(long idx) {
-        long start = -1;
-        long an = 0;
+    int64 ex_new(int64 idx) {
+        int64 start = -1;
+        int64 an = 0;
         AType t;
-        long ln = 0;
-        long cl = 0;
+        int64 ln = 0;
+        int64 cl = 0;
         unsafe {
             start = this.ep[idx].astart;
             an = this.ep[idx].an;
@@ -3412,21 +3412,21 @@ export struct MirBuilder {
             ln = this.ep[idx].line;
             cl = this.ep[idx].col;
         }
-        long elstart = this.reserve_args(an);
-        long j = 0;
+        int64 elstart = this.reserve_args(an);
+        int64 j = 0;
         while (j < an) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.ha[start + j];
             }
-            long mi = -1;
+            int64 mi = -1;
             if (ai >= 0) {
                 mi = this.build_expr(ai);
             }
             this.set_arg(elstart + j, mi);
             j = j + 1;
         }
-        long i = this.add_expr(15);
+        int64 i = this.add_expr(15);
         unsafe {
             this.mu.exprs[i].type = t;
             this.mu.exprs[i].astart = elstart;
@@ -3439,12 +3439,12 @@ export struct MirBuilder {
     }
 
     // H6.2n: `delete expr` / `delete[] expr` -> mir::Expr::Delete.
-    long ex_delete(long idx) {
-        long opnd = -1;
-        long flag = 0;
+    int64 ex_delete(int64 idx) {
+        int64 opnd = -1;
+        int64 flag = 0;
         AType t;
-        long ln = 0;
-        long cl = 0;
+        int64 ln = 0;
+        int64 cl = 0;
         unsafe {
             opnd = this.ep[idx].a;
             flag = this.ep[idx].flag;
@@ -3452,11 +3452,11 @@ export struct MirBuilder {
             ln = this.ep[idx].line;
             cl = this.ep[idx].col;
         }
-        long oi = -1;
+        int64 oi = -1;
         if (opnd >= 0) {
             oi = this.build_expr(opnd);
         }
-        long i = this.add_expr(16);
+        int64 i = this.add_expr(16);
         unsafe {
             this.mu.exprs[i].flag = flag;
             this.mu.exprs[i].type = t;
@@ -3473,8 +3473,8 @@ export struct MirBuilder {
     // 1 compound 2 decl 3 if 4 while 5 dowhile 6 for 7 return 8 break
     // 9 continue 10 nextcase 11 exprstmt 12 unsafe 13 null 14 switch
     // 15 unverified (O3) 16 discard (O4).
-    void build_stmt(long idx) {
-        long kind = 0;
+    void build_stmt(int64 idx) {
+        int64 kind = 0;
         unsafe {
             kind = this.sp[idx].kind;
         }
@@ -3544,9 +3544,9 @@ export struct MirBuilder {
 
     // A compound statement: the statements are lowered in order and the
     // block gets its own scope.
-    void st_compound(long idx) {
+    void st_compound(int64 idx) {
         this.push_scope();
-        long k = -1;
+        int64 k = -1;
         unsafe {
             k = this.sp[idx].sstart;
         }
@@ -3563,22 +3563,22 @@ export struct MirBuilder {
 
     // A local declaration: the local becomes an `alloca` with its
     // initializer.
-    void st_decl(long idx) {
-        long init = -1;
-        long line = 0;
-        long col = 0;
-        long name_l = 0;
-        long is_ref = 0;
-        long is_const = 0;
+    void st_decl(int64 idx) {
+        int64 init = -1;
+        int64 line = 0;
+        int64 col = 0;
+        int64 name_l = 0;
+        int64 is_ref = 0;
+        int64 is_const = 0;
         unsafe {
             init = this.sp[idx].a;
             line = this.sp[idx].line;
             col = this.sp[idx].col;
-            name_l = (long) this.sp[idx].sval;
+            name_l = (int64) this.sp[idx].sval;
             is_ref = this.sp[idx].type.is_ref ? 1 : 0;
             is_const = this.sp[idx].type.is_const ? 1 : 0;
         }
-        long inst = this.emit(0);
+        int64 inst = this.emit(0);
         unsafe {
             this.mu.insts[inst].var = this.sp[idx].sval;
             this.mu.insts[inst].type = this.sp[idx].type;
@@ -3587,8 +3587,8 @@ export struct MirBuilder {
             this.rr_ok_ = 0;
             this.rr_src_ = "";
             this.rr_mut_ = 0;
-            long ii = this.build_expr(init);
-            long lk = 0;
+            int64 ii = this.build_expr(init);
+            int64 lk = 0;
             unsafe {
                 lk = this.mu.exprs[ii].lt;
                 this.mu.insts[inst].a = ii;
@@ -3603,20 +3603,20 @@ export struct MirBuilder {
             if (is_ref != 0) {
                 // H10.3 (H19): a reference must not bind to a temporary.
                 this.check_ref_binding(ii, line, col);
-                long ik = 0;
-                long inm = 0;
-                long init_kind = 0;
+                int64 ik = 0;
+                int64 inm = 0;
+                int64 init_kind = 0;
                 unsafe {
                     ik = this.mu.exprs[ii].kind;
-                    inm = (long) this.mu.exprs[ii].sval;
+                    inm = (int64) this.mu.exprs[ii].sval;
                     init_kind = this.ep[init].kind;
                 }
                 if (ik == 6) {
                     // O5: a reborrow through an active reference keeps the
                     // original source so the counters of the owner balance.
-                    long is_mut = is_const != 0 ? 0 : 1;
-                    long isrc = inm;
-                    long iar = this.find_active_ref_l(isrc);
+                    int64 is_mut = is_const != 0 ? 0 : 1;
+                    int64 isrc = inm;
+                    int64 iar = this.find_active_ref_l(isrc);
                     bool allowed = false;
                     if (iar >= 0) {
                         isrc = this.active_ref_src_l(iar);
@@ -3628,9 +3628,9 @@ export struct MirBuilder {
                         this.register_borrower_l(name_l, isrc, is_mut, line, col);
                     }
                 } else if (init_kind == 12 && this.rr_ok_ != 0) {
-                    long is_mut = this.rr_mut_;
-                    long rsrc = this.rr_src_l();
-                    long rar = this.find_active_ref_l(rsrc);
+                    int64 is_mut = this.rr_mut_;
+                    int64 rsrc = this.rr_src_l();
+                    int64 rar = this.find_active_ref_l(rsrc);
                     if (rar >= 0) {
                         rsrc = this.active_ref_src_l(rar);
                     }
@@ -3643,12 +3643,12 @@ export struct MirBuilder {
             }
             // The lifetime of the local is the lifetime of its initializer.
             unsafe {
-                long bid = this.declare(this.sp[idx].sval, lk, this.mu.exprs[ii].ltname);
+                int64 bid = this.declare(this.sp[idx].sval, lk, this.mu.exprs[ii].ltname);
                 this.mu.insts[inst].b = bid;
             }
         } else {
             unsafe {
-                long bid = this.declare(this.sp[idx].sval, 0, "");
+                int64 bid = this.declare(this.sp[idx].sval, 0, "");
                 this.mu.insts[inst].b = bid;
             }
         }
@@ -3659,18 +3659,18 @@ export struct MirBuilder {
         }
     }
 
-    void st_return(long idx) {
-        long val = -1;
-        long line = 0;
-        long col = 0;
+    void st_return(int64 idx) {
+        int64 val = -1;
+        int64 line = 0;
+        int64 col = 0;
         unsafe {
             val = this.sp[idx].a;
             line = this.sp[idx].line;
             col = this.sp[idx].col;
         }
-        long inst = this.emit(3);
+        int64 inst = this.emit(3);
         if (val >= 0) {
-            long vi = this.build_expr(val);
+            int64 vi = this.build_expr(val);
             unsafe {
                 this.mu.insts[inst].a = vi;
                 this.mu.insts[inst].line = this.mu.exprs[vi].line;
@@ -3683,22 +3683,22 @@ export struct MirBuilder {
 
     // An expression statement: an assignment becomes a `store`, everything
     // else an `eval`.
-    void st_exprstmt(long idx) {
-        long val = -1;
-        long line = 0;
-        long col = 0;
+    void st_exprstmt(int64 idx) {
+        int64 val = -1;
+        int64 line = 0;
+        int64 col = 0;
         unsafe {
             val = this.sp[idx].a;
             line = this.sp[idx].line;
             col = this.sp[idx].col;
         }
-        long ei = this.build_expr(val);
-        long kind = 0;
+        int64 ei = this.build_expr(val);
+        int64 kind = 0;
         unsafe {
             kind = this.mu.exprs[ei].kind;
         }
         if (kind != 14) {
-            long inst = this.emit(2);
+            int64 inst = this.emit(2);
             unsafe {
                 this.mu.insts[inst].a = ei;
                 this.mu.insts[inst].line = this.mu.exprs[ei].line;
@@ -3708,7 +3708,7 @@ export struct MirBuilder {
         }
         // The compound assignment `lhs op= rhs` is expanded into
         // `lhs = lhs op rhs`.
-        long oplen = 0;
+        int64 oplen = 0;
         bool is_compound = false;
         unsafe {
             oplen = this.slen(this.mu.exprs[ei].sval);
@@ -3716,16 +3716,16 @@ export struct MirBuilder {
                          this.seq(this.mu.exprs[ei].sval, "=") == false;
         }
         if (is_compound) {
-            long lhs = -1;
-            long rhs = -1;
+            int64 lhs = -1;
+            int64 rhs = -1;
             unsafe {
                 lhs = this.mu.exprs[ei].a;
                 rhs = this.mu.exprs[ei].b;
             }
-            long copy = this.clone_expr(lhs);
-            long bin = this.add_expr(9);
-            long lk = 0;
-            long rk = 0;
+            int64 copy = this.clone_expr(lhs);
+            int64 bin = this.add_expr(9);
+            int64 lk = 0;
+            int64 rk = 0;
             unsafe {
                 lk = this.mu.exprs[copy].lt;
                 rk = this.mu.exprs[rhs].lt;
@@ -3745,13 +3745,13 @@ export struct MirBuilder {
                 this.mu.exprs[ei].sval = "=";
             }
         }
-        long tl = -1;
-        long tv = -1;
+        int64 tl = -1;
+        int64 tv = -1;
         unsafe {
             tl = this.mu.exprs[ei].a;
             tv = this.mu.exprs[ei].b;
         }
-        long inst = this.emit(1);
+        int64 inst = this.emit(1);
         unsafe {
             this.mu.insts[inst].a = tl;
             this.mu.insts[inst].b = tv;
@@ -3759,12 +3759,12 @@ export struct MirBuilder {
             this.mu.insts[inst].col = this.mu.exprs[ei].col;
         }
         // The value lifetime of the assigned variable is updated.
-        long tk = 0;
+        int64 tk = 0;
         unsafe {
             tk = this.mu.exprs[tl].kind;
         }
         if (tk == 6) {
-            long vk = 0;
+            int64 vk = 0;
             unsafe {
                 vk = this.mu.exprs[tv].lt;
                 this.update_local_lt(this.mu.exprs[tl].sval, vk, this.mu.exprs[tv].ltname);
@@ -3777,8 +3777,8 @@ export struct MirBuilder {
         }
     }
 
-    void st_unsafe(long idx) {
-        long body = -1;
+    void st_unsafe(int64 idx) {
+        int64 body = -1;
         unsafe {
             body = this.sp[idx].a;
         }
@@ -3790,8 +3790,8 @@ export struct MirBuilder {
     // O3 (I3): `unverified { ... }`.  Only the B1 message suppression reads
     // `in_unverified()`; A, C1 and C2 are untouched (the body still has to be
     // inside `unsafe` for those).
-    void st_unverified(long idx) {
-        long body = -1;
+    void st_unverified(int64 idx) {
+        int64 body = -1;
         unsafe {
             body = this.sp[idx].a;
         }
@@ -3802,14 +3802,14 @@ export struct MirBuilder {
 
     // O4 (Hermes): `discard e;` evaluates `e` and drops the value.  The
     // provenance side-table is HIR-side; MIR only needs the eval.
-    void st_discard(long idx) {
-        long val = -1;
+    void st_discard(int64 idx) {
+        int64 val = -1;
         // O4: read the discarded statement operand from the MIR stmt pool.
         unsafe {
             val = this.sp[idx].a;
         }
-        long ei = this.build_expr(val);
-        long inst = this.emit(2);
+        int64 ei = this.build_expr(val);
+        int64 inst = this.emit(2);
         // O4: emit the discard instruction into the MIR union pool.
         unsafe {
             this.mu.insts[inst].a = ei;
@@ -3818,31 +3818,31 @@ export struct MirBuilder {
         }
     }
 
-    void st_if(long idx) {
-        long cond = -1;
-        long thenb = -1;
-        long elseb = -1;
+    void st_if(int64 idx) {
+        int64 cond = -1;
+        int64 thenb = -1;
+        int64 elseb = -1;
         unsafe {
             cond = this.sp[idx].a;
             thenb = this.sp[idx].b;
             elseb = this.sp[idx].c;
         }
-        long cont = this.new_block();
+        int64 cont = this.new_block();
         if (thenb < 0 && elseb < 0) {
             this.jump_to(cont);
             this.cur_blk_ = cont;
             return;
         }
-        long tb = cont;
-        long eb = cont;
+        int64 tb = cont;
+        int64 eb = cont;
         if (thenb >= 0) {
             tb = this.new_block();
         }
         if (elseb >= 0) {
             eb = this.new_block();
         }
-        long ci = this.build_expr(cond);
-        long inst = this.emit(4);
+        int64 ci = this.build_expr(cond);
+        int64 inst = this.emit(4);
         unsafe {
             this.mu.insts[inst].a = ci;
             this.mu.insts[inst].b = tb;
@@ -3863,20 +3863,20 @@ export struct MirBuilder {
         this.cur_blk_ = cont;
     }
 
-    void st_while(long idx) {
-        long cond = -1;
-        long body = -1;
+    void st_while(int64 idx) {
+        int64 cond = -1;
+        int64 body = -1;
         unsafe {
             cond = this.sp[idx].a;
             body = this.sp[idx].b;
         }
-        long condb = this.new_block();
-        long bodyb = this.new_block();
-        long exitb = this.new_block();
+        int64 condb = this.new_block();
+        int64 bodyb = this.new_block();
+        int64 exitb = this.new_block();
         this.jump_to(condb);
         this.cur_blk_ = condb;
-        long ci = this.build_expr(cond);
-        long inst = this.emit(4);
+        int64 ci = this.build_expr(cond);
+        int64 inst = this.emit(4);
         unsafe {
             this.mu.insts[inst].a = ci;
             this.mu.insts[inst].b = bodyb;
@@ -3892,16 +3892,16 @@ export struct MirBuilder {
         this.cur_blk_ = exitb;
     }
 
-    void st_dowhile(long idx) {
-        long body = -1;
-        long cond = -1;
+    void st_dowhile(int64 idx) {
+        int64 body = -1;
+        int64 cond = -1;
         unsafe {
             body = this.sp[idx].a;
             cond = this.sp[idx].b;
         }
-        long bodyb = this.new_block();
-        long condb = this.new_block();
-        long exitb = this.new_block();
+        int64 bodyb = this.new_block();
+        int64 condb = this.new_block();
+        int64 exitb = this.new_block();
         this.jump_to(bodyb);
         this.cur_blk_ = bodyb;
         this.push_loop(condb, -1, exitb);
@@ -3909,8 +3909,8 @@ export struct MirBuilder {
         this.pop_loop();
         this.jump_to(condb);
         this.cur_blk_ = condb;
-        long ci = this.build_expr(cond);
-        long inst = this.emit(4);
+        int64 ci = this.build_expr(cond);
+        int64 inst = this.emit(4);
         unsafe {
             this.mu.insts[inst].a = ci;
             this.mu.insts[inst].b = bodyb;
@@ -3921,11 +3921,11 @@ export struct MirBuilder {
         this.cur_blk_ = exitb;
     }
 
-    void st_for(long idx) {
-        long init = -1;
-        long cond = -1;
-        long incr = -1;
-        long body = -1;
+    void st_for(int64 idx) {
+        int64 init = -1;
+        int64 cond = -1;
+        int64 incr = -1;
+        int64 body = -1;
         unsafe {
             init = this.sp[idx].a;
             cond = this.sp[idx].b;
@@ -3937,15 +3937,15 @@ export struct MirBuilder {
         if (init >= 0) {
             this.build_stmt(init);
         }
-        long condb = this.new_block();
-        long bodyb = this.new_block();
-        long incrb = this.new_block();
-        long exitb = this.new_block();
+        int64 condb = this.new_block();
+        int64 bodyb = this.new_block();
+        int64 incrb = this.new_block();
+        int64 exitb = this.new_block();
         this.jump_to(condb);
         this.cur_blk_ = condb;
         if (cond >= 0) {
-            long ci = this.build_expr(cond);
-            long inst = this.emit(4);
+            int64 ci = this.build_expr(cond);
+            int64 inst = this.emit(4);
             unsafe {
                 this.mu.insts[inst].a = ci;
                 this.mu.insts[inst].b = bodyb;
@@ -3963,8 +3963,8 @@ export struct MirBuilder {
         this.jump_to(incrb);
         this.cur_blk_ = incrb;
         if (incr >= 0) {
-            long ii = this.build_expr(incr);
-            long inst = this.emit(2);
+            int64 ii = this.build_expr(incr);
+            int64 inst = this.emit(2);
             unsafe {
                 this.mu.insts[inst].a = ii;
                 this.mu.insts[inst].line = this.mu.exprs[ii].line;
@@ -3976,19 +3976,19 @@ export struct MirBuilder {
         this.pop_scope();
     }
 
-    void st_break(long idx) {
+    void st_break(int64 idx) {
         if (this.lp_n_ > 0) {
             this.jump_to(this.loop_exit());
         }
     }
 
-    void st_continue(long idx) {
+    void st_continue(int64 idx) {
         if (this.lp_n_ > 0) {
             // H10.7 (C13): a switch has a loop context (for `nextcase`) but
             // no increment/condition block.  The oracle read that null target
             // and emitted a bare `br label %`; skip switch contexts and
             // continue the nearest enclosing loop instead.
-            long target = this.loop_continue_target();
+            int64 target = this.loop_continue_target();
             if (target >= 0) {
                 this.jump_to(target);
             }
@@ -3998,12 +3998,12 @@ export struct MirBuilder {
     // The continue target of the innermost enclosing real loop (-1 when there
     // is none): its increment block, or its condition block for a while/do.
     // H10.7 (C13): switch contexts (`sw_base >= 0`) carry no such block.
-    long loop_continue_target() {
-        long i = this.lp_n_ - 1;
+    int64 loop_continue_target() {
+        int64 i = this.lp_n_ - 1;
         while (i >= 0) {
-            long sb = -1;
-            long inc = -1;
-            long cond = -1;
+            int64 sb = -1;
+            int64 inc = -1;
+            int64 cond = -1;
             unsafe {
                 sb = this.lp_sw_base_[i];
                 inc = this.lp_incr_[i];
@@ -4023,7 +4023,7 @@ export struct MirBuilder {
         return -1;
     }
 
-    void st_nextcase(long idx) {
+    void st_nextcase(int64 idx) {
         if (this.lp_n_ == 0) {
             return;
         }
@@ -4036,8 +4036,8 @@ export struct MirBuilder {
             // uses the innermost loop context: only a switch context carries
             // the case blocks, so a `nextcase` inside a loop that is inside a
             // switch jumps to the exit of the loop.
-            long next = this.case_index_ + 1;
-            long ncases = this.loop_case_n();
+            int64 next = this.case_index_ + 1;
+            int64 ncases = this.loop_case_n();
             if (next < ncases) {
                 this.jump_to(this.loop_case_blk(next));
             } else {
@@ -4048,19 +4048,19 @@ export struct MirBuilder {
         // The labelled form: jump to the block that the case label names.
         // The label is looked up in the innermost loop context, so a label
         // of an enclosing switch is not visible from a nested loop.
-        long target = 0;
+        int64 target = 0;
         unsafe {
-            target = (long) this.sp[idx].sval;
+            target = (int64) this.sp[idx].sval;
         }
-        long blk = this.loop_label_blk(target);
+        int64 blk = this.loop_label_blk(target);
         if (blk >= 0) {
             this.jump_to(blk);
             return;
         }
         // The label is not a case label of this switch: the diagnostic is
         // located at the statement's first token (G7).
-        long line = 0;
-        long col = 0;
+        int64 line = 0;
+        int64 col = 0;
         unsafe {
             line = this.sp[idx].line;
             col = this.sp[idx].col;
@@ -4077,26 +4077,26 @@ export struct MirBuilder {
 
     // A switch: the exit block, then one block per case clause.  The
     // switch instruction itself prints nothing in the dump.
-    void st_switch(long idx) {
-        long cond = -1;
-        long cstart = -1;
-        long ncases = 0;
+    void st_switch(int64 idx) {
+        int64 cond = -1;
+        int64 cstart = -1;
+        int64 ncases = 0;
         unsafe {
             cond = this.sp[idx].a;
             cstart = this.sp[idx].sstart;
             ncases = this.sp[idx].sn;
         }
-        long exitb = this.new_block();
-        long base = this.sw_n_;
+        int64 exitb = this.new_block();
+        int64 base = this.sw_n_;
         // One block per case clause, in the order of the clauses.
-        long j = 0;
+        int64 j = 0;
         while (j < ncases) {
-            long b = this.new_block();
+            int64 b = this.new_block();
             if (this.sw_n_ >= this.sw_cap_) {
-                long ncap = this.sw_cap_ * 2 + 64;
+                int64 ncap = this.sw_cap_ * 2 + 64;
                 unsafe {
-                    long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                    long k = 0;
+                    int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                    int64 k = 0;
                     while (k < this.sw_n_) {
                         q[k] = this.sw_blocks_[k];
                         k = k + 1;
@@ -4116,12 +4116,12 @@ export struct MirBuilder {
         // pool order and the source order differ).
         //
         // The default clause, or the exit block when there is none.
-        long defb = exitb;
-        long ci = cstart;
+        int64 defb = exitb;
+        int64 ci = cstart;
         j = 0;
         while (ci >= 0) {
-            long value = -1;
-            long nxt = -1;
+            int64 value = -1;
+            int64 nxt = -1;
             unsafe {
                 value = this.hc[ci].value;
                 nxt = this.hc[ci].next;
@@ -4135,9 +4135,9 @@ export struct MirBuilder {
             ci = nxt;
             j = j + 1;
         }
-        long inst = this.emit(6);
+        int64 inst = this.emit(6);
         if (cond >= 0) {
-            long cex = this.build_expr(cond);
+            int64 cex = this.build_expr(cond);
             unsafe {
                 this.mu.insts[inst].a = cex;
                 this.mu.insts[inst].line = this.mu.exprs[cex].line;
@@ -4146,19 +4146,19 @@ export struct MirBuilder {
         }
         // The arms: the case values of the clauses that are not the default
         // one.
-        long armstart = this.mu.arm_n;
+        int64 armstart = this.mu.arm_n;
         ci = cstart;
         j = 0;
         while (ci >= 0) {
-            long value = -1;
-            long nxt = -1;
+            int64 value = -1;
+            int64 nxt = -1;
             unsafe {
                 value = this.hc[ci].value;
                 nxt = this.hc[ci].next;
             }
             if (value >= 0) {
-                long cval = 0;
-                long ck = 0;
+                int64 cval = 0;
+                int64 ck = 0;
                 unsafe {
                     ck = this.ep[value].kind;
                     cval = this.ep[value].ival;
@@ -4168,7 +4168,7 @@ export struct MirBuilder {
                 } else if (ck != 1) {
                     cval = 0;
                 }
-                long b = 0;
+                int64 b = 0;
                 unsafe {
                     b = this.sw_blocks_[base + j];
                 }
@@ -4185,16 +4185,16 @@ export struct MirBuilder {
         // The case labels of the switch: the oracle builds the `caseLabels`
         // map of the switch's loop context (the label of a clause names the
         // block of that clause).
-        long lblbase = this.lbl_n_;
-        long lbln = 0;
+        int64 lblbase = this.lbl_n_;
+        int64 lbln = 0;
         ci = cstart;
         j = 0;
         while (ci >= 0) {
-            long label = 0;
-            long nxt = -1;
-            long b = 0;
+            int64 label = 0;
+            int64 nxt = -1;
+            int64 b = 0;
             unsafe {
-                label = (long) this.hc[ci].label;
+                label = (int64) this.hc[ci].label;
                 nxt = this.hc[ci].next;
                 b = this.sw_blocks_[base + j];
             }
@@ -4210,9 +4210,9 @@ export struct MirBuilder {
         ci = cstart;
         j = 0;
         while (ci >= 0) {
-            long b = 0;
-            long first = -1;
-            long nxt = -1;
+            int64 b = 0;
+            int64 first = -1;
+            int64 nxt = -1;
             unsafe {
                 b = this.sw_blocks_[base + j];
                 first = this.hc[ci].sstart;
@@ -4220,7 +4220,7 @@ export struct MirBuilder {
             }
             this.cur_blk_ = b;
             this.case_index_ = j;
-            long k = first;
+            int64 k = first;
             this.scan_list(k, 1);
             while (k >= 0) {
                 this.build_stmt(k);
@@ -4240,7 +4240,7 @@ export struct MirBuilder {
     }
 
     // The last character of a string.
-    long last_char(const char* s) {
+    int64 last_char(const char* s) {
         unsafe {
             return s[this.slen(s) - 1];
         }
@@ -4248,7 +4248,7 @@ export struct MirBuilder {
     }
 
     // The exit block of the innermost loop.
-    long loop_exit() {
+    int64 loop_exit() {
         unsafe {
             return this.lp_exit_[this.lp_n_ - 1];
         }
@@ -4256,7 +4256,7 @@ export struct MirBuilder {
     }
 
     // The increment block of the innermost loop (-1 when there is none).
-    long loop_incr() {
+    int64 loop_incr() {
         unsafe {
             return this.lp_incr_[this.lp_n_ - 1];
         }
@@ -4264,7 +4264,7 @@ export struct MirBuilder {
     }
 
     // The condition block of the innermost loop.
-    long loop_cond() {
+    int64 loop_cond() {
         unsafe {
             return this.lp_cond_[this.lp_n_ - 1];
         }
@@ -4283,7 +4283,7 @@ export struct MirBuilder {
 
     // The number of the case blocks of the innermost switch (0 when the
     // innermost context is not a switch).
-    long loop_case_n() {
+    int64 loop_case_n() {
         unsafe {
             return this.lp_sw_n_[this.lp_n_ - 1];
         }
@@ -4291,7 +4291,7 @@ export struct MirBuilder {
     }
 
     // The block of the `n`-th case clause of the innermost switch.
-    long loop_case_blk(long n) {
+    int64 loop_case_blk(int64 n) {
         unsafe {
             return this.sw_blocks_[this.lp_sw_base_[this.lp_n_ - 1] + n];
         }
@@ -4300,7 +4300,7 @@ export struct MirBuilder {
 
     // True when the two interned names are equal.  The names are kept in
     // integer registers (`long`), so the comparison needs an unsafe block.
-    bool seq_l(long a, long b) {
+    bool seq_l(int64 a, int64 b) {
         unsafe {
             return this.seq(reinterpret_cast<const char*>(a), reinterpret_cast<const char*>(b));
         }
@@ -4309,7 +4309,7 @@ export struct MirBuilder {
 
     // Compare a name stored in an integer register with a typed string.  The
     // cast needs the unsafe block, so it is hidden here.
-    bool seq_p(long a, const char* b) {
+    bool seq_p(int64 a, const char* b) {
         unsafe {
             return this.seq(reinterpret_cast<const char*>(a), b);
         }
@@ -4318,20 +4318,20 @@ export struct MirBuilder {
 
     // O5: the HIR function named `name` with `an` parameters (a matching
     // arity wins over a same-name overload with another arity; -1 none).
-    long find_hfn_l(long name, long an) {
-        long n = 0;
+    int64 find_hfn_l(int64 name, int64 an) {
+        int64 n = 0;
         // O5: read HIR function count from the union pool.
         unsafe {
             n = this.hu.fn_n;
         }
-        long fallback = -1;
-        long i = 0;
+        int64 fallback = -1;
+        int64 i = 0;
         while (i < n) {
-            long fnm = 0;
-            long pn = 0;
+            int64 fnm = 0;
+            int64 pn = 0;
             // O5: scan HIR functions for a name/arity match.
             unsafe {
-                fnm = (long) this.hu.fns[i].name;
+                fnm = (int64) this.hu.fns[i].name;
                 pn = this.hu.fns[i].pn;
             }
             if (this.seq_l(fnm, name)) {
@@ -4349,9 +4349,9 @@ export struct MirBuilder {
 
     // The block that the case label `name` names in the innermost switch
     // (-1 when the innermost context is not a switch or has no such label).
-    long loop_label_blk(long name) {
-        long start = -1;
-        long n = 0;
+    int64 loop_label_blk(int64 name) {
+        int64 start = -1;
+        int64 n = 0;
         unsafe {
             start = this.lp_lbl_base_[this.lp_n_ - 1];
             n = this.lp_lbl_n_[this.lp_n_ - 1];
@@ -4359,9 +4359,9 @@ export struct MirBuilder {
         if (start < 0) {
             return -1;
         }
-        long k = 0;
+        int64 k = 0;
         while (k < n) {
-            long hit = -1;
+            int64 hit = -1;
             unsafe {
                 if (this.seq_l(this.lbl_name_[start + k], name)) {
                     hit = this.lbl_blk_[start + k];
@@ -4377,18 +4377,18 @@ export struct MirBuilder {
 
     // Append a case label to the label pool.  `name` is a `const char*` kept
     // in an integer register.
-    void push_lbl(long name, long block) {
+    void push_lbl(int64 name, int64 block) {
         if (this.lbl_n_ >= this.lbl_cap_) {
-            long ncap = this.lbl_cap_ * 2 + 64;
+            int64 ncap = this.lbl_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.lbl_n_) {
                     q[k] = this.lbl_name_[k];
                     k = k + 1;
                 }
                 this.lbl_name_ = q;
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lbl_n_) {
                     r[k] = this.lbl_blk_[k];
@@ -4405,59 +4405,59 @@ export struct MirBuilder {
         this.lbl_n_ = this.lbl_n_ + 1;
     }
 
-    void push_loop(long cond, long incr, long exit) {
+    void push_loop(int64 cond, int64 incr, int64 exit) {
         this.push_loop_sw(cond, incr, exit, -1, 0, -1, 0);
     }
 
     // Push a loop context.  The switch data (`sw_base`, `sw_n`, `lbl_base`,
     // `lbl_n`) belongs to a switch context; a loop context has none.
-    void push_loop_sw(long cond, long incr, long exit, long sw_base, long sw_n, long lbl_base, long lbl_n) {
+    void push_loop_sw(int64 cond, int64 incr, int64 exit, int64 sw_base, int64 sw_n, int64 lbl_base, int64 lbl_n) {
         if (this.lp_n_ >= this.lp_cap_) {
-            long ncap = this.lp_cap_ * 2 + 64;
+            int64 ncap = this.lp_cap_ * 2 + 64;
             unsafe {
-                long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
                 while (k < this.lp_n_) {
                     q[k] = this.lp_cond_[k];
                     k = k + 1;
                 }
                 this.lp_cond_ = q;
-                long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     r[k] = this.lp_incr_[k];
                     k = k + 1;
                 }
                 this.lp_incr_ = r;
-                long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* t = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     t[k] = this.lp_exit_[k];
                     k = k + 1;
                 }
                 this.lp_exit_ = t;
-                long* u = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* u = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     u[k] = this.lp_sw_base_[k];
                     k = k + 1;
                 }
                 this.lp_sw_base_ = u;
-                long* v = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* v = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     v[k] = this.lp_sw_n_[k];
                     k = k + 1;
                 }
                 this.lp_sw_n_ = v;
-                long* w = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* w = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     w[k] = this.lp_lbl_base_[k];
                     k = k + 1;
                 }
                 this.lp_lbl_base_ = w;
-                long* x = (long*) this.arena_.alloc_bytes(ncap * 8);
+                int64* x = (int64*) this.arena_.alloc_bytes(ncap * 8);
                 k = 0;
                 while (k < this.lp_n_) {
                     x[k] = this.lp_lbl_n_[k];
@@ -4487,7 +4487,7 @@ export struct MirBuilder {
 
     // --- the functions ---------------------------------------------------
 
-    void build_function(long fi) {
+    void build_function(int64 fi) {
         this.cur_fn_ = fi;
         this.unsafe_depth_ = 0;
         this.unverified_depth_ = 0;
@@ -4509,11 +4509,11 @@ export struct MirBuilder {
         this.sw_n_ = 0;
         this.lbl_n_ = 0;
         this.case_index_ = -1;
-        long pstart = -1;
-        long pn = 0;
-        long body = -1;
-        long ltstart = -1;
-        long ltn = 0;
+        int64 pstart = -1;
+        int64 pn = 0;
+        int64 body = -1;
+        int64 ltstart = -1;
+        int64 ltn = 0;
         unsafe {
             pstart = this.hu.fns[fi].pstart;
             pn = this.hu.fns[fi].pn;
@@ -4524,8 +4524,8 @@ export struct MirBuilder {
         // The declared lifetimes of the function (the oracle copies them
         // in buildFunction, so only the functions that have a body have
         // them).
-        long ltfirst = this.mu.lt_n;
-        long k = 0;
+        int64 ltfirst = this.mu.lt_n;
+        int64 k = 0;
         while (k < ltn) {
             this.add_lifetime(this.hir_lt_name(ltstart + k));
             k = k + 1;
@@ -4539,18 +4539,18 @@ export struct MirBuilder {
         }
         // The lifetimes of the parameters: a declared lifetime, else an
         // unknown lifetime for a raw pointer, else none.
-        long j = 0;
+        int64 j = 0;
         while (j < pn) {
-            long kind = 0;
-            long lname = 0;
-            long ptype = 0;
-            long pname = 0;
+            int64 kind = 0;
+            int64 lname = 0;
+            int64 ptype = 0;
+            int64 pname = 0;
             unsafe {
                 ptype = this.hp[pstart + j].type.ptr_depth;
-                pname = (long) this.hp[pstart + j].name;
+                pname = (int64) this.hp[pstart + j].name;
                 if (this.hp[pstart + j].lt != (char*)0) {
                     kind = 1;
-                    lname = (long) this.hp[pstart + j].lt;
+                    lname = (int64) this.hp[pstart + j].lt;
                 }
             }
             if (kind == 0 && ptype > 0) {
@@ -4578,13 +4578,13 @@ export struct MirBuilder {
         // The function-level scope.
         this.push_scope();
         this.cur_blk_ = this.new_block();
-        long first = -1;
+        int64 first = -1;
         unsafe {
             first = this.sp[body].sstart;
         }
         this.lu_n_ = 0;
         this.scan_list(first, 1);
-        long st = first;
+        int64 st = first;
         while (st >= 0) {
             this.build_stmt(st);
             this.flush_releases(st);
@@ -4596,30 +4596,30 @@ export struct MirBuilder {
     }
 
     void grow_params() {
-        long ncap = this.pm_cap_ * 2 + 64;
+        int64 ncap = this.pm_cap_ * 2 + 64;
         unsafe {
-            long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
-            long k = 0;
+            int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+            int64 k = 0;
             while (k < this.pm_n_) {
                 q[k] = this.pm_name_[k];
                 k = k + 1;
             }
             this.pm_name_ = q;
-            long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
+            int64* r = (int64*) this.arena_.alloc_bytes(ncap * 8);
             k = 0;
             while (k < this.pm_n_) {
                 r[k] = this.pm_lt_[k];
                 k = k + 1;
             }
             this.pm_lt_ = r;
-            long* t = (long*) this.arena_.alloc_bytes(ncap * 8);
+            int64* t = (int64*) this.arena_.alloc_bytes(ncap * 8);
             k = 0;
             while (k < this.pm_n_) {
                 t[k] = this.pm_ltn_[k];
                 k = k + 1;
             }
             this.pm_ltn_ = t;
-            long* u = (long*) this.arena_.alloc_bytes(ncap * 8);
+            int64* u = (int64*) this.arena_.alloc_bytes(ncap * 8);
             k = 0;
             while (k < this.pm_n_) {
                 u[k] = this.pm_bid_[k];
@@ -4631,7 +4631,7 @@ export struct MirBuilder {
     }
 
     // The name of a declared lifetime of the HIR function.
-    const char* hir_lt_name(long i) {
+    const char* hir_lt_name(int64 i) {
         unsafe {
             return reinterpret_cast<const char*>(this.hlt[i]);
         }
@@ -4639,8 +4639,8 @@ export struct MirBuilder {
     }
 
     // H6.2y: the index of the HIR struct named `name`, or -1.
-    long find_hstruct(const char* name) {
-        long i = 0;
+    int64 find_hstruct(const char* name) {
+        int64 i = 0;
         while (i < this.hu.struct_n) {
             HStruct hs;
             unsafe {
@@ -4659,18 +4659,18 @@ export struct MirBuilder {
     // `find_field` missed the field, the member access fell back to index 0
     // and wrote into another field's slot - at a width the printed size does
     // not reserve.
-    void push_hfields(long hsi, long mi) {
+    void push_hfields(int64 hsi, int64 mi) {
         HStruct s;
         unsafe {
             s = this.hu.structs[hsi];
         }
-        long bk = 0;
+        int64 bk = 0;
         while (bk < s.nbases) {
-            long bp = 0;
+            int64 bp = 0;
             unsafe {
                 bp = this.hu.bnames[s.bstart + bk];
             }
-            long bi = -1;
+            int64 bi = -1;
             unsafe {
                 const char* bnm = reinterpret_cast<const char*>(bp);
                 bi = this.find_hstruct(bnm);
@@ -4680,13 +4680,13 @@ export struct MirBuilder {
             }
             bk = bk + 1;
         }
-        long fj = 0;
+        int64 fj = 0;
         while (fj < s.nfields) {
             HField f;
             unsafe {
                 f = s.fields[fj];
             }
-            long mf = this.mu.fld_n;
+            int64 mf = this.mu.fld_n;
             if (mf < this.mu.fld_cap) {
                 unsafe {
                     this.mu.fields[mf].name = f.name;
@@ -4701,8 +4701,8 @@ export struct MirBuilder {
     }
 
     // H6.2y: the index of the MIR struct named `name`, or -1.
-    long find_mstruct(const char* name) {
-        long i = 0;
+    int64 find_mstruct(const char* name) {
+        int64 i = 0;
         while (i < this.mu.st_n) {
             MStruct ms;
             unsafe {
@@ -4717,9 +4717,9 @@ export struct MirBuilder {
     }
 
     // H6.2y: the length of the bare method name (after the last "::").
-    long bare_name_len(const char* q) {
-        long n = this.slen(q);
-        long i = n - 1;
+    int64 bare_name_len(const char* q) {
+        int64 n = this.slen(q);
+        int64 i = n - 1;
         while (i > 0) {
             unsafe {
                 if (q[i] == ':') {
@@ -4733,9 +4733,9 @@ export struct MirBuilder {
 
     // H6.2y: a destructor's qualified name ends in `::~<Struct>`.
     bool name_is_dtor(const char* q) {
-        long n = this.slen(q);
-        long bl = this.bare_name_len(q);
-        long off = n - bl;
+        int64 n = this.slen(q);
+        int64 bl = this.bare_name_len(q);
+        int64 off = n - bl;
         if (bl <= 0) {
             return false;
         }
@@ -4753,14 +4753,14 @@ export struct MirBuilder {
         if (this.name_is_dtor(a) != 0 && this.name_is_dtor(b) != 0) {
             return true;
         }
-        long la = this.bare_name_len(a);
-        long lb = this.bare_name_len(b);
+        int64 la = this.bare_name_len(a);
+        int64 lb = this.bare_name_len(b);
         if (la != lb) {
             return false;
         }
-        long oa = this.slen(a) - la;
-        long ob = this.slen(b) - lb;
-        long k = 0;
+        int64 oa = this.slen(a) - la;
+        int64 ob = this.slen(b) - lb;
+        int64 k = 0;
         unsafe {
             while (k < la) {
                 if (a[oa + k] != b[ob + k]) {
@@ -4774,12 +4774,12 @@ export struct MirBuilder {
 
     // H6.2y: append a vtable entry to struct `mi` unless its bare method name
     // already has a slot; otherwise replace the slot's function.
-    void vtable_put(long mi, const char* full, long is_pure) {
+    void vtable_put(int64 mi, const char* full, int64 is_pure) {
         MStruct ms;
         unsafe {
             ms = this.mu.structs[mi];
         }
-        long i = 0;
+        int64 i = 0;
         unsafe {
             while (i < ms.vn) {
                 if (this.bare_name_eq(ms.vtable[i].method, full)) {
@@ -4790,7 +4790,7 @@ export struct MirBuilder {
                 i = i + 1;
             }
         }
-        long vn = this.mu.vt_n;
+        int64 vn = this.mu.vt_n;
         if (vn < this.mu.vt_cap) {
             unsafe {
                 this.mu.vts[vn].method = full;
@@ -4810,13 +4810,13 @@ export struct MirBuilder {
         // emitter can print `%struct.Name` and resolve members.
         // H6.2y: the inherited fields are flattened first (mirror of the
         // oracle's StructInfo population), then the own fields.
-        long si = 0;
+        int64 si = 0;
         while (si < this.hu.struct_n) {
             HStruct hs;
             unsafe {
                 hs = this.hu.structs[si];
             }
-            long mi = this.mu.st_n;
+            int64 mi = this.mu.st_n;
             if (mi < this.mu.st_cap) {
                 unsafe {
                     this.mu.structs[mi].name = hs.name;
@@ -4831,13 +4831,13 @@ export struct MirBuilder {
                     this.mu.structs[mi].vn = 0;
                 }
                 // Base-class names.
-                long bk = 0;
+                int64 bk = 0;
                 while (bk < hs.nbases) {
-                    long bp = 0;
+                    int64 bp = 0;
                     unsafe {
                         bp = this.hu.bnames[hs.bstart + bk];
                     }
-                    long bn = this.mu.bn_n;
+                    int64 bn = this.mu.bn_n;
                     if (bn < this.mu.bn_cap) {
                         unsafe {
                             this.mu.bnames[bn] = bp;
@@ -4858,11 +4858,11 @@ export struct MirBuilder {
                 if (hs.is_poly != 0) {
                     bk = 0;
                     while (bk < hs.nbases) {
-                        long bp = 0;
+                        int64 bp = 0;
                         unsafe {
                             bp = this.hu.bnames[hs.bstart + bk];
                         }
-                        long bmi = -1;
+                        int64 bmi = -1;
                         unsafe {
                             const char* bnm = reinterpret_cast<const char*>(bp);
                             bmi = this.find_mstruct(bnm);
@@ -4872,7 +4872,7 @@ export struct MirBuilder {
                             unsafe {
                                 bs = this.mu.structs[bmi];
                             }
-                            long be = 0;
+                            int64 be = 0;
                             while (be < bs.vn) {
                                 MVTable vte;
                                 unsafe {
@@ -4881,7 +4881,7 @@ export struct MirBuilder {
                                 // Copy the base entry verbatim: the oracle does
                                 // not deduplicate the copied runs, so two
                                 // bases with a destructor keep both slots.
-                                long vn = this.mu.vt_n;
+                                int64 vn = this.mu.vt_n;
                                 if (vn < this.mu.vt_cap) {
                                     unsafe {
                                         this.mu.vts[vn] = vte;
@@ -4895,7 +4895,7 @@ export struct MirBuilder {
                         }
                         bk = bk + 1;
                     }
-                    long fi2 = 0;
+                    int64 fi2 = 0;
                     while (fi2 < this.hu.fn_n) {
                         HFunction hf2;
                         unsafe {
@@ -4913,13 +4913,13 @@ export struct MirBuilder {
         }
         // H6.2m: copy the enum definitions (source order) so the emitter can
         // resolve an enum to its underlying integer type and mangle it.
-        long eni = 0;
+        int64 eni = 0;
         while (eni < this.hu.enum_n) {
             HEnum he;
             unsafe {
                 he = this.hu.enums[eni];
             }
-            long me = this.mu.en_n;
+            int64 me = this.mu.en_n;
             if (me < this.mu.en_cap) {
                 unsafe {
                     this.mu.enums[me].name = he.name;
@@ -4930,22 +4930,22 @@ export struct MirBuilder {
             }
             eni = eni + 1;
         }
-        long i = 0;
-        long n = 0;
+        int64 i = 0;
+        int64 n = 0;
         unsafe {
             n = this.hu.fn_n;
         }
         while (i < n) {
-            long fi = this.mu.fn_n;
-            long pstart = -1;
-            long pn = 0;
-            long body = -1;
-            long name = 0;
-            long retlt = 0;
-            long externc = 0;
+            int64 fi = this.mu.fn_n;
+            int64 pstart = -1;
+            int64 pn = 0;
+            int64 body = -1;
+            int64 name = 0;
+            int64 retlt = 0;
+            int64 externc = 0;
             unsafe {
-                name = (long) this.hu.fns[i].name;
-                retlt = (long) this.hu.fns[i].return_lifetime;
+                name = (int64) this.hu.fns[i].name;
+                retlt = (int64) this.hu.fns[i].return_lifetime;
                 externc = this.hu.fns[i].is_extern_c;
                 pstart = this.hu.fns[i].pstart;
                 pn = this.hu.fns[i].pn;
@@ -4968,9 +4968,9 @@ export struct MirBuilder {
                 this.mu.fns[fi].is_variadic = this.hu.fns[i].is_variadic;
             }
             // The parameters.
-            long j = 0;
+            int64 j = 0;
             while (j < pn) {
-                long mp = this.add_param(pstart + j);
+                int64 mp = this.add_param(pstart + j);
                 j = j + 1;
                 if (mp < 0) {
                     break;
@@ -4990,8 +4990,8 @@ export struct MirBuilder {
         }
     }
 
-    long add_param(long hidx) {
-        long i = this.mu.pa_n;
+    int64 add_param(int64 hidx) {
+        int64 i = this.mu.pa_n;
         if (i >= this.mu.pa_cap) {
             this.grow_mparams();
         }
@@ -5006,8 +5006,8 @@ export struct MirBuilder {
         return i;
     }
 
-    long add_lifetime(const char* name) {
-        long i = this.mu.lt_n;
+    int64 add_lifetime(const char* name) {
+        int64 i = this.mu.lt_n;
         if (i >= this.mu.lt_cap) {
             this.grow_lts();
         }

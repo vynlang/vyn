@@ -104,9 +104,9 @@ struct hash_map {
             this.count_ = 0;
             // O1: the new arrays are bump-allocated from the map arena; the
             // old blocks are reclaimed with it.
-            this.keys_ = (K*)this.arena_.alloc_bytes((long)(newCap * sizeof(K)));
-            this.vals_ = (V*)this.arena_.alloc_bytes((long)(newCap * sizeof(V)));
-            this.states_ = (char*)this.arena_.alloc_bytes((long)newCap);
+            this.keys_ = (K*)this.arena_.alloc_bytes((int64)(newCap * sizeof(K)));
+            this.vals_ = (V*)this.arena_.alloc_bytes((int64)(newCap * sizeof(V)));
+            this.states_ = (char*)this.arena_.alloc_bytes((int64)newCap);
             __vyn_memset(this.states_, 0, newCap);
 
             // Re-insert all occupied slots.
@@ -145,9 +145,9 @@ struct hash_map {
             if (this.cap_ == 0) {
                 this.cap_ = 16;
                 // O1: first-use arrays are bump-allocated from the map arena.
-                this.keys_ = (K*)this.arena_.alloc_bytes((long)(this.cap_ * sizeof(K)));
-                this.vals_ = (V*)this.arena_.alloc_bytes((long)(this.cap_ * sizeof(V)));
-                this.states_ = (char*)this.arena_.alloc_bytes((long)this.cap_);
+                this.keys_ = (K*)this.arena_.alloc_bytes((int64)(this.cap_ * sizeof(K)));
+                this.vals_ = (V*)this.arena_.alloc_bytes((int64)(this.cap_ * sizeof(V)));
+                this.states_ = (char*)this.arena_.alloc_bytes((int64)this.cap_);
                 __vyn_memset(this.states_, 0, this.cap_);
             }
 
@@ -203,7 +203,7 @@ struct hash_map {
 
     // O5 internal: locate the slot holding `key`, or -1 when absent.
     // Returns an index, never a raw pointer.
-    long find_slot(K key) const {
+    int64 find_slot(K key) const {
         if (this.cap_ == 0) {
             return -1;
         }
@@ -221,7 +221,7 @@ struct hash_map {
                     __vyn_memcpy(&a, &existing, sizeof(K));
                     __vyn_memcpy(&b, &key, sizeof(K));
                     if (a == b) {
-                        return (long)idx;
+                        return (int64)idx;
                     }
                 }
                 idx = idx + 1;
@@ -236,7 +236,7 @@ struct hash_map {
 
     // O5: mutable accessor, returns V& (panics if absent).
     V& get(K key) {
-        long i = this.find_slot(key);
+        int64 i = this.find_slot(key);
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);
         }
@@ -248,7 +248,7 @@ struct hash_map {
 
     // O5-D3: read-only overload paired with get(), returns const V&.
     const V& get(K key) const {
-        long i = this.find_slot(key);
+        int64 i = this.find_slot(key);
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);
         }
@@ -259,7 +259,7 @@ struct hash_map {
 
     // Check if key is present.  O5: no pointer local - uses find_slot().
     bool contains(K key) const {
-        long i = this.find_slot(key);
+        int64 i = this.find_slot(key);
         return i >= 0;
     }
 
@@ -298,7 +298,7 @@ struct hash_map {
 
     // Bounds-checked element access.  Panics if key not found.
     V& operator[](K key) {
-        long i = this.find_slot(key);
+        int64 i = this.find_slot(key);
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);
         }
@@ -309,7 +309,7 @@ struct hash_map {
 
     // O5-D3: read-only overload paired with operator[].
     const V& operator[](K key) const {
-        long i = this.find_slot(key);
+        int64 i = this.find_slot(key);
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);
         }

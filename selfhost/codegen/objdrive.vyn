@@ -27,16 +27,16 @@ import io;
 import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
-long run() {
+int64 run() {
     Alloc al;
-    long result = 1;
+    int64 result = 1;
     unsafe {
         char* ir_path = io::read_line();
         if (ir_path == (char*) 0) {
             io::eprintln("objdrive: no IR path on stdin");
             return 2;
         }
-        long n = (long) __vyn_strlen(ir_path);
+        int64 n = (int64) __vyn_strlen(ir_path);
         while (n > 0 && (ir_path[n - 1] == 13 || ir_path[n - 1] == 10)) {
             ir_path[n - 1] = 0;
             n = n - 1;
@@ -48,7 +48,7 @@ long run() {
             al.free_raw((uint64) ir_path);
             return 2;
         }
-        n = (long) __vyn_strlen(out_path);
+        n = (int64) __vyn_strlen(out_path);
         while (n > 0 && (out_path[n - 1] == 13 || out_path[n - 1] == 10)) {
             out_path[n - 1] = 0;
             n = n - 1;
@@ -58,7 +58,7 @@ long run() {
         // diagnostics the way the oracle does.
         char* src_path = io::read_line();
         if (src_path != (char*) 0) {
-            n = (long) __vyn_strlen(src_path);
+            n = (int64) __vyn_strlen(src_path);
             while (n > 0 && (src_path[n - 1] == 13 || src_path[n - 1] == 10)) {
                 src_path[n - 1] = 0;
                 n = n - 1;
@@ -78,11 +78,11 @@ long run() {
             return 2;
         }
 
-        long len = (long) __vyn_strlen(ir);
+        int64 len = (int64) __vyn_strlen(ir);
         ObjEmit oe;
         int rc = oe.emit_text(ir, (unsigned long long) len, out_path);
         if (rc != 0) {
-            long code = oe.code();
+            int64 code = oe.code();
             if (src_path != (char*) 0) {
                 io::eprint(src_path);
                 io::eprint(":0:0: error: ");
@@ -116,7 +116,7 @@ long run() {
 }
 
 int32 main() {
-    long r = run();
+    int64 r = run();
     unsafe {
         return (int32) r;
     }

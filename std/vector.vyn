@@ -46,7 +46,7 @@ struct vector {
             this.cap_ = other.cap_;
             if (other.cap_ > 0) {
                 // O1: bump-allocate the copied buffer from this arena.
-                this.data_ = (T*)this.arena_.alloc_bytes((long)(other.cap_ * sizeof(T)));
+                this.data_ = (T*)this.arena_.alloc_bytes((int64)(other.cap_ * sizeof(T)));
                 __vyn_memcpy(this.data_, other.data_, other.len_ * sizeof(T));
             }
         }
@@ -80,7 +80,7 @@ struct vector {
                 }
                 // O1: grow into arena storage; the old block is reclaimed
                 // with the vector's arena.
-                T* buf = (T*)this.arena_.alloc_bytes((long)(newCap * sizeof(T)));
+                T* buf = (T*)this.arena_.alloc_bytes((int64)(newCap * sizeof(T)));
                 if (this.data_ != (T*)0) {
                     __vyn_memcpy(buf, this.data_, this.len_ * sizeof(T));
                 }

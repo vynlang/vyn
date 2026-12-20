@@ -298,7 +298,7 @@ extern "C" void LLVMInitializeX86AsmParser();
 // ---------------------------------------------------------------------------
 
 export struct LlvmC {
-    long tag;
+    int64 tag;
 
     void* context_create() {
         unverified {
@@ -528,9 +528,9 @@ export struct LlvmC {
 // ---------------------------------------------------------------------------
 
 export struct ObjEmit {
-    long tag;
+    int64 tag;
     const char* err_;
-    long code_;
+    int64 code_;
 
     int emit_text(const char* ir, unsigned long long len, const char* out_path) {
         unsafe {
@@ -632,7 +632,7 @@ export struct ObjEmit {
         return this.err_;
     }
 
-    long code() {
+    int64 code() {
         return this.code_;
     }
 };
@@ -659,7 +659,7 @@ struct StrBuf {
                 cap = 32;
             }
             this.arena_.head_ = 0;
-            this.data_ = (char*) this.arena_.alloc_bytes((long) cap);
+            this.data_ = (char*) this.arena_.alloc_bytes((int64) cap);
             this.len_ = 0;
             this.cap_ = cap;
             if (this.data_ != (char*) 0) {
@@ -678,7 +678,7 @@ struct StrBuf {
             while (ncap < need) {
                 ncap = ncap * 2;
             }
-            char* grown = (char*) this.arena_.alloc_bytes((long) ncap);
+            char* grown = (char*) this.arena_.alloc_bytes((int64) ncap);
             if (grown == (char*) 0) {
                 return;
             }
@@ -715,15 +715,15 @@ struct StrBuf {
 
     // H9.8: append a non-negative decimal integer (header-object indices and
     // linker exit codes).
-    void add_int(long v) {
+    void add_int(int64 v) {
         unsafe {
             char b[24];
-            long n = 0;
+            int64 n = 0;
             if (v == 0) {
                 b[0] = 48;
                 n = 1;
             } else {
-                long x = v;
+                int64 x = v;
                 while (x > 0 && n < 24) {
                     b[n] = (char) (48 + (x - ((x / 10) * 10)));
                     x = x / 10;
@@ -749,9 +749,9 @@ struct StrBuf {
         return this.data_;
     }
 
-    long length() {
+    int64 length() {
         unsafe {
-            return (long) this.len_;
+            return (int64) this.len_;
         }
     }
 
@@ -796,10 +796,10 @@ struct StrBuf {
 // ---------------------------------------------------------------------------
 
 export struct Linker {
-    long tag;
-    long code_;
-    long emit_code_;
-    long link_rc_;
+    int64 tag;
+    int64 code_;
+    int64 emit_code_;
+    int64 link_rc_;
     const char* err_;
     char* cmd_own_;
     // H9.8: the last `clang++ -x ... -c` line, quoted in the failure
@@ -809,25 +809,25 @@ export struct Linker {
     // appends them to the command line right after the main object
     // (codegen.cpp:3005-3008); the driver fills them from the import list.
     char** mods_;
-    long nmod_;
-    long capmod_;
+    int64 nmod_;
+    int64 capmod_;
     // H9.4: `--self-link` extras (rendered fragments: paths keep their quotes,
     // flags stay bare), appended after the runtime in harness order.
-    long self_link_;
+    int64 self_link_;
     char** extra_;
-    long nextra_;
-    long capextra_;
+    int64 nextra_;
+    int64 capextra_;
     // H9.8: local `import cpp` / `import c` headers, resolved by the driver
     // (`Cg::collect_headers`, mirroring main.cpp:1207-1260).  The oracle
     // compiles each one with the linker (`-x c++` / `-x c`, codegen.cpp:2869-
     // 2960) into `<stem>__cpp<i>.obj` / `<stem>__c<i>.obj` and links them
     // between the program object and the module objects.
     char** cpph_;
-    long ncpph_;
-    long capcpph_;
+    int64 ncpph_;
+    int64 capcpph_;
     char** ch_;
-    long nch_;
-    long capch_;
+    int64 nch_;
+    int64 capch_;
     // O1: all strings and pointer tables owned by this Linker live in one
     // arena; release() frees them together once the driver finishes.
     Arena arena_;
@@ -836,12 +836,12 @@ export struct Linker {
     // valid until `release()`.
     char* arena_dup(const char* s) {
         unverified { unsafe {
-            long n = (long) __vyn_strlen(s);
+            int64 n = (int64) __vyn_strlen(s);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
             if (r == (char*) 0) {
                 return (char*) 0;
             }
-            long k = 0;
+            int64 k = 0;
             while (k < n) {
                 r[k] = s[k];
                 k = k + 1;
@@ -861,10 +861,10 @@ export struct Linker {
     void add_module_object(const char* p) {
         unsafe {
             if (this.nmod_ >= this.capmod_) {
-                long ncap = this.capmod_ * 2;
+                int64 ncap = this.capmod_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
-                long k = 0;
+                char** nb = (char**) this.arena_.alloc_bytes((int64) (ncap * 8));
+                int64 k = 0;
                 while (k < this.nmod_) {
                     nb[k] = this.mods_[k];
                     k = k + 1;
@@ -883,10 +883,10 @@ export struct Linker {
     void add_cpp_header(const char* p) {
         unsafe {
             if (this.ncpph_ >= this.capcpph_) {
-                long ncap = this.capcpph_ * 2;
+                int64 ncap = this.capcpph_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
-                long k = 0;
+                char** nb = (char**) this.arena_.alloc_bytes((int64) (ncap * 8));
+                int64 k = 0;
                 while (k < this.ncpph_) {
                     nb[k] = this.cpph_[k];
                     k = k + 1;
@@ -903,10 +903,10 @@ export struct Linker {
     void add_c_header(const char* p) {
         unsafe {
             if (this.nch_ >= this.capch_) {
-                long ncap = this.capch_ * 2;
+                int64 ncap = this.capch_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
-                long k = 0;
+                char** nb = (char**) this.arena_.alloc_bytes((int64) (ncap * 8));
+                int64 k = 0;
                 while (k < this.nch_) {
                     nb[k] = this.ch_[k];
                     k = k + 1;
@@ -931,7 +931,7 @@ export struct Linker {
     // `add_extra`; when `self_link_` is set, `link_text` appends them after the
     // runtime and moves `-o` to the end, matching the harness link line.
 
-    void set_self_link(long on) {
+    void set_self_link(int64 on) {
         this.self_link_ = on;
     }
 
@@ -940,10 +940,10 @@ export struct Linker {
     void add_extra(const char* frag) {
         unsafe {
             if (this.nextra_ >= this.capextra_) {
-                long ncap = this.capextra_ * 2;
+                int64 ncap = this.capextra_ * 2;
                 if (ncap < 4) { ncap = 4; }
-                char** nb = (char**) this.arena_.alloc_bytes((long) (ncap * 8));
-                long k = 0;
+                char** nb = (char**) this.arena_.alloc_bytes((int64) (ncap * 8));
+                int64 k = 0;
                 while (k < this.nextra_) {
                     nb[k] = this.extra_[k];
                     k = k + 1;
@@ -964,10 +964,10 @@ export struct Linker {
     // `<dir>\<name>`; LLVM on Windows keeps `bin\` and `lib\` under one root.
     char* join2(const char* dir, const char* name) {
         unverified { unsafe {
-            long dl = (long) __vyn_strlen(dir);
-            long nl = (long) __vyn_strlen(name);
+            int64 dl = (int64) __vyn_strlen(dir);
+            int64 nl = (int64) __vyn_strlen(name);
             char* r = (char*) this.arena_.alloc_bytes(dl + nl + 2);
-            long k = 0;
+            int64 k = 0;
             while (k < dl) { r[k] = dir[k]; k = k + 1; }
             r[dl] = 92;
             k = 0;
@@ -1031,7 +1031,7 @@ export struct Linker {
     // Trim trailing CR/LF/space/tab in place.
     void trim_end(char* s) {
         unsafe {
-            long n = (long) __vyn_strlen(s);
+            int64 n = (int64) __vyn_strlen(s);
             while (n > 0) {
                 char c = s[n - 1];
                 if (c == 10 || c == 13 || c == 32 || c == 9) {
@@ -1068,9 +1068,9 @@ export struct Linker {
     // Lowercase `s` into a fresh buffer (the SDK list is lowercase).
     char* lower_dup(const char* s) {
         unverified { unsafe {
-            long n = (long) __vyn_strlen(s);
+            int64 n = (int64) __vyn_strlen(s);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
-            long k = 0;
+            int64 k = 0;
             while (k < n) {
                 int c = (int) s[k];
                 if (c >= 65 && c <= 90) { c = c + 32; }
@@ -1086,15 +1086,15 @@ export struct Linker {
     // `list` is a space-separated lowercase list; exact token match.
     bool in_list(const char* list, const char* name) {
         unsafe {
-            long nl = (long) __vyn_strlen(name);
-            long i = 0;
+            int64 nl = (int64) __vyn_strlen(name);
+            int64 i = 0;
             while (list[i] != 0) {
                 while (list[i] == 32) { i = i + 1; }
-                long start = i;
+                int64 start = i;
                 while (list[i] != 0 && list[i] != 32) { i = i + 1; }
                 if (i - start == nl) {
                     bool same = true;
-                    long k = 0;
+                    int64 k = 0;
                     while (k < nl) {
                         if (list[start + k] != name[k]) { same = false; break; }
                         k = k + 1;
@@ -1109,7 +1109,7 @@ export struct Linker {
     // Case-insensitive `.lib` suffix (PowerShell's `-match` is insensitive).
     bool ends_with_lib(const char* s) {
         unsafe {
-            long n = (long) __vyn_strlen(s);
+            int64 n = (int64) __vyn_strlen(s);
             if (n < 4) { return false; }
             int a = (int) s[n - 4];
             int b = (int) s[n - 3];
@@ -1133,10 +1133,10 @@ export struct Linker {
                 this.add_extra(this.arena_dup(tok));
                 return;
             }
-            long n = (long) __vyn_strlen(tok);
-            long bl = n - 4;
+            int64 n = (int64) __vyn_strlen(tok);
+            int64 bl = n - 4;
             char* base = (char*) this.arena_.alloc_bytes(bl + 1);
-            long k = 0;
+            int64 k = 0;
             while (k < bl) { base[k] = tok[k]; k = k + 1; }
             base[bl] = 0;
 
@@ -1146,15 +1146,15 @@ export struct Linker {
             if (!installed) {
                 char* env = getenv("LIB");
                 if (env != (char*) 0 && env[0] != 0) {
-                    long i = 0;
+                    int64 i = 0;
                     while (env[i] != 0 && !installed) {
                         while (env[i] == 59) { i = i + 1; }  // ';'
-                        long start = i;
+                        int64 start = i;
                         while (env[i] != 0 && env[i] != 59) { i = i + 1; }
                         if (i > start) {
                             char* dir = (char*) this.arena_.alloc_bytes(i - start + 1);
-                            long m = start;
-                            long o = 0;
+                            int64 m = start;
+                            int64 o = 0;
                             while (m < i) { dir[o] = env[m]; o = o + 1; m = m + 1; }
                             dir[o] = 0;
                             char* c2 = this.join2(dir, tok);
@@ -1195,18 +1195,18 @@ export struct Linker {
     // Split `llvm-config` output on whitespace.  `system == 0`: `--libs x86`
     // (full library paths, always kept and quoted); `system != 0`:
     // `--system-libs` (filtered by `collect_system_lib`).
-    void collect_libs(const char* text, const char* libdir, long system) {
+    void collect_libs(const char* text, const char* libdir, int64 system) {
         unsafe {
-            long n = (long) __vyn_strlen(text);
-            long i = 0;
+            int64 n = (int64) __vyn_strlen(text);
+            int64 i = 0;
             while (i < n) {
                 while (i < n && this.is_space(text[i])) { i = i + 1; }
-                long start = i;
+                int64 start = i;
                 while (i < n && !this.is_space(text[i])) { i = i + 1; }
                 if (i > start) {
-                    long len = i - start;
+                    int64 len = i - start;
                     char* tok = (char*) this.arena_.alloc_bytes(len + 1);
-                    long k = 0;
+                    int64 k = 0;
                     while (k < len) { tok[k] = text[start + k]; k = k + 1; }
                     tok[len] = 0;
                     if (system != 0) {
@@ -1255,17 +1255,17 @@ export struct Linker {
     // treated as an extension, like std::filesystem::path::stem().
     char* temp_obj_path(const char* exe_path) {
         unverified { unsafe {
-            long n = (long) __vyn_strlen(exe_path);
-            long sep = -1;
-            long i = 0;
+            int64 n = (int64) __vyn_strlen(exe_path);
+            int64 sep = -1;
+            int64 i = 0;
             while (i < n) {
                 if (exe_path[i] == 92 || exe_path[i] == 47) {
                     sep = i;
                 }
                 i = i + 1;
             }
-            long start = sep + 1;
-            long dot = -1;
+            int64 start = sep + 1;
+            int64 dot = -1;
             i = n;
             while (i > start) {
                 i = i - 1;
@@ -1277,13 +1277,13 @@ export struct Linker {
             if (dot == start) {
                 dot = -1;
             }
-            long stem_end = n;
+            int64 stem_end = n;
             if (dot >= 0) {
                 stem_end = dot;
             }
 
             char* out = (char*) this.arena_.alloc_bytes(n + 16);
-            long o = 0;
+            int64 o = 0;
             i = 0;
             while (i < start) {
                 out[o] = exe_path[i];
@@ -1311,14 +1311,14 @@ export struct Linker {
     // H9.8: `<exe dir>/<stem>__cpp<i>.obj` / `<stem>__c<i>.obj`, exactly the
     // oracle's `exeP.parent_path() / (exeP.stem() + "__cpp" + i + ".obj")`
     // (codegen.cpp:2874-2875).
-    char* header_obj_path(const char* exe_path, long ix, long is_cpp) {
+    char* header_obj_path(const char* exe_path, int64 ix, int64 is_cpp) {
         unverified { unsafe {
             char* t = this.temp_obj_path(exe_path);
-            long n = (long) __vyn_strlen(t);
+            int64 n = (int64) __vyn_strlen(t);
             if (n >= 9) { n = n - 9; }  // drop "__tmp.obj"
             StrBuf sb;
             sb.setup((unsigned long long) (n + 24));
-            long k = 0;
+            int64 k = 0;
             while (k < n) { sb.add_char(t[k]); k = k + 1; }
             if (is_cpp != 0) {
                 sb.add("__cpp");
@@ -1338,8 +1338,8 @@ export struct Linker {
     // The command is kept in `hdr_cmd_` for the failure diagnostic.  Returns
     // the process exit status (0 on success).  `system()` goes through cmd.exe,
     // so run the line wrapped in one extra pair of quotes, like the link.
-    long compile_header(const char* linker, const char* header, const char* obj,
-                        long is_cpp) {
+    int64 compile_header(const char* linker, const char* header, const char* obj,
+                        int64 is_cpp) {
         unsafe {
             StrBuf c;
             c.setup((unsigned long long) (__vyn_strlen(linker) +
@@ -1365,7 +1365,7 @@ export struct Linker {
             int rc = system(run.str());
             run.release();
             c.release();
-            return (long) rc;
+            return (int64) rc;
         }
         return 1;
     }
@@ -1387,7 +1387,7 @@ export struct Linker {
             char* got = fgets(buf, 1024, pipe);
             char* found = (char*) 0;
             if (got != (char*) 0) {
-                long n = (long) __vyn_strlen(buf);
+                int64 n = (int64) __vyn_strlen(buf);
                 while (n > 0 && (buf[n - 1] == 10 || buf[n - 1] == 13)) {
                     buf[n - 1] = 0;
                     n = n - 1;
@@ -1436,14 +1436,14 @@ export struct Linker {
             // 3b) H9.8: compile the `import cpp` / `import c` headers into
             //     temporary objects (codegen.cpp:2869-2960).  The objects are
             //     linked after the program object and before the modules.
-            long ntot = this.ncpph_ + this.nch_;
-            char** hobj = (char**) this.arena_.alloc_bytes((long) ((ntot + 1) * 8));
-            long nh = 0;
-            long hk = 0;
+            int64 ntot = this.ncpph_ + this.nch_;
+            char** hobj = (char**) this.arena_.alloc_bytes((int64) ((ntot + 1) * 8));
+            int64 nh = 0;
+            int64 hk = 0;
             while (hk < this.ncpph_) {
                 char* hv = this.cpph_[hk];
                 char* op = this.header_obj_path(exe_path, hk, 1);
-                long hrc = this.compile_header(linker, hv, op, 1);
+                int64 hrc = this.compile_header(linker, hv, op, 1);
                 if (hrc != 0) {
                     StrBuf m;
                     m.setup((unsigned long long) (__vyn_strlen(hv) +
@@ -1456,7 +1456,7 @@ export struct Linker {
                     m.add(this.hdr_cmd_);
                     this.err_ = this.arena_dup(m.str());  // kept for diagnostics
                     m.release();
-                    long j = 0;
+                    int64 j = 0;
                     while (j < nh) {
                         remove(hobj[j]);
                         j = j + 1;
@@ -1474,7 +1474,7 @@ export struct Linker {
             while (hk < this.nch_) {
                 char* hv = this.ch_[hk];
                 char* op = this.header_obj_path(exe_path, hk, 0);
-                long hrc = this.compile_header(linker, hv, op, 0);
+                int64 hrc = this.compile_header(linker, hv, op, 0);
                 if (hrc != 0) {
                     StrBuf m;
                     m.setup((unsigned long long) (__vyn_strlen(hv) +
@@ -1487,7 +1487,7 @@ export struct Linker {
                     m.add(this.hdr_cmd_);
                     this.err_ = this.arena_dup(m.str());
                     m.release();
-                    long j = 0;
+                    int64 j = 0;
                     while (j < nh) {
                         remove(hobj[j]);
                         j = j + 1;
@@ -1511,14 +1511,14 @@ export struct Linker {
             cmd.add_char(32);
             cmd.add_quoted(obj_path);
             // H9.8: header objects first (codegen.cpp:2999-3004).
-            long ho = 0;
+            int64 ho = 0;
             while (ho < nh) {
                 cmd.add_char(32);
                 cmd.add_quoted(hobj[ho]);
                 ho = ho + 1;
             }
             // D1: imported module objects, before `-o` (codegen.cpp:3005-3008).
-            long mo = 0;
+            int64 mo = 0;
             while (mo < this.nmod_) {
                 cmd.add_char(32);
                 cmd.add_quoted(this.mods_[mo]);
@@ -1534,7 +1534,7 @@ export struct Linker {
                     cmd.add_char(32);
                     cmd.add_quoted(vynrt_lib);
                 }
-                long ex = 0;
+                int64 ex = 0;
                 while (ex < this.nextra_) {
                     cmd.add_char(32);
                     cmd.add(this.extra_[ex]);
@@ -1575,7 +1575,7 @@ export struct Linker {
             int rc = system(run.str());
             run.release();
 
-            this.link_rc_ = (long) rc;
+            this.link_rc_ = (int64) rc;
             if (rc != 0) {
                 // Link failed - keep the temp object for debugging.
                 this.code_ = 3;
@@ -1593,15 +1593,15 @@ export struct Linker {
         }
     }
 
-    long code() {
+    int64 code() {
         return this.code_;
     }
 
-    long emit_code() {
+    int64 emit_code() {
         return this.emit_code_;
     }
 
-    long link_rc() {
+    int64 link_rc() {
         return this.link_rc_;
     }
 

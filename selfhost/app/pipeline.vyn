@@ -51,8 +51,8 @@ export struct Cg {
 
     // Destination structs whose template methods still need a body (the
     // oracle's `tplStructs` map, src/app/main.cpp:1075-1086).
-    long* tpl_;
-    long tpl_n_;
+    int64* tpl_;
+    int64 tpl_n_;
 
     // H8.1: the stage state that must outlive `compile()` because the MIR
     // names point into the preprocessor arena and the merged declarations
@@ -62,9 +62,9 @@ export struct Cg {
     Preprocessor pp_;
     HirBuilder hb_;
     MirBuilder mb_;
-    long has_mb_;
+    int64 has_mb_;
     ModuleUnit* mods_;
-    long nmod_;
+    int64 nmod_;
     // The diagnostic file name `compile()` settled on (`#line` remapping, or
     // the source path), exposed for the backends' diagnostics.
     char* fname_;
@@ -73,37 +73,37 @@ export struct Cg {
     char* content_;
     // I2: `--audit-unsafe`; the builders print one line per escape-capability
     // site they meet inside an `unsafe` block.  Zero unless the flag is set.
-    long audit_;
+    int64 audit_;
     // I2: `--audit-mir-after-hir-error` and whether the HIR build failed, so
     // the MIR move guard only reports when it runs past a rejected HIR.
-    long audit_mir_after_;
-    long hir_failed_;
+    int64 audit_mir_after_;
+    int64 hir_failed_;
     // O4 (Hermes): `--audit-provenance`; display-only side-table dump.
-    long prov_;
+    int64 prov_;
 
     // H9.8: the local headers named by `import cpp` / `import c`, resolved
     // exactly like `main.cpp:1207-1260` (source directory first, then the `-I`
     // directories; a header that is not on disk is a system header and stays
     // declaration-only).  Owned here and read by the driver at link time.
     char** cpph_;
-    long ncpph_;
-    long capcpph_;
+    int64 ncpph_;
+    int64 capcpph_;
     char** ch_;
-    long nch_;
-    long capch_;
+    int64 nch_;
+    int64 capch_;
 
     // O1: objects of modules imported by the imported modules themselves
     // (e.g. `unique_ptr` -> `alloc`, `vector` -> `arena` -> `alloc`).
     // `.vym` merges imported declarations but the linker needs the dependency
     // objects too.
     char** depobj_;
-    long n_depobj_;
-    long cap_depobj_;
+    int64 n_depobj_;
+    int64 cap_depobj_;
 
     // --- small string helpers ----------------------------------------------
 
-    long slen(const char* s) {
-        long i = 0;
+    int64 slen(const char* s) {
+        int64 i = 0;
         unsafe {
             while (s[i] != 0) { i = i + 1; }
         }
@@ -112,7 +112,7 @@ export struct Cg {
 
     bool seq(const char* a, const char* b) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (a[i] != 0 && b[i] != 0) {
                 if (a[i] != b[i]) { return false; }
                 i = i + 1;
@@ -123,10 +123,10 @@ export struct Cg {
     }
 
     // Offset of the part after the last `::` (0 when the name is unqualified).
-    long bare_off(const char* s) {
+    int64 bare_off(const char* s) {
         unsafe {
-            long n = this.slen(s);
-            long i = n - 1;
+            int64 n = this.slen(s);
+            int64 i = n - 1;
             while (i >= 1) {
                 if (s[i - 1] == 58 && s[i] == 58) { return i + 1; }
                 i = i - 1;
@@ -137,8 +137,8 @@ export struct Cg {
 
     bool bare_eq(const char* a, const char* b) {
         unsafe {
-            long ao = this.bare_off(a);
-            long bo = this.bare_off(b);
+            int64 ao = this.bare_off(a);
+            int64 bo = this.bare_off(b);
             return this.seq(a + ao, b + bo);
         }
         return false;
@@ -160,7 +160,7 @@ export struct Cg {
         if (!this.bare_eq(dst.name, src.name)) { return false; }
         if (dst.nparams != src.nparams) { return false; }
         unsafe {
-            long k = 0;
+            int64 k = 0;
             while (k < dst.nparams) {
                 AParam a = dst.params[k];
                 AParam b = src.params[k];
@@ -173,11 +173,11 @@ export struct Cg {
 
     // `<name> == <sname>::<sname>` (a constructor).
     bool is_ctor(const char* name, const char* sname) {
-        long sl = this.slen(sname);
-        long nl = this.slen(name);
+        int64 sl = this.slen(sname);
+        int64 nl = this.slen(name);
         if (nl != sl * 2 + 2) { return false; }
         unsafe {
-            long k = 0;
+            int64 k = 0;
             while (k < sl) {
                 if (name[k] != sname[k]) { return false; }
                 k = k + 1;
@@ -194,7 +194,7 @@ export struct Cg {
 
     // --- module unit lifetime ----------------------------------------------
 
-    long read_unit(ModuleUnit* mu, const char* path) {
+    int64 read_unit(ModuleUnit* mu, const char* path) {
         unsafe {
             mu->read_module(path);
             return mu->ok;
@@ -212,7 +212,7 @@ export struct Cg {
 
     void predeclare(ModuleUnit* mu) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (i < mu->nstructs) {
                 this.pa.register_type_name(mu->structs[i].name);
                 i = i + 1;
@@ -232,8 +232,8 @@ export struct Cg {
 
     // --- post-parse merge --------------------------------------------------
 
-    long find_struct_upto(const char* name, long upto) {
-        long i = 0;
+    int64 find_struct_upto(const char* name, int64 upto) {
+        int64 i = 0;
         while (i < upto) {
             AStruct s = this.pa.get_struct(i);
             if (this.seq(s.name, name)) { return i; }
@@ -247,7 +247,7 @@ export struct Cg {
     }
 
     bool has_enum(const char* name) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.pa.enum_count()) {
             AEnum e = this.pa.get_enum(i);
             if (this.seq(e.name, name)) { return true; }
@@ -257,7 +257,7 @@ export struct Cg {
     }
 
     bool has_alias(const char* name) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.pa.alias_count()) {
             AAlias a = this.pa.get_alias(i);
             if (this.seq(a.name, name)) { return true; }
@@ -267,7 +267,7 @@ export struct Cg {
     }
 
     bool has_concept(const char* name) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.pa.concept_count()) {
             AConcept c = this.pa.get_concept(i);
             if (this.seq(c.name, name)) { return true; }
@@ -277,7 +277,7 @@ export struct Cg {
     }
 
     bool has_fn(const char* name) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.pa.fn_count()) {
             AFunction f = this.pa.get_fn(i);
             if (this.seq(f.name, name)) { return true; }
@@ -288,8 +288,8 @@ export struct Cg {
 
     // O4: an already-spliced/declared template function with the same
     // signature shape (overloads with a different arity are distinct).
-    bool has_tpl_fn(const char* name, long nparams, long tpl_n) {
-        long i = 0;
+    bool has_tpl_fn(const char* name, int64 nparams, int64 tpl_n) {
+        int64 i = 0;
         while (i < this.pa.fn_count()) {
             AFunction f = this.pa.get_fn(i);
             if (f.tpl_n == tpl_n && f.nparams == nparams &&
@@ -301,9 +301,9 @@ export struct Cg {
         return false;
     }
 
-    void push_params(ModParam* params, long nparams) {
+    void push_params(ModParam* params, int64 nparams) {
         unsafe {
-            long k = 0;
+            int64 k = 0;
             while (k < nparams) {
                 ModParam mp = params[k];
                 AParam ap;
@@ -327,7 +327,7 @@ export struct Cg {
     // A declaration record shared by free functions and methods: every field
     // that the `.vym` interface does not carry is cleared.
     AFunction blank_fn(AType ret, const char* name, AParam* params,
-                       long nparams, long is_extern_c) {
+                       int64 nparams, int64 is_extern_c) {
         AFunction f;
         unsafe {
             f.attrs = (AAttr*)0;
@@ -364,10 +364,10 @@ export struct Cg {
 
     void merge_unit(ModuleUnit* mu) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (i < mu->nfuncs) {
                 ModFunc mf = mu->funcs[i];
-                long pstart = this.pa.param_count();
+                int64 pstart = this.pa.param_count();
                 this.push_params(mf.params, mf.nparams);
                 AFunction f = this.blank_fn(mf.ret, mf.name,
                                             this.pa.param_at(pstart),
@@ -384,8 +384,8 @@ export struct Cg {
                 ModStruct ms = mu->structs[i];
                 if (!this.has_struct(ms.name)) {
                     AStruct s;
-                    long fstart = this.pa.field_count();
-                    long k = 0;
+                    int64 fstart = this.pa.field_count();
+                    int64 k = 0;
                     while (k < ms.nfields) {
                         AField fld = ms.fields[k];
                         this.pa.push_field(fld);
@@ -396,11 +396,11 @@ export struct Cg {
                     s.fields = this.pa.field_at(fstart);
                     s.nfields = this.pa.field_count() - fstart;
 
-                    long mstart = this.pa.method_count();
+                    int64 mstart = this.pa.method_count();
                     k = 0;
                     while (k < ms.nmethods) {
                         ModMethod mm = ms.methods[k];
-                        long pstart = this.pa.param_count();
+                        int64 pstart = this.pa.param_count();
                         this.push_params(mm.params, mm.nparams);
                         AFunction m = this.blank_fn(mm.ret, mm.name,
                                                     this.pa.param_at(pstart),
@@ -408,14 +408,14 @@ export struct Cg {
                         // I1d-10: an imported method keeps its access label.
                         m.is_private = mm.is_private;
                         m.is_protected = mm.is_protected;
-                        long mi = this.pa.push_method(m);
+                        int64 mi = this.pa.push_method(m);
                         this.pa.set_method_const(mi, mm.is_const);
                         k = k + 1;
                     }
                     s.methods = this.pa.method_at(mstart);
                     s.nmethods = this.pa.method_count() - mstart;
 
-                    long bstart = this.pa.base_count();
+                    int64 bstart = this.pa.base_count();
                     k = 0;
                     while (k < ms.nbases) {
                         AType bt = ms.bases[k];
@@ -425,7 +425,7 @@ export struct Cg {
                     s.bstart = bstart;
                     s.nbases = this.pa.base_count() - bstart;
 
-                    long tstart = this.pa.tpl_count();
+                    int64 tstart = this.pa.tpl_count();
                     k = 0;
                     while (k < ms.ntpl) {
                         ATemplateParam tp = ms.tpl[k];
@@ -447,8 +447,8 @@ export struct Cg {
                 ModEnum me = mu->enums[i];
                 if (!this.has_enum(me.name)) {
                     AEnum e;
-                    long estart = this.pa.enumerator_count();
-                    long k = 0;
+                    int64 estart = this.pa.enumerator_count();
+                    int64 k = 0;
                     while (k < me.nens) {
                         AEnumerator en = me.ens[k];
                         this.pa.push_enumerator(en);
@@ -490,7 +490,7 @@ export struct Cg {
                     c.nreqs = 0;
                     c.line = 0;
                     c.col = 0;
-                    long k = 0;
+                    int64 k = 0;
                     while (k < mc.nreqs) {
                         this.pa.push_requirement(
                             reinterpret_cast<const char*>(mu->reqpool[mc.req_start + k]));
@@ -508,7 +508,7 @@ export struct Cg {
 
     bool has_bodyless_method(AStruct s) {
         unsafe {
-            long j = 0;
+            int64 j = 0;
             while (j < s.nmethods) {
                 AFunction m = s.methods[j];
                 if (m.body < 0) { return true; }
@@ -521,10 +521,10 @@ export struct Cg {
     // Collect the destination structs that need bodies (`tplStructs`).
     void prepare_splice() {
         unsafe {
-            long n = this.pa.struct_count();
-            this.tpl_ = (long*) this.arena_.alloc_bytes((n + 8) * 8);
+            int64 n = this.pa.struct_count();
+            this.tpl_ = (int64*) this.arena_.alloc_bytes((n + 8) * 8);
             this.tpl_n_ = 0;
-            long i = 0;
+            int64 i = 0;
             while (i < n) {
                 AStruct s = this.pa.get_struct(i);
                 if (s.tpl_n > 0 && this.pa.struct_exported(i) != 0 &&
@@ -537,11 +537,11 @@ export struct Cg {
         }
     }
 
-    long find_tpl(const char* name) {
+    int64 find_tpl(const char* name) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (i < this.tpl_n_) {
-                long si = this.tpl_[i];
+                int64 si = this.tpl_[i];
                 AStruct s = this.pa.get_struct(si);
                 if (this.seq(s.name, name)) { return si; }
                 i = i + 1;
@@ -554,15 +554,15 @@ export struct Cg {
     // the main unit.  `poff[k]` is the param-pool offset of source function
     // `main_fn + k`; the records are still readable after `end_module_source`
     // rolled the counts back.
-    void splice_extern_c(long main_fn, long src_fn_end, long* poff) {
+    void splice_extern_c(int64 main_fn, int64 src_fn_end, int64* poff) {
         unsafe {
-            long i = main_fn;
+            int64 i = main_fn;
             while (i < src_fn_end) {
                 AFunction sf = this.pa.raw_fn(i);
                 if (sf.is_extern_c != 0 && !this.has_fn(sf.name)) {
-                    long pstart = this.pa.param_count();
-                    long base = poff[i - main_fn];
-                    long k = 0;
+                    int64 pstart = this.pa.param_count();
+                    int64 base = poff[i - main_fn];
+                    int64 k = 0;
                     while (k < sf.nparams) {
                         AParam p = this.pa.raw_param(base + k);
                         this.pa.push_param(p);
@@ -586,7 +586,7 @@ export struct Cg {
     // after `end_module_source`, reading the raw pool records that remain.
     // `toff[k]`/`texp[k]` are the template-parameter pool offset (or -1) and
     // exported flag of source function `main_fn + k`.
-    long raw_at(long* p, long i) {
+    int64 raw_at(int64* p, int64 i) {
         // O4: raw-pointer indexing into the exported template-parameter pool.
         unsafe {
             return p[i];
@@ -594,24 +594,24 @@ export struct Cg {
         return 0;
     }
 
-    void splice_template_fns(long main_fn, long src_fn_end, long* poff,
-                             long* toff, long* texp) {
-        long i = main_fn;
+    void splice_template_fns(int64 main_fn, int64 src_fn_end, int64* poff,
+                             int64* toff, int64* texp) {
+        int64 i = main_fn;
         while (i < src_fn_end) {
-            long k = i - main_fn;
+            int64 k = i - main_fn;
             AFunction sf = this.pa.raw_fn(i);
             if (sf.tpl_n > 0 && this.raw_at(texp, k) != 0 && sf.body >= 0 &&
                 !this.has_tpl_fn(sf.name, sf.nparams, sf.tpl_n)) {
-                long pstart = this.pa.param_count();
-                long pbase = this.raw_at(poff, k);
-                long j = 0;
+                int64 pstart = this.pa.param_count();
+                int64 pbase = this.raw_at(poff, k);
+                int64 j = 0;
                 while (j < sf.nparams) {
                     AParam p = this.pa.raw_param(pbase + j);
                     this.pa.push_param(p);
                     j = j + 1;
                 }
-                long tstart = this.pa.tpl_count();
-                long tbase = this.raw_at(toff, k);
+                int64 tstart = this.pa.tpl_count();
+                int64 tbase = this.raw_at(toff, k);
                 j = 0;
                 while (j < sf.tpl_n) {
                     ATemplateParam tp = this.pa.raw_tpl_param(tbase + j);
@@ -646,35 +646,35 @@ export struct Cg {
         unsafe {
             char* text = io::read_file(src_path);
             if (text == (char*)0) { return; }
-            long len = (long)__vyn_strlen(text);
+            int64 len = (int64)__vyn_strlen(text);
 
             Lexer slx;
             slx.setup(text, len, src_path);
             slx.lex_all(len + 16);
-            long in_n = slx.token_count();
-            long out_cap = in_n * 8 + 256;
+            int64 in_n = slx.token_count();
+            int64 out_cap = in_n * 8 + 256;
             Preprocessor spp;
             spp.setup(slx.tokens(), in_n, text, len, src_path,
-                      (long)__vyn_strlen(src_path), out_cap, 1024);
+                      (int64)__vyn_strlen(src_path), out_cap, 1024);
             spp.run();
 
-            long main_st = this.pa.struct_count();
-            long main_fn = this.pa.fn_count();
+            int64 main_st = this.pa.struct_count();
+            int64 main_fn = this.pa.fn_count();
             this.pa.begin_module_source(spp.output(), spp.output_count(),
                                         spp.arena());
             this.pa.set_cnumber(spp.cnumber_enabled());
             this.pa.parse();
-            long src_st_end = this.pa.struct_count();
-            long src_fn_end = this.pa.fn_count();
+            int64 src_st_end = this.pa.struct_count();
+            int64 src_fn_end = this.pa.fn_count();
 
-            long nsf = src_fn_end - main_fn;
-            long* poff = (long*) this.arena_.alloc_bytes((nsf + 8) * 8);
-            long* toff = (long*) this.arena_.alloc_bytes((nsf + 8) * 8);
-            long* texp = (long*) this.arena_.alloc_bytes((nsf + 8) * 8);
-            long fi = main_fn;
+            int64 nsf = src_fn_end - main_fn;
+            int64* poff = (int64*) this.arena_.alloc_bytes((nsf + 8) * 8);
+            int64* toff = (int64*) this.arena_.alloc_bytes((nsf + 8) * 8);
+            int64* texp = (int64*) this.arena_.alloc_bytes((nsf + 8) * 8);
+            int64 fi = main_fn;
             while (fi < src_fn_end) {
                 AFunction sf = this.pa.get_fn(fi);
-                long k = fi - main_fn;
+                int64 k = fi - main_fn;
                 poff[k] = this.pa.param_offset(sf.params);
                 toff[k] = -1;
                 if (sf.tpl_n > 0) {
@@ -685,22 +685,22 @@ export struct Cg {
             }
 
             // Splice the method bodies of the imported template structs.
-            long si = main_st;
+            int64 si = main_st;
             while (si < src_st_end) {
                 AStruct src_s = this.pa.get_struct(si);
-                long di = this.find_tpl(src_s.name);
+                int64 di = this.find_tpl(src_s.name);
                 if (di >= 0) {
                     AStruct dst = this.pa.get_struct(di);
-                    long mj = 0;
+                    int64 mj = 0;
                     while (mj < dst.nmethods) {
                         AFunction dm = dst.methods[mj];
                         if (dm.body < 0) {
-                            long sk = 0;
+                            int64 sk = 0;
                             while (sk < src_s.nmethods) {
                                 AFunction sm = src_s.methods[sk];
                                 if (sm.body >= 0 && this.method_match(dm, sm)) {
-                                    long ms = 0;
-                                    long mn = 0;
+                                    int64 ms = 0;
+                                    int64 mn = 0;
                                     if (this.is_ctor(sm.name, src_s.name)) {
                                         ms = sm.minit_start;
                                         mn = sm.minit_n;
@@ -718,7 +718,7 @@ export struct Cg {
                 si = si + 1;
             }
 
-            long src_failed = this.pa.end_module_source();
+            int64 src_failed = this.pa.end_module_source();
             if (src_failed == 0) {
                 this.splice_extern_c(main_fn, src_fn_end, poff);
                 this.splice_template_fns(main_fn, src_fn_end, poff, toff, texp);
@@ -747,7 +747,7 @@ export struct Cg {
             }
         }
         unsafe {
-            this.tpl_ = (long*)0;
+            this.tpl_ = (int64*)0;
             this.tpl_n_ = 0;
         }
     }
@@ -758,7 +758,7 @@ export struct Cg {
     // is a direct import object the linker adds itself.
     void add_dep_obj(const char* p) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (i < this.n_depobj_) {
                 if (this.seq(this.depobj_[i], p)) { return; }
                 i = i + 1;
@@ -769,10 +769,10 @@ export struct Cg {
                 r = r->next;
             }
             if (this.n_depobj_ >= this.cap_depobj_) {
-                long ncap = this.cap_depobj_ * 2;
+                int64 ncap = this.cap_depobj_ * 2;
                 if (ncap < 4) { ncap = 4; }
                 char** nb = (char**) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64 k = 0;
                 while (k < this.n_depobj_) {
                     nb[k] = this.depobj_[k];
                     k = k + 1;
@@ -780,9 +780,9 @@ export struct Cg {
                 this.depobj_ = nb;
                 this.cap_depobj_ = ncap;
             }
-            long len = this.slen(p);
+            int64 len = this.slen(p);
             char* cp = (char*) this.arena_.alloc_bytes(len + 1);
-            long j = 0;
+            int64 j = 0;
             while (j < len) { cp[j] = p[j]; j = j + 1; }
             cp[len] = 0;
             this.depobj_[this.n_depobj_] = cp;
@@ -792,7 +792,7 @@ export struct Cg {
 
     // Resolve one imported module, record its `.obj` when present and recurse
     // through the `import` directives of its `.vyn` source.
-    void collect_dep_object(const char* name, CliPath* dirs, long depth) {
+    void collect_dep_object(const char* name, CliPath* dirs, int64 depth) {
         if (depth > 16) { return; }
         unsafe {
             char* vym = this.im.resolve(name, dirs);
@@ -805,15 +805,15 @@ export struct Cg {
             if (src == (char*)0) { return; }
             char* text = io::read_file(src);
             if (text == (char*)0) { return; }
-            long len = (long)__vyn_strlen(text);
+            int64 len = (int64)__vyn_strlen(text);
             Lexer dlx;
             dlx.setup(text, len, src);
             dlx.lex_all(len + 16);
-            long in_n = dlx.token_count();
-            long out_cap = in_n * 8 + 256;
+            int64 in_n = dlx.token_count();
+            int64 out_cap = in_n * 8 + 256;
             Preprocessor dpp;
             dpp.setup(dlx.tokens(), in_n, text, len, src,
-                      (long)__vyn_strlen(src), out_cap, 1024);
+                      (int64)__vyn_strlen(src), out_cap, 1024);
             dpp.run();
             Imports dep;
             dep.init();
@@ -847,11 +847,11 @@ export struct Cg {
         }
     }
 
-    long dep_object_count() {
+    int64 dep_object_count() {
         return this.n_depobj_;
     }
 
-    char* dep_object(long i) {
+    char* dep_object(int64 i) {
         unsafe {
             return this.depobj_[i];
         }
@@ -862,8 +862,8 @@ export struct Cg {
 
     char* parent_path(const char* p) {
         unverified { unsafe {
-            long n = this.slen(p);
-            long i = n - 1;
+            int64 n = this.slen(p);
+            int64 i = n - 1;
             while (i >= 0) {
                 if (p[i] == 92 || p[i] == 47) { break; }
                 i = i - 1;
@@ -874,7 +874,7 @@ export struct Cg {
                 return e;
             }
             char* r = (char*) this.arena_.alloc_bytes(i + 1);
-            long k = 0;
+            int64 k = 0;
             while (k < i) { r[k] = p[k]; k = k + 1; }
             r[i] = 0;
             return r;
@@ -886,14 +886,14 @@ export struct Cg {
     // true when the file name has a dot that is not its first character.
     bool out_has_ext(const char* p) {
         unsafe {
-            long n = this.slen(p);
-            long sep = -1;
-            long i = 0;
+            int64 n = this.slen(p);
+            int64 sep = -1;
+            int64 i = 0;
             while (i < n) {
                 if (p[i] == 92 || p[i] == 47) { sep = i; }
                 i = i + 1;
             }
-            long start = sep + 1;
+            int64 start = sep + 1;
             i = n;
             while (i > start) {
                 i = i - 1;
@@ -908,18 +908,18 @@ export struct Cg {
     // extension when the file name has one, then append `ext`.
     char* replace_ext(const char* p, const char* ext) {
         unverified { unsafe {
-            long n = this.slen(p);
-            long end = n;
+            int64 n = this.slen(p);
+            int64 end = n;
             if (this.out_has_ext(p)) {
-                long i = n;
+                int64 i = n;
                 while (i > 0) {
                     i = i - 1;
                     if (p[i] == 46) { end = i; break; }
                 }
             }
             char* r = (char*) this.arena_.alloc_bytes(n + 8);
-            long o = 0;
-            long k = 0;
+            int64 o = 0;
+            int64 k = 0;
             while (k < end) {
                 r[o] = p[k];
                 o = o + 1;
@@ -949,16 +949,16 @@ export struct Cg {
 
     // H8.1: the number of resolved imports (the oracle's
     // `importedModules.size()`); the driver walks them to find module objects.
-    long import_count() {
+    int64 import_count() {
         return this.im.count;
     }
 
     // H8.1: the `.obj` path of import `i` when that file exists (D1 module
     // objects, main.cpp:969-982 / 1003-1016). Returns an owned string or NULL.
-    char* module_object(long i) {
+    char* module_object(int64 i) {
         unverified { unsafe {
             ImportRec* r = this.im.head;
-            long k = 0;
+            int64 k = 0;
             while (r != (ImportRec*)0 && k < i) {
                 r = r->next;
                 k = k + 1;
@@ -980,15 +980,15 @@ export struct Cg {
     // empty path.  A drive root keeps its separator (`C:\a` -> `C:\`).
     char* parent_dir(const char* p) {
         unverified { unsafe {
-            long n = (long) __vyn_strlen(p);
+            int64 n = (int64) __vyn_strlen(p);
             while (n > 1 && (p[n - 1] == 92 || p[n - 1] == 47)) { n = n - 1; }
-            long cut = -1;
-            long i = 0;
+            int64 cut = -1;
+            int64 i = 0;
             while (i < n) {
                 if (p[i] == 92 || p[i] == 47) { cut = i; }
                 i = i + 1;
             }
-            long keep = 0;
+            int64 keep = 0;
             if (cut > 0) {
                 keep = cut;
                 if (cut == 2 && p[1] == 58) { keep = 3; }
@@ -1007,10 +1007,10 @@ export struct Cg {
     void add_cpp_header(const char* p) {
         unsafe {
             if (this.ncpph_ >= this.capcpph_) {
-                long ncap = this.capcpph_ * 2;
+                int64 ncap = this.capcpph_ * 2;
                 if (ncap < 4) { ncap = 4; }
                 char** nb = (char**) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64 k = 0;
                 while (k < this.ncpph_) {
                     nb[k] = this.cpph_[k];
                     k = k + 1;
@@ -1027,10 +1027,10 @@ export struct Cg {
     void add_c_header(const char* p) {
         unsafe {
             if (this.nch_ >= this.capch_) {
-                long ncap = this.capch_ * 2;
+                int64 ncap = this.capch_ * 2;
                 if (ncap < 4) { ncap = 4; }
                 char** nb = (char**) this.arena_.alloc_bytes(ncap * 8);
-                long k = 0;
+                int64 k = 0;
                 while (k < this.nch_) {
                     nb[k] = this.ch_[k];
                     k = k + 1;
@@ -1082,22 +1082,22 @@ export struct Cg {
         }
     }
 
-    long cpp_header_count() {
+    int64 cpp_header_count() {
         return this.ncpph_;
     }
 
-    char* cpp_header(long i) {
+    char* cpp_header(int64 i) {
         unsafe {
             return this.cpph_[i];
         }
         unsafe { return (char*)0; }
     }
 
-    long c_header_count() {
+    int64 c_header_count() {
         return this.nch_;
     }
 
-    char* c_header(long i) {
+    char* c_header(int64 i) {
         unsafe {
             return this.ch_[i];
         }
@@ -1137,7 +1137,7 @@ export struct Cg {
 
     // 1. Lexer. Diagnostics go to stderr with the quoted path, exactly like
     // `main.cpp:842-845`.
-    long lex_stage(char* path, char* content, long len) {
+    int64 lex_stage(char* path, char* content, int64 len) {
         this.content_ = content;
         this.lx_.setup(content, len, path);
         this.lx_.lex_all(len + 16);
@@ -1150,12 +1150,12 @@ export struct Cg {
 
     // 2. Preprocessor (requires a clean `lex_stage`). Prints its diagnostics
     // and returns 1 when a non-warning one was reported (`main.cpp:874-892`).
-    long pp_stage(char* path, long len) {
-        long pp_failed = 0;
+    int64 pp_stage(char* path, int64 len) {
+        int64 pp_failed = 0;
         unsafe {
             char* fname = path;
-            long in_n = this.lx_.token_count();
-            long out_cap = in_n * 8 + 256;
+            int64 in_n = this.lx_.token_count();
+            int64 out_cap = in_n * 8 + 256;
             this.pp_.setup(this.lx_.tokens(), in_n, this.content_, len, path,
                            this.slen(path), out_cap, 1024);
             this.pp_.run();
@@ -1163,10 +1163,10 @@ export struct Cg {
                 fname = this.pp_.line_file();
             }
             this.fname_ = fname;
-            long dc = this.pp_.diag_count();
-            long di = 0;
+            int64 dc = this.pp_.diag_count();
+            int64 di = 0;
             while (di < dc) {
-                long w = this.pp_.diag_warn(di);
+                int64 w = this.pp_.diag_warn(di);
                 if (w == 0) { pp_failed = 1; }
                 io::eprint(fname);
                 io::eprint(":");
@@ -1187,8 +1187,8 @@ export struct Cg {
 
     // 3. Import pre-scan, parser, merge, splice and the `.vym` write
     // (`main.cpp:915-1301`). Returns 1 when a diagnostic was printed.
-    long parse_stage(char* path, long len, CliPath* includes, char* out_path) {
-        long result = 1;
+    int64 parse_stage(char* path, int64 len, CliPath* includes, char* out_path) {
+        int64 result = 1;
         unsafe {
             this.pa.setup(this.pp_.output(), this.pp_.output_count(),
                           this.pp_.arena(), len);
@@ -1203,14 +1203,14 @@ export struct Cg {
             // does this after parsing; nothing here depends on the AST).
             this.collect_headers(path, includes);
 
-            long nmod = this.im.count;
+            int64 nmod = this.im.count;
             ModuleUnit* mods = (ModuleUnit*) this.arena_.alloc_bytes((nmod + 1) * 448);
             this.mods_ = mods;
-            long nm = 0;
-            long bad = 0;
+            int64 nm = 0;
+            int64 bad = 0;
             ImportRec* r = this.im.head;
             while (r != (ImportRec*)0) {
-                long ok = this.read_unit(mods + nm, r->path);
+                int64 ok = this.read_unit(mods + nm, r->path);
                 if (ok == 0) {
                     bad = 1;
                     break;
@@ -1224,8 +1224,8 @@ export struct Cg {
             if (bad == 0) {
                 this.pa.parse();
                 if (this.pa.failed() != 0) {
-                    long nd = this.pa.diag_count();
-                    long k = 0;
+                    int64 nd = this.pa.diag_count();
+                    int64 k = 0;
                     while (k < nd) {
                         io::eprint(this.fname_);
                         io::eprint(":");
@@ -1238,7 +1238,7 @@ export struct Cg {
                     return 1;
                 }
 
-                long mi = 0;
+                int64 mi = 0;
                 while (mi < nm) {
                     this.merge_unit(mods + mi);
                     mi = mi + 1;
@@ -1258,32 +1258,32 @@ export struct Cg {
 
     // I2: turn the `--audit-unsafe` reporting on.  Called before the first
     // stage runs; each stage re-arms its builder after `setup` zeroes it.
-    void set_audit(long on) {
+    void set_audit(int64 on) {
         this.audit_ = on;
     }
 
     // O4: turn the provenance display on.  Collection is unconditional.
-    void set_provenance(long on) {
+    void set_provenance(int64 on) {
         this.prov_ = on;
     }
 
     // I2: keep running after a failed HIR build and report a MIR move guard
     // that fires on a unit HIR already rejected.
-    void set_audit_mir_after_hir_error(long on) {
+    void set_audit_mir_after_hir_error(int64 on) {
         this.audit_mir_after_ = on;
     }
 
     // 4. HIR build (`main.cpp:1305-1311`).
-    long hir_stage() {
-        long result = 1;
+    int64 hir_stage() {
+        int64 result = 1;
         this.hir_failed_ = 0;
         unsafe {
             this.hb_.setup(this.pa, this.pp_.output_count());
             this.hb_.set_audit(this.audit_, this.fname_);
             this.hb_.set_provenance(this.prov_, this.fname_);
             this.hb_.build();
-            long hd = this.hb_.diag_count();
-            long k = 0;
+            int64 hd = this.hb_.diag_count();
+            int64 k = 0;
             while (k < hd) {
                 io::eprint(this.fname_);
                 io::eprint(":");
@@ -1303,21 +1303,21 @@ export struct Cg {
     }
 
     // 5. MIR build (`main.cpp:1315-1321`).
-    long mir_stage() {
-        long result = 1;
+    int64 mir_stage() {
+        int64 result = 1;
         unsafe {
             HUnit u = this.hb_.unit();
             this.mb_.setup(u);
             this.mb_.set_audit(this.audit_, this.fname_);
-            long am = 0;
+            int64 am = 0;
             if (this.audit_mir_after_ != 0 && this.hir_failed_ != 0) {
                 am = 1;
             }
             this.mb_.set_audit_mir(am, this.fname_);
             this.mb_.build();
             this.has_mb_ = 1;
-            long md = this.mb_.diag_count();
-            long k = 0;
+            int64 md = this.mb_.diag_count();
+            int64 k = 0;
             while (k < md) {
                 io::eprint(this.fname_);
                 io::eprint(":");
@@ -1338,7 +1338,7 @@ export struct Cg {
     // splice -> `.vym` -> HIR -> MIR. Returns 0 on success and 1 when a
     // diagnostic was printed. The stage state stays alive until `release()`
     // so the backends can read the `MUnit` returned by `unit()`.
-    long compile(char* path, char* content, long len, CliPath* includes,
+    int64 compile(char* path, char* content, int64 len, CliPath* includes,
                  char* out_path) {
         if (this.lex_stage(path, content, len) != 0) { return 1; }
         if (this.pp_stage(path, len) != 0) { return 1; }
@@ -1371,23 +1371,23 @@ export struct Cg {
 
     // `-o *.i|*.ii`: write the reconstructed preprocessed source. Returns 0
     // on success (the oracle's `std::ofstream` failure path returns 2).
-    long write_preprocessed(char* out_path) {
-        long rc = 1;
+    int64 write_preprocessed(char* out_path) {
+        int64 rc = 1;
         Arena arena;
         // O1: pp arena owns the reconstructed text; local arena owns the copy.
         unsafe {
             char* text = this.pp_.reconstruct_source();
-            long n = this.slen(text);
+            int64 n = this.slen(text);
             // The oracle writes the text through a `std::ofstream` in text
             // mode, which expands every '\n' to CRLF on Windows.
-            long crlf = 0;
-            long i = 0;
+            int64 crlf = 0;
+            int64 i = 0;
             while (i < n) {
                 if (text[i] == 10) { crlf = crlf + 1; }
                 i = i + 1;
             }
             char* out = (char*) arena.alloc_bytes(n + crlf + 1);
-            long o = 0;
+            int64 o = 0;
             i = 0;
             while (i < n) {
                 char c = text[i];
@@ -1401,7 +1401,7 @@ export struct Cg {
             }
             out[o] = 0;
             int w = io::write_file(out_path, out, o);
-            rc = (long) w;
+            rc = (int64) w;
         }
         arena.free_all();
         return rc;
@@ -1415,8 +1415,8 @@ export struct Cg {
         d.ca = this.pa.call_args();
         d.cp = this.pa.cases();
         d.sbnm = this.pa.sbnms();
-        long n = this.pa.fn_count();
-        long i = 0;
+        int64 n = this.pa.fn_count();
+        int64 i = 0;
         while (i < n) {
             d.emit(this.pa.get_fn(i));
             i = i + 1;
@@ -1434,7 +1434,7 @@ export struct Cg {
         d.cp = u.cases;
         d.ap = u.args;
         d.ltn = u.ltnames;
-        long i = 0;
+        int64 i = 0;
         while (i < u.fn_n) {
             HFunction f;
             unsafe {
@@ -1474,7 +1474,7 @@ export struct Cg {
             }
             this.hb_.release();
             if (this.mods_ != (ModuleUnit*)0) {
-                long mi = 0;
+                int64 mi = 0;
                 while (mi < this.nmod_) {
                     this.release_unit(this.mods_ + mi);
                     mi = mi + 1;
@@ -1490,7 +1490,7 @@ export struct Cg {
             this.im.release();
             // O1: release the arena after every owner of its memory is done.
             this.arena_.free_all();
-            this.tpl_ = (long*)0;
+            this.tpl_ = (int64*)0;
             this.tpl_n_ = 0;
             this.cpph_ = (char**)0;
             this.ncpph_ = 0;

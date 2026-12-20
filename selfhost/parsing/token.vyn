@@ -16,20 +16,20 @@ export struct Token {
     char* kind;
     int line;
     int col;
-    long off;
-    long len;
+    int64 off;
+    int64 len;
 };
 
 // Simple fixed-capacity heap-backed buffer of Tokens. `alloc` reserves
 // `capacity` records; `push` appends (silently dropping on overflow).
 export struct TokenBuffer {
     Token* data;
-    long len;
-    long cap;
+    int64 len;
+    int64 cap;
     // O1: the backing token array is arena-owned and released as a whole.
     Arena arena_;
 
-    void alloc(long capacity) {
+    void alloc(int64 capacity) {
         // O1: bump-allocate the token array from the buffer arena.
         unsafe {
             this.data = (Token*) this.arena_.alloc_bytes(capacity * 32);
@@ -38,7 +38,7 @@ export struct TokenBuffer {
         this.len = 0;
     }
 
-    void push(char* kind, int line, int col, long off, long n) {
+    void push(char* kind, int line, int col, int64 off, int64 n) {
         if (this.len >= this.cap) {
             return;
         }

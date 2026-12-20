@@ -42,27 +42,27 @@ extern "C" unsigned long long __vyn_strlen(const char* s);
 // the port keeps the same information in fixed-size slots and stores the text
 // in the Diags arena (`msg` points into it).
 export struct Diag {
-    long line;
-    long col;
-    long warn;
+    int64 line;
+    int64 col;
+    int64 warn;
     char* msg;
 };
 
 export struct Diags {
     Diag* items_;
-    long n_;
-    long cap_;
+    int64 n_;
+    int64 cap_;
     char* txt_;
-    long txt_n_;
-    long txt_cap_;
+    int64 txt_n_;
+    int64 txt_cap_;
     // O1: the record array, text arena and print scratch all live in one
     // arena; `release` frees every chunk in one call.
     Arena arena_;
 
     // Allocate the record array and the text arena.  Called once per stage
     // instance, before any `add`.
-    void init(long cap) {
-        long c = cap;
+    void init(int64 cap) {
+        int64 c = cap;
         if (c < 8) {
             c = 8;
         }
@@ -78,11 +78,11 @@ export struct Diags {
     }
 
     // Grow the text arena so that `need` more bytes (including the NUL) fit.
-    void ensure_txt(long need) {
+    void ensure_txt(int64 need) {
         if (this.txt_n_ + need <= this.txt_cap_) {
             return;
         }
-        long ncap = this.txt_cap_ * 2;
+        int64 ncap = this.txt_cap_ * 2;
         if (ncap < this.txt_n_ + need + 1024) {
             ncap = this.txt_n_ + need + 1024;
         }
@@ -103,7 +103,7 @@ export struct Diags {
         if (this.n_ < this.cap_) {
             return;
         }
-        long ncap = this.cap_ * 2;
+        int64 ncap = this.cap_ * 2;
         if (ncap < 8) {
             ncap = 8;
         }
@@ -119,9 +119,9 @@ export struct Diags {
     }
 
     // Append a record whose message points at `off` in the text arena.
-    void push(long line, long col, bool warn, long off) {
+    void push(int64 line, int64 col, bool warn, int64 off) {
         this.ensure_items();
-        long w = 0;
+        int64 w = 0;
         if (warn) {
             w = 1;
         }
@@ -135,19 +135,19 @@ export struct Diags {
     }
 
     // Record `msg` (copied) as an error or a warning.
-    void add(long line, long col, const char* msg, bool warn) {
-        long n = 0;
+    void add(int64 line, int64 col, const char* msg, bool warn) {
+        int64 n = 0;
         unsafe {
             char* m = (char*) msg;
             if (m != (char*) 0) {
-                n = (long) __vyn_strlen(m);
+                n = (int64) __vyn_strlen(m);
             }
         }
         this.ensure_txt(n + 1);
-        long off = this.txt_n_;
+        int64 off = this.txt_n_;
         unsafe {
             char* m = (char*) msg;
-            long i = 0;
+            int64 i = 0;
             while (i < n) {
                 this.txt_[off + i] = m[i];
                 i = i + 1;
@@ -161,28 +161,28 @@ export struct Diags {
     // Record `prefix` + the source slice [aoff, aoff+alen) (copied).  A
     // negative `aoff` means "no suffix" (the preprocessor uses this for
     // directives without an argument).
-    void add_slice(long line, long col, const char* prefix, char* src,
-                   long aoff, long alen, bool warn) {
-        long pn = 0;
+    void add_slice(int64 line, int64 col, const char* prefix, char* src,
+                   int64 aoff, int64 alen, bool warn) {
+        int64 pn = 0;
         unsafe {
             char* p = (char*) prefix;
             if (p != (char*) 0) {
-                pn = (long) __vyn_strlen(p);
+                pn = (int64) __vyn_strlen(p);
             }
         }
         if (aoff < 0) {
             alen = 0;
         }
         this.ensure_txt(pn + alen + 1);
-        long off = this.txt_n_;
+        int64 off = this.txt_n_;
         unsafe {
             char* p = (char*) prefix;
-            long i = 0;
+            int64 i = 0;
             while (i < pn) {
                 this.txt_[off + i] = p[i];
                 i = i + 1;
             }
-            long j = 0;
+            int64 j = 0;
             while (j < alen) {
                 this.txt_[off + pn + j] = src[aoff + j];
                 j = j + 1;
@@ -193,11 +193,11 @@ export struct Diags {
         this.push(line, col, warn, off);
     }
 
-    long count() {
+    int64 count() {
         return this.n_;
     }
 
-    long line(long i) {
+    int64 line(int64 i) {
         Diag d;
         unsafe {
             d = this.items_[i];
@@ -205,7 +205,7 @@ export struct Diags {
         return d.line;
     }
 
-    long col(long i) {
+    int64 col(int64 i) {
         Diag d;
         unsafe {
             d = this.items_[i];
@@ -213,7 +213,7 @@ export struct Diags {
         return d.col;
     }
 
-    long warn(long i) {
+    int64 warn(int64 i) {
         Diag d;
         unsafe {
             d = this.items_[i];
@@ -221,7 +221,7 @@ export struct Diags {
         return d.warn;
     }
 
-    char* msg(long i) {
+    char* msg(int64 i) {
         Diag d;
         unsafe {
             d = this.items_[i];
@@ -232,7 +232,7 @@ export struct Diags {
     // True when at least one recorded diagnostic is an error.  `#error`
     // always records one, so this also covers `Preprocessor::hasError()`.
     bool has_error() {
-        long i = 0;
+        int64 i = 0;
         while (i < this.n_) {
             if (this.warn(i) == 0) {
                 return true;
@@ -246,7 +246,7 @@ export struct Diags {
     // The text arena is not rewound: messages are only appended and a dropped
     // record simply leaves its text unreferenced, exactly like a `std::string`
     // that went out of scope.
-    void truncate(long n) {
+    void truncate(int64 n) {
         if (n < this.n_) {
             this.n_ = n;
         }
@@ -276,7 +276,7 @@ export struct Diags {
     // Emit one record.  `quoted` selects the `std::filesystem::path` form and
     // `to_err` the stderr stream (the oracle's) versus stdout (the port's
     // differential drivers, which merge both streams).
-    void emit(long i, const char* file, long quoted, long to_err) {
+    void emit(int64 i, const char* file, int64 quoted, int64 to_err) {
         Diag d;
         unsafe {
             d = this.items_[i];
@@ -316,20 +316,20 @@ export struct Diags {
     }
 
     // `std::quoted`-style path: wrap in `"` and escape `\` and `"`.
-    void print_path_quoted(const char* p, long to_err) {
+    void print_path_quoted(const char* p, int64 to_err) {
         unsafe {
             char* q = (char*) p;
             if (q == (char*) 0) {
                 q = (char*) "";
             }
-            long n = (long) __vyn_strlen(q);
+            int64 n = (int64) __vyn_strlen(q);
             // Worst case: every byte escaped, plus two quotes and the NUL.
             // O1: the scratch spelling is arena-owned until `release`.
             char* out = (char*) this.arena_.alloc_bytes(n * 2 + 3);
-            long o = 0;
+            int64 o = 0;
             out[o] = 34;  // '"'
             o = o + 1;
-            long i = 0;
+            int64 i = 0;
             while (i < n) {
                 char c = q[i];
                 if (c == 92 || c == 34) {  // '\\' or '"'
@@ -352,7 +352,7 @@ export struct Diags {
     }
 
     void print(const char* file) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.n_) {
             this.emit(i, file, 0, 1);
             i = i + 1;
@@ -360,7 +360,7 @@ export struct Diags {
     }
 
     void print_quoted(const char* file) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.n_) {
             this.emit(i, file, 1, 1);
             i = i + 1;
@@ -368,7 +368,7 @@ export struct Diags {
     }
 
     void print_out(const char* file) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.n_) {
             this.emit(i, file, 0, 0);
             i = i + 1;
@@ -376,7 +376,7 @@ export struct Diags {
     }
 
     void print_out_quoted(const char* file) {
-        long i = 0;
+        int64 i = 0;
         while (i < this.n_) {
             this.emit(i, file, 1, 0);
             i = i + 1;

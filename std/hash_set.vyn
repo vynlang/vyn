@@ -90,8 +90,8 @@ struct hash_set {
             this.count_ = 0;
             // O1: the new arrays are bump-allocated from the set arena; the
             // old blocks are reclaimed with it.
-            this.keys_ = (T*)this.arena_.alloc_bytes((long)(newCap * sizeof(T)));
-            this.states_ = (char*)this.arena_.alloc_bytes((long)newCap);
+            this.keys_ = (T*)this.arena_.alloc_bytes((int64)(newCap * sizeof(T)));
+            this.states_ = (char*)this.arena_.alloc_bytes((int64)newCap);
             __vyn_memset(this.states_, 0, newCap);
 
             uint64 i = 0;
@@ -122,8 +122,8 @@ struct hash_set {
             if (this.cap_ == 0) {
                 this.cap_ = 16;
                 // O1: first-use arrays are bump-allocated from the set arena.
-                this.keys_ = (T*)this.arena_.alloc_bytes((long)(this.cap_ * sizeof(T)));
-                this.states_ = (char*)this.arena_.alloc_bytes((long)this.cap_);
+                this.keys_ = (T*)this.arena_.alloc_bytes((int64)(this.cap_ * sizeof(T)));
+                this.states_ = (char*)this.arena_.alloc_bytes((int64)this.cap_);
                 __vyn_memset(this.states_, 0, this.cap_);
             }
 

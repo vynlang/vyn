@@ -40,9 +40,9 @@ import io;
 import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
-long run() {
+int64 run() {
     Alloc al;
-    long result = 1;
+    int64 result = 1;
     unsafe {
         char* path = io::read_line();
         if (path == (char*) 0) {
@@ -69,12 +69,12 @@ long run() {
         // H8.1: the whole frontend, with no `-I` and no `-o` (the `.vym` goes
         // next to the source, as the H6.2aa harness expects).
         Cg cg;
-        long rc = cg.compile(path, content, (long) len, (CliPath*) 0, (char*) 0);
+        int64 rc = cg.compile(path, content, (int64) len, (CliPath*) 0, (char*) 0);
         if (rc == 0) {
             MUnit mu = cg.unit();
             Emitter em;
             em.setup(mu);
-            long erc = em.emit();
+            int64 erc = em.emit();
             if (erc != 0) {
                 char* fname = cg.diag_file();
                 io::eprint(fname);
@@ -98,7 +98,7 @@ long run() {
 }
 
 int32 main() {
-    long r = run();
+    int64 r = run();
     unsafe {
         return (int32) r;
     }

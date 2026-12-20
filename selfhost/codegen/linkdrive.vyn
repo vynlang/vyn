@@ -34,16 +34,16 @@ import io;
 import alloc;
 extern "C" unsigned long long __vyn_strlen(const char* s);
 
-long run() {
+int64 run() {
     Alloc al;
-    long result = 1;
+    int64 result = 1;
     unsafe {
         char* ir_path = io::read_line();
         if (ir_path == (char*) 0) {
             io::eprintln("linkdrive: no IR path on stdin");
             return 2;
         }
-        long n = (long) __vyn_strlen(ir_path);
+        int64 n = (int64) __vyn_strlen(ir_path);
         while (n > 0 && (ir_path[n - 1] == 13 || ir_path[n - 1] == 10)) {
             ir_path[n - 1] = 0;
             n = n - 1;
@@ -55,7 +55,7 @@ long run() {
             al.free_raw((uint64) ir_path);
             return 2;
         }
-        n = (long) __vyn_strlen(exe_path);
+        n = (int64) __vyn_strlen(exe_path);
         while (n > 0 && (exe_path[n - 1] == 13 || exe_path[n - 1] == 10)) {
             exe_path[n - 1] = 0;
             n = n - 1;
@@ -63,7 +63,7 @@ long run() {
 
         char* src_path = io::read_line();
         if (src_path != (char*) 0) {
-            n = (long) __vyn_strlen(src_path);
+            n = (int64) __vyn_strlen(src_path);
             while (n > 0 && (src_path[n - 1] == 13 || src_path[n - 1] == 10)) {
                 src_path[n - 1] = 0;
                 n = n - 1;
@@ -78,7 +78,7 @@ long run() {
             vynrt_lib = (char*) al.alloc_raw(1);
             vynrt_lib[0] = 0;
         } else {
-            n = (long) __vyn_strlen(vynrt_lib);
+            n = (int64) __vyn_strlen(vynrt_lib);
             while (n > 0 && (vynrt_lib[n - 1] == 13 || vynrt_lib[n - 1] == 10)) {
                 vynrt_lib[n - 1] = 0;
                 n = n - 1;
@@ -99,32 +99,32 @@ long run() {
             return 2;
         }
 
-        long len = (long) __vyn_strlen(ir);
+        int64 len = (int64) __vyn_strlen(ir);
         Linker lk;
 
         // H9.8: optional header lists (count line, then that many paths).
         char* hcnt = io::read_line();
-        long ncpp = 0;
+        int64 ncpp = 0;
         if (hcnt != (char*) 0) {
-            n = (long) __vyn_strlen(hcnt);
+            n = (int64) __vyn_strlen(hcnt);
             while (n > 0 && (hcnt[n - 1] == 13 || hcnt[n - 1] == 10)) {
                 hcnt[n - 1] = 0;
                 n = n - 1;
             }
-            long dcpp = 0;
-            long dcppi = 0;
+            int64 dcpp = 0;
+            int64 dcppi = 0;
             while (hcnt[dcppi] >= 48 && hcnt[dcppi] <= 57) {
-                dcpp = (dcpp * 10) + (long) (hcnt[dcppi] - 48);
+                dcpp = (dcpp * 10) + (int64) (hcnt[dcppi] - 48);
                 dcppi = dcppi + 1;
             }
             ncpp = dcpp;
             al.free_raw((uint64) hcnt);
         }
-        long hk = 0;
+        int64 hk = 0;
         while (hk < ncpp) {
             char* hp = io::read_line();
             if (hp == (char*) 0) { break; }
-            n = (long) __vyn_strlen(hp);
+            n = (int64) __vyn_strlen(hp);
             while (n > 0 && (hp[n - 1] == 13 || hp[n - 1] == 10)) {
                 hp[n - 1] = 0;
                 n = n - 1;
@@ -133,17 +133,17 @@ long run() {
             hk = hk + 1;
         }
         hcnt = io::read_line();
-        long ncc = 0;
+        int64 ncc = 0;
         if (hcnt != (char*) 0) {
-            n = (long) __vyn_strlen(hcnt);
+            n = (int64) __vyn_strlen(hcnt);
             while (n > 0 && (hcnt[n - 1] == 13 || hcnt[n - 1] == 10)) {
                 hcnt[n - 1] = 0;
                 n = n - 1;
             }
-            long dcc = 0;
-            long dcci = 0;
+            int64 dcc = 0;
+            int64 dcci = 0;
             while (hcnt[dcci] >= 48 && hcnt[dcci] <= 57) {
-                dcc = (dcc * 10) + (long) (hcnt[dcci] - 48);
+                dcc = (dcc * 10) + (int64) (hcnt[dcci] - 48);
                 dcci = dcci + 1;
             }
             ncc = dcc;
@@ -153,7 +153,7 @@ long run() {
         while (hk < ncc) {
             char* hp = io::read_line();
             if (hp == (char*) 0) { break; }
-            n = (long) __vyn_strlen(hp);
+            n = (int64) __vyn_strlen(hp);
             while (n > 0 && (hp[n - 1] == 13 || hp[n - 1] == 10)) {
                 hp[n - 1] = 0;
                 n = n - 1;
@@ -170,9 +170,9 @@ long run() {
             } else {
                 io::eprint("vyn: error: ");
             }
-            long code = lk.code();
+            int64 code = lk.code();
             if (code == 1) {
-                long ec = lk.emit_code();
+                int64 ec = lk.emit_code();
                 if (ec == 3) {
                     io::eprint("LLVM IR parse error: vyn: ");
                 } else if (ec == 4) {
@@ -207,7 +207,7 @@ long run() {
 }
 
 int32 main() {
-    long r = run();
+    int64 r = run();
     unsafe {
         return (int32) r;
     }

@@ -100,9 +100,9 @@ extern "C" unsigned long long __vyn_strlen(const char* s);
 //   kind 6 - the empty value of a void call used as an expression (the
 //            oracle's "" result string; emit_val prints nothing).
 export struct VRef {
-    long kind;
-    long ival;
-    long idx;
+    int64 kind;
+    int64 ival;
+    int64 idx;
     const char* name;
     // H6.2j: the value of a floating-point literal (kind 5).  The other
     // kinds leave it 0.0.  A literal has no temporary, so emit_val prints
@@ -118,39 +118,39 @@ export struct Emitter {
     // emitter lives in one arena; release() returns all of it at once.
     Arena arena_;
     MUnit* mu;
-    long temp_;
-    long alloca_;
+    int64 temp_;
+    int64 alloca_;
     // H6.2o: the next pre-assigned hidden `%a.N` slot of an init-list rvalue
     // (CodeGen::newAllocaSlot + entryAllocas_).
-    long il_next_;
+    int64 il_next_;
     // H6.2d: the oracle's `inUnsafe_` (copied from the current instruction),
     // its `inlineBlock_` counter for `bb.i<N>` and the `declaredIvyPanic_`
     // flag that decides whether the module ends with `declare @__vyn_panic`.
-    long cur_in_unsafe_;
-    long ib_;
-    long declared_panic_;
-    long failed_;
+    int64 cur_in_unsafe_;
+    int64 ib_;
+    int64 declared_panic_;
+    int64 failed_;
     // I2: `--audit-unsafe` (see `set_audit`).
-    long audit_;
+    int64 audit_;
     char* audit_file_;
     const char* err_;
-    long err_line_;
-    long err_col_;
-    long cur_fi_;
-    long cur_block_start_;
-    long cur_block_n_;
+    int64 err_line_;
+    int64 err_col_;
+    int64 cur_fi_;
+    int64 cur_block_start_;
+    int64 cur_block_n_;
     // H6.2k: the oracle's `curBlock_` (either "bb<local>" or "bb.i<N>") as a
     // pair, so a ternary/short-circuit PHI can name its real predecessor even
     // when a nested expression allocated inline blocks.
-    long cur_blk_inline_;
-    long cur_blk_idx_;
+    int64 cur_blk_inline_;
+    int64 cur_blk_idx_;
     const char* cur_ret_ty_;
-    long cur_is_void_;
+    int64 cur_is_void_;
     // H6.2i: the current function returns a reference (`define ptr`, `ret ptr`
     // of an lvalue address) and a flag mirroring the oracle's
     // `suppressRefLoad_` for lowerCallPtr.
-    long cur_ret_ref_;
-    long suppress_ref_load_;
+    int64 cur_ret_ref_;
+    int64 suppress_ref_load_;
     // The variable table of the current function: a name and its slot index.
     // The arrays are heap blocks so the record stays a plain value type.
     void* vnames_;
@@ -165,45 +165,45 @@ export struct Emitter {
     // each `alloca` (`MInst.b`) and on every `ident` reference (`MExpr.b`), so
     // the emitter can pick the slot the source name actually denotes.
     void* vbids_;
-    long vn_;
-    long vcap_;
+    int64 vn_;
+    int64 vcap_;
     // Per-call argument scratch: `arg_vals_` holds VRef records (40 bytes
     // each) and `arg_tys_` holds the final LLVM type string of every
     // argument.  `arg_sp_` is a stack pointer so a nested call used as an
     // argument does not clobber the arguments already lowered by its parent.
     void* arg_vals_;
     void* arg_tys_;
-    long arg_cap_;
-    long arg_sp_;
+    int64 arg_cap_;
+    int64 arg_sp_;
     // H6.2c: string globals.  `str_bytes_` / `str_lens_` hold the byte buffer
     // and the decoded length of every `@.str.N`, in `stringList_` order.
     // Two interning maps point into that list:
     //   * the pre-pass map is keyed by the oracle's `"1:" + bytes`;
     //   * the io segment map is keyed by the raw decoded bytes (the quirk
     //     that makes `io::print("hi")` emit both @.str.0 and @.str.1).
-    long uses_io_print_;
+    int64 uses_io_print_;
     // H6.2r: the oracle's `usesIvyPrint_` / `usesIoReadLine_` / `usesIoFile_`.
     // `usesIvyPrint_` gates the eight `vyn_print_*` declares in emitGlobals;
     // the D6 flags gate the `@__vyn_read_line` / `@__vyn_read_file` /
     // `@__vyn_write_file` declares after the io::print runtime.
-    long uses_vyn_print_;
-    long uses_io_read_line_;
-    long uses_io_file_;
+    int64 uses_vyn_print_;
+    int64 uses_io_read_line_;
+    int64 uses_io_file_;
     // H6.2n: the oracle's `usesIvyAlloc_` / `usesIvyFree_`.  They decide
     // whether the module ends with `declare @__vyn_alloc` / `@__vyn_free`.
-    long uses_alloc_;
-    long uses_free_;
+    int64 uses_alloc_;
+    int64 uses_free_;
     // H6.2aa: the oracle's `declaredC_` — the names of the `extern "C"`
     // prototypes without a body.  It is collected before any declaration is
     // emitted and suppresses the duplicate `@__vyn_alloc`/`@__vyn_free`/
     // `@__vyn_panic` declares at the end of the module (a spliced module
     // source already declared them at the top).
-    long dcl_n_;
-    long dcl_cap_;
+    int64 dcl_n_;
+    int64 dcl_cap_;
     void* dcl_names_;
-    long dec_len_;
-    long str_n_;
-    long str_cap_;
+    int64 dec_len_;
+    int64 str_n_;
+    int64 str_cap_;
     void* str_bytes_;
     void* str_lens_;
     // H10.5 (C5): one intern table for every string literal, keyed by the raw
@@ -212,25 +212,25 @@ export struct Emitter {
     void* sm_keys_;
     void* sm_klens_;
     void* sm_idx_;
-    long sm_n_;
-    long sm_cap_;
+    int64 sm_n_;
+    int64 sm_cap_;
     // H6.2r: per-function output capture.  CodeGen::lowerFunction lowers into
     // an ostringstream and splices entry-block allocas created during lowering
     // (io::read_file's outLen slot) before the first branch.  The emitter
     // buffers the prologue (`cap_phase_ == 1`) and the body
     // (`cap_phase_ == 2`) separately, and `cap_phase_ == 3` collects the
     // spliced entry alloca lines.  `cap_ == 0` writes straight to stdout.
-    long cap_;
-    long cap_phase_;
+    int64 cap_;
+    int64 cap_phase_;
     void* cap_a_;
-    long cap_an_;
-    long cap_acap_;
+    int64 cap_an_;
+    int64 cap_acap_;
     void* cap_b_;
-    long cap_bn_;
-    long cap_bcap_;
+    int64 cap_bn_;
+    int64 cap_bcap_;
     void* cap_x_;
-    long cap_xn_;
-    long cap_xcap_;
+    int64 cap_xn_;
+    int64 cap_xcap_;
     void* num_buf_;
     // H6.2s: scratch buffer for one `::`-separated name component when the
     // MSVC mangling of a method / constructor / destructor is emitted.
@@ -351,12 +351,12 @@ export struct Emitter {
         this.arena_.free_all();
     }
 
-    long has_error() { return this.failed_; }
-    long err_line() { return this.err_line_; }
-    long err_col() { return this.err_col_; }
+    int64 has_error() { return this.failed_; }
+    int64 err_line() { return this.err_line_; }
+    int64 err_col() { return this.err_col_; }
     const char* err_msg() { return this.err_; }
 
-    void fail(long line, long col, const char* msg) {
+    void fail(int64 line, int64 col, const char* msg) {
         if (this.failed_ == 0) {
             this.failed_ = 1;
             this.err_line_ = line;
@@ -368,7 +368,7 @@ export struct Emitter {
     // --- small string helpers --------------------------------------------
 
     bool streq(const char* a, const char* b) {
-        long i = 0;
+        int64 i = 0;
         unsafe {
             while (a[i] != 0 && b[i] != 0) {
                 if (a[i] != b[i]) {
@@ -385,20 +385,20 @@ export struct Emitter {
     // returns the next free offset.  Used by the `[N x T]` array type and the
     // bounds-check panic message, neither of which can go through io::print
     // because they must produce a C string.
-    long put_uint(char* buf, long o, long v) {
+    int64 put_uint(char* buf, int64 o, int64 v) {
         unsafe {
             if (v == 0) {
                 buf[o] = '0';
                 return o + 1;
             }
-            long digits = 0;
-            long x = v;
+            int64 digits = 0;
+            int64 x = v;
             while (x > 0) {
                 digits = digits + 1;
                 x = x / 10;
             }
-            long end = o + digits;
-            long p = end - 1;
+            int64 end = o + digits;
+            int64 p = end - 1;
             x = v;
             while (x > 0) {
                 buf[p] = (char) ('0' + (x % 10));
@@ -411,7 +411,7 @@ export struct Emitter {
     }
 
     // H6.2r: signed decimal spelling, matching io::print("{}", long).
-    long put_long(char* buf, long o, long v) {
+    int64 put_long(char* buf, int64 o, int64 v) {
         unsafe {
             if (v < 0) {
                 buf[o] = '-';
@@ -426,17 +426,17 @@ export struct Emitter {
     // branch: `[N x T]`.  The element is the same type with array_size = 0.
     // The buffer is returned as a `long` (the pointer-cast idiom used by the
     // string-key helpers) so the lifetime checker sees no borrowed reference.
-    long make_array_type(long n, const char* elem) {
+    int64 make_array_type(int64 n, const char* elem) {
         unsafe {
-            long elen = (long) __vyn_strlen(elem);
+            int64 elen = (int64) __vyn_strlen(elem);
             char* buf = (char*) this.arena_.alloc_bytes(elen + 48);
-            long o = 0;
+            int64 o = 0;
             buf[o] = '['; o = o + 1;
             o = this.put_uint(buf, o, n);
             buf[o] = ' '; o = o + 1;
             buf[o] = 'x'; o = o + 1;
             buf[o] = ' '; o = o + 1;
-            long i = 0;
+            int64 i = 0;
             while (i < elen) {
                 buf[o] = elem[i];
                 o = o + 1;
@@ -444,7 +444,7 @@ export struct Emitter {
             }
             buf[o] = ']'; o = o + 1;
             buf[o] = 0;
-            return (long) buf;
+            return (int64) buf;
         }
         return 0;
     }
@@ -452,17 +452,17 @@ export struct Emitter {
     // H6.2e: `%struct.<name>` for a struct definition.  The name is owned by
     // the parser and lives as long as the unit, so the buffer is leaked like
     // the `[N x T]` array spellings.
-    long make_struct_type_name(const char* name) {
+    int64 make_struct_type_name(const char* name) {
         unsafe {
-            long n = (long) __vyn_strlen(name);
+            int64 n = (int64) __vyn_strlen(name);
             char* buf = (char*) this.arena_.alloc_bytes(n + 9);
             const char* pre = "%struct.";
-            long o = 0;
+            int64 o = 0;
             while (pre[o] != 0) {
                 buf[o] = pre[o];
                 o = o + 1;
             }
-            long i = 0;
+            int64 i = 0;
             while (i < n) {
                 // Mirror CodeGen::escapeLlvmIdent: a template specialization
                 // name like `Box<int32_t>` is not a valid LLVM identifier, so
@@ -479,13 +479,13 @@ export struct Emitter {
                 i = i + 1;
             }
             buf[o] = 0;
-            return (long) buf;
+            return (int64) buf;
         }
         return 0;
     }
 
-    long find_struct(const char* name) {
-        long i = 0;
+    int64 find_struct(const char* name) {
+        int64 i = 0;
         unsafe {
             while (i < this.mu->st_n) {
                 if (this.streq(this.mu->structs[i].name, name)) {
@@ -497,13 +497,13 @@ export struct Emitter {
         return -1;
     }
 
-    long find_field(long si, const char* name) {
-        long i = 0;
+    int64 find_field(int64 si, const char* name) {
+        int64 i = 0;
         unsafe {
             MStruct s = this.mu->structs[si];
             // H6.2y: a polymorphic struct has the synthetic `__vptr` field
             // at GEP index 0, so every declared field is shifted by one.
-            long off = 0;
+            int64 off = 0;
             if (s.is_poly != 0) {
                 off = 1;
             }
@@ -528,8 +528,8 @@ export struct Emitter {
 
     // H6.2m: the enum definition of a name, or -1 when the name is not an
     // enum of the unit (mirror of CodeGen::enumTypes_).
-    long find_enum(const char* name) {
-        long i = 0;
+    int64 find_enum(const char* name) {
+        int64 i = 0;
         unsafe {
             while (i < this.mu->en_n) {
                 if (this.streq(this.mu->enums[i].name, name)) {
@@ -552,12 +552,12 @@ export struct Emitter {
 
     // Builds `index out of bounds (line <line>)` in a heap buffer.  The
     // caller frees it after the raw-bytes string table has copied the key.
-    long make_panic_msg(long line) {
+    int64 make_panic_msg(int64 line) {
         unsafe {
             char* buf = (char*) this.arena_.alloc_bytes(64);
             const char* pre = "index out of bounds (line ";
-            long o = 0;
-            long i = 0;
+            int64 o = 0;
+            int64 i = 0;
             while (pre[i] != 0) {
                 buf[o] = pre[i];
                 o = o + 1;
@@ -566,7 +566,7 @@ export struct Emitter {
             o = this.put_uint(buf, o, line);
             buf[o] = ')'; o = o + 1;
             buf[o] = 0;
-            return (long) buf;
+            return (int64) buf;
         }
         return 0;
     }
@@ -577,12 +577,12 @@ export struct Emitter {
     // isRef=<n>]` and lowers to the literal `null`.  The message is built in a
     // fresh heap buffer so it outlives the `fail` call (the driver prints it
     // before release(), which does not own this block).
-    long not_assignable_msg(MExpr e) {
+    int64 not_assignable_msg(MExpr e) {
         unsafe {
             char* buf = (char*) this.arena_.alloc_bytes(256);
-            long o = 0;
+            int64 o = 0;
             const char* pre = "expression is not assignable [nodeIdx=";
-            long i = 0;
+            int64 i = 0;
             while (pre[i] != 0) {
                 buf[o] = pre[i];
                 o = o + 1;
@@ -613,7 +613,7 @@ export struct Emitter {
             buf[o] = ']';
             o = o + 1;
             buf[o] = 0;
-            return (long) buf;
+            return (int64) buf;
         }
         return 0;
     }
@@ -621,19 +621,19 @@ export struct Emitter {
     // --- H6.2c: string decoding / escaping -------------------------------
 
     // Mirror of readHexEscape/readOctalEscape helpers in codegen.cpp.
-    bool is_hex_digit(long c) {
+    bool is_hex_digit(int64 c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
                (c >= 'A' && c <= 'F');
     }
 
-    long hex_digit_val(long c) {
+    int64 hex_digit_val(int64 c) {
         if (c <= '9') {
             return c - '0';
         }
         return (c | 32) - 'a' + 10;
     }
 
-    char hex_char(long v) {
+    char hex_char(int64 v) {
         unsafe {
             if (v < 10) {
                 return (char) ('0' + v);
@@ -646,12 +646,12 @@ export struct Emitter {
     // Mirror of CodeGen::decodeBody for a string body (without the quotes).
     // H10.7 (C20): the octal branch decodes the digit that the `switch`
     // consumed as the first digit, so `"\101"` is 'A' and `"\1"` is 0x01.
-    long decode_body(const char* body, long n, char* out) {
-        long o = 0;
-        long i = 0;
+    int64 decode_body(const char* body, int64 n, char* out) {
+        int64 o = 0;
+        int64 i = 0;
         unsafe {
         while (i < n) {
-            long c = ((long) body[i]) & 255;
+            int64 c = ((int64) body[i]) & 255;
             if (c != '\\') {
                 out[o] = body[i];
                 o = o + 1;
@@ -663,7 +663,7 @@ export struct Emitter {
                 this.fail(0, 0, "literal ends inside an escape sequence");
                 return -1;
             }
-            long e = ((long) body[i]) & 255;
+            int64 e = ((int64) body[i]) & 255;
             if (e == 'n') { out[o] = 10; o = o + 1; }
             else if (e == 't') { out[o] = 9; o = o + 1; }
             else if (e == 'r') { out[o] = 13; o = o + 1; }
@@ -676,12 +676,12 @@ export struct Emitter {
             else if (e == '"') { out[o] = '"'; o = o + 1; }
             else if (e == '?') { out[o] = '?'; o = o + 1; }
             else if (e == 'x') {
-                long v = 0;
-                long cnt = 0;
+                int64 v = 0;
+                int64 cnt = 0;
                 while (i + 1 < n && cnt < 2 &&
-                       this.is_hex_digit(((long) body[i + 1]) & 255)) {
+                       this.is_hex_digit(((int64) body[i + 1]) & 255)) {
                     i = i + 1;
-                    v = v * 16 + this.hex_digit_val(((long) body[i]) & 255);
+                    v = v * 16 + this.hex_digit_val(((int64) body[i]) & 255);
                     cnt = cnt + 1;
                 }
                 if (cnt == 0) {
@@ -696,13 +696,13 @@ export struct Emitter {
                 // digit the `switch` had already consumed, so "\101" became
                 // 0x01 and "\1" became 0x00.  Decode the full (at most three
                 // digit) octal escape: "\101" -> 'A', "\1" -> 0x01.
-                long v = e - '0';
-                long cnt = 1;
+                int64 v = e - '0';
+                int64 cnt = 1;
                 while (i + 1 < n && cnt < 3 &&
-                       ((long) body[i + 1]) >= '0' &&
-                       ((long) body[i + 1]) <= '7') {
+                       ((int64) body[i + 1]) >= '0' &&
+                       ((int64) body[i + 1]) <= '7') {
                     i = i + 1;
-                    v = v * 8 + (((long) body[i]) - '0');
+                    v = v * 8 + (((int64) body[i]) - '0');
                     cnt = cnt + 1;
                 }
                 out[o] = (char) (v & 255);
@@ -724,11 +724,11 @@ export struct Emitter {
     // `dec_len_`; returns 0 after recording a diagnostic on failure.  Wide
     // prefixes (`L`, `u`, `U`) are rejected as out of scope for H6.2c;
     // `u8` is accepted because it has width 1.
-    long decode_string(const char* raw) {
+    int64 decode_string(const char* raw) {
         this.dec_len_ = -1;
         unsafe {
-        long n = (long) __vyn_strlen(raw);
-        long off = 0;
+        int64 n = (int64) __vyn_strlen(raw);
+        int64 off = 0;
         if (n >= 2 && raw[0] == 'u' && raw[1] == '8') {
             off = 2;
         } else if (n >= 1 && (raw[0] == 'L' || raw[0] == 'u' ||
@@ -737,8 +737,8 @@ export struct Emitter {
             return 0;
         }
         if (n - off >= 3 && raw[off] == 'R' && raw[off + 1] == '"') {
-            long open = -1;
-            long i = off + 2;
+            int64 open = -1;
+            int64 i = off + 2;
             while (i < n) {
                 if (raw[i] == '(') {
                     open = i;
@@ -746,7 +746,7 @@ export struct Emitter {
                 }
                 i = i + 1;
             }
-            long close = -1;
+            int64 close = -1;
             i = n - 1;
             while (i >= off) {
                 if (raw[i] == ')') {
@@ -760,7 +760,7 @@ export struct Emitter {
                 this.fail(0, 0, "malformed raw string literal");
                 return 0;
             }
-            long len = close - open - 1;
+            int64 len = close - open - 1;
             char* out = (char*) this.arena_.alloc_bytes(len + 1);
             i = 0;
             while (i < len) {
@@ -769,30 +769,30 @@ export struct Emitter {
             }
             out[len] = 0;
             this.dec_len_ = len;
-            return (long) out;
+            return (int64) out;
         }
         if (n - off < 2 || raw[off] != '"' || raw[n - 1] != '"') {
             this.fail(0, 0, "malformed string literal");
             return 0;
         }
-        long bodylen = (n - off) - 2;
+        int64 bodylen = (n - off) - 2;
         char* out = (char*) this.arena_.alloc_bytes(bodylen + 1);
-        long bl = this.decode_body(raw + off + 1, bodylen, out);
+        int64 bl = this.decode_body(raw + off + 1, bodylen, out);
         if (bl < 0) {
             return 0;
         }
         this.dec_len_ = bl;
-        return (long) out;
+        return (int64) out;
         }
         return 0;
     }
 
     // Mirror of CodeGen::decodeChar: strips an L/u/U prefix, decodes the body
     // and returns its first byte as an unsigned value (-1 on failure).
-    long decode_char_value(const char* raw) {
+    int64 decode_char_value(const char* raw) {
         unsafe {
-        long n = (long) __vyn_strlen(raw);
-        long off = 0;
+        int64 n = (int64) __vyn_strlen(raw);
+        int64 off = 0;
         if (n >= 1 && (raw[0] == 'L' || raw[0] == 'u' || raw[0] == 'U')) {
             off = 1;
         }
@@ -800,9 +800,9 @@ export struct Emitter {
             this.fail(0, 0, "malformed character literal");
             return -1;
         }
-        long bodylen = (n - off) - 2;
+        int64 bodylen = (n - off) - 2;
         char* out = (char*) this.arena_.alloc_bytes(bodylen + 1);
-        long bl = this.decode_body(raw + off + 1, bodylen, out);
+        int64 bl = this.decode_body(raw + off + 1, bodylen, out);
         if (bl < 0) {
             return -1;
         }
@@ -810,7 +810,7 @@ export struct Emitter {
             this.fail(0, 0, "empty character literal");
             return -1;
         }
-        long v = ((long) out[0]) & 255;
+        int64 v = ((int64) out[0]) & 255;
         return v;
         }
         return -1;
@@ -818,17 +818,17 @@ export struct Emitter {
 
     // --- H6.2c: string global tables --------------------------------------
 
-    long map_get(void* keys, void* klens, void* idxs, long n,
-                 const char* key, long klen) {
-        long i = 0;
+    int64 map_get(void* keys, void* klens, void* idxs, int64 n,
+                 const char* key, int64 klen) {
+        int64 i = 0;
         unsafe {
-            long* ka = (long*) keys;
-            long* la = (long*) klens;
-            long* ia = (long*) idxs;
+            int64* ka = (int64*) keys;
+            int64* la = (int64*) klens;
+            int64* ia = (int64*) idxs;
             while (i < n) {
                 if (la[i] == klen) {
                     const char* s = reinterpret_cast<const char*>(ka[i]);
-                    long j = 0;
+                    int64 j = 0;
                     bool eq = true;
                     while (j < klen) {
                         if (s[j] != key[j]) {
@@ -847,16 +847,16 @@ export struct Emitter {
         return -1;
     }
 
-    long map_add(void* keys, void* klens, void* idxs, long n, long cap,
-                 long key, long klen, long gi) {
+    int64 map_add(void* keys, void* klens, void* idxs, int64 n, int64 cap,
+                 int64 key, int64 klen, int64 gi) {
         if (n >= cap) {
             this.fail(0, 0, "too many string literals for H6.2c");
             return n;
         }
         unsafe {
-            long* ka = (long*) keys;
-            long* la = (long*) klens;
-            long* ia = (long*) idxs;
+            int64* ka = (int64*) keys;
+            int64* la = (int64*) klens;
+            int64* ia = (int64*) idxs;
             ka[n] = key;
             la[n] = klen;
             ia[n] = gi;
@@ -864,18 +864,18 @@ export struct Emitter {
         return n + 1;
     }
 
-    long add_string(const char* bytes, long len) {
+    int64 add_string(const char* bytes, int64 len) {
         if (this.str_n_ >= this.str_cap_) {
             this.fail(0, 0, "too many string literals for H6.2c");
             return 0;
         }
         unsafe {
-            long* bp = (long*) this.str_bytes_;
-            long* lp = (long*) this.str_lens_;
-            bp[this.str_n_] = (long) bytes;
+            int64* bp = (int64*) this.str_bytes_;
+            int64* lp = (int64*) this.str_lens_;
+            bp[this.str_n_] = (int64) bytes;
             lp[this.str_n_] = len;
         }
-        long gi = this.str_n_;
+        int64 gi = this.str_n_;
         this.str_n_ = this.str_n_ + 1;
         return gi;
     }
@@ -883,15 +883,15 @@ export struct Emitter {
     // H10.5 (C5): the single string table.  The pre-pass, the io format
     // segments and the panic messages all key by the raw decoded bytes, so an
     // identical byte string maps to exactly one `@.str.N`.
-    long intern_cstring(const char* bytes, long len) {
+    int64 intern_cstring(const char* bytes, int64 len) {
         unsafe {
-            long gi = this.map_get(this.sm_keys_, this.sm_klens_, this.sm_idx_,
+            int64 gi = this.map_get(this.sm_keys_, this.sm_klens_, this.sm_idx_,
                                    this.sm_n_, bytes, len);
             if (gi >= 0) {
                 return gi;
             }
             char* cp = (char*) this.arena_.alloc_bytes(len + 1);
-            long i = 0;
+            int64 i = 0;
             while (i < len) {
                 cp[i] = bytes[i];
                 i = i + 1;
@@ -900,16 +900,16 @@ export struct Emitter {
             gi = this.add_string(cp, len);
             this.sm_n_ = this.map_add(this.sm_keys_, this.sm_klens_,
                                       this.sm_idx_, this.sm_n_, this.sm_cap_,
-                                      (long) cp, len, gi);
+                                      (int64) cp, len, gi);
             return gi;
         }
         return -1;
     }
 
     // Pre-pass interning: decode the literal, then add it to the shared table.
-    long intern_prepass(const char* raw, long line, long col) {
+    int64 intern_prepass(const char* raw, int64 line, int64 col) {
         unsafe {
-            long p = this.decode_string(raw);
+            int64 p = this.decode_string(raw);
             if (p == 0) {
                 if (this.failed_ == 0) {
                     this.fail(line, col, "malformed string literal");
@@ -921,7 +921,7 @@ export struct Emitter {
         return -1;
     }
 
-    VRef emit_string_gep(long gi) {
+    VRef emit_string_gep(int64 gi) {
         VRef t = this.new_temp();
         this.emit_val(t);
         this.ps(" = getelementptr i8, ptr @.str.");
@@ -941,22 +941,22 @@ export struct Emitter {
     // `%tmp.N` numbering and is reproduced here on purpose.
     // I2: `--audit-unsafe`.  `file` is the diagnostic name the pipeline
     // settled on; `main` is the entry point that reaches codegen.
-    void set_audit(long on, char* file) {
+    void set_audit(int64 on, char* file) {
         this.audit_ = on;
         unsafe {
             this.audit_file_ = file;
         }
     }
 
-    void audit_site(const char* cls, long line, long col, const char* what) {
+    void audit_site(const char* cls, int64 line, int64 col, const char* what) {
         unsafe {
             io::eprintln("audit: {}:{}:{} | {} | main | {}", this.audit_file_,
                          line, col, cls, what);
         }
     }
 
-    void emit_bounds_check(VRef idx, const char* idx_ty, long n,
-                           long line, long col) {
+    void emit_bounds_check(VRef idx, const char* idx_ty, int64 n,
+                           int64 line, int64 col) {
         if (this.cur_in_unsafe_ != 0) {
             if (this.audit_ != 0) {
                 this.audit_site("C2", line, col, "array bounds check");
@@ -986,9 +986,9 @@ export struct Emitter {
         this.out_long(n);
         this.nl();
 
-        long panic_b = this.ib_;
+        int64 panic_b = this.ib_;
         this.ib_ = this.ib_ + 1;
-        long ok_b = this.ib_;
+        int64 ok_b = this.ib_;
         this.ib_ = this.ib_ + 1;
         this.ps("br i1 ");
         this.emit_val(oob);
@@ -1006,11 +1006,11 @@ export struct Emitter {
         this.cur_blk_idx_ = panic_b;
         // The message goes through the raw-bytes map (the io-segment map), so
         // identical messages dedup across functions and io segments.
-        long mp = this.make_panic_msg(line);
+        int64 mp = this.make_panic_msg(line);
         unsafe {
             const char* mb = reinterpret_cast<const char*>(mp);
-            long mlen = (long) __vyn_strlen(mb);
-            long gi = this.intern_cstring(mb, mlen);
+            int64 mlen = (int64) __vyn_strlen(mb);
+            int64 gi = this.intern_cstring(mb, mlen);
             VRef msg = this.new_temp();
             this.emit_val(msg);
             this.ps(" = getelementptr i8, ptr @.str.");
@@ -1036,13 +1036,13 @@ export struct Emitter {
 
     // Mirror of CodeGen::llvmEscape: printable ASCII except `"` and `\`
     // stays verbatim, every other byte becomes `\XX` (uppercase hex).
-    void emit_escaped(const char* bytes, long n) {
+    void emit_escaped(const char* bytes, int64 n) {
         unsafe {
             char* out = (char*) this.arena_.alloc_bytes(n * 4 + 1);
-            long o = 0;
-            long i = 0;
+            int64 o = 0;
+            int64 i = 0;
             while (i < n) {
-                long c = ((long) bytes[i]) & 255;
+                int64 c = ((int64) bytes[i]) & 255;
                 if (c >= 32 && c <= 126 && c != '"' && c != '\\') {
                     out[o] = (char) c;
                     o = o + 1;
@@ -1064,13 +1064,13 @@ export struct Emitter {
     // Mirror of CodeGen::emitStringConstants: every entry in collection order,
     // `[len+1 x i8]` with the NUL terminator appended as `\00`.
     void emit_string_constants() {
-        long i = 0;
+        int64 i = 0;
         unsafe {
             while (i < this.str_n_) {
-                long* ba = (long*) this.str_bytes_;
-                long* la = (long*) this.str_lens_;
-                long bp = ba[i];
-                long bl = la[i];
+                int64* ba = (int64*) this.str_bytes_;
+                int64* la = (int64*) this.str_lens_;
+                int64 bp = ba[i];
+                int64 bl = la[i];
                 const char* bytes = reinterpret_cast<const char*>(bp);
                 io::print("@.str.{} = private unnamed_addr constant [{} x i8] c\"",
                           i, bl + 1);
@@ -1088,7 +1088,7 @@ export struct Emitter {
         this.vn_ = 0;
     }
 
-    void add_var(const char* name, long slot, long is_ref, long bid) {
+    void add_var(const char* name, int64 slot, int64 is_ref, int64 bid) {
         if (this.vn_ >= this.vcap_) {
             this.fail(0, 0, "too many variables for the H6.2a variable table");
             return;
@@ -1097,11 +1097,11 @@ export struct Emitter {
             // Vyn's `const char**` indexing is unreliable, so the table keeps
             // interned pointers in a `long*` pool (the same idiom as
             // Parser::tnames_).
-            long* names = (long*) this.vnames_;
-            long* nums = (long*) this.vnums_;
-            long* refs = (long*) this.vrefs_;
-            long* bids = (long*) this.vbids_;
-            names[this.vn_] = (long) name;
+            int64* names = (int64*) this.vnames_;
+            int64* nums = (int64*) this.vnums_;
+            int64* refs = (int64*) this.vrefs_;
+            int64* bids = (int64*) this.vbids_;
+            names[this.vn_] = (int64) name;
             nums[this.vn_] = slot;
             refs[this.vn_] = is_ref;
             bids[this.vn_] = bid;
@@ -1112,11 +1112,11 @@ export struct Emitter {
     // H10.4 (C1): the binding id recorded by the MIR builder.  A binding is
     // unique per declaration in the function and unique per parameter, so the
     // slot lookup never confuses two locals that share a source name.
-    long find_var_bid(long bid) {
-        long i = this.vn_ - 1;
+    int64 find_var_bid(int64 bid) {
+        int64 i = this.vn_ - 1;
         unsafe {
-            long* bids = (long*) this.vbids_;
-            long* nums = (long*) this.vnums_;
+            int64* bids = (int64*) this.vbids_;
+            int64* nums = (int64*) this.vnums_;
             while (i >= 0) {
                 if (bids[i] == bid) {
                     return nums[i];
@@ -1129,11 +1129,11 @@ export struct Emitter {
 
     // H6.2h: mirror of the oracle's `varIsRef_` lookup.  Returns 1 when the
     // variable's alloca holds an address (reference parameter).
-    long is_ref_var_bid(long bid) {
-        long i = this.vn_ - 1;
+    int64 is_ref_var_bid(int64 bid) {
+        int64 i = this.vn_ - 1;
         unsafe {
-            long* bids = (long*) this.vbids_;
-            long* refs = (long*) this.vrefs_;
+            int64* bids = (int64*) this.vbids_;
+            int64* refs = (int64*) this.vrefs_;
             while (i >= 0) {
                 if (bids[i] == bid) {
                     return refs[i];
@@ -1167,7 +1167,7 @@ export struct Emitter {
                this.streq(b, "uptr_t");
     }
 
-    const char* llvm_type(AType t, long drop_ref) {
+    const char* llvm_type(AType t, int64 drop_ref) {
         // H6.2d: array type T[N] -> `[N x T]` (CodeGen::llvmType's first
         // branch).  H6.2l: a one-dimensional array may hold an integer
         // scalar, a floating-point scalar or a struct value; the parser
@@ -1181,7 +1181,7 @@ export struct Emitter {
             }
             AType ev = elem;
             ev.is_ref = 0;
-            long elem_ok = 0;
+            int64 elem_ok = 0;
             if (this.is_int_base_name(elem.base)) {
                 elem_ok = 1;
             }
@@ -1199,7 +1199,7 @@ export struct Emitter {
                 this.fail(0, 0, "array element type is out of scope for H6.2d");
                 return "i8";
             }
-            long ap = this.make_array_type(t.array_size,
+            int64 ap = this.make_array_type(t.array_size,
                                            this.llvm_type(elem, 0));
             unsafe {
                 return reinterpret_cast<const char*>(ap);
@@ -1217,7 +1217,7 @@ export struct Emitter {
         AType sv = t;
         sv.is_ref = 0;
         if (this.is_struct_type(sv)) {
-            long sp = this.make_struct_type_name(sv.base);
+            int64 sp = this.make_struct_type_name(sv.base);
             unsafe {
                 return reinterpret_cast<const char*>(sp);
             }
@@ -1226,7 +1226,7 @@ export struct Emitter {
         // H6.2m: a user-defined enum resolves to its underlying integer type
         // (CodeGen::llvmType's enum branch).  An unknown underlying name falls
         // through to the scalar table below.
-        long en = this.find_enum(t.base);
+        int64 en = this.find_enum(t.base);
         if (en >= 0) {
             AType ut;
             unverified { unsafe {
@@ -1291,7 +1291,7 @@ export struct Emitter {
     // builder, so this helper exists only for the emitter.  A struct is its
     // laid-out size (`struct_size`); an enum is the size of its underlying
     // integer type.
-    long sizeof_type(AType t) {
+    int64 sizeof_type(AType t) {
         // I1 review: a pointer is 8 bytes whatever its base type.  The scalar
         // table below keys on `base` only, so `int32*` used to come back as 4
         // here.  That made `new Pair` under-allocate when Pair holds pointers
@@ -1319,7 +1319,7 @@ export struct Emitter {
         // `sizeof(max_align_t)`. The printed type used to be `i8`, so the
         // layout said 1 byte per element while `sizeof` said 16.
         if (this.streq(t.base, "max_align_t")) return 16;
-        long en = this.find_enum(t.base);
+        int64 en = this.find_enum(t.base);
         if (en >= 0) {
             AType ut;
             unsafe {
@@ -1327,7 +1327,7 @@ export struct Emitter {
             }
             return this.sizeof_type(ut);
         }
-        long si = this.find_struct(t.base);
+        int64 si = this.find_struct(t.base);
         if (si >= 0) {
             return this.struct_size(si);
         }
@@ -1340,11 +1340,11 @@ export struct Emitter {
     }
 
     // Round `v` up to a multiple of the alignment `a`.
-    long align_up(long v, long a) {
+    int64 align_up(int64 v, int64 a) {
         if (a <= 1) {
             return v;
         }
-        long r = v % a;
+        int64 r = v % a;
         if (r == 0) {
             return v;
         }
@@ -1353,11 +1353,11 @@ export struct Emitter {
 
     // The alignment of a type: a pointer or reference is 8, a struct uses its
     // laid-out alignment, an array its element's, a scalar its own size.
-    long sizeof_align(AType t) {
+    int64 sizeof_align(AType t) {
         if (t.ptr_depth > 0 || t.is_ref != 0) {
             return 8;
         }
-        long si = this.find_struct(t.base);
+        int64 si = this.find_struct(t.base);
         if (si >= 0) {
             return this.struct_align(si);
         }
@@ -1372,19 +1372,19 @@ export struct Emitter {
     // The alignment of a struct as the emitter prints it: the vptr when
     // polymorphic, then every field (the inherited ones are already flattened
     // to the front of `MStruct.fields`, so no base walk is needed).
-    long struct_align(long si) {
+    int64 struct_align(int64 si) {
         MStruct s;
         unsafe {
             s = this.mu->structs[si];
         }
-        long a = 1;
+        int64 a = 1;
         if (s.is_poly != 0) {
             a = 8;
         }
-        long j = 0;
+        int64 j = 0;
         unsafe {
             while (j < s.nfields) {
-                long fa = this.sizeof_align(s.fields[j].type);
+                int64 fa = this.sizeof_align(s.fields[j].type);
                 if (fa > a) {
                     a = fa;
                 }
@@ -1402,16 +1402,16 @@ export struct Emitter {
     // separate component: the emitter prints inherited fields flattened, so
     // walking `MStruct.bnames` here would describe a layout that is never
     // emitted.  `{i8, i32, i8}` is 12, not 8.
-    long struct_size(long si) {
+    int64 struct_size(int64 si) {
         MStruct s;
         unsafe {
             s = this.mu->structs[si];
         }
-        long off = 0;
+        int64 off = 0;
         if (s.is_poly != 0) {
             off = 8;
         }
-        long j = 0;
+        int64 j = 0;
         unsafe {
             while (j < s.nfields) {
                 AType ft = s.fields[j].type;
@@ -1425,7 +1425,7 @@ export struct Emitter {
 
     // Returns the bit width of an integer LLVM type ("i8" -> 8, "ptr" -> 64),
     // or -1 when the type is not an integer (mirror of the oracle's intBits).
-    long int_bits(const char* s) {
+    int64 int_bits(const char* s) {
         if (this.streq(s, "ptr")) return 64;
         if (this.streq(s, "i1") || this.streq(s, "bool")) return 1;
         if (this.streq(s, "i8") || this.streq(s, "char") ||
@@ -1447,14 +1447,14 @@ export struct Emitter {
 
     // H6.2r: append `n` bytes to the active capture buffer.  Phase 1 is the
     // prologue, phase 2 the body, phase 3 the spliced entry allocas.
-    void cap_append(const char* s, long n) {
+    void cap_append(const char* s, int64 n) {
         if (this.cap_ == 0 || n <= 0) {
             return;
         }
         unsafe {
             char* dst = (char*) this.cap_a_;
-            long len = 0;
-            long cap = 0;
+            int64 len = 0;
+            int64 cap = 0;
             if (this.cap_phase_ == 1) {
                 dst = (char*) this.cap_a_;
                 len = this.cap_an_;
@@ -1469,9 +1469,9 @@ export struct Emitter {
                 cap = this.cap_bcap_;
             }
             if (len + n + 1 > cap) {
-                long ncap = cap * 2 + n + 16;
+                int64 ncap = cap * 2 + n + 16;
                 char* nb = (char*) this.arena_.alloc_bytes(ncap);
-                long i = 0;
+                int64 i = 0;
                 while (i < len) {
                     nb[i] = dst[i];
                     i = i + 1;
@@ -1479,7 +1479,7 @@ export struct Emitter {
                 dst = nb;
                 cap = ncap;
             }
-            long j = 0;
+            int64 j = 0;
             while (j < n) {
                 dst[len + j] = s[j];
                 j = j + 1;
@@ -1504,18 +1504,18 @@ export struct Emitter {
     void out_str(const char* s) {
         if (this.cap_ != 0) {
             unsafe {
-                this.cap_append(s, (long) __vyn_strlen(s));
+                this.cap_append(s, (int64) __vyn_strlen(s));
             }
         } else {
             io::print("{}", s);
         }
     }
 
-    void out_long(long v) {
+    void out_long(int64 v) {
         if (this.cap_ != 0) {
             unsafe {
                 char* b = (char*) this.num_buf_;
-                long n = this.put_long(b, 0, v);
+                int64 n = this.put_long(b, 0, v);
                 this.cap_append(b, n);
             }
         } else {
@@ -1566,10 +1566,10 @@ export struct Emitter {
         this.out_str("\n");
     }
 
-    void emit_slot(const char* name, long slot) {
-        long first = 0;
+    void emit_slot(const char* name, int64 slot) {
+        int64 first = 0;
         unsafe {
-            first = (long) name[0];
+            first = (int64) name[0];
         }
         this.out_str("%");
         if (first == 0) {
@@ -1581,7 +1581,7 @@ export struct Emitter {
         this.out_long(slot);
     }
 
-    void emit_bb(long global) {
+    void emit_bb(int64 global) {
         // H8.2: a null jump target (e.g. `continue` inside a `switch`) has no
         // entry in the oracle's `blockNames_`, so it prints a bare `%`.
         if (global < 0) {
@@ -1594,7 +1594,7 @@ export struct Emitter {
 
     // H6.2k: the block reference of the oracle's `curBlock_` state.  A
     // function block prints `%bb<local>`; an inline block `%bb.i<N>`.
-    void emit_blk_ref(long is_inline, long idx) {
+    void emit_blk_ref(int64 is_inline, int64 idx) {
         if (is_inline != 0) {
             this.out_str("%bb.i");
             this.out_long(idx);
@@ -1604,14 +1604,14 @@ export struct Emitter {
         }
     }
 
-    void emit_inline_label(long idx) {
+    void emit_inline_label(int64 idx) {
         this.out_str("bb.i");
         this.out_long(idx);
         this.out_str(":");
         this.nl();
     }
 
-    VRef imm(long v) {
+    VRef imm(int64 v) {
         VRef r;
         r.fval = 0.0;
         r.kind = 0;
@@ -1656,7 +1656,7 @@ export struct Emitter {
         return r;
     }
 
-    VRef slot_ref(const char* name, long slot) {
+    VRef slot_ref(const char* name, int64 slot) {
         VRef r;
         r.fval = 0.0;
         r.kind = 2;
@@ -1666,7 +1666,7 @@ export struct Emitter {
         return r;
     }
 
-    VRef bool_ref(long v) {
+    VRef bool_ref(int64 v) {
         VRef r;
         r.fval = 0.0;
         r.kind = 3;
@@ -1698,7 +1698,7 @@ export struct Emitter {
     void emit_big_double(double v) {
         unsafe {
             uint64 bits = *((uint64*) &v);
-            long bexp = (long) ((bits >> 52) & 2047);
+            int64 bexp = (int64) ((bits >> 52) & 2047);
             // The 52-bit mask must be built by shifting: an unsuffixed decimal
             // literal above 2^32 wraps to int32 first (`4503599627370495`
             // becomes -1), which would keep every bit of `bits`.
@@ -1708,13 +1708,13 @@ export struct Emitter {
                 mant = mant | ((uint64) 1 << 52);
             }
             // value = mant * 2^(bexp - 1075); 2^63 implies an exponent >= 11.
-            long e = bexp - 1075;
+            int64 e = bexp - 1075;
             // little-endian limbs, base 1e9; 309 digits fit in 35 limbs.
-            long* limbs = (long*) this.arena_.alloc_bytes(128 * 8);
-            long n = 0;
+            int64* limbs = (int64*) this.arena_.alloc_bytes(128 * 8);
+            int64 n = 0;
             uint64 rest = mant;
             while (rest != 0) {
-                limbs[n] = (long) (rest % 1000000000);
+                limbs[n] = (int64) (rest % 1000000000);
                 rest = rest / 1000000000;
                 n = n + 1;
             }
@@ -1722,12 +1722,12 @@ export struct Emitter {
                 limbs[0] = 0;
                 n = 1;
             }
-            long k = 0;
+            int64 k = 0;
             while (k < e) {
-                long carry = 0;
-                long i = 0;
+                int64 carry = 0;
+                int64 i = 0;
                 while (i < n) {
-                    long t = limbs[i] * 2 + carry;
+                    int64 t = limbs[i] * 2 + carry;
                     limbs[i] = t % 1000000000;
                     carry = t / 1000000000;
                     i = i + 1;
@@ -1739,10 +1739,10 @@ export struct Emitter {
                 k = k + 1;
             }
             this.out_long(limbs[n - 1]);
-            long i = n - 2;
+            int64 i = n - 2;
             while (i >= 0) {
-                long d = limbs[i];
-                long div = 100000000;
+                int64 d = limbs[i];
+                int64 div = 100000000;
                 while (div > 0) {
                     this.out_long(d / div);
                     d = d - (d / div) * div;
@@ -1760,7 +1760,7 @@ export struct Emitter {
     // value.  At or above 2^63 the exact expansion is printed by
     // `emit_big_double` (H8.1).
     void emit_double_lit(double v) {
-        long neg = 0;
+        int64 neg = 0;
         if (v < 0.0) {
             neg = 1;
             v = -v;
@@ -1776,11 +1776,11 @@ export struct Emitter {
             this.emit_big_double(v);
             return;
         }
-        long ip = 0;
-        long frac = 0;
+        int64 ip = 0;
+        int64 frac = 0;
         unsafe {
-            ip = (long) v;
-            frac = (long) ((v - (double) ip) * 1000000.0 + 0.5);
+            ip = (int64) v;
+            frac = (int64) ((v - (double) ip) * 1000000.0 + 0.5);
         }
         if (frac >= 1000000) {
             ip = ip + 1;
@@ -1788,9 +1788,9 @@ export struct Emitter {
         }
         this.out_long(ip);
         this.ps(".");
-        long div = 100000;
+        int64 div = 100000;
         while (div > 0) {
-            long d = frac / div;
+            int64 d = frac / div;
             this.out_long(d);
             frac = frac - d * div;
             div = div / 10;
@@ -1846,7 +1846,7 @@ export struct Emitter {
         if (a.tpl_n != b.tpl_n) {
             return false;
         }
-        long i = 0;
+        int64 i = 0;
         unsafe {
             while (i < a.tpl_n) {
                 if (!this.same_type(a.tpl_args[i], b.tpl_args[i])) {
@@ -1862,9 +1862,9 @@ export struct Emitter {
     // (CodeGen::lowerExpr's Call branch).  The first function whose name and
     // signature match wins; a name-only match is the fallback (extern "C"
     // variadic declarations).  `astart`/`an` are the argument slice.
-    long find_call_target(const char* name, long astart, long an) {
-        long first = -1;
-        long i = 0;
+    int64 find_call_target(const char* name, int64 astart, int64 an) {
+        int64 first = -1;
+        int64 i = 0;
         unsafe {
             while (i < this.mu->fn_n) {
                 MFunction f = this.mu->fns[i];
@@ -1872,10 +1872,10 @@ export struct Emitter {
                     if (first < 0) {
                         first = i;
                     }
-                    long np = f.pn;
-                    long ok = 1;
-                    long pi0 = 0;
-                    long cmp_n = 0;
+                    int64 np = f.pn;
+                    int64 ok = 1;
+                    int64 pi0 = 0;
+                    int64 cmp_n = 0;
                     // D1: a ctor's params[0] is `this`.  Two shapes are valid:
                     // the declaration form (`na == np`, `this` already in the
                     // args) and the bare-expression form (`na == np - 1`).
@@ -1904,10 +1904,10 @@ export struct Emitter {
                         }
                     }
                     if (ok != 0) {
-                        long k = 0;
+                        int64 k = 0;
                         while (k < cmp_n && ok != 0) {
                             MParam p = this.mu->params[f.pstart + pi0 + k];
-                            long ai = this.mu->args[astart + k];
+                            int64 ai = this.mu->args[astart + k];
                             if (ai < 0) {
                                 ok = 0;
                             } else {
@@ -1921,8 +1921,8 @@ export struct Emitter {
                                     at.array_size = 0;
                                 }
                                 if (!this.same_type(pt, at)) {
-                                    long fb = this.int_bits(at.base);
-                                    long tb = this.int_bits(pt.base);
+                                    int64 fb = this.int_bits(at.base);
+                                    int64 tb = this.int_bits(pt.base);
                                     if (fb > 0 && tb > 0) {
                                         // int -> int widening is compatible
                                     } else if (this.is_float_base(at.base) &&
@@ -1971,7 +1971,7 @@ export struct Emitter {
     // Called for every declaration and definition, so an extern "C" symbol
     // (which is not mangled) is diagnosed too instead of silently emitting
     // IR for pointers or arrays.
-    bool check_fn_signature(MFunction f, long line, long col) {
+    bool check_fn_signature(MFunction f, int64 line, int64 col) {
         // H6.2p: a declaration without a body (`extern "C"` prototypes and
         // `fn f(...);`) may use pointer/array parameter and return types; the
         // oracle diagnoses only definitions (their HIR unsafe checks already
@@ -1995,7 +1995,7 @@ export struct Emitter {
     //   int8_t C  uint8_t E  int16_t F  uint16_t G  int32_t H  uint32_t I
     //   int64_t _J  uint64_t _K  size_t _K  ptrdiff_t J  uptr_t _K
     //   void ?A (a void *return* is spelled X by msvcMangleFunction).
-    void emit_mangle_type(AType t, long line, long col) {
+    void emit_mangle_type(AType t, int64 line, int64 col) {
         // H6.2h: the oracle's msvcMangleType maps every pointer/reference to
         // the same placeholder ("AAV" for a reference, "PAV" otherwise).
         if (t.is_ref != 0) { this.ps("AAV"); return; }
@@ -2040,9 +2040,9 @@ export struct Emitter {
         // An unscoped enum collapses to its underlying integer type; a scoped
         // enum is a nested-name encoding (`W4<name>@@`, no namespace prefix in
         // the selfhost subset).
-        long en = this.find_enum(t.base);
+        int64 en = this.find_enum(t.base);
         if (en >= 0) {
-            long scoped = 0;
+            int64 scoped = 0;
             AType ut;
             unsafe {
                 scoped = this.mu->enums[en].is_scoped;
@@ -2066,9 +2066,9 @@ export struct Emitter {
     // --- H6.2s: qualified-name helpers for method mangling -----------------
 
     // The number of `::`-separated components of a function name.
-    long name_part_count(const char* name) {
-        long n = 1;
-        long i = 0;
+    int64 name_part_count(const char* name) {
+        int64 n = 1;
+        int64 i = 0;
         unsafe {
             while (name[i] != 0) {
                 if (name[i] == ':' && name[i + 1] == ':') {
@@ -2083,10 +2083,10 @@ export struct Emitter {
     }
 
     // The byte offset where component `idx` starts.
-    long name_part_off(const char* name, long idx) {
-        long cur = 0;
-        long off = 0;
-        long i = 0;
+    int64 name_part_off(const char* name, int64 idx) {
+        int64 cur = 0;
+        int64 off = 0;
+        int64 i = 0;
         unsafe {
             while (name[i] != 0) {
                 if (name[i] == ':' && name[i + 1] == ':') {
@@ -2104,9 +2104,9 @@ export struct Emitter {
         return off;
     }
 
-    long name_part_len(const char* name, long idx) {
-        long off = this.name_part_off(name, idx);
-        long i = off;
+    int64 name_part_len(const char* name, int64 idx) {
+        int64 off = this.name_part_off(name, idx);
+        int64 i = off;
         unsafe {
             while (name[i] != 0) {
                 if (name[i] == ':' && name[i + 1] == ':') {
@@ -2118,14 +2118,14 @@ export struct Emitter {
         return i - off;
     }
 
-    bool name_part_eq(const char* name, long a, long b) {
-        long la = this.name_part_len(name, a);
+    bool name_part_eq(const char* name, int64 a, int64 b) {
+        int64 la = this.name_part_len(name, a);
         if (la != this.name_part_len(name, b)) {
             return false;
         }
-        long oa = this.name_part_off(name, a);
-        long ob = this.name_part_off(name, b);
-        long k = 0;
+        int64 oa = this.name_part_off(name, a);
+        int64 ob = this.name_part_off(name, b);
+        int64 k = 0;
         unsafe {
             while (k < la) {
                 if (name[oa + k] != name[ob + k]) {
@@ -2143,18 +2143,18 @@ export struct Emitter {
     // (`X::~X`) is not a constructor.  `MFunction` has no `is_ctor` flag, so
     // the shape of the name is the only signal.
     bool is_ctor_name(const char* name) {
-        long np = this.name_part_count(name);
+        int64 np = this.name_part_count(name);
         if (np < 2) {
             return false;
         }
-        long loff = this.name_part_off(name, np - 1);
-        long llen = this.name_part_len(name, np - 1);
-        long poff = this.name_part_off(name, np - 2);
+        int64 loff = this.name_part_off(name, np - 1);
+        int64 llen = this.name_part_len(name, np - 1);
+        int64 poff = this.name_part_off(name, np - 2);
         unsafe {
             if (llen > 0 && name[loff] == '~') {
                 return false;
             }
-            long i = 0;
+            int64 i = 0;
             while (i < llen) {
                 char b = name[poff + i];
                 if (b == '<') {
@@ -2172,12 +2172,12 @@ export struct Emitter {
     }
 
     // Print component `idx` of a qualified name.
-    void emit_name_part(const char* name, long idx) {
-        long off = this.name_part_off(name, idx);
-        long len = this.name_part_len(name, idx);
+    void emit_name_part(const char* name, int64 idx) {
+        int64 off = this.name_part_off(name, idx);
+        int64 len = this.name_part_len(name, idx);
         unsafe {
             char* b = (char*) this.mangle_buf_;
-            long k = 0;
+            int64 k = 0;
             while (k < len) {
                 // Mirror CodeGen::escapeLlvmIdent: the characters that are
                 // not allowed in an LLVM identifier become `_` (this is how
@@ -2202,7 +2202,7 @@ export struct Emitter {
     // special `??0<Struct>@@AEX...` / `??1<Struct>@@AEX...` form; they are
     // recognised from the name the parser produces (`Struct::Struct` and
     // `Struct::~Struct`), which matches the oracle's isCtor/isDtor flags.
-    void emit_mangled_name(const char* name, long fi, long line, long col) {
+    void emit_mangled_name(const char* name, int64 fi, int64 line, int64 col) {
         MFunction f;
         unsafe {
             f = this.mu->fns[fi];
@@ -2210,15 +2210,15 @@ export struct Emitter {
         if (!this.check_fn_signature(f, line, col)) {
             return;
         }
-        long np = this.name_part_count(name);
-        long is_dtor = 0;
-        long loff = this.name_part_off(name, np - 1);
+        int64 np = this.name_part_count(name);
+        int64 is_dtor = 0;
+        int64 loff = this.name_part_off(name, np - 1);
         unsafe {
             if (name[loff] == '~') {
                 is_dtor = 1;
             }
         }
-        long is_ctor = 0;
+        int64 is_ctor = 0;
         if (is_dtor == 0) {
             if (this.is_ctor_name(name)) {
                 is_ctor = 1;
@@ -2229,7 +2229,7 @@ export struct Emitter {
             this.ps(is_ctor != 0 ? "0" : "1");
             this.emit_name_part(name, np - 2);
             this.ps("@");
-            long k = np - 3;
+            int64 k = np - 3;
             while (k >= 0) {
                 this.emit_name_part(name, k);
                 this.ps("@");
@@ -2240,7 +2240,7 @@ export struct Emitter {
         } else {
             this.emit_name_part(name, np - 1);
             this.ps("@");
-            long k = np - 2;
+            int64 k = np - 2;
             while (k >= 0) {
                 this.emit_name_part(name, k);
                 this.ps("@");
@@ -2256,7 +2256,7 @@ export struct Emitter {
         if (f.pn == 0) {
             this.ps("X");
         } else {
-            long j = 0;
+            int64 j = 0;
             while (j < f.pn) {
                 MParam p;
                 unsafe {
@@ -2280,8 +2280,8 @@ export struct Emitter {
     // The symbol after `@`: extern "C" names are left alone (including an
     // `extern "C" main`), the user `main` is `vyn_main` and every other
     // function is MSVC-mangled.
-    void emit_fn_symbol(const char* name, long is_extern_c, long fi,
-                        long line, long col) {
+    void emit_fn_symbol(const char* name, int64 is_extern_c, int64 fi,
+                        int64 line, int64 col) {
         if (is_extern_c != 0) {
             this.ps(name);
             return;
@@ -2300,11 +2300,11 @@ export struct Emitter {
     // signature instead, and pair the call with a `declare` (see
     // `emit_unresolved_decl`), so the module stays well formed.
     void emit_unresolved_symbol(MExpr e) {
-        long np = this.name_part_count(e.sval);
+        int64 np = this.name_part_count(e.sval);
         this.ps("\"?");
         this.emit_name_part(e.sval, np - 1);
         this.ps("@");
-        long k = np - 2;
+        int64 k = np - 2;
         while (k >= 0) {
             this.emit_name_part(e.sval, k);
             this.ps("@");
@@ -2319,10 +2319,10 @@ export struct Emitter {
         if (e.an == 0) {
             this.ps("X");
         } else {
-            long j = 0;
+            int64 j = 0;
             while (j < e.an) {
                 unsafe {
-                    long ai = this.mu->args[e.astart + j];
+                    int64 ai = this.mu->args[e.astart + j];
                     if (ai >= 0) {
                         MExpr a = this.mu->exprs[ai];
                         this.emit_mangle_type(a.type, e.line, e.col);
@@ -2344,13 +2344,13 @@ export struct Emitter {
         this.ps(" @");
         this.emit_unresolved_symbol(e);
         this.ps("(");
-        long j = 0;
+        int64 j = 0;
         while (j < e.an) {
             if (j > 0) {
                 this.ps(", ");
             }
             unsafe {
-                long ai = this.mu->args[e.astart + j];
+                int64 ai = this.mu->args[e.astart + j];
                 if (ai >= 0) {
                     MExpr a = this.mu->exprs[ai];
                     if (a.type.array_size > 0) {
@@ -2371,7 +2371,7 @@ export struct Emitter {
     // Mirror of CodeGen::emitCast for the integer subset.  The temporary is
     // allocated before the conversion is classified, exactly like the oracle.
     VRef emit_cast(VRef v, const char* from, const char* to,
-                   long from_unsigned, long line, long col) {
+                   int64 from_unsigned, int64 line, int64 col) {
         if (this.streq(from, to)) {
             return v;
         }
@@ -2402,8 +2402,8 @@ export struct Emitter {
             this.nl();
             return t;
         }
-        long fb = this.int_bits(from);
-        long tb = this.int_bits(to);
+        int64 fb = this.int_bits(from);
+        int64 tb = this.int_bits(to);
         if (fb > 0 && tb > 0) {
             if (fb < tb) {
                 this.emit_val(t);
@@ -2496,7 +2496,7 @@ export struct Emitter {
     // --- expression lowering ---------------------------------------------
 
     VRef lower_ident(MExpr e) {
-        long slot = this.find_var_bid(e.b);
+        int64 slot = this.find_var_bid(e.b);
         if (slot < 0) {
             this.fail(e.line, e.col, "internal: identifier is not in the variable table");
             return this.imm(0);
@@ -2539,7 +2539,7 @@ export struct Emitter {
     // in scope is a local array identifier: the oracle's lowerExpr decays an
     // array IdentRef to its slot address without allocating a temporary.
     // Pointer indexing and every other decay form are rejected.
-    long array_base_slot(MExpr base, long line, long col) {
+    int64 array_base_slot(MExpr base, int64 line, int64 col) {
         if (base.type.array_size <= 0) {
             this.fail(line, col, "pointer indexing is out of scope for H6.2d");
             return -1;
@@ -2548,7 +2548,7 @@ export struct Emitter {
             this.fail(line, col, "array decay is out of scope for H6.2d");
             return -1;
         }
-        long slot = this.find_var_bid(base.b);
+        int64 slot = this.find_var_bid(base.b);
         if (slot < 0) {
             this.fail(line, col, "internal: array base is not in the variable table");
         }
@@ -2565,14 +2565,14 @@ export struct Emitter {
     // scaled by 1 instead of 8.  The read branch used `llvmType(e.type)`.
     // Both branches now use `llvmType(e.type)`, mirroring the read path so the
     // store and the load agree on the element size.
-    VRef lower_index_addr(MExpr e, long as_lvalue) {
+    VRef lower_index_addr(MExpr e, int64 as_lvalue) {
         MExpr base;
         MExpr ix;
         unsafe {
             base = this.mu->exprs[e.a];
             ix = this.mu->exprs[e.b];
         }
-        long slot = -1;
+        int64 slot = -1;
         if (base.type.array_size > 0) {
             slot = this.array_base_slot(base, e.line, e.col);
             if (slot < 0) {
@@ -2630,7 +2630,7 @@ export struct Emitter {
     // node (`Member{base, name = method, isArrow = true}`, hir_builder.cpp:
     // 3287-3293) turns into the address of the receiver itself.
     // `lowerExpr` (codegen.cpp:1797-1800) reports an internal error instead.
-    VRef lower_member_addr(MExpr e, long strict) {
+    VRef lower_member_addr(MExpr e, int64 strict) {
         MExpr base;
         unsafe {
             base = this.mu->exprs[e.a];
@@ -2648,12 +2648,12 @@ export struct Emitter {
             st.is_ref = 0;
             addr = this.lower_lvalue(e.a);
         }
-        long si = this.find_struct(st.base);
+        int64 si = this.find_struct(st.base);
         if (si < 0) {
             this.fail(e.line, e.col, "member access on a non-struct is out of scope for H6.2e");
             return this.imm(0);
         }
-        long fi = this.find_field(si, e.sval);
+        int64 fi = this.find_field(si, e.sval);
         if (fi < 0) {
             if (strict != 0) {
                 this.fail(e.line, e.col, "internal: field not found in struct");
@@ -2684,7 +2684,7 @@ export struct Emitter {
                 opnd = this.mu->exprs[e.a];
             }
             if (opnd.kind == 6) {
-                long slot = this.find_var_bid(opnd.b);
+                int64 slot = this.find_var_bid(opnd.b);
                 if (slot < 0) {
                     this.fail(e.line, e.col,
                               "internal: address-of is not in the variable table");
@@ -2714,7 +2714,7 @@ export struct Emitter {
             // The oracle allocates the temporary before lowering the operand.
             VRef t = this.new_temp();
             VRef op = this.lower_expr(e.a);
-            long is_f =
+            int64 is_f =
                 (e.type.ptr_depth == 0 && this.is_float_base(e.type.base)) ? 1 : 0;
             this.emit_val(t);
             this.ps(is_f != 0 ? " = fsub " : " = sub ");
@@ -2785,7 +2785,7 @@ export struct Emitter {
             }
             this.emit_val(newV);
             this.ps(" = ");
-            long is_f = this.is_float_base(opnd.type.base) ? 1 : 0;
+            int64 is_f = this.is_float_base(opnd.type.base) ? 1 : 0;
             if (is_f != 0) {
                 // The oracle always emits `fadd ..., 1.0`, even for `--`.
                 this.ps("fadd ");
@@ -2823,7 +2823,7 @@ export struct Emitter {
                this.streq(op, "<=") || this.streq(op, ">=");
     }
 
-    const char* cmp_name(const char* op, long is_unsigned) {
+    const char* cmp_name(const char* op, int64 is_unsigned) {
         if (this.streq(op, "==")) return "eq";
         if (this.streq(op, "!=")) return "ne";
         if (this.streq(op, "<")) return is_unsigned != 0 ? "ult" : "slt";
@@ -2865,13 +2865,13 @@ export struct Emitter {
             // The lhs is lowered in the current block, then a branch picks the
             // rhs block or the merge block; the merge block ends in an i1 PHI
             // whose constant arm is `false` for `&&` and `true` for `||`.
-            long is_and = this.streq(e.sval, "&&") ? 1 : 0;
+            int64 is_and = this.streq(e.sval, "&&") ? 1 : 0;
             VRef lv = this.lower_expr(e.a);
-            long prev_inline = this.cur_blk_inline_;
-            long prev_idx = this.cur_blk_idx_;
-            long eval_b = this.ib_;
+            int64 prev_inline = this.cur_blk_inline_;
+            int64 prev_idx = this.cur_blk_idx_;
+            int64 eval_b = this.ib_;
             this.ib_ = this.ib_ + 1;
-            long merge_b = this.ib_;
+            int64 merge_b = this.ib_;
             this.ib_ = this.ib_ + 1;
             this.ps("br i1 ");
             this.emit_val(lv);
@@ -2885,8 +2885,8 @@ export struct Emitter {
             this.cur_blk_idx_ = eval_b;
             this.emit_inline_label(eval_b);
             VRef rv = this.lower_expr(e.b);
-            long rhs_inline = this.cur_blk_inline_;
-            long rhs_idx = this.cur_blk_idx_;
+            int64 rhs_inline = this.cur_blk_inline_;
+            int64 rhs_idx = this.cur_blk_idx_;
             this.ps("br label ");
             this.emit_blk_ref(1, merge_b);
             this.nl();
@@ -2925,16 +2925,16 @@ export struct Emitter {
         }
         // H6.2p: a pointer operand selects the oracle's pointer lowering
         // (comparison at `ptr`, or `getelementptr` for `+`/`-`).
-        const long is_ptr =
+        const int64 is_ptr =
             (lhs.type.ptr_depth > 0 || rhs.type.ptr_depth > 0) ? 1 : 0;
 
         VRef lv = this.lower_expr(e.a);
         VRef rv = this.lower_expr(e.b);
 
-        const long is_unsigned = lhs.type.is_unsigned != 0 ? 1 : 0;
+        const int64 is_unsigned = lhs.type.is_unsigned != 0 ? 1 : 0;
         // H6.2j: the oracle's isFloatType(v.lhs->type) decides the whole
         // operation family (fcmp/fadd/...); a pointer is never float.
-        const long is_f =
+        const int64 is_f =
             (lhs.type.ptr_depth == 0 && this.is_float_base(lhs.type.base)) ? 1 : 0;
 
         if (this.is_cmp_op(e.sval)) {
@@ -2990,7 +2990,7 @@ export struct Emitter {
             // `sizeof_type` sizes a pointer as 8 and a struct by its laid-out
             // size, i.e. the same stride the opaque `getelementptr` applies to
             // `p + n`; `void*` was rewritten to `char*` above.
-            long sz = this.sizeof_type(elem);
+            int64 sz = this.sizeof_type(elem);
             if (sz <= 1) {
                 return diff;
             }
@@ -3051,8 +3051,8 @@ export struct Emitter {
     // allocates the GEP temporary and only then re-lowers the pointer operand
     // - which is what fixes the `%tmp.N` numbering.
     VRef lower_ptr_arith(MExpr e, MExpr lhs, MExpr rhs) {
-        long pe_idx = lhs.type.ptr_depth > 0 ? e.a : e.b;
-        long ie_idx = lhs.type.ptr_depth > 0 ? e.b : e.a;
+        int64 pe_idx = lhs.type.ptr_depth > 0 ? e.a : e.b;
+        int64 ie_idx = lhs.type.ptr_depth > 0 ? e.b : e.a;
         MExpr pe;
         MExpr ie;
         unsafe {
@@ -3141,11 +3141,11 @@ export struct Emitter {
     // PHI predecessors are read back from the tracking fields.
     VRef lower_ternary(MExpr e) {
         VRef cond = this.lower_expr(e.a);
-        long then_b = this.ib_;
+        int64 then_b = this.ib_;
         this.ib_ = this.ib_ + 1;
-        long else_b = this.ib_;
+        int64 else_b = this.ib_;
         this.ib_ = this.ib_ + 1;
-        long merge_b = this.ib_;
+        int64 merge_b = this.ib_;
         this.ib_ = this.ib_ + 1;
 
         this.ps("br i1 ");
@@ -3160,8 +3160,8 @@ export struct Emitter {
         this.cur_blk_idx_ = then_b;
         this.emit_inline_label(then_b);
         VRef tv = this.lower_expr(e.b);
-        long then_inline = this.cur_blk_inline_;
-        long then_idx = this.cur_blk_idx_;
+        int64 then_inline = this.cur_blk_inline_;
+        int64 then_idx = this.cur_blk_idx_;
         this.ps("br label ");
         this.emit_blk_ref(1, merge_b);
         this.nl();
@@ -3170,8 +3170,8 @@ export struct Emitter {
         this.cur_blk_idx_ = else_b;
         this.emit_inline_label(else_b);
         VRef ev = this.lower_expr(e.c);
-        long else_inline = this.cur_blk_inline_;
-        long else_idx = this.cur_blk_idx_;
+        int64 else_inline = this.cur_blk_inline_;
+        int64 else_idx = this.cur_blk_idx_;
         this.ps("br label ");
         this.emit_blk_ref(1, merge_b);
         this.nl();
@@ -3207,7 +3207,7 @@ export struct Emitter {
     // Load the vptr from the receiver's address, fetch the function pointer
     // from vtable[slot] and call it with the same arguments as a static call.
     VRef lower_virtual_call(MExpr e) {
-        long fi = this.find_call_target(e.sval, e.astart, e.an);
+        int64 fi = this.find_call_target(e.sval, e.astart, e.an);
         if (fi < 0) {
             this.fail(e.line, e.col, "call to a function without a MIR entry is out of scope for H6.2b");
             return this.imm(0);
@@ -3219,14 +3219,14 @@ export struct Emitter {
         if (!this.check_fn_signature(callee, e.line, e.col)) {
             return this.imm(0);
         }
-        long an = e.an;
-        long base = this.arg_sp_;
+        int64 an = e.an;
+        int64 base = this.arg_sp_;
         if (base + an > this.arg_cap_) {
             this.fail(e.line, e.col, "too many call arguments for H6.2b");
             return this.imm(0);
         }
         this.arg_sp_ = base + an;
-        long ai0 = -1;
+        int64 ai0 = -1;
         unsafe {
             ai0 = this.mu->args[e.astart];
         }
@@ -3253,10 +3253,10 @@ export struct Emitter {
         this.ps(" = load ptr, ptr ");
         this.emit_val(fpa);
         this.nl();
-        long j = 0;
+        int64 j = 0;
         while (j < an) {
             unsafe {
-                long ai = this.mu->args[e.astart + j];
+                int64 ai = this.mu->args[e.astart + j];
                 if (ai < 0) {
                     this.fail(e.line, e.col, "internal: missing call argument");
                     this.arg_sp_ = base;
@@ -3294,8 +3294,8 @@ export struct Emitter {
                 }
                 VRef* av = (VRef*) this.arg_vals_;
                 av[base + j] = v;
-                long* at = (long*) this.arg_tys_;
-                at[base + j] = (long) ty;
+                int64* at = (int64*) this.arg_tys_;
+                at[base + j] = (int64) ty;
             }
             j = j + 1;
         }
@@ -3346,7 +3346,7 @@ export struct Emitter {
         // codegen.cpp:1539), so a user-defined `move` overload is a real call.
         if (this.streq(e.sval, "move") && e.an == 1 &&
             this.find_call_target(e.sval, e.astart, e.an) < 0) {
-            long mi = -1;
+            int64 mi = -1;
             unsafe {
                 mi = this.mu->args[e.astart];
             }
@@ -3377,11 +3377,11 @@ export struct Emitter {
         if (this.streq(e.sval, "io::read_file")) {
             return this.lower_io_read_file(e);
         }
-        long fi = this.find_call_target(e.sval, e.astart, e.an);
+        int64 fi = this.find_call_target(e.sval, e.astart, e.an);
         // H8.2: a callee without a MIR entry is still emitted as a real call
         // (the oracle's `callee == nullptr` path): the arguments are lowered
         // without parameter types and the symbol is the 0-param mangle.
-        long has_fn = 0;
+        int64 has_fn = 0;
         MFunction callee;
         if (fi >= 0) {
             has_fn = 1;
@@ -3396,24 +3396,24 @@ export struct Emitter {
         // branch): the declaration form (`this` already in the args) and the
         // bare-expression form, where `this` is implicit and codegen
         // materializes a temp slot for it.
-        long ctor_bare = 0;
-        long pi0 = 0;
+        int64 ctor_bare = 0;
+        int64 pi0 = 0;
         if (has_fn != 0 && this.is_ctor_name(callee.name) != 0 && callee.pn >= 1 &&
             e.an == callee.pn - 1) {
             ctor_bare = 1;
             pi0 = 1;
         }
-        long an = e.an;
-        long base = this.arg_sp_;
+        int64 an = e.an;
+        int64 base = this.arg_sp_;
         if (base + an > this.arg_cap_) {
             this.fail(e.line, e.col, "too many call arguments for H6.2b");
             return this.imm(0);
         }
         this.arg_sp_ = base + an;
-        long j = 0;
+        int64 j = 0;
         while (j < an) {
             unsafe {
-                long ai = this.mu->args[e.astart + j];
+                int64 ai = this.mu->args[e.astart + j];
                 if (ai < 0) {
                     this.fail(e.line, e.col, "internal: missing call argument");
                     this.arg_sp_ = base;
@@ -3422,7 +3422,7 @@ export struct Emitter {
                 MExpr a = this.mu->exprs[ai];
                 VRef v;
                 const char* ty = "i8";
-                long pi = pi0 + j;
+                int64 pi = pi0 + j;
                 if (has_fn != 0 && pi < callee.pn) {
                     MParam p = this.mu->params[callee.pstart + pi];
                     if (p.type.is_ref != 0) {
@@ -3470,8 +3470,8 @@ export struct Emitter {
                 }
                 VRef* av = (VRef*) this.arg_vals_;
                 av[base + j] = v;
-                long* at = (long*) this.arg_tys_;
-                at[base + j] = (long) ty;
+                int64* at = (int64*) this.arg_tys_;
+                at[base + j] = (int64) ty;
             }
             j = j + 1;
         }
@@ -3571,10 +3571,10 @@ export struct Emitter {
         return v;
     }
 
-    void emit_call_args(long base, long an) {
-        long j = 0;
+    void emit_call_args(int64 base, int64 an) {
+        int64 j = 0;
         unsafe {
-            long* at = (long*) this.arg_tys_;
+            int64* at = (int64*) this.arg_tys_;
             VRef* av = (VRef*) this.arg_vals_;
             while (j < an) {
                 if (j > 0) {
@@ -3615,8 +3615,8 @@ export struct Emitter {
     void emit_builtin_symbol(const char* name) {
         unsafe {
             char* buf = (char*) this.arena_.alloc_bytes(256);
-            long i = 0;
-            long n = 0;
+            int64 i = 0;
+            int64 n = 0;
             while (name[i] != 0 && n < 255) {
                 if (name[i] == ':') {
                     buf[n] = '_';
@@ -3638,11 +3638,11 @@ export struct Emitter {
     // Only the first argument is printed; with no argument the oracle computes
     // an empty suffix and emits nothing at all.
     VRef lower_vyn_print(MExpr e) {
-        long is_ln = this.streq(e.sval, "vyn::println") ? 1 : 0;
+        int64 is_ln = this.streq(e.sval, "vyn::println") ? 1 : 0;
         if (e.an <= 0) {
             return this.empty_ref();
         }
-        long ai = -1;
+        int64 ai = -1;
         unsafe {
             ai = this.mu->args[e.astart];
         }
@@ -3688,17 +3688,17 @@ export struct Emitter {
     // with their own value type (no parameter cast), and the result type comes
     // from the HIR (`builtin_ret`).
     VRef lower_builtin_explicit(MExpr e) {
-        long an = e.an;
-        long base = this.arg_sp_;
+        int64 an = e.an;
+        int64 base = this.arg_sp_;
         if (base + an > this.arg_cap_) {
             this.fail(e.line, e.col, "too many call arguments for H6.2r");
             return this.imm(0);
         }
         this.arg_sp_ = base + an;
-        long j = 0;
+        int64 j = 0;
         while (j < an) {
             unsafe {
-                long ai = this.mu->args[e.astart + j];
+                int64 ai = this.mu->args[e.astart + j];
                 if (ai < 0) {
                     this.fail(e.line, e.col, "internal: missing call argument");
                     this.arg_sp_ = base;
@@ -3709,8 +3709,8 @@ export struct Emitter {
                 const char* ty = this.llvm_type(a.type, 1);
                 VRef* av = (VRef*) this.arg_vals_;
                 av[base + j] = v;
-                long* at = (long*) this.arg_tys_;
-                at[base + j] = (long) ty;
+                int64* at = (int64*) this.arg_tys_;
+                at[base + j] = (int64) ty;
             }
             j = j + 1;
         }
@@ -3753,11 +3753,11 @@ export struct Emitter {
         VRef pv;
         VRef dv;
         VRef lv;
-        long hp = 0;
-        long hd = 0;
-        long hl = 0;
+        int64 hp = 0;
+        int64 hd = 0;
+        int64 hl = 0;
         if (e.an >= 1) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.mu->args[e.astart];
             }
@@ -3767,7 +3767,7 @@ export struct Emitter {
             }
         }
         if (e.an >= 2) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.mu->args[e.astart + 1];
             }
@@ -3777,7 +3777,7 @@ export struct Emitter {
             }
         }
         if (e.an >= 3) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.mu->args[e.astart + 2];
             }
@@ -3817,9 +3817,9 @@ export struct Emitter {
     // emitted at the current position.
     VRef lower_io_read_file(MExpr e) {
         VRef pv;
-        long hp = 0;
+        int64 hp = 0;
         if (e.an >= 1) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.mu->args[e.astart];
             }
@@ -3877,7 +3877,7 @@ export struct Emitter {
     // StringLit registers a global, a Call sets the io usage flag), then the
     // children in the oracle's order.  This order fixes the `@.str.N`
     // numbering across the whole unit.
-    void collect_expr(long idx) {
+    void collect_expr(int64 idx) {
         if (idx < 0) {
             return;
         }
@@ -3894,9 +3894,9 @@ export struct Emitter {
         // runtime flags, like every other argument list.
         if (e.kind == 15) {
             this.uses_alloc_ = 1;
-            long j = 0;
+            int64 j = 0;
             while (j < e.an) {
-                long ai = -1;
+                int64 ai = -1;
                 unsafe {
                     ai = this.mu->args[e.astart + j];
                 }
@@ -3925,9 +3925,9 @@ export struct Emitter {
                 this.streq(e.sval, "io::write_file")) {
                 this.uses_io_file_ = 1;
             }
-            long j = 0;
+            int64 j = 0;
             while (j < e.an) {
-                long ai = -1;
+                int64 ai = -1;
                 unsafe {
                     ai = this.mu->args[e.astart + j];
                 }
@@ -3952,9 +3952,9 @@ export struct Emitter {
             return;
         }
         if (e.kind == 17 || e.kind == 18) {
-            long j = 0;
+            int64 j = 0;
             while (j < e.an) {
-                long ai = -1;
+                int64 ai = -1;
                 unsafe {
                     ai = this.mu->args[e.astart + j];
                 }
@@ -3968,18 +3968,18 @@ export struct Emitter {
     // Mirror of CodeGen::collectFunction: only the expressions reachable from
     // an instruction are visited (a switch condition is not collected, like
     // the oracle).
-    void collect_function(long fi) {
+    void collect_function(int64 fi) {
         MFunction f;
         unsafe {
             f = this.mu->fns[fi];
         }
-        long bi = 0;
+        int64 bi = 0;
         while (bi < f.block_n) {
             MBlock b;
             unsafe {
                 b = this.mu->blocks[f.block_start + bi];
             }
-            long ii = b.first;
+            int64 ii = b.first;
             while (ii >= 0) {
                 MInst inst;
                 unsafe {
@@ -3999,7 +3999,7 @@ export struct Emitter {
     }
 
     void collect_all() {
-        long fi = 0;
+        int64 fi = 0;
         while (fi < this.mu->fn_n) {
             this.collect_function(fi);
             fi = fi + 1;
@@ -4068,7 +4068,7 @@ export struct Emitter {
         }
     }
 
-    void emit_write_str(long fd, VRef v) {
+    void emit_write_str(int64 fd, VRef v) {
         this.ps("call void @__vyn_write_str(i32 ");
         this.out_long(fd);
         this.ps(", ptr ");
@@ -4077,7 +4077,7 @@ export struct Emitter {
         this.nl();
     }
 
-    void emit_write_char(long fd, VRef v) {
+    void emit_write_char(int64 fd, VRef v) {
         this.ps("call void @__vyn_write_char(i32 ");
         this.out_long(fd);
         this.ps(", i8 ");
@@ -4089,7 +4089,7 @@ export struct Emitter {
     // Mirror of one argument branch of CodeGen::lowerIoPrint.  The temporary
     // order is: lower the expression, then the extend temporary (if any),
     // then the `__vyn_fmt_*` result temporary.
-    void lower_io_arg(long idx, long fd) {
+    void lower_io_arg(int64 idx, int64 fd) {
         if (idx < 0) {
             return;
         }
@@ -4108,7 +4108,7 @@ export struct Emitter {
         // `lower_expr` already loaded the referent, so the operand type must be
         // the *referent* type (`drop_ref = 1`); spelling it with `llvmType(at)`
         // produced `sext ptr`/`fpext ptr` and invalid IR.
-        long drop = 0;
+        int64 drop = 0;
         if (at.is_ref != 0) {
             drop = 1;
         }
@@ -4182,8 +4182,8 @@ export struct Emitter {
     // Literal segments go through the raw-bytes interning map (not the
     // pre-pass `"1:"` map), reproducing the duplicate-global quirk.
     VRef lower_io_print(MExpr e) {
-        long fd = 1;
-        long is_ln = 0;
+        int64 fd = 1;
+        int64 is_ln = 0;
         if (this.streq(e.sval, "io::println")) {
             is_ln = 1;
         } else if (this.streq(e.sval, "io::eprint")) {
@@ -4193,12 +4193,12 @@ export struct Emitter {
             is_ln = 1;
         }
 
-        long an = e.an;
-        long has_fmt = 0;
-        long fmtp = 0;
-        long fmt_len = 0;
+        int64 an = e.an;
+        int64 has_fmt = 0;
+        int64 fmtp = 0;
+        int64 fmt_len = 0;
         if (an > 0) {
-            long ai0 = -1;
+            int64 ai0 = -1;
             unsafe {
                 ai0 = this.mu->args[e.astart];
             }
@@ -4223,19 +4223,19 @@ export struct Emitter {
                 const char* fp = reinterpret_cast<const char*>(fmtp);
                 char* seg = (char*) this.arena_.alloc_bytes(
                     (unsigned long long) (fmt_len + 1));
-                long seg_len = 0;
-                long arg_idx = 1;
-                long i = 0;
+                int64 seg_len = 0;
+                int64 arg_idx = 1;
+                int64 i = 0;
                 while (i < fmt_len) {
                     if (i + 1 < fmt_len && fp[i] == '{' && fp[i + 1] == '}') {
                         if (seg_len > 0) {
-                            long gi = this.intern_cstring(seg, seg_len);
+                            int64 gi = this.intern_cstring(seg, seg_len);
                             VRef g = this.emit_string_gep(gi);
                             this.emit_write_str(fd, g);
                             seg_len = 0;
                         }
                         if (arg_idx < an) {
-                            long ai = -1;
+                            int64 ai = -1;
                             ai = this.mu->args[e.astart + arg_idx];
                             this.lower_io_arg(ai, fd);
                             arg_idx = arg_idx + 1;
@@ -4248,15 +4248,15 @@ export struct Emitter {
                     }
                 }
                 if (seg_len > 0) {
-                    long gi = this.intern_cstring(seg, seg_len);
+                    int64 gi = this.intern_cstring(seg, seg_len);
                     VRef g = this.emit_string_gep(gi);
                     this.emit_write_str(fd, g);
                 }
             }
         } else {
-            long ai = 0;
+            int64 ai = 0;
             while (ai < an) {
-                long axi = -1;
+                int64 axi = -1;
                 unsafe {
                     axi = this.mu->args[e.astart + ai];
                 }
@@ -4276,14 +4276,14 @@ export struct Emitter {
 
     VRef lower_string(MExpr e) {
         unsafe {
-            long p = this.decode_string(e.sval);
+            int64 p = this.decode_string(e.sval);
             if (p == 0) {
                 if (this.failed_ == 0) {
                     this.fail(e.line, e.col, "malformed string literal");
                 }
                 return this.imm(0);
             }
-            long bl = this.dec_len_;
+            int64 bl = this.dec_len_;
             // H10.5 (C5/C16): the literal is in the shared table already (the
             // pre-pass collects it, including inside `new` arguments); this
             // lookup is idempotent and interns on demand if it was missed.
@@ -4302,7 +4302,7 @@ export struct Emitter {
         if (target.ptr_depth > 0) {
             target.ptr_depth = target.ptr_depth - 1;
         }
-        long sz = this.sizeof_type(target);
+        int64 sz = this.sizeof_type(target);
         VRef t = this.new_temp();
         this.emit_val(t);
         this.ps(" = call ptr @__vyn_alloc(i64 ");
@@ -4312,7 +4312,7 @@ export struct Emitter {
         // I1b: a struct aggregate is initialized field by field (remaining
         // fields zeroed), not by storing args[0] as the whole `T` -- that was
         // invalid IR for every struct `new`.
-        long si = this.find_struct(target.base);
+        int64 si = this.find_struct(target.base);
         if (si >= 0) {
             MStruct sd;
             unsafe {
@@ -4328,13 +4328,13 @@ export struct Emitter {
             // stored over it; and a heap object never got a vtable at all
             // (the alloca path did). `init_vptr` now writes it for `new` too.
             this.init_vptr(t, target, e.line, e.col);
-            long slot_base = 0;
+            int64 slot_base = 0;
             if (sd.is_poly != 0) {
                 slot_base = 1;
             }
-            long i = 0;
+            int64 i = 0;
             while (i < e.an && i < sd.nfields) {
-                long ai = -1;
+                int64 ai = -1;
                 unsafe {
                     ai = this.mu->args[e.astart + i];
                 }
@@ -4368,7 +4368,7 @@ export struct Emitter {
                 i = i + 1;
             }
         } else if (e.an > 0) {
-            long ai = -1;
+            int64 ai = -1;
             unsafe {
                 ai = this.mu->args[e.astart];
             }
@@ -4398,13 +4398,13 @@ export struct Emitter {
 
     // H6.2o: CodeGen::lowerInitListInto.  Zero-initialize the whole struct in
     // `slot`, then store every provided element into its field via GEP.
-    void lower_init_list_into(long ilIdx, VRef slot) {
+    void lower_init_list_into(int64 ilIdx, VRef slot) {
         unsafe {
         MExpr il;
         unsafe {
             il = this.mu->exprs[ilIdx];
         }
-        long si = this.find_struct(il.type.base);
+        int64 si = this.find_struct(il.type.base);
         if (si < 0) {
             this.fail(il.line, il.col, "internal: InitList for a non-struct type");
             return;
@@ -4427,13 +4427,13 @@ export struct Emitter {
  // first initializer was stored into the vptr slot and then erased by
  // the vtable write, silently dropping the value.
  this.init_vptr(slot, il.type, il.line, il.col);
- long slot_base = 0;
+ int64 slot_base = 0;
  if (sd.is_poly != 0) {
   slot_base = 1;
  }
-        long i = 0;
+        int64 i = 0;
         while (i < il.an && i < sd.nfields) {
-            long ei = -1;
+            int64 ei = -1;
             unsafe {
                 ei = this.mu->args[il.astart + i];
             }
@@ -4474,7 +4474,7 @@ export struct Emitter {
         }
     }
 
-    VRef lower_expr(long idx) {
+    VRef lower_expr(int64 idx) {
         if (idx < 0) {
             this.fail(0, 0, "internal: missing expression");
             return this.imm(0);
@@ -4493,7 +4493,7 @@ export struct Emitter {
             return this.lower_string(e);
         }
         if (e.kind == 3) {
-            long cv = this.decode_char_value(e.sval);
+            int64 cv = this.decode_char_value(e.sval);
             if (cv < 0) {
                 return this.imm(0);
             }
@@ -4512,7 +4512,7 @@ export struct Emitter {
         // CodeGen::lowerExpr loads the struct address out of the `%this.N`
         // slot (the parameter is passed by reference).
         if (e.kind == 7) {
-            long slot = this.find_var_bid(e.b);
+            int64 slot = this.find_var_bid(e.b);
             if (slot < 0) {
                 this.fail(e.line, e.col, "internal: `this` is not in the variable table");
                 return this.null_ref();
@@ -4583,7 +4583,7 @@ export struct Emitter {
         // hidden alloca (pre-assigned in the entry block), then loads the
         // struct value out of it (CodeGen::lowerExpr's InitList branch).
         if (e.kind == 17) {
-            long slot = this.il_next_;
+            int64 slot = this.il_next_;
             this.il_next_ = this.il_next_ + 1;
             this.lower_init_list_into(idx, this.slot_ref("a", slot));
             VRef t = this.new_temp();
@@ -4624,7 +4624,7 @@ export struct Emitter {
 
     // H10.10 (C15): store a value expression into an entry-block temporary
     // and return its address, for binding to a reference parameter.
-    VRef materialize_arg(MExpr e, long idx) {
+    VRef materialize_arg(MExpr e, int64 idx) {
         unsafe {
         VRef val = this.lower_expr(idx);
         const char* ty = this.llvm_type(e.type, 1);
@@ -4646,7 +4646,7 @@ export struct Emitter {
         }
     }
 
-    VRef lower_lvalue(long idx) {
+    VRef lower_lvalue(int64 idx) {
         if (idx < 0) {
             this.fail(0, 0, "internal: missing lvalue");
             return this.imm(0);
@@ -4656,7 +4656,7 @@ export struct Emitter {
             e = this.mu->exprs[idx];
         }
         if (e.kind == 6) {
-            long slot = this.find_var_bid(e.b);
+            int64 slot = this.find_var_bid(e.b);
             if (slot < 0) {
                 this.fail(e.line, e.col, "internal: lvalue is not in the variable table");
                 return this.imm(0);
@@ -4678,7 +4678,7 @@ export struct Emitter {
         }
         // H6.2s: `this` as an lvalue is the address of the object.
         if (e.kind == 7) {
-            long slot = this.find_var_bid(e.b);
+            int64 slot = this.find_var_bid(e.b);
             if (slot < 0) {
                 this.fail(e.line, e.col, "internal: `this` is not in the variable table");
                 return this.imm(0);
@@ -4741,7 +4741,7 @@ export struct Emitter {
         // oracle reports the D1-debug diagnostic and lowers the operand to
         // `null` (it keeps generating the rest of the function).
         unsafe {
-            long mp = this.not_assignable_msg(e);
+            int64 mp = this.not_assignable_msg(e);
             this.fail(e.line, e.col, reinterpret_cast<const char*>(mp));
         }
         return this.null_ref();
@@ -4751,8 +4751,8 @@ export struct Emitter {
 
     // H6.2y: store the vtable pointer into the object's first field
     // (CodeGen::initVptr).  Nothing is emitted for a non-polymorphic struct.
-    void init_vptr(VRef slot, AType t, long line, long col) {
-        long si = this.find_struct(t.base);
+    void init_vptr(VRef slot, AType t, int64 line, int64 col) {
+        int64 si = this.find_struct(t.base);
         if (si < 0) {
             return;
         }
@@ -4787,7 +4787,7 @@ export struct Emitter {
             // the initializer store runs here (mirror of lowerInst).
             // H10.4 (C1): resolve through the declaration's binding id, not
             // through the name (a shadowing local has its own slot).
-            long slot = this.find_var_bid(inst.b);
+            int64 slot = this.find_var_bid(inst.b);
             if (slot < 0) {
                 this.fail(inst.line, inst.col, "internal: alloca is not in the variable table");
                 return;
@@ -4969,10 +4969,10 @@ export struct Emitter {
             this.emit_bb(inst.b);
             this.ps(" [");
             this.nl();
-            long k = 0;
+            int64 k = 0;
             while (k < inst.an) {
-                long av = 0;
-                long ab = 0;
+                int64 av = 0;
+                int64 ab = 0;
                 unsafe {
                     av = this.mu->arm_val[inst.astart + k];
                     ab = this.mu->arm_blk[inst.astart + k];
@@ -4999,8 +4999,8 @@ export struct Emitter {
         this.fail(inst.line, inst.col, "instruction kind is out of scope for H6.2a");
     }
 
-    void lower_block(long local_idx) {
-        long global = this.cur_block_start_ + local_idx;
+    void lower_block(int64 local_idx) {
+        int64 global = this.cur_block_start_ + local_idx;
         this.cur_blk_inline_ = 0;
         this.cur_blk_idx_ = local_idx;
         this.out_str("bb");
@@ -5011,8 +5011,8 @@ export struct Emitter {
         unsafe {
             b = this.mu->blocks[global];
         }
-        long i = b.first;
-        long last_kind = -1;
+        int64 i = b.first;
+        int64 last_kind = -1;
         while (i >= 0) {
             MInst inst;
             unsafe {
@@ -5039,7 +5039,7 @@ export struct Emitter {
 
     // --- function lowering ------------------------------------------------
 
-    void lower_function(long fi) {
+    void lower_function(int64 fi) {
         MFunction func;
         unsafe {
             func = this.mu->fns[fi];
@@ -5076,7 +5076,7 @@ export struct Emitter {
         this.ps(" @");
         this.emit_fn_symbol(func.name, func.is_extern_c, fi, 0, 0);
         this.ps("(");
-        long i = 0;
+        int64 i = 0;
         while (i < func.pn) {
             MParam p;
             unsafe {
@@ -5100,7 +5100,7 @@ export struct Emitter {
             unsafe {
                 p = this.mu->params[func.pstart + i];
             }
-            long slot = this.alloca_;
+            int64 slot = this.alloca_;
             this.alloca_ = this.alloca_ + 1;
             this.emit_slot(p.name, slot);
             this.ps(" = alloca ");
@@ -5119,20 +5119,20 @@ export struct Emitter {
 
         // Hoist every local slot to the entry block, in block/instruction
         // order.  This is what fixes the `%name.N` numbering.
-        long bi = 0;
+        int64 bi = 0;
         while (bi < func.block_n) {
             MBlock b;
             unsafe {
                 b = this.mu->blocks[func.block_start + bi];
             }
-            long ii = b.first;
+            int64 ii = b.first;
             while (ii >= 0) {
                 MInst inst;
                 unsafe {
                     inst = this.mu->insts[ii];
                 }
                 if (inst.kind == 0) {
-                    long slot = this.alloca_;
+                    int64 slot = this.alloca_;
                     this.alloca_ = this.alloca_ + 1;
                     this.emit_slot(inst.var, slot);
                     this.ps(" = alloca ");
@@ -5162,13 +5162,13 @@ export struct Emitter {
             unsafe {
                 b2 = this.mu->blocks[func.block_start + bi];
             }
-            long ii2 = b2.first;
+            int64 ii2 = b2.first;
             while (ii2 >= 0) {
                 MInst ins2;
                 unsafe {
                     ins2 = this.mu->insts[ii2];
                 }
-                long v = -1;
+                int64 v = -1;
                 if (ins2.kind == 1) {
                     v = ins2.b;
                 } else if (ins2.kind == 2 || ins2.kind == 3 || ins2.kind == 4) {
@@ -5180,7 +5180,7 @@ export struct Emitter {
                         ve = this.mu->exprs[v];
                     }
                     if (ve.kind == 17) {
-                        long slot2 = this.alloca_;
+                        int64 slot2 = this.alloca_;
                         this.alloca_ = this.alloca_ + 1;
                         this.emit_slot("a", slot2);
                         this.ps(" = alloca ");
@@ -5217,8 +5217,8 @@ export struct Emitter {
     // --- C entry point ----------------------------------------------------
 
     void emit_entry_point() {
-        long fi = 0;
-        long found = -1;
+        int64 fi = 0;
+        int64 found = -1;
         while (fi < this.mu->fn_n) {
             MFunction func;
             unsafe {
@@ -5238,7 +5238,7 @@ export struct Emitter {
         unsafe {
             m = this.mu->fns[found];
         }
-        const long is_void = this.streq(this.llvm_type(m.ret, 0), "void") ? 1 : 0;
+        const int64 is_void = this.streq(this.llvm_type(m.ret, 0), "void") ? 1 : 0;
         this.pl("; C1: C entry point — calls vyn_main()");
         if (is_void != 0) {
             this.pl("define i32 @main() {");
@@ -5268,14 +5268,14 @@ export struct Emitter {
     // A pointer/reference to a struct still keeps the definition: the emitter
     // needs the field layout for a member access even though the LLVM type of
     // the value itself is opaque `ptr`.
-    void mark_used_type(long* used, AType t) {
+    void mark_used_type(int64* used, AType t) {
         if (t.array_size > 0) {
             AType elem = t;
             elem.array_size = 0;
             this.mark_used_type(used, elem);
             return;
         }
-        long i = 0;
+        int64 i = 0;
         unsafe {
             while (i < this.mu->st_n) {
                 MStruct s = this.mu->structs[i];
@@ -5284,7 +5284,7 @@ export struct Emitter {
                         return;
                     }
                     used[i] = 1;
-                    long j = 0;
+                    int64 j = 0;
                     while (j < s.nfields) {
                         AType ft = s.fields[j].type;
                         this.mark_used_type(used, ft);
@@ -5301,8 +5301,8 @@ export struct Emitter {
     // expression/instruction pools hold every type the function bodies use;
     // the signatures cover declarations and definitions.  A polymorphic
     // struct keeps its definition because its vtable is a module global.
-    void mark_used_structs(long* used) {
-        long i = 0;
+    void mark_used_structs(int64* used) {
+        int64 i = 0;
         unsafe {
             while (i < this.mu->ex_n) {
                 AType t = this.mu->exprs[i].type;
@@ -5342,7 +5342,7 @@ export struct Emitter {
             while (i < this.mu->st_n) {
                 if (used[i] != 0) {
                     MStruct s = this.mu->structs[i];
-                    long j = 0;
+                    int64 j = 0;
                     while (j < s.nfields) {
                         AType ft = s.fields[j].type;
                         this.mark_used_type(used, ft);
@@ -5358,9 +5358,9 @@ export struct Emitter {
     // after the module header (mirror of CodeGen::generate's struct loop).
     // H10.7 (C6): only the definitions in `used` are printed (in source
     // order); an empty struct is the canonical `{}`, not the oracle's `{  }`.
-    void emit_struct_defs(long* used) {
-        long i = 0;
-        long any = 0;
+    void emit_struct_defs(int64* used) {
+        int64 i = 0;
+        int64 any = 0;
         unsafe {
             while (i < this.mu->st_n) {
                 if (used[i] == 0) {
@@ -5369,18 +5369,18 @@ export struct Emitter {
                 }
                 any = 1;
                 MStruct s = this.mu->structs[i];
-                long tn = this.make_struct_type_name(s.name);
+                int64 tn = this.make_struct_type_name(s.name);
                 unsafe {
                     this.ps(reinterpret_cast<const char*>(tn));
                 }
                 this.ps(" = type {");
                 // H6.2y: a polymorphic struct starts with the vptr.
-                long first = 1;
+                int64 first = 1;
                 if (s.is_poly != 0) {
                     this.ps(" ptr");
                     first = 0;
                 }
-                long j = 0;
+                int64 j = 0;
                 while (j < s.nfields) {
                     if (first == 0) {
                         this.ps(", ");
@@ -5405,8 +5405,8 @@ export struct Emitter {
     }
 
     // H6.2y: the index of the function named `name`, or -1.
-    long find_fn(const char* name) {
-        long i = 0;
+    int64 find_fn(const char* name) {
+        int64 i = 0;
         unsafe {
             while (i < this.mu->fn_n) {
                 if (this.streq(this.mu->fns[i].name, name)) {
@@ -5421,14 +5421,14 @@ export struct Emitter {
     // H6.2y: print `@_ZTV<escaped struct name>` (escapeLlvmIdent).
     void emit_vtable_symbol(const char* name) {
         unsafe {
-            long n = (long) __vyn_strlen(name);
+            int64 n = (int64) __vyn_strlen(name);
             char* buf = (char*) this.arena_.alloc_bytes(n + 6);
             buf[0] = '@';
             buf[1] = '_';
             buf[2] = 'Z';
             buf[3] = 'T';
             buf[4] = 'V';
-            long i = 0;
+            int64 i = 0;
             while (i < n) {
                 char c = name[i];
                 if (c == '<' || c == '>' || c == ',' || c == ' ' ||
@@ -5448,8 +5448,8 @@ export struct Emitter {
     // CodeGen::generate's vtable loop).  The slot order is the MIR vtable
     // order: the base entries first, then the derived ones.
     void emit_vtables() {
-        long i = 0;
-        long any = 0;
+        int64 i = 0;
+        int64 any = 0;
         unsafe {
             while (i < this.mu->st_n) {
                 MStruct s = this.mu->structs[i];
@@ -5460,7 +5460,7 @@ export struct Emitter {
                     this.out_long(s.vn);
                     this.ps(" x ptr ] [");
                     this.nl();
-                    long j = 0;
+                    int64 j = 0;
                     while (j < s.vn) {
                         if (j > 0) {
                             this.pl(", ");
@@ -5470,7 +5470,7 @@ export struct Emitter {
                         if (this.streq(vte.func, "")) {
                             this.ps("null");
                         } else {
-                            long fi = this.find_fn(vte.func);
+                            int64 fi = this.find_fn(vte.func);
                             if (fi < 0) {
                                 this.ps("@null");
                             } else {
@@ -5502,16 +5502,16 @@ export struct Emitter {
             return;
         }
         unsafe {
-            long* p = (long*) this.dcl_names_;
-            p[this.dcl_n_] = (long) name;
+            int64* p = (int64*) this.dcl_names_;
+            p[this.dcl_n_] = (int64) name;
         }
         this.dcl_n_ = this.dcl_n_ + 1;
     }
 
     bool is_declared_c(const char* name) {
-        long i = 0;
+        int64 i = 0;
         unsafe {
-            long* p = (long*) this.dcl_names_;
+            int64* p = (int64*) this.dcl_names_;
             while (i < this.dcl_n_) {
                 if (this.streq((char*) p[i], name)) {
                     return true;
@@ -5523,7 +5523,7 @@ export struct Emitter {
     }
 
     void collect_declared_c() {
-        long i = 0;
+        int64 i = 0;
         while (i < this.mu->fn_n) {
             MFunction f;
             unsafe {
@@ -5539,7 +5539,7 @@ export struct Emitter {
     // Mirror of the `declare` loops of CodeGen::generate(): the signature has
     // the parameter types only (no names) and extern "C" symbols are left
     // unmangled.  Declarations are emitted before every definition.
-    void emit_declaration(long fi) {
+    void emit_declaration(int64 fi) {
         MFunction f;
         unsafe {
             f = this.mu->fns[fi];
@@ -5552,7 +5552,7 @@ export struct Emitter {
         this.ps(" @");
         this.emit_fn_symbol(f.name, f.is_extern_c, fi, 0, 0);
         this.ps("(");
-        long j = 0;
+        int64 j = 0;
         while (j < f.pn) {
             MParam p;
             unsafe {
@@ -5578,15 +5578,15 @@ export struct Emitter {
 
     // Emit the whole module.  Returns 0 on success and 1 when a construct
     // outside the H6.2b subset was found (the driver prints the diagnostic).
-    long emit() {
+    int64 emit() {
         this.collect_all();
         if (this.failed_ != 0) {
             return 1;
         }
         // H10.7 (C6): only the needed struct definitions are printed.
         unsafe {
-            long* used = (long*) this.arena_.alloc_bytes((this.mu->st_n + 1) * 8);
-            long ui = 0;
+            int64* used = (int64*) this.arena_.alloc_bytes((this.mu->st_n + 1) * 8);
+            int64 ui = 0;
             while (ui < this.mu->st_n) {
                 used[ui] = 0;
                 ui = ui + 1;
@@ -5609,7 +5609,7 @@ export struct Emitter {
         this.collect_declared_c();
         // CodeGen::generate() emits extern "C" declarations first, then the
         // declarations of bodyless non-extern functions, then the definitions.
-        long fi = 0;
+        int64 fi = 0;
         while (fi < this.mu->fn_n) {
             MFunction func;
             unsafe {
@@ -5640,7 +5640,7 @@ export struct Emitter {
         // H10.6 (C11): a call whose callee has no MIR entry still needs a
         // declaration.  Mangle it from the call-site signature (the same
         // helper the call uses) so the module has no undefined value.
-        long xi = 0;
+        int64 xi = 0;
         while (xi < this.mu->ex_n) {
             MExpr ce;
             unsafe {

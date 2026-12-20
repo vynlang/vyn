@@ -41,7 +41,7 @@ export struct string {
             this.data_ = (char*)0;
             uint64 n = __vyn_strlen(s);
             if (n > 0) {
-                char* buf = (char*)this.arena_.alloc_bytes((long)(n + 1));
+                char* buf = (char*)this.arena_.alloc_bytes((int64)(n + 1));
                 __vyn_memcpy(buf, s, n + 1);
                 this.data_ = buf;
                 this.len_ = n;
@@ -62,7 +62,7 @@ export struct string {
             if (other.data_ != (char*)0) {
                 uint64 n = other.len_;
                 // O1: bump-allocate the copied buffer from this arena.
-                char* buf = (char*)this.arena_.alloc_bytes((long)(n + 1));
+                char* buf = (char*)this.arena_.alloc_bytes((int64)(n + 1));
                 __vyn_memcpy(buf, other.data_, n + 1);
                 this.data_ = buf;
                 this.len_ = n;
@@ -107,7 +107,7 @@ export struct string {
         string result;
         // O1: the result owns the new buffer in its own arena.
         unsafe {
-            char* buf = (char*)result.arena_.alloc_bytes((long)(total + 1));
+            char* buf = (char*)result.arena_.alloc_bytes((int64)(total + 1));
             if (this.data_ != (char*)0) {
                 __vyn_memcpy(buf, this.data_, this.len_);
             }
@@ -136,7 +136,7 @@ export struct string {
         string result;
         // O1: the result owns the slice copy in its own arena.
         unsafe {
-            char* buf = (char*)result.arena_.alloc_bytes((long)(count + 1));
+            char* buf = (char*)result.arena_.alloc_bytes((int64)(count + 1));
             __vyn_memcpy(buf, this.data_ + start, count);
             // NUL-terminate
             char zero = 0;

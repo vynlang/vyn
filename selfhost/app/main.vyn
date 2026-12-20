@@ -104,14 +104,14 @@ struct Driver {
     CliArgs args_;
     // I2: mirrors `--audit-unsafe`; passed to the emitter (the HIR/MIR
     // builders are armed by `Cg::set_audit`).
-    long audit_;
+    int64 audit_;
     // O4: mirrors `--audit-provenance`; display-only, passed to Cg.
-    long prov_;
+    int64 prov_;
 
     // --- small path helpers ------------------------------------------------
 
-    long slen(const char* s) {
-        long i = 0;
+    int64 slen(const char* s) {
+        int64 i = 0;
         unsafe {
             while (s[i] != 0) { i = i + 1; }
         }
@@ -120,7 +120,7 @@ struct Driver {
 
     bool seq(const char* a, const char* b) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (a[i] != 0 && b[i] != 0) {
                 if (a[i] != b[i]) { return false; }
                 i = i + 1;
@@ -135,10 +135,10 @@ struct Driver {
     }
 
     // Index of the last path separator, or -1.
-    long last_sep(const char* p) {
-        long n = this.slen(p);
-        long sep = -1;
-        long i = 0;
+    int64 last_sep(const char* p) {
+        int64 n = this.slen(p);
+        int64 sep = -1;
+        int64 i = 0;
         unsafe {
             while (i < n) {
                 if (p[i] == 92 || p[i] == 47) { sep = i; }
@@ -150,7 +150,7 @@ struct Driver {
 
     // `<dir of p>` (everything before the last separator; "" when none).
     char* dir_of(const char* p) {
-        long sep = this.last_sep(p);
+        int64 sep = this.last_sep(p);
         unverified { unsafe {
             if (sep < 0) {
                 char* r0 = (char*) this.arena_.alloc_bytes(1);
@@ -158,7 +158,7 @@ struct Driver {
                 return r0;
             }
             char* r = (char*) this.arena_.alloc_bytes(sep + 1);
-            long k = 0;
+            int64 k = 0;
             while (k < sep) { r[k] = p[k]; k = k + 1; }
             r[sep] = 0;
             return r;
@@ -168,12 +168,12 @@ struct Driver {
 
     // `std::filesystem::path::stem()` end offset: the filename without its
     // last extension (a leading dot is not an extension).
-    long stem_end(const char* p) {
-        long n = this.slen(p);
-        long sep = this.last_sep(p);
-        long start = sep + 1;
-        long dot = -1;
-        long i = n;
+    int64 stem_end(const char* p) {
+        int64 n = this.slen(p);
+        int64 sep = this.last_sep(p);
+        int64 start = sep + 1;
+        int64 dot = -1;
+        int64 i = n;
         unsafe {
             while (i > start) {
                 i = i - 1;
@@ -187,13 +187,13 @@ struct Driver {
 
     // `<dir>/<stem><ext>`, mirroring `path.parent_path() / (stem + ext)`.
     char* with_ext(const char* p, const char* ext) {
-        long end = this.stem_end(p);
-        long el = this.slen(ext);
+        int64 end = this.stem_end(p);
+        int64 el = this.slen(ext);
         unverified { unsafe {
             char* r = (char*) this.arena_.alloc_bytes(end + el + 1);
-            long k = 0;
+            int64 k = 0;
             while (k < end) { r[k] = p[k]; k = k + 1; }
-            long m = 0;
+            int64 m = 0;
             while (m < el) { r[end + m] = ext[m]; m = m + 1; }
             r[end + el] = 0;
             return r;
@@ -203,18 +203,18 @@ struct Driver {
 
     // `<dir>/<name><ext>`.
     char* join_path(const char* dir, const char* name, const char* ext) {
-        long dl = this.slen(dir);
-        long nl = this.slen(name);
-        long el = this.slen(ext);
-        long sep = 0;
+        int64 dl = this.slen(dir);
+        int64 nl = this.slen(name);
+        int64 el = this.slen(ext);
+        int64 sep = 0;
         unverified { unsafe {
             if (dl > 0) {
                 char last = dir[dl - 1];
                 if (last != 92 && last != 47) { sep = 1; }
             }
             char* r = (char*) this.arena_.alloc_bytes(dl + sep + nl + el + 1);
-            long o = 0;
-            long i = 0;
+            int64 o = 0;
+            int64 i = 0;
             while (i < dl) { r[o] = dir[i]; o = o + 1; i = i + 1; }
             if (sep != 0) { r[o] = 92; o = o + 1; }
             i = 0;
@@ -229,11 +229,11 @@ struct Driver {
 
     // `p + s` (gives the scratch name its `.ll` suffix).
     char* append_str(const char* p, const char* s) {
-        long pl = this.slen(p);
-        long sl = this.slen(s);
+        int64 pl = this.slen(p);
+        int64 sl = this.slen(s);
         unverified { unsafe {
             char* r = (char*) this.arena_.alloc_bytes(pl + sl + 1);
-            long k = 0;
+            int64 k = 0;
             while (k < pl) { r[k] = p[k]; k = k + 1; }
             k = 0;
             while (k < sl) { r[pl + k] = s[k]; k = k + 1; }
@@ -275,7 +275,7 @@ struct Driver {
             if (raw == (char*) 0) {
                 return (char*) 0;
             }
-            long n = this.slen(raw);
+            int64 n = this.slen(raw);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
             if (r == (char*) 0) {
                 // O1: release the runtime file buffer via the Alloc wrapper.
@@ -283,7 +283,7 @@ struct Driver {
                 al.free_raw((uint64) raw);
                 return (char*) 0;
             }
-            long k = 0;
+            int64 k = 0;
             while (k <= n) { r[k] = raw[k]; k = k + 1; }
             // O1: release the runtime file buffer via the Alloc wrapper.
             Alloc al;
@@ -298,10 +298,10 @@ struct Driver {
     char* arena_copy(const char* s) {
         // O1: allocate and copy bytes from the source string into the arena.
         unverified { unsafe {
-            long n = this.slen(s);
+            int64 n = this.slen(s);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
             if (r == (char*) 0) { return (char*) 0; }
-            long k = 0;
+            int64 k = 0;
             while (k < n) { r[k] = s[k]; k = k + 1; }
             r[n] = 0;
             return r;
@@ -312,11 +312,11 @@ struct Driver {
 
     // Emit the IR of `mu` into fd 1.  On failure print the oracle's diagnostic
     // (`<diagFile>:<line>:<col>: error: <message>`) and return non-zero.
-    long emit_ir(MUnit mu, char* fname) {
+    int64 emit_ir(MUnit mu, char* fname) {
         Emitter em;
         em.setup(mu);
         em.set_audit(this.audit_, fname);
-        long erc = em.emit();
+        int64 erc = em.emit();
         if (erc != 0) {
             io::eprint(fname);
             io::eprint(":");
@@ -331,8 +331,8 @@ struct Driver {
 
     // Redirect fd 1 into `path`, emit the IR, restore fd 1.  Returns the emit
     // status (0 on success), or -1 when the scratch file cannot be opened.
-    long capture_ir(MUnit mu, char* fname, char* path) {
-        long erc = -1;
+    int64 capture_ir(MUnit mu, char* fname, char* path) {
+        int64 erc = -1;
         unsafe {
             // _O_WRONLY | _O_CREAT | _O_TRUNC
             int fd = _open(path, 0x0301, 0x0180);
@@ -360,9 +360,9 @@ struct Driver {
         unverified { unsafe {
             char* env = getenv("VYNRT_LIB_PATH");
             if (env != (char*)0 && env[0] != 0) {
-                long n = this.slen(env);
+                int64 n = this.slen(env);
                 char* r = (char*) this.arena_.alloc_bytes(n + 1);
-                long k = 0;
+                int64 k = 0;
                 while (k < n) { r[k] = env[k]; k = k + 1; }
                 r[n] = 0;
                 return r;
@@ -382,10 +382,10 @@ struct Driver {
     // --- diagnostics for the backends --------------------------------------
 
     // `CodeGen::emitObject` diagnostics (codegen.cpp:2751-2804).
-    long report_emit_failure(char* fname, ObjEmit oe) {
+    int64 report_emit_failure(char* fname, ObjEmit oe) {
         io::eprint(fname);
         io::eprint(":0:0: error: ");
-        long code = oe.code();
+        int64 code = oe.code();
         if (code == 3) {
             io::eprint("LLVM IR parse error: vyn: ");
         } else if (code == 4) {
@@ -396,12 +396,12 @@ struct Driver {
     }
 
     // `CodeGen::linkExecutable` diagnostics (codegen.cpp:2995-3063).
-    long report_link_failure(char* fname, Linker lk) {
+    int64 report_link_failure(char* fname, Linker lk) {
         io::eprint(fname);
         io::eprint(":0:0: error: ");
-        long code = lk.code();
+        int64 code = lk.code();
         if (code == 1) {
-            long ec = lk.emit_code();
+            int64 ec = lk.emit_code();
             if (ec == 3) {
                 io::eprint("LLVM IR parse error: vyn: ");
             } else if (ec == 4) {
@@ -424,11 +424,11 @@ struct Driver {
     }
 
     // Emit `obj_path` from the captured IR text.
-    long emit_object(MUnit mu, char* fname, char* obj_path) {
-        long result = 1;
+    int64 emit_object(MUnit mu, char* fname, char* obj_path) {
+        int64 result = 1;
         unsafe {
             char* scratch = this.temp_ir_path();
-            long erc = this.capture_ir(mu, fname, scratch);
+            int64 erc = this.capture_ir(mu, fname, scratch);
             if (erc == 0) {
                 char* ir = this.read_file_arena(scratch);
                 if (ir == (char*)0) {
@@ -436,7 +436,7 @@ struct Driver {
                     io::eprint(scratch);
                     io::eprintln("'");
                 } else {
-                    long len = this.slen(ir);
+                    int64 len = this.slen(ir);
                     ObjEmit oe;
                     int rc = oe.emit_text(ir, (unsigned long long) len, obj_path);
                     if (rc != 0) {
@@ -453,12 +453,12 @@ struct Driver {
     }
 
     // Link `exe_path` from the captured IR text plus the D1 module objects.
-    long link_executable(Cg& cg, MUnit mu, char* fname, char* exe_path, char* argv0,
-                         long self_link) {
-        long result = 1;
+    int64 link_executable(Cg& cg, MUnit mu, char* fname, char* exe_path, char* argv0,
+                         int64 self_link) {
+        int64 result = 1;
         unsafe {
             char* scratch = this.temp_ir_path();
-            long erc = this.capture_ir(mu, fname, scratch);
+            int64 erc = this.capture_ir(mu, fname, scratch);
             if (erc == 0) {
                 char* ir = this.read_file_arena(scratch);
                 if (ir == (char*)0) {
@@ -466,14 +466,14 @@ struct Driver {
                     io::eprint(scratch);
                     io::eprintln("'");
                 } else {
-                    long len = this.slen(ir);
+                    int64 len = this.slen(ir);
                     char* vynrt = this.find_vynrt(argv0);
                     Linker lk;
                     if (self_link != 0) {
                         lk.set_self_link(1);
                         lk.collect_self_link();
                     }
-                    long i = 0;
+                    int64 i = 0;
                     while (i < cg.import_count()) {
                         char* obj = cg.module_object(i);
                         if (obj != (char*)0) {
@@ -523,7 +523,7 @@ struct Driver {
     }
 
     // `--llvm`: IR text to stdout, or to `-o` when given (main.cpp:1427-1448).
-    long write_llvm(MUnit mu, char* fname, char* out_path) {
+    int64 write_llvm(MUnit mu, char* fname, char* out_path) {
         unsafe {
             if (out_path == (char*)0 || out_path[0] == 0) {
                 return this.emit_ir(mu, fname);
@@ -536,7 +536,7 @@ struct Driver {
             int saved = _dup(1);
             _dup2(fd, 1);
             _close(fd);
-            long erc = this.emit_ir(mu, fname);
+            int64 erc = this.emit_ir(mu, fname);
             _dup2(saved, 1);
             _close(saved);
             return erc;
@@ -548,12 +548,12 @@ struct Driver {
 
     // H9.7: exact match of one argument against `flag`, used by the
     // `--version` pre-scan (the oracle's `parse()` has no version option).
-    bool has_arg(long argc, char** argv, const char* flag) {
+    bool has_arg(int64 argc, char** argv, const char* flag) {
         unsafe {
-            long i = 1;
+            int64 i = 1;
             while (i < argc) {
                 char* a = argv[i];
-                long k = 0;
+                int64 k = 0;
                 bool eq = true;
                 while (flag[k] != 0) {
                     if (a[k] != flag[k]) { eq = false; break; }
@@ -566,9 +566,9 @@ struct Driver {
         return false;
     }
 
-    long run(char* argv0) {
+    int64 run(char* argv0) {
         this.arena_.head_ = 0;
-        long r = this.run_inner(argv0);
+        int64 r = this.run_inner(argv0);
         // O1: the CLI arena is independent of the driver arena, so release it
         // first, then the driver arena.
         this.args_.release();
@@ -576,13 +576,13 @@ struct Driver {
         return r;
     }
 
-    long run_inner(char* argv0) {
+    int64 run_inner(char* argv0) {
         this.audit_ = 0;
         this.prov_ = 0;
         unsafe {
             int* argc_p = __p___argc();
             char** argv = *__p___argv();
-            long argc = (long) *argc_p;
+            int64 argc = (int64) *argc_p;
 
             if (this.has_arg(argc, argv, "--version")) {
                 BuildInfo bi;
@@ -593,7 +593,7 @@ struct Driver {
             this.args_.init();
             int32 rc = this.args_.parse(argc, argv);
             if (rc >= 0) {
-                return (long) rc;  // help (0) or a CLI diagnostic (2)
+                return (int64) rc;  // help (0) or a CLI diagnostic (2)
             }
 
             // H7.2: append the auto `lib/` include path (main.cpp:1547-1565).
@@ -621,7 +621,7 @@ struct Driver {
                 return 2;
             }
 
-            long len = (long) __vyn_strlen(content);
+            int64 len = (int64) __vyn_strlen(content);
             Cg cg;
             if (this.args_.audit_unsafe != 0) {
                 this.audit_ = 1;
@@ -655,7 +655,7 @@ struct Driver {
 
             // main.cpp:894-903: `-o *.i|*.ii` writes the reconstructed source.
             if (this.args_.out_preprocessed() != 0) {
-                long wrc = cg.write_preprocessed(this.args_.out_path);
+                int64 wrc = cg.write_preprocessed(this.args_.out_path);
                 cg.release();
                 if (wrc != 0) {
                     io::eprintln("vyn: error: cannot open output file '{}'",
@@ -685,7 +685,7 @@ struct Driver {
 
             // main.cpp:1305-1311.  I2: `--audit-mir-after-hir-error` keeps
             // the pipeline alive so the MIR builder can be measured.
-            long hir_failed = 0;
+            int64 hir_failed = 0;
             if (cg.hir_stage() != 0) {
                 hir_failed = 1;
                 if (this.args_.audit_mir_after_hir_error == 0) {
@@ -700,7 +700,7 @@ struct Driver {
             }
 
             // main.cpp:1315-1321.
-            long mir_rc = cg.mir_stage();
+            int64 mir_rc = cg.mir_stage();
             if (hir_failed != 0) {
                 // The unit is already rejected; the MIR run was the measurement.
                 cg.release();
@@ -722,7 +722,7 @@ struct Driver {
             // main.cpp:1325-1338: `--run` interprets the MIR directly.
             if (this.args_.do_run != 0) {
                 InterpRunner ir;
-                long rrc = ir.exec(mu, fname);
+                int64 rrc = ir.exec(mu, fname);
                 cg.release();
                 if (ir.setup_failed != 0) {
                     io::eprintln("vyn: error: cannot initialize the interpreter");
@@ -739,7 +739,7 @@ struct Driver {
                     owned = this.with_ext(path, ".obj");
                     obj_path = owned;
                 }
-                long r = this.emit_object(mu, fname, obj_path);
+                int64 r = this.emit_object(mu, fname, obj_path);
                 cg.release();
                 return r;
             }
@@ -754,7 +754,7 @@ struct Driver {
                         owned = this.with_ext(path, ".obj");
                         obj_path = owned;
                     }
-                    long r = this.emit_object(mu, fname, obj_path);
+                    int64 r = this.emit_object(mu, fname, obj_path);
                         cg.release();
                         return r;
                 }
@@ -765,14 +765,14 @@ struct Driver {
                     owned = this.with_ext(path, ".exe");
                     exe_path = owned;
                 }
-                long r = this.link_executable(cg, mu, fname, exe_path, argv0,
-                                              (long) this.args_.self_link);
+                int64 r = this.link_executable(cg, mu, fname, exe_path, argv0,
+                                              (int64) this.args_.self_link);
                 cg.release();
                 return r;
             }
 
             if (this.args_.show_llvm != 0) {
-                long r = this.write_llvm(mu, fname, this.args_.out_path);
+                int64 r = this.write_llvm(mu, fname, this.args_.out_path);
                 cg.release();
                 return r;
             }
@@ -788,7 +788,7 @@ int32 main() {
     unsafe {
         char** argv = *__p___argv();
         Driver d;
-        long r = d.run(argv[0]);
+        int64 r = d.run(argv[0]);
         return (int32) r;
     }
     return 3;

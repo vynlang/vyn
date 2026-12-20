@@ -39,28 +39,28 @@ void run() {
             char* content = io::read_file(line);
             if (content != (char*)0) {
                 uint64 len = __vyn_strlen(content);
-                long cap = (long)len + 16;
+                int64 cap = (int64)len + 16;
 
                 Lexer lx;
                 lx.setup(content, len, line);
                 lx.lex_all(cap);
 
                 if (!lx.had_error()) {
-                    long in_n = lx.token_count();
-                    long out_cap = in_n * 8 + 256;
+                    int64 in_n = lx.token_count();
+                    int64 out_cap = in_n * 8 + 256;
                     Preprocessor pp;
-                    pp.setup(lx.tokens(), in_n, content, (long)len, line, (long)np,
+                    pp.setup(lx.tokens(), in_n, content, (int64)len, line, (int64)np,
                              out_cap, 1024);
                     pp.run();
-                    long dc = pp.diag_count();
-                    long di = 0;
+                    int64 dc = pp.diag_count();
+                    int64 di = 0;
                     bool pp_failed = false;
                     char* fname = line;
                     if (pp.has_line_file() != 0) {
                         fname = pp.line_file();
                     }
                     while (di < dc) {
-                        long w = pp.diag_warn(di);
+                        int64 w = pp.diag_warn(di);
                         if (w == 0) {
                             pp_failed = true;
                         }
@@ -77,12 +77,12 @@ void run() {
                     }
                     if (!pp_failed) {
                         Parser pa;
-                        pa.setup(pp.output(), pp.output_count(), pp.arena(), (long)len);
+                        pa.setup(pp.output(), pp.output_count(), pp.arena(), (int64)len);
                         pa.set_cnumber(pp.cnumber_enabled());
                         pa.parse();
                         if (pa.failed() != 0) {
-                            long nd = pa.diag_count();
-                            long k = 0;
+                            int64 nd = pa.diag_count();
+                            int64 k = 0;
                             while (k < nd) {
                                 io::print(fname);
                                 io::print(":{}", pa.diag_line(k));
@@ -95,8 +95,8 @@ void run() {
                             HirBuilder hb;
                             hb.setup(pa, pp.output_count());
                             hb.build();
-                            long hd = hb.diag_count();
-                            long k = 0;
+                            int64 hd = hb.diag_count();
+                            int64 k = 0;
                             while (k < hd) {
                                 io::print(fname);
                                 io::print(":{}", hb.diag_line(k));
@@ -115,7 +115,7 @@ void run() {
                                 d.cp = u.cases;
                                 d.ap = u.args;
                                 d.ltn = u.ltnames;
-                                long i = 0;
+                                int64 i = 0;
                                 while (i < u.fn_n) {
                                     HFunction f;
                                     unsafe {

@@ -25,18 +25,18 @@ export module ast;
 export struct AType {
     const char* base;
     AType* tpl_args;      // template-id arguments (null when not a template-id)
-    long tpl_n;           // number of template arguments
+    int64 tpl_n;           // number of template arguments
     bool is_unsigned;
     bool is_const;
     bool is_ref;
-    long ptr_depth;
-    long array_size;
+    int64 ptr_depth;
+    int64 array_size;
 };
 
 // A slice of template-argument types (the argument list of a template-id).
 export struct ATypeList {
     AType* items;
-    long n;
+    int64 n;
 };
 
 // A template parameter of a template declaration:
@@ -52,17 +52,17 @@ export struct ATemplateParam {
     const char* name;
     AType type;              // the type of a non-type parameter
     const char* constraint;   // concept name ("" when unconstrained)
-    long is_typename;
-    long is_variadic;
-    long line;
-    long col;
+    int64 is_typename;
+    int64 is_variadic;
+    int64 line;
+    int64 col;
 };
 
 // A slice of template parameters (the parameter list of a template
 // declaration).  `items` points into the parser's template-parameter pool.
 export struct ATemplateParamList {
     ATemplateParam* items;
-    long n;
+    int64 n;
 };
 
 // A concept definition: `concept Name = requires(T a, T b) { a + b; };`.
@@ -74,10 +74,10 @@ export struct ATemplateParamList {
 export struct AConcept {
     const char* name;
     const char* param_name;
-    long req_start;     // first requirement index in the requirement pool
-    long nreqs;         // number of requirements (0 => `req_start` unused)
-    long line;
-    long col;
+    int64 req_start;     // first requirement index in the requirement pool
+    int64 nreqs;         // number of requirements (0 => `req_start` unused)
+    int64 line;
+    int64 col;
 };
 
 // An `[[vyn::name(args)]]` attribute. `args` is the argument list already
@@ -86,9 +86,9 @@ export struct AConcept {
 export struct AAttr {
     const char* name;
     const char* args;
-    long has_args;
-    long line;
-    long col;
+    int64 has_args;
+    int64 line;
+    int64 col;
 };
 
 // One lifetime name.  `name` is the lifetime name without the leading
@@ -104,7 +104,7 @@ export struct ALifetime {
 // an empty list (`items` non-NULL, `n == 0`).
 export struct ALifetimeList {
     ALifetime* items;
-    long n;
+    int64 n;
 };
 
 // A legacy lifetime annotation: `[[vyn::lt(x)]]` on a parameter,
@@ -115,9 +115,9 @@ export struct ALifetimeList {
 // an empty argument list.  `line`/`col` locate the attribute.
 export struct ALegacyLifetime {
     ALifetimeList args;
-    long kind;
-    long line;
-    long col;
+    int64 kind;
+    int64 line;
+    int64 col;
 };
 
 // A list of legacy lifetime annotations: a contiguous run of the parser's
@@ -125,7 +125,7 @@ export struct ALegacyLifetime {
 // such annotation at all, which is distinct from an empty list.
 export struct ALegacyLifetimeList {
     ALegacyLifetime* items;
-    long n;
+    int64 n;
 };
 
 // A function parameter: type, optional name, and attributes.
@@ -142,10 +142,10 @@ export struct AParam {
     AType type;
     const char* name;
     AAttr* attrs;
-    long nattrs;
-    long line;
-    long col;
-    long default_value;
+    int64 nattrs;
+    int64 line;
+    int64 col;
+    int64 default_value;
     ALifetimeList lt_names;
     ALegacyLifetimeList legacy_lts;
 };
@@ -163,64 +163,64 @@ export struct AParam {
 // the precedence rules.
 export struct AFunction {
     AAttr* attrs;
-    long nattrs;
+    int64 nattrs;
     AType ret;
     const char* name;
     AParam* params;
-    long nparams;
-    long is_extern_c;
-    long body;
-    long line;
-    long col;
-    long is_constexpr;   // `constexpr` / `consteval` function
+    int64 nparams;
+    int64 is_extern_c;
+    int64 body;
+    int64 line;
+    int64 col;
+    int64 is_constexpr;   // `constexpr` / `consteval` function
     // H7.3: `consteval` is a distinct flag in the oracle AST
     // (`Function::isConsteval`), and the `.vym` writer serializes it
     // separately from `isConstexpr` (a `consteval` function sets both).
-    long is_consteval;
-    long is_virtual;     // `virtual` or pure-virtual method
+    int64 is_consteval;
+    int64 is_virtual;     // `virtual` or pure-virtual method
     ATemplateParam* tpl_params;
-    long tpl_n;
+    int64 tpl_n;
     ALifetimeList lt_names;
     ALifetimeList ret_lts;
     ALegacyLifetimeList legacy_lts;
     // H6.2p: the parameter list ends in `...` (a variadic declaration such
     // as `extern "C" int printf(const char* fmt, ...);`).
-    long is_variadic;
+    int64 is_variadic;
     // H6.2s: the constructor member initializer list (`: x(42), y(3)`).
     // `minit_start`/`minit_n` index a slice of the parser's member-init pool
     // (field name + initializer expression); the HIR synthesizes
     // `this.field = arg` assignments at the head of the body.
-    long minit_start;
-    long minit_n;
+    int64 minit_start;
+    int64 minit_n;
     // H6.2y: the `override` marker and the pure-virtual `= 0` marker.  The
     // oracle distinguishes these from plain `virtual` when it builds the
     // vtable (an override replaces the base slot; a pure virtual emits a
     // null function pointer).
-    long is_override;
-    long is_pure_virtual;
+    int64 is_override;
+    int64 is_pure_virtual;
     // I1d-10: the access label of a method declaration, the same pair
     // `AField` carries for fields.
-    long is_private;
-    long is_protected;
+    int64 is_private;
+    int64 is_protected;
 };
 
 // A struct/class field declaration.
 export struct AField {
     AType type;
     const char* name;
- long is_private; // 'private' access-label member (I1d-7)
- long is_protected; // 'protected' access-label member (I1d-7)
-    long line;
-    long col;
+ int64 is_private; // 'private' access-label member (I1d-7)
+ int64 is_protected; // 'protected' access-label member (I1d-7)
+    int64 line;
+    int64 col;
 };
 
 // An enum enumerator. `value` is an expression-pool index for an explicit
 // value, or -1 when the value is implicit.
 export struct AEnumerator {
     const char* name;
-    long value;
-    long line;
-    long col;
+    int64 value;
+    int64 line;
+    int64 col;
 };
 
 // A struct/class definition. `fields` and `methods` point into contiguous
@@ -230,35 +230,35 @@ export struct AEnumerator {
 // parameter list of a template struct/class (empty otherwise).
 export struct AStruct {
     const char* name;
-    long is_class;
+    int64 is_class;
     AField* fields;
-    long nfields;
+    int64 nfields;
     AFunction* methods;
-    long nmethods;
-    long bstart;
-    long nbases;
-    long line;
-    long col;
+    int64 nmethods;
+    int64 bstart;
+    int64 nbases;
+    int64 line;
+    int64 col;
     ATemplateParam* tpl_params;
-    long tpl_n;
+    int64 tpl_n;
     // H10.11 (P4): the arguments of an explicit specialization,
     // `template <> struct Box<int32> { ... };`.  The name stays `Box`; the
     // argument list identifies which specialization this is.  `spec_n == 0`
     // for every ordinary struct and for a template definition.
     AType* spec_args;
-    long spec_n;
+    int64 spec_n;
 };
 
 // An enum definition. `enumerators` points into a contiguous run of the
 // parser's enumerator pool.
 export struct AEnum {
     const char* name;
-    long is_scoped;     // `enum class` / `enum struct`
+    int64 is_scoped;     // `enum class` / `enum struct`
     AType underlying;
     AEnumerator* enumerators;
-    long nenumerators;
-    long line;
-    long col;
+    int64 nenumerators;
+    int64 line;
+    int64 col;
 };
 
 // A `using Name = Type;` alias.
@@ -298,23 +298,23 @@ export struct AAlias {
 // `tpl_args`/`tpl_n` hold the explicit template arguments of a template-id
 // call (`f<int32>(x)`); they are empty for an ordinary call.
 export struct AExpr {
-    long kind;
-    long ival;          // integer literal value (kind 1)
+    int64 kind;
+    int64 ival;          // integer literal value (kind 1)
     const char* sval;   // raw lexeme / ident / op / member name
-    long flag;          // isPrefix(10) | isArrow(15) | isScope(15) | castkind(20)
-    long a;             // operand / lhs / cond / base / callee / pattern
-    long b;             // rhs / then / index
-    long c;             // else
-    long astart;        // first call-arg / index expr index (-1 none)
-    long an;            // call-arg count / init-list element count
+    int64 flag;          // isPrefix(10) | isArrow(15) | isScope(15) | castkind(20)
+    int64 a;             // operand / lhs / cond / base / callee / pattern
+    int64 b;             // rhs / then / index
+    int64 c;             // else
+    int64 astart;        // first call-arg / index expr index (-1 none)
+    int64 an;            // call-arg count / init-list element count
     AType type;         // sizeof/alignof/cast/new target type
-    long is_scope;      // member(15): `::` scope resolution (vs `.`/`->`)
-    long line;
-    long col;
+    int64 is_scope;      // member(15): `::` scope resolution (vs `.`/`->`)
+    int64 line;
+    int64 col;
     double fval;        // exact value of a float literal (kind 2)
     AType* tpl_args;    // explicit template arguments of a template-id call
-    long tpl_n;
-    long dstart;        // init-list(23): first designator index (-1 none)
+    int64 tpl_n;
+    int64 dstart;        // init-list(23): first designator index (-1 none)
 };
 
 // A statement node in the statement pool.
@@ -329,21 +329,21 @@ export struct AExpr {
 // in `a` and its names as a run of `sn` interned name pointers starting at
 // `sstart` in the parser's structured binding name pool (`Parser::sbnms()`).
 export struct AStmt {
-    long kind;
+    int64 kind;
     const char* sval;   // decl name / nextcase target
     AType type;         // decl type / rangefor element type
-    long flag;          // rangefor isRef (7) | if isConstexpr (3)
-    long a;             // expr index (cond / return value / exprstmt value)
+    int64 flag;          // rangefor isRef (7) | if isConstexpr (3)
+    int64 a;             // expr index (cond / return value / exprstmt value)
                         // or stmt index (for init(6) / unsafe body(13) /
                         // unverified body(18))
-    long b;             // stmt index (then / body / for cond is expr)
-    long c;             // stmt index (else) / for incr is expr
-    long sstart;        // first child stmt index (compound(1) children walk via
+    int64 b;             // stmt index (then / body / for cond is expr)
+    int64 c;             // stmt index (else) / for incr is expr
+    int64 sstart;        // first child stmt index (compound(1) children walk via
                         // `next`; for(6) body is a stmt; switch(15) first case)
-    long sn;            // child stmt count
-    long next;          // next sibling stmt index (-1) for linked child lists
-    long line;
-    long col;
+    int64 sn;            // child stmt count
+    int64 next;          // next sibling stmt index (-1) for linked child lists
+    int64 line;
+    int64 col;
 };
 
 // A `case`/`default` clause of a switch statement. `value` is the case
@@ -366,9 +366,9 @@ export struct AStmt {
 //
 // sizeof(ACase): value(8) + sstart(8) + next(8) + label(8) = 32 bytes.
 export struct ACase {
-    long value;
-    long sstart;
-    long next;
+    int64 value;
+    int64 sstart;
+    int64 next;
     const char* label;
 };
 
@@ -383,12 +383,12 @@ export struct ACase {
 export struct AstDumper {
     AExpr* ep;
     AStmt* sp;
-    long* ca;
+    int64* ca;
     ACase* cp;
-    long* sbnm;
+    int64* sbnm;
 
-    long slen(const char* s) {
-        long i = 0;
+    int64 slen(const char* s) {
+        int64 i = 0;
         unsafe {
             while (s[i] != 0) {
                 i = i + 1;
@@ -397,8 +397,8 @@ export struct AstDumper {
         return i;
     }
 
-    void pad(long depth) {
-        long i = 0;
+    void pad(int64 depth) {
+        int64 i = 0;
         while (i < depth) {
             io::print("  ");
             i = i + 1;
@@ -413,15 +413,15 @@ export struct AstDumper {
             io::print("unsigned ");
         }
         io::print(t.base);
-        long i = 0;
+        int64 i = 0;
         while (i < t.ptr_depth) {
             io::print("*");
             i = i + 1;
         }
     }
 
-    void dump_attrs(AAttr* attrs, long n) {
-        long i = 0;
+    void dump_attrs(AAttr* attrs, int64 n) {
+        int64 i = 0;
         while (i < n) {
             AAttr a;
             unsafe {
@@ -439,7 +439,7 @@ export struct AstDumper {
         }
     }
 
-    void dump_expr(long idx, long depth) {
+    void dump_expr(int64 idx, int64 depth) {
         AExpr e;
         unsafe {
             e = this.ep[idx];
@@ -510,9 +510,9 @@ export struct AstDumper {
         if (e.kind == 13) {
             io::println("call");
             this.dump_expr(e.a, depth + 1);
-            long j = 0;
+            int64 j = 0;
             while (j < e.an) {
-                long ai = 0;
+                int64 ai = 0;
                 unsafe {
                     ai = this.ca[e.astart + j];
                 }
@@ -582,9 +582,9 @@ export struct AstDumper {
             io::print("new ");
             this.dump_type(e.type);
             io::println("");
-            long j = 0;
+            int64 j = 0;
             while (j < e.an) {
-                long ai = -1;
+                int64 ai = -1;
                 unsafe {
                     ai = this.ca[e.astart + j];
                 }
@@ -604,9 +604,9 @@ export struct AstDumper {
         }
         if (e.kind == 23) {
             io::println("init-list ({})", e.an);
-            long j = 0;
+            int64 j = 0;
             while (j < e.an) {
-                long ai = -1;
+                int64 ai = -1;
                 unsafe {
                     ai = this.ca[e.astart + j];
                 }
@@ -646,14 +646,14 @@ export struct AstDumper {
         }
     }
 
-    void dump_compound(long idx, long depth) {
+    void dump_compound(int64 idx, int64 depth) {
         AStmt s;
         unsafe {
             s = this.sp[idx];
         }
         this.pad(depth);
         io::println("block");
-        long k = s.sstart;
+        int64 k = s.sstart;
         while (k >= 0) {
             this.dump_stmt(k, depth + 1);
             unsafe {
@@ -662,7 +662,7 @@ export struct AstDumper {
         }
     }
 
-    void dump_stmt(long idx, long depth) {
+    void dump_stmt(int64 idx, int64 depth) {
         AStmt s;
         unsafe {
             s = this.sp[idx];
@@ -802,7 +802,7 @@ export struct AstDumper {
             // The clauses of a switch are a linked list (a switch that is
             // nested in a case body pushes its own clauses into the same
             // pool, so the pool order and the source order differ).
-            long j = s.sstart;
+            int64 j = s.sstart;
             while (j >= 0) {
                 ACase c;
                 unsafe {
@@ -816,7 +816,7 @@ export struct AstDumper {
                     this.pad(depth);
                     io::println("  default");
                 }
-                long k = c.sstart;
+                int64 k = c.sstart;
                 while (k >= 0) {
                     this.dump_stmt(k, depth + 2);
                     unsafe {
@@ -841,7 +841,7 @@ export struct AstDumper {
         }
         if (s.kind == 16) {
             io::print("structured-binding [");
-            long k = 0;
+            int64 k = 0;
             while (k < s.sn) {
                 if (k > 0) {
                     io::print(", ");
@@ -871,7 +871,7 @@ export struct AstDumper {
         io::print(" ");
         io::print(f.name);
         io::print("(");
-        long j = 0;
+        int64 j = 0;
         while (j < f.nparams) {
             if (j > 0) {
                 io::print(", ");
@@ -907,7 +907,7 @@ export struct AstDumper {
         // attributes are already printed on the `function` line above.
         if (f.lt_names.n > 0) {
             io::print("  lifetimes:");
-            long k = 0;
+            int64 k = 0;
             while (k < f.lt_names.n) {
                 unsafe {
                     io::print(" ");

@@ -37,8 +37,8 @@ export struct Lexer {
     bool had_error_;
     bool collect_;
     Token* toks_;
-    long tokcap_;
-    long tokcount_;
+    int64 tokcap_;
+    int64 tokcount_;
     Diags diags_;
     // O1: the token buffer is arena-owned; `scratch_` holds the per-token
     // lexeme copy used by `emit()` and is rewound after each print.
@@ -70,7 +70,7 @@ export struct Lexer {
     // position); the preprocessor ignores it and appends its own 0:0 eof.
     // Lexer diagnostics are collected in `diags_`; the driver prints them with
     // `print_diags` / `print_diags_out` after the pass.
-    void lex_all(long cap) {
+    void lex_all(int64 cap) {
         // O1: bump-allocate the token buffer from the lexer arena.
         unsafe {
             this.toks_ = (Token*) this.arena_.alloc_bytes(cap * 32);
@@ -86,7 +86,7 @@ export struct Lexer {
         return this.toks_;
     }
 
-    long token_count() {
+    int64 token_count() {
         return this.tokcount_;
     }
 
@@ -122,7 +122,7 @@ export struct Lexer {
         this.diags_.add(line, col, msg, false);
     }
 
-    long diag_count() {
+    int64 diag_count() {
         return this.diags_.count();
     }
 
@@ -700,8 +700,8 @@ export struct Lexer {
                     this.toks_[this.tokcount_].kind = (char*)kind;
                     this.toks_[this.tokcount_].line = (int)line;
                     this.toks_[this.tokcount_].col = (int)col;
-                    this.toks_[this.tokcount_].off = (long)off;
-                    this.toks_[this.tokcount_].len = (long)n;
+                    this.toks_[this.tokcount_].off = (int64)off;
+                    this.toks_[this.tokcount_].len = (int64)n;
                     this.tokcount_ = this.tokcount_ + 1;
                 }
             }

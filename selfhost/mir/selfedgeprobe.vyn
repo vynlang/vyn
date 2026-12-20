@@ -55,8 +55,8 @@ export struct SelfEdgeProbe {
     // O1: the hand-built MIR graph lives in one arena owned by the probe.
     Arena arena_;
 
-    void zero(char* p, long n) {
-        long i = 0;
+    void zero(char* p, int64 n) {
+        int64 i = 0;
         unsafe {
             while (i < n) {
                 p[i] = 0;
@@ -67,7 +67,7 @@ export struct SelfEdgeProbe {
 
     // Fill `u` with the three-block shape of the header.  `u` points at a
     // zeroed MUnit; returns 0, or 1 when an allocation failed.
-    long fill(MUnit* u) {
+    int64 fill(MUnit* u) {
         unsafe {
             // O1: bump-allocate the graph records from the probe arena.
             MExpr* ex = (MExpr*) this.arena_.alloc_bytes(6 * 176);
@@ -163,8 +163,8 @@ export struct SelfEdgeProbe {
     }
 
     int32 run() {
-        long rc = 0;
-        long failures = 0;
+        int64 rc = 0;
+        int64 failures = 0;
         // O1: every probe block and graph record is arena-owned.
         this.arena_.head_ = 0;
         unsafe {
@@ -189,8 +189,8 @@ export struct SelfEdgeProbe {
                 return 2;
             }
             IResult r = im.call_by_name(u, "main", -1, 0);
-            long diags = im.diag_count();
-            long got = -1;
+            int64 diags = im.diag_count();
+            int64 got = -1;
             if (r.value_index >= 0) {
                 got = im.read_int(r.value_index);
             }

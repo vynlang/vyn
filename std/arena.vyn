@@ -41,9 +41,9 @@ import alloc;
 
 struct ArenaChunk {
     ArenaChunk* next_;
-    long cap_;
-    long used_;
-    long pad_;
+    int64 cap_;
+    int64 used_;
+    int64 pad_;
 };
 
 export struct Arena {
@@ -57,11 +57,11 @@ export struct Arena {
 
     // Reserve `n` bytes (rounded up to 16) and return their address as an
     // integer.  Returns 0 for `n <= 0` or when the runtime allocator fails.
-    uint64 alloc_bytes(long n) {
+    uint64 alloc_bytes(int64 n) {
         if (n <= 0) {
             return 0;
         }
-        long a = ((n + 15) / 16) * 16;
+        int64 a = ((n + 15) / 16) * 16;
         // Bump-pointer walk over the chunk list and fresh runtime reserve.
         // O1: raw chunk header access and runtime chunk allocation.
         unsafe {
@@ -74,7 +74,7 @@ export struct Arena {
                 }
                 c = c->next_;
             }
-            long cap = a;
+            int64 cap = a;
             if (cap < 65536) {
                 cap = 65536;
             }
@@ -136,17 +136,17 @@ struct ArenaAlloc {
     T* arena_alloc(Arena& a) {
         // O1: typed view over raw arena storage.
         unsafe {
-            return (T*) a.alloc_bytes((long) sizeof(T));
+            return (T*) a.alloc_bytes((int64) sizeof(T));
         }
     }
 
-    T* arena_alloc_array(Arena& a, long n) {
+    T* arena_alloc_array(Arena& a, int64 n) {
         // O1: typed view over raw arena storage.
         unsafe {
             if (n <= 0) {
                 return (T*) 0;
             }
-            return (T*) a.alloc_bytes(n * (long) sizeof(T));
+            return (T*) a.alloc_bytes(n * (int64) sizeof(T));
         }
     }
 };

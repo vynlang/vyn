@@ -54,77 +54,77 @@ extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 
 // sizeof(MacroRec): 8 * 8 = 64 bytes.
 export struct MacroRec {
-    long name_off;
-    long name_len;
-    long body_start;
-    long body_count;
-    long param_start;
-    long param_cnt;
-    long is_fn;
-    long is_va;
+    int64 name_off;
+    int64 name_len;
+    int64 body_start;
+    int64 body_count;
+    int64 param_start;
+    int64 param_cnt;
+    int64 is_fn;
+    int64 is_va;
 };
 
 // sizeof(CondRec): 4 * 8 = 32 bytes. One `#if`/`#ifdef` nesting frame.
 export struct CondRec {
-    long taken;
-    long seen_else;
-    long parent_active;
-    long any_taken;
+    int64 taken;
+    int64 seen_else;
+    int64 parent_active;
+    int64 any_taken;
 };
 
 // sizeof(ETok): 4 * 8 = 32 bytes. One entry of the flattened `#if` expression
 // stream used by the evaluator: a kind code, a precomputed integer value, and
 // the source lexeme slice.
 export struct ETok {
-    long kind;
-    long val;
-    long off;
-    long len;
+    int64 kind;
+    int64 val;
+    int64 off;
+    int64 len;
 };
 
 // Saved output-buffer state for the argument-capture swap (mirrors the
 // `std::swap(output_, out)` dance in expandFunctionLike).
 export struct Preprocessor {
     Token* in_;
-    long in_n_;
+    int64 in_n_;
     char* src_;
     Token* out_;
-    long out_cap_;
-    long out_n_;
+    int64 out_cap_;
+    int64 out_n_;
     MacroRec* macros_;
-    long macro_cap_;
-    long macro_n_;
-    long* param_off_;
-    long* param_len_;
-    long param_cap_;
-    long param_n_;
-    long* stack_;   // (off,len) pairs for the expansion cycle guard
-    long stack_n_;
-    long stack_cap_;
+    int64 macro_cap_;
+    int64 macro_n_;
+    int64* param_off_;
+    int64* param_len_;
+    int64 param_cap_;
+    int64 param_n_;
+    int64* stack_;   // (off,len) pairs for the expansion cycle guard
+    int64 stack_n_;
+    int64 stack_cap_;
     CondRec* conds_;
-    long cond_cap_;
-    long cond_n_;
+    int64 cond_cap_;
+    int64 cond_n_;
     ETok* ex_;
-    long ex_cap_;
-    long ex_n_;
-    long ex_pos_;
-    long src_n_;      // arena cursor (bytes appended past the original source)
-    long arena_cap_;  // total capacity of src_ (source copy + synthetic text)
+    int64 ex_cap_;
+    int64 ex_n_;
+    int64 ex_pos_;
+    int64 src_n_;      // arena cursor (bytes appended past the original source)
+    int64 arena_cap_;  // total capacity of src_ (source copy + synthetic text)
     Token* sub_p_;    // out-param: buffer built by substitute_body
-    long next_;     // out-param: index after a consumed directive/invocation
+    int64 next_;     // out-param: index after a consumed directive/invocation
     bool cnumber_;
     bool has_error_;
-    long line_offset_;    // added to emitted token lines (`#line`)
+    int64 line_offset_;    // added to emitted token lines (`#line`)
     char* lfile_;         // `#line N "file"` diagnostic-name override
-    long line_file_len_;  // 0 => no override
+    int64 line_file_len_;  // 0 => no override
     bool is_vyn_;         // input path ends in `.vyn` (E4: reject #include)
-    long in_cap_;     // capacity of in_ (input tokens + synthetic body tokens)
-    long xt_n_;       // cursor for synthetic body tokens appended to in_
+    int64 in_cap_;     // capacity of in_ (input tokens + synthetic body tokens)
+    int64 xt_n_;       // cursor for synthetic body tokens appended to in_
     char* file_;      // copy of the main file path (for `__FILE__`)
-    long file_len_;
+    int64 file_len_;
     // `#if` expression position, for the `#if expression: ...` diagnostics.
-    long ex_line_;
-    long ex_col_;
+    int64 ex_line_;
+    int64 ex_col_;
     // H7.4: shared diagnostics collection (record + message text).
     Diags diags_;
     // O1: the arena owns every long-lived pool buffer; the scratch arena holds
@@ -132,8 +132,8 @@ export struct Preprocessor {
     Arena arena_;
     Arena scratch_;
 
-    void setup(Token* input, long in_count, char* src, long src_len,
-               char* path, long path_len, long out_cap, long macro_cap) {
+    void setup(Token* input, int64 in_count, char* src, int64 src_len,
+               char* path, int64 path_len, int64 out_cap, int64 macro_cap) {
         this.in_n_ = in_count;
         this.in_cap_ = in_count + 256;
         this.xt_n_ = in_count;
@@ -155,9 +155,9 @@ export struct Preprocessor {
             this.file_[path_len] = 0;
             this.out_ = (Token*) this.arena_.alloc_bytes(out_cap * 32);
             this.macros_ = (MacroRec*) this.arena_.alloc_bytes(macro_cap * 64);
-            this.stack_ = (long*) this.arena_.alloc_bytes(macro_cap * 16);
-            this.param_off_ = (long*) this.arena_.alloc_bytes(8192 * 8);
-            this.param_len_ = (long*) this.arena_.alloc_bytes(8192 * 8);
+            this.stack_ = (int64*) this.arena_.alloc_bytes(macro_cap * 16);
+            this.param_off_ = (int64*) this.arena_.alloc_bytes(8192 * 8);
+            this.param_len_ = (int64*) this.arena_.alloc_bytes(8192 * 8);
             this.conds_ = (CondRec*) this.arena_.alloc_bytes(256 * 32);
             this.ex_ = (ETok*) this.arena_.alloc_bytes(65536 * 32);
             this.lfile_ = (char*) this.arena_.alloc_bytes(512);
@@ -206,7 +206,7 @@ export struct Preprocessor {
         return this.out_;
     }
 
-    long output_count() {
+    int64 output_count() {
         return this.out_n_;
     }
 
@@ -217,7 +217,7 @@ export struct Preprocessor {
     }
 
     // True when a `#line N "file"` directive supplied a diagnostic file name.
-    long has_line_file() {
+    int64 has_line_file() {
         return this.line_file_len_ > 0 ? 1 : 0;
     }
 
@@ -226,7 +226,7 @@ export struct Preprocessor {
     }
 
     // True when `#pragma vyn cnumber` was active (opts into C-style types).
-    long cnumber_enabled() {
+    int64 cnumber_enabled() {
         return this.cnumber_ ? 1 : 0;
     }
 
@@ -239,25 +239,25 @@ export struct Preprocessor {
 
     // Append the decimal digits of `v` (non-negative) to the arena,
     // NUL-terminated, returning the offset. Used for `__LINE__`.
-    long syn_put_int(long v) {
-        long start = this.src_n_;
+    int64 syn_put_int(int64 v) {
+        int64 start = this.src_n_;
         if (start + 24 > this.arena_cap_) {
             return 0;
         }
-        long d = 0;
-        long x = v;
+        int64 d = 0;
+        int64 x = v;
         if (v == 0) {
             unsafe {
                 this.src_[start] = '0';
             }
             d = 1;
         } else {
-            long y = v;
+            int64 y = v;
             while (y > 0) {
                 d = d + 1;
                 y = y / 10;
             }
-            long i = d;
+            int64 i = d;
             while (i > 0) {
                 i = i - 1;
                 unsafe {
@@ -274,7 +274,7 @@ export struct Preprocessor {
     }
 
     // Append `n` bytes to the arena (NUL-terminated), returning the offset.
-    long syn_puts(char* s, long n) {
+    int64 syn_puts(char* s, int64 n) {
         if (this.src_n_ + n + 1 > this.arena_cap_) {
             return 0;
         }
@@ -282,7 +282,7 @@ export struct Preprocessor {
             __vyn_memcpy(this.src_ + this.src_n_, s, (unsigned long long)n);
             this.src_[this.src_n_ + n] = 0;
         }
-        long off = this.src_n_;
+        int64 off = this.src_n_;
         this.src_n_ = this.src_n_ + n;
         return off;
     }
@@ -290,7 +290,7 @@ export struct Preprocessor {
     // --- low-level helpers ------------------------------------------------
 
     // Safe accessors over the input buffer (pointer indexing lives in unsafe).
-    Token at(long i) {
+    Token at(int64 i) {
         unsafe {
             return this.in_[i];
         }
@@ -298,21 +298,21 @@ export struct Preprocessor {
         return t;
     }
 
-    int tok_line(long i) {
+    int tok_line(int64 i) {
         unsafe {
             return this.in_[i].line;
         }
         return 0;
     }
 
-    int tok_col(long i) {
+    int tok_col(int64 i) {
         unsafe {
             return this.in_[i].col;
         }
         return 0;
     }
 
-    bool tok_eof(long i) {
+    bool tok_eof(int64 i) {
         unsafe {
             return this.kind_eq(this.in_[i], "eof");
         }
@@ -325,7 +325,7 @@ export struct Preprocessor {
 
     bool kind_str_eq(char* k, const char* s) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (s[i] != 0) {
                 if (k[i] != s[i]) {
                     return false;
@@ -338,7 +338,7 @@ export struct Preprocessor {
     }
 
     // `toks[i].kind == s` with a raw token pointer (used for slices).
-    bool kat(Token* toks, long i, const char* s) {
+    bool kat(Token* toks, int64 i, const char* s) {
         unsafe {
             return this.kind_eq(toks[i], s);
         }
@@ -346,9 +346,9 @@ export struct Preprocessor {
     }
 
     // Compare token lexeme [off,len) against a NUL-terminated literal.
-    bool lexeme_eq(long off, long len, const char* lit) {
+    bool lexeme_eq(int64 off, int64 len, const char* lit) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (lit[i] != 0) {
                 if (i >= len) {
                     return false;
@@ -364,12 +364,12 @@ export struct Preprocessor {
     }
 
     // Compare two lexeme ranges in src_.
-    bool name_eq(long o1, long l1, long o2, long l2) {
+    bool name_eq(int64 o1, int64 l1, int64 o2, int64 l2) {
         if (l1 != l2) {
             return false;
         }
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (i < l1) {
                 if (this.src_[o1 + i] != this.src_[o2 + i]) {
                     return false;
@@ -394,7 +394,7 @@ export struct Preprocessor {
         this.out_n_ = this.out_n_ + 1;
     }
 
-    void out_push_raw(const char* kind, int line, int col, long off, long n) {
+    void out_push_raw(const char* kind, int line, int col, int64 off, int64 n) {
         if (this.out_n_ >= this.out_cap_) {
             return;
         }
@@ -412,7 +412,7 @@ export struct Preprocessor {
     // is the only place the C++ oracle remaps token lines).
     void out_push_remap(Token t) {
         if (this.line_offset_ != 0 && t.line != 0) {
-            long r = t.line;
+            int64 r = t.line;
             r = r + this.line_offset_;
             if (r < 1) {
                 r = 1;
@@ -426,8 +426,8 @@ export struct Preprocessor {
 
     // --- macro table ------------------------------------------------------
 
-    long find_macro(long off, long len) {
-        long i = 0;
+    int64 find_macro(int64 off, int64 len) {
+        int64 i = 0;
         while (i < this.macro_n_) {
             unsafe {
                 if (this.name_eq(this.macros_[i].name_off, this.macros_[i].name_len,
@@ -440,9 +440,9 @@ export struct Preprocessor {
         return -1;
     }
 
-    long register_macro(long off, long len, long body_start, long body_count,
-                        long param_start, long param_cnt, bool is_fn, bool is_va) {
-        long i = this.find_macro(off, len);
+    int64 register_macro(int64 off, int64 len, int64 body_start, int64 body_count,
+                        int64 param_start, int64 param_cnt, bool is_fn, bool is_va) {
+        int64 i = this.find_macro(off, len);
         if (i < 0) {
             if (this.macro_n_ >= this.macro_cap_) {
                 return -1;
@@ -464,9 +464,9 @@ export struct Preprocessor {
     }
 
     // Length of a NUL-terminated C string (string literal or arena slice).
-    long cstr_len(const char* s) {
+    int64 cstr_len(const char* s) {
         unsafe {
-            long n = 0;
+            int64 n = 0;
             while (s[n] != 0) {
                 n = n + 1;
             }
@@ -477,11 +477,11 @@ export struct Preprocessor {
 
     // Append a synthetic token to the extended input buffer, returning its
     // index. Used to give predefined macros a body not present in the source.
-    long append_token(const char* kind, int line, int col, long off, long len) {
+    int64 append_token(const char* kind, int line, int col, int64 off, int64 len) {
         if (this.xt_n_ >= this.in_cap_) {
             return this.in_n_;
         }
-        long idx = this.xt_n_;
+        int64 idx = this.xt_n_;
         unsafe {
             this.in_[idx].kind = (char*)kind;
             this.in_[idx].line = line;
@@ -497,20 +497,20 @@ export struct Preprocessor {
     // of kind `kind` and lexeme `lex`, positioned at 0:0 (as the C++ oracle
     // does for __cplusplus / __vyn__ / __DATE__ / __TIME__).
     void register_predefined(const char* name, const char* kind, const char* lex) {
-        long nl = this.cstr_len(name);
-        long ll = this.cstr_len(lex);
-        long noff = 0;
-        long loff = 0;
+        int64 nl = this.cstr_len(name);
+        int64 ll = this.cstr_len(lex);
+        int64 noff = 0;
+        int64 loff = 0;
         unsafe {
             noff = this.syn_puts((char*)name, nl);
             loff = this.syn_puts((char*)lex, ll);
         }
-        long bidx = this.append_token(kind, 0, 0, loff, ll);
+        int64 bidx = this.append_token(kind, 0, 0, loff, ll);
         this.register_macro(noff, nl, bidx, 1, 0, 0, false, false);
     }
 
     // The six predefined macro names (C++ `isPredefined`).
-    bool is_predefined(long off, long len) {
+    bool is_predefined(int64 off, int64 len) {
         return this.lexeme_eq(off, len, "__LINE__") ||
                this.lexeme_eq(off, len, "__FILE__") ||
                this.lexeme_eq(off, len, "__DATE__") ||
@@ -520,11 +520,11 @@ export struct Preprocessor {
                this.lexeme_eq(off, len, "__ivy__");
     }
 
-    long int_digits(long v) {
+    int64 int_digits(int64 v) {
         if (v == 0) {
             return 1;
         }
-        long d = 0;
+        int64 d = 0;
         while (v > 0) {
             d = d + 1;
             v = v / 10;
@@ -540,12 +540,12 @@ export struct Preprocessor {
             return false;
         }
         if (this.lexeme_eq(t.off, t.len, "__LINE__")) {
-            long off = this.syn_put_int(t.line);
+            int64 off = this.syn_put_int(t.line);
             this.out_push_raw("integer", t.line, t.col, off, this.int_digits(t.line));
             return true;
         }
         if (this.lexeme_eq(t.off, t.len, "__FILE__")) {
-            long qoff = 0;
+            int64 qoff = 0;
             unsafe {
                 qoff = this.syn_puts((char*)"\"", 1);
                 this.syn_puts(this.file_, this.file_len_);
@@ -562,16 +562,16 @@ export struct Preprocessor {
     // Record a diagnostic whose message is `prefix` + the arena slice
     // [aoff, aoff+alen). A negative `aoff` means no suffix.  H7.4: the shared
     // `Diags` copies both parts, so the source arena may keep growing.
-    void diag_add(long line, long col, const char* prefix, long aoff, long alen,
+    void diag_add(int64 line, int64 col, const char* prefix, int64 aoff, int64 alen,
                   bool warn) {
         this.diags_.add_slice(line, col, prefix, this.src_, aoff, alen, warn);
     }
 
     // Append `s` at `out[n]`; returns the new length.
-    long put_cstr(char* out, long n, const char* s) {
+    int64 put_cstr(char* out, int64 n, const char* s) {
         unsafe {
             char* p = (char*) s;
-            long i = 0;
+            int64 i = 0;
             while (p[i] != 0) {
                 out[n + i] = p[i];
                 i = i + 1;
@@ -585,9 +585,9 @@ export struct Preprocessor {
     // lives in `src_` (the preprocessor copies macro bodies and pasted text
     // there through `syn_puts`), so this works for original and synthetic
     // tokens alike.
-    long put_slice(char* out, long n, long off, long len) {
+    int64 put_slice(char* out, int64 n, int64 off, int64 len) {
         unsafe {
-            long i = 0;
+            int64 i = 0;
             while (i < len) {
                 out[n + i] = this.src_[off + i];
                 i = i + 1;
@@ -599,11 +599,11 @@ export struct Preprocessor {
 
     // Record `p1` + the source slice + `p2` (e.g. `#ifdef expects a macro
     // name`, where the directive name comes from the source arena).
-    void diag_slice2(long line, long col, const char* p1, long aoff, long alen,
+    void diag_slice2(int64 line, int64 col, const char* p1, int64 aoff, int64 alen,
                      const char* p2, bool warn) {
         unsafe {
             char* out = (char*) this.scratch_.alloc_bytes(alen + 256);
-            long o = 0;
+            int64 o = 0;
             o = this.put_cstr(out, o, p1);
             o = this.put_slice(out, o, aoff, alen);
             o = this.put_cstr(out, o, p2);
@@ -613,11 +613,11 @@ export struct Preprocessor {
     }
 
     // Append the decimal form of `v` at `out[n]`; returns the new length.
-    long put_num(char* out, long n, long v) {
+    int64 put_num(char* out, int64 n, int64 v) {
         unsafe {
             char* num_buf = (char*) this.scratch_.alloc_bytes(24);
-            long k = 0;
-            long x = v;
+            int64 k = 0;
+            int64 x = v;
             if (x <= 0) {
                 num_buf[0] = 48;  // '0'
                 k = 1;
@@ -628,7 +628,7 @@ export struct Preprocessor {
                     x = x / 10;
                 }
             }
-            long i = 0;
+            int64 i = 0;
             while (i < k) {
                 out[n + i] = num_buf[k - 1 - i];
                 i = i + 1;
@@ -641,11 +641,11 @@ export struct Preprocessor {
     // Record `p1` + slice + `p2` + want + `p3` + got. The macro-arity
     // diagnostics (`macro F expects 2 argument(s), got 1`) are the only
     // messages that interleave source text and two numbers.
-    void diag_arity(long line, long col, const char* p1, long aoff, long alen,
-                    const char* p2, long want, const char* p3, long got) {
+    void diag_arity(int64 line, int64 col, const char* p1, int64 aoff, int64 alen,
+                    const char* p2, int64 want, const char* p3, int64 got) {
         unsafe {
             char* out = (char*) this.scratch_.alloc_bytes(alen + 256);
-            long o = 0;
+            int64 o = 0;
             o = this.put_cstr(out, o, p1);
             o = this.put_slice(out, o, aoff, alen);
             o = this.put_cstr(out, o, p2);
@@ -659,11 +659,11 @@ export struct Preprocessor {
 
     // Record `p1` + left slice + `p2` + right slice + `p3` (the `##` paste
     // diagnostics quote both operands).
-    void diag_paste(long line, long col, const char* p1, long loff, long llen,
-                    const char* p2, long roff, long rlen, const char* p3) {
+    void diag_paste(int64 line, int64 col, const char* p1, int64 loff, int64 llen,
+                    const char* p2, int64 roff, int64 rlen, const char* p3) {
         unsafe {
             char* out = (char*) this.scratch_.alloc_bytes(llen + rlen + 256);
-            long o = 0;
+            int64 o = 0;
             o = this.put_cstr(out, o, p1);
             o = this.put_slice(out, o, loff, llen);
             o = this.put_cstr(out, o, p2);
@@ -679,29 +679,29 @@ export struct Preprocessor {
         this.diag_add(this.ex_line_, this.ex_col_, msg, -1, 0, false);
     }
 
-    long diag_count() {
+    int64 diag_count() {
         return this.diags_.count();
     }
 
-    int diag_line(long i) {
+    int diag_line(int64 i) {
         unsafe {
             return (int) this.diags_.line(i);
         }
         return 0;
     }
 
-    int diag_col(long i) {
+    int diag_col(int64 i) {
         unsafe {
             return (int) this.diags_.col(i);
         }
         return 0;
     }
 
-    long diag_warn(long i) {
+    int64 diag_warn(int64 i) {
         return this.diags_.warn(i);
     }
 
-    char* diag_msg(long i) {
+    char* diag_msg(int64 i) {
         // The message lives in the Diags arena, which outlives every reader
         // (the driver prints it before releasing the preprocessor); the
         // lifetime checker cannot see through the helper call.
@@ -716,7 +716,7 @@ export struct Preprocessor {
     // True when at least one recorded diagnostic is an error.  `#error` always
     // records one, so this also covers `Preprocessor::hasError()` (which the
     // oracle checks separately at main.cpp:891).
-    long diag_failed() {
+    int64 diag_failed() {
         if (this.diags_.has_error()) {
             return 1;
         }
@@ -733,7 +733,7 @@ export struct Preprocessor {
         this.diags_.print_out(fname);
     }
 
-    void register_param(long off, long len) {
+    void register_param(int64 off, int64 len) {
         if (this.param_n_ >= this.param_cap_) {
             return;
         }
@@ -746,17 +746,17 @@ export struct Preprocessor {
 
     // Local index of the body token `bt` among macro `mi`'s named params,
     // or -1 when it is not a parameter name.
-    long find_param_slot(long mi, Token bt) {
-        long pstart = 0;
-        long pcnt = 0;
+    int64 find_param_slot(int64 mi, Token bt) {
+        int64 pstart = 0;
+        int64 pcnt = 0;
         unsafe {
             pstart = this.macros_[mi].param_start;
             pcnt = this.macros_[mi].param_cnt;
         }
-        long i = 0;
+        int64 i = 0;
         while (i < pcnt) {
-            long po = 0;
-            long pl = 0;
+            int64 po = 0;
+            int64 pl = 0;
             unsafe {
                 po = this.param_off_[pstart + i];
                 pl = this.param_len_[pstart + i];
@@ -771,8 +771,8 @@ export struct Preprocessor {
 
     // --- expansion cycle guard (stack of names) --------------------------
 
-    bool in_stack(long off, long len) {
-        long i = 0;
+    bool in_stack(int64 off, int64 len) {
+        int64 i = 0;
         while (i < this.stack_n_) {
             unsafe {
                 if (this.name_eq(this.stack_[2 * i], this.stack_[2 * i + 1],
@@ -785,7 +785,7 @@ export struct Preprocessor {
         return false;
     }
 
-    void push_stack(long off, long len) {
+    void push_stack(int64 off, int64 len) {
         if (this.stack_n_ >= this.stack_cap_) {
             return;
         }
@@ -806,8 +806,8 @@ export struct Preprocessor {
 
     // Recursively expand tokens [start,end) of `toks`, appending to out_.
     // Mirrors Preprocessor::expandTokenVector.
-    void expand_range(Token* toks, long n, long start, long end) {
-        long i = start;
+    void expand_range(Token* toks, int64 n, int64 start, int64 end) {
+        int64 i = start;
         while (i < end) {
             Token t;
             unsafe {
@@ -821,9 +821,9 @@ export struct Preprocessor {
                     i = i + 1;
                     continue;
                 }
-                long mi = this.find_macro(t.off, t.len);
+                int64 mi = this.find_macro(t.off, t.len);
                 if (mi >= 0) {
-                    long is_fn = 0;
+                    int64 is_fn = 0;
                     unsafe {
                         is_fn = this.macros_[mi].is_fn;
                     }
@@ -843,7 +843,7 @@ export struct Preprocessor {
     }
 
     // Mirrors expandObjectLike + the empty-paramMap substituteBody.
-    void expand_object(Token nameTok, long mi) {
+    void expand_object(Token nameTok, int64 mi) {
       unsafe {
         if (this.in_stack(nameTok.off, nameTok.len)) {
             this.out_push(nameTok);
@@ -857,15 +857,15 @@ export struct Preprocessor {
             return;
         }
         this.push_stack(nameTok.off, nameTok.len);
-        long bs = 0;
-        long bc = 0;
+        int64 bs = 0;
+        int64 bc = 0;
         unsafe {
             bs = this.macros_[mi].body_start;
             bc = this.macros_[mi].body_count;
         }
-        long sub_n = this.substitute_body(this.in_, this.in_n_, bs, bc, mi,
-                                          (Token*)0, (long*)0, (long*)0,
-                                          (Token*)0, (long*)0, (long*)0,
+        int64 sub_n = this.substitute_body(this.in_, this.in_n_, bs, bc, mi,
+                                          (Token*)0, (int64*)0, (int64*)0,
+                                          (Token*)0, (int64*)0, (int64*)0,
                                           0, nameTok);
         Token* sub = this.sub_p_;
         this.expand_range(sub, sub_n, 0, sub_n);
@@ -875,9 +875,9 @@ export struct Preprocessor {
 
     // Mirrors Preprocessor::expandFunctionLike: parse the actual argument
     // list, pre-expand each argument, substitute into the body, rescan.
-    void expand_function_like(Token* toks, long n, long pos, Token nameTok, long mi) {
+    void expand_function_like(Token* toks, int64 n, int64 pos, Token nameTok, int64 mi) {
       unsafe {
-        long p0 = pos + 1;
+        int64 p0 = pos + 1;
         if (p0 >= n || !this.kat(toks, p0, "(")) {
             // Not invoked (no `(`) ? emit the name verbatim.
             this.out_push(nameTok);
@@ -885,24 +885,24 @@ export struct Preprocessor {
             return;
         }
 
-        long pcnt = 0;
-        long is_va = 0;
+        int64 pcnt = 0;
+        int64 is_va = 0;
         unsafe {
             pcnt = this.macros_[mi].param_cnt;
             is_va = this.macros_[mi].is_va;
         }
 
         // --- parse actual arguments: balanced parens, comma-separated. -----
-        long maxargs = n + 2;
-        long* as = (long*) this.scratch_.alloc_bytes(maxargs * 8);
-        long* ae = (long*) this.scratch_.alloc_bytes(maxargs * 8);
-        long* so = (long*) this.scratch_.alloc_bytes(maxargs * 8);  // separator comma offsets
-        long* sl = (long*) this.scratch_.alloc_bytes(maxargs * 8);
+        int64 maxargs = n + 2;
+        int64* as = (int64*) this.scratch_.alloc_bytes(maxargs * 8);
+        int64* ae = (int64*) this.scratch_.alloc_bytes(maxargs * 8);
+        int64* so = (int64*) this.scratch_.alloc_bytes(maxargs * 8);  // separator comma offsets
+        int64* sl = (int64*) this.scratch_.alloc_bytes(maxargs * 8);
 
-        long p = p0 + 1;  // past `(`
-        long cur_start = p;
-        long depth = 1;
-        long nargs = 0;
+        int64 p = p0 + 1;  // past `(`
+        int64 cur_start = p;
+        int64 depth = 1;
+        int64 nargs = 0;
         while (p < n && depth > 0) {
             if (this.kat(toks, p, "(")) {
                 depth = depth + 1;
@@ -980,29 +980,29 @@ export struct Preprocessor {
         // expandFunctionLike, including the synthetic `,` join tokens for
         // `__VA_ARGS__`. `raw` is used by `#` (stringify) and `##` (paste);
         // `exp` is used by normal parameter substitution.
-        long slots = pcnt + (is_va != 0 ? 1 : 0);
-        long body_start = 0;
-        long body_count = 0;
+        int64 slots = pcnt + (is_va != 0 ? 1 : 0);
+        int64 body_start = 0;
+        int64 body_count = 0;
         unsafe {
             body_start = this.macros_[mi].body_start;
             body_count = this.macros_[mi].body_count;
         }
 
-        long acap = (n + body_count) * 16 + 1024;
+        int64 acap = (n + body_count) * 16 + 1024;
         Token* raw = (Token*) this.scratch_.alloc_bytes(acap * 32);
         Token* exp = (Token*) this.scratch_.alloc_bytes(acap * 32);
-        long* rawo = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
-        long* rawc = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
-        long* expo = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
-        long* expc = (long*) this.scratch_.alloc_bytes((slots + 1) * 8);
-        long raw_n = 0;
+        int64* rawo = (int64*) this.scratch_.alloc_bytes((slots + 1) * 8);
+        int64* rawc = (int64*) this.scratch_.alloc_bytes((slots + 1) * 8);
+        int64* expo = (int64*) this.scratch_.alloc_bytes((slots + 1) * 8);
+        int64* expc = (int64*) this.scratch_.alloc_bytes((slots + 1) * 8);
+        int64 raw_n = 0;
 
-        long si = 0;
+        int64 si = 0;
         while (si < pcnt) {
             unsafe {
                 rawo[si] = raw_n;
             }
-            long ai = as[si];
+            int64 ai = as[si];
             while (ai < ae[si] && raw_n < acap) {
                 unsafe {
                     raw[raw_n] = toks[ai];
@@ -1016,11 +1016,11 @@ export struct Preprocessor {
             si = si + 1;
         }
         if (is_va != 0) {
-            long vs = pcnt;
+            int64 vs = pcnt;
             unsafe {
                 rawo[vs] = raw_n;
             }
-            long ei = pcnt;
+            int64 ei = pcnt;
             while (ei < nargs) {
                 if (ei > pcnt) {
                     if (raw_n < acap) {
@@ -1034,7 +1034,7 @@ export struct Preprocessor {
                         raw_n = raw_n + 1;
                     }
                 }
-                long ai = as[ei];
+                int64 ai = as[ei];
                 while (ai < ae[ei] && raw_n < acap) {
                     unsafe {
                         raw[raw_n] = toks[ai];
@@ -1052,8 +1052,8 @@ export struct Preprocessor {
         // Pre-expand the arguments into `exp` (mirrors the per-argument
         // expandTokenVector pass), redirecting out_ into the scratch buffer.
         Token* sav_buf = this.out_;
-        long sav_cap = this.out_cap_;
-        long sav_n = this.out_n_;
+        int64 sav_cap = this.out_cap_;
+        int64 sav_n = this.out_n_;
         this.out_ = exp;
         this.out_cap_ = acap;
         this.out_n_ = 0;
@@ -1069,15 +1069,15 @@ export struct Preprocessor {
             si = si + 1;
         }
         if (is_va != 0) {
-            long vs = pcnt;
+            int64 vs = pcnt;
             unsafe {
                 expo[vs] = this.out_n_;
             }
-            long ei = pcnt;
+            int64 ei = pcnt;
             while (ei < nargs) {
                 if (ei > pcnt) {
-                    long co = 0;
-                    long cl = 0;
+                    int64 co = 0;
+                    int64 cl = 0;
                     unsafe {
                         co = so[ei - 1];
                         cl = sl[ei - 1];
@@ -1116,7 +1116,7 @@ export struct Preprocessor {
         this.push_stack(nameTok.off, nameTok.len);
 
         // --- substitute the body (#, ##, params), then rescan. -------------
-        long sub_n = this.substitute_body(this.in_, this.in_n_, body_start,
+        int64 sub_n = this.substitute_body(this.in_, this.in_n_, body_start,
                                           body_count, mi, raw, rawo, rawc,
                                           exp, expo, expc, slots, nameTok);
         Token* sub = this.sub_p_;
@@ -1129,7 +1129,7 @@ export struct Preprocessor {
 
     // --- # stringify and ## paste (8.7) ----------------------------------
 
-    bool is_va_of(long mi) {
+    bool is_va_of(int64 mi) {
         unsafe {
             return this.macros_[mi].is_va != 0;
         }
@@ -1137,8 +1137,8 @@ export struct Preprocessor {
     }
 
     // Slot index of body token `bt` (named param or `__VA_ARGS__`), or -1.
-    long param_slot(long mi, long slots, Token bt) {
-        long slot = this.find_param_slot(mi, bt);
+    int64 param_slot(int64 mi, int64 slots, Token bt) {
+        int64 slot = this.find_param_slot(mi, bt);
         if (slot < 0 && slots > 0 && this.is_va_of(mi) &&
             this.lexeme_eq(bt.off, bt.len, "__VA_ARGS__")) {
             slot = slots - 1;
@@ -1149,10 +1149,10 @@ export struct Preprocessor {
     // Mirrors Preprocessor::stringifyTokens: join raw token lexemes with
     // single spaces, escape `\` and `"`, wrap in double quotes. The result is
     // a `string` token at (line,col) with its lexeme stored in the arena.
-    Token stringify(Token* toks, long off, long cnt, int line, int col) {
+    Token stringify(Token* toks, int64 off, int64 cnt, int line, int col) {
       unsafe {
-        long total = 0;
-        long k = 0;
+        int64 total = 0;
+        int64 k = 0;
         while (k < cnt) {
             Token t;
             unsafe {
@@ -1165,7 +1165,7 @@ export struct Preprocessor {
             k = k + 1;
         }
         char* buf = (char*) this.scratch_.alloc_bytes(total * 2 + 4);
-        long n = 0;
+        int64 n = 0;
         unsafe {
             buf[n] = 34;  // opening quote
         }
@@ -1182,7 +1182,7 @@ export struct Preprocessor {
                 }
                 n = n + 1;
             }
-            long j = 0;
+            int64 j = 0;
             while (j < t.len) {
                 char c = 0;
                 unsafe {
@@ -1209,7 +1209,7 @@ export struct Preprocessor {
         unsafe {
             buf[n] = 0;
         }
-        long soff = this.syn_puts(buf, n);
+        int64 soff = this.syn_puts(buf, n);
         Token st;
         unsafe {
             st.kind = (char*)"string";
@@ -1226,8 +1226,8 @@ export struct Preprocessor {
     // the resulting kind. On an invalid paste, emit an Identifier.
     Token paste(Token left, Token right) {
       unsafe {
-        long llen = left.len;
-        long rlen = right.len;
+        int64 llen = left.len;
+        int64 rlen = right.len;
         char* buf = (char*) this.scratch_.alloc_bytes(llen + rlen + 1);
         unsafe {
             __vyn_memcpy(buf, this.src_ + left.off, (unsigned long long)llen);
@@ -1245,7 +1245,7 @@ export struct Preprocessor {
         Lexer lx;
         lx.setup(buf, (uint64)(llen + rlen), (char*)"");
         lx.lex_all(64);
-        long ln = lx.token_count();
+        int64 ln = lx.token_count();
         if (ln == 0 || this.kind_str_eq(lx.tokens()[0].kind, "eof")) {
             // Invalid paste -> Identifier.
             this.diag_paste(left.line, left.col, "##: pasting '", left.off, left.len,
@@ -1273,15 +1273,15 @@ export struct Preprocessor {
     // Mirrors Preprocessor::substituteBody: one pass over the macro body
     // performing `#` stringify, `##` paste, and parameter substitution.
     // Returns the number of tokens; the buffer is left in `this.sub_p_`.
-    long substitute_body(Token* toks, long bn, long bs, long bc, long mi,
-                         Token* raw, long* rawo, long* rawc,
-                         Token* exp, long* expo, long* expc,
-                         long slots, Token nameTok) {
+    int64 substitute_body(Token* toks, int64 bn, int64 bs, int64 bc, int64 mi,
+                         Token* raw, int64* rawo, int64* rawc,
+                         Token* exp, int64* expo, int64* expc,
+                         int64 slots, Token nameTok) {
       unsafe {
-        long cap = bc * 8 + 4096;
+        int64 cap = bc * 8 + 4096;
         Token* res = (Token*) this.scratch_.alloc_bytes(cap * 32);
-        long rn = 0;
-        long i = 0;
+        int64 rn = 0;
+        int64 i = 0;
         while (i < bc) {
             Token bt;
             unsafe {
@@ -1297,10 +1297,10 @@ export struct Preprocessor {
                         nx = toks[bs + i + 1];
                     }
                     if (this.kind_eq(nx, "identifier")) {
-                        long slot = this.param_slot(mi, slots, nx);
+                        int64 slot = this.param_slot(mi, slots, nx);
                         if (slot >= 0) {
-                            long ro = 0;
-                            long rc = 0;
+                            int64 ro = 0;
+                            int64 rc = 0;
                             unsafe {
                                 ro = rawo[slot];
                                 rc = rawc[slot];
@@ -1332,7 +1332,7 @@ export struct Preprocessor {
 
             // `##` token paste.
             if (this.kind_eq(bt, "##")) {
-                long adv = 1;  // consume the `##` itself
+                int64 adv = 1;  // consume the `##` itself
                 if (rn == 0) {
                     this.diag_add(bt.line, bt.col,
                                   "##: no left operand for token pasting", -1, 0, false);
@@ -1353,14 +1353,14 @@ export struct Preprocessor {
                         nx = toks[bs + i + 1];
                     }
                     if (this.kind_eq(nx, "identifier") && slots > 0) {
-                        long slot = this.param_slot(mi, slots, nx);
+                        int64 slot = this.param_slot(mi, slots, nx);
                         if (slot >= 0) {
-                            long rc = 0;
+                            int64 rc = 0;
                             unsafe {
                                 rc = rawc[slot];
                             }
                             if (rc > 0) {
-                                long ro = 0;
+                                int64 ro = 0;
                                 unsafe {
                                     ro = rawo[slot];
                                 }
@@ -1408,15 +1408,15 @@ export struct Preprocessor {
 
             // Normal parameter substitution (expanded argument tokens).
             if (this.kind_eq(bt, "identifier") && slots > 0) {
-                long slot = this.param_slot(mi, slots, bt);
+                int64 slot = this.param_slot(mi, slots, bt);
                 if (slot >= 0) {
-                    long eo = 0;
-                    long ec = 0;
+                    int64 eo = 0;
+                    int64 ec = 0;
                     unsafe {
                         eo = expo[slot];
                         ec = expc[slot];
                     }
-                    long t = 0;
+                    int64 t = 0;
                     while (t < ec && rn < cap) {
                         unsafe {
                             res[rn] = exp[eo + t];
@@ -1447,9 +1447,9 @@ export struct Preprocessor {
     // True when every frame on the conditional stack is `taken`. Mirrors
     // Preprocessor::active.
     bool active() {
-        long i = 0;
+        int64 i = 0;
         while (i < this.cond_n_) {
-            long tk = 0;
+            int64 tk = 0;
             unsafe {
                 tk = this.conds_[i].taken;
             }
@@ -1461,7 +1461,7 @@ export struct Preprocessor {
         return true;
     }
 
-    void push_cond(long taken, long seen_else, long parent_active, long any_taken) {
+    void push_cond(int64 taken, int64 seen_else, int64 parent_active, int64 any_taken) {
         if (this.cond_n_ >= this.cond_cap_) {
             return;
         }
@@ -1476,7 +1476,7 @@ export struct Preprocessor {
 
     // True when the token at `pos + 1` is an Identifier or Keyword whose
     // lexeme equals the NUL-terminated `s` (directive-name test).
-    bool dir_is(long pos, const char* s) {
+    bool dir_is(int64 pos, const char* s) {
         if (pos + 1 >= this.in_n_) {
             return false;
         }
@@ -1491,9 +1491,9 @@ export struct Preprocessor {
     }
 
     // Index of the first token past the line containing `pos` (skipLine).
-    long line_end(long pos) {
-        long ln = this.tok_line(pos);
-        long p = pos;
+    int64 line_end(int64 pos) {
+        int64 ln = this.tok_line(pos);
+        int64 p = pos;
         while (p < this.in_n_ && !this.tok_eof(p) && this.tok_line(p) == ln) {
             p = p + 1;
         }
@@ -1501,11 +1501,11 @@ export struct Preprocessor {
     }
 
     // Remove macro slot `mi` (swap-with-last).
-    void erase_macro(long mi) {
+    void erase_macro(int64 mi) {
         if (mi < 0 || mi >= this.macro_n_) {
             return;
         }
-        long last = this.macro_n_ - 1;
+        int64 last = this.macro_n_ - 1;
         if (mi != last) {
             unsafe {
                 this.macros_[mi].name_off = this.macros_[last].name_off;
@@ -1523,7 +1523,7 @@ export struct Preprocessor {
 
     // Mirrors Preprocessor::parseConditional. `pos` points at `#`. Returns
     // true and sets `next_` when it consumed a conditional directive.
-    bool parse_conditional(long pos) {
+    bool parse_conditional(int64 pos) {
         bool is_ifdef = this.dir_is(pos, "ifdef");
         bool is_ifndef = this.dir_is(pos, "ifndef");
         bool is_if = this.dir_is(pos, "if");
@@ -1535,11 +1535,11 @@ export struct Preprocessor {
             !is_endif && !is_undef) {
             return false;
         }
-        long hline = this.tok_line(pos);
-        long hc = this.tok_col(pos);
+        int64 hline = this.tok_line(pos);
+        int64 hc = this.tok_col(pos);
 
         if (is_undef) {
-            long p = pos + 2;
+            int64 p = pos + 2;
             if (this.active() && p < this.in_n_ && !this.tok_eof(p) &&
                 this.kat(this.in_, p, "identifier")) {
                 Token nt;
@@ -1559,17 +1559,17 @@ export struct Preprocessor {
         }
 
         if (is_if || is_elif) {
-            long p = pos + 2;
-            long es = p;
+            int64 p = pos + 2;
+            int64 es = p;
             while (p < this.in_n_ && !this.tok_eof(p) && this.tok_line(p) == hline) {
                 p = p + 1;
             }
-            long ee = p;
+            int64 ee = p;
             bool parent_active = this.active();
             if (is_if) {
                 bool cond = false;
                 if (parent_active) {
-                    long v = this.eval_expr(es, ee, hline, this.tok_col(pos));
+                    int64 v = this.eval_expr(es, ee, hline, this.tok_col(pos));
                     cond = v != 0;
                 }
                 this.push_cond(parent_active && cond, false, parent_active,
@@ -1578,10 +1578,10 @@ export struct Preprocessor {
                 if (this.cond_n_ == 0) {
                     this.diag_add(hline, hc, "#elif without #if", -1, 0, false);
                 } else {
-                    long idx = this.cond_n_ - 1;
-                    long seen_else = 0;
-                    long pa = 0;
-                    long anyt = 0;
+                    int64 idx = this.cond_n_ - 1;
+                    int64 seen_else = 0;
+                    int64 pa = 0;
+                    int64 anyt = 0;
                     unsafe {
                         seen_else = this.conds_[idx].seen_else;
                         pa = this.conds_[idx].parent_active;
@@ -1598,8 +1598,8 @@ export struct Preprocessor {
                             this.conds_[idx].taken = 0;
                         }
                     } else {
-                        long v = this.eval_expr(es, ee, hline, this.tok_col(pos));
-                        long tk = v != 0 ? 1 : 0;
+                        int64 v = this.eval_expr(es, ee, hline, this.tok_col(pos));
+                        int64 tk = v != 0 ? 1 : 0;
                         unsafe {
                             this.conds_[idx].taken = tk;
                             if (tk != 0) {
@@ -1614,7 +1614,7 @@ export struct Preprocessor {
         }
 
         if (is_ifdef || is_ifndef) {
-            long p = pos + 2;
+            int64 p = pos + 2;
             bool cond = false;
             bool parent_active = this.active();
             if (p < this.in_n_ && !this.tok_eof(p) && this.kat(this.in_, p, "identifier")) {
@@ -1627,8 +1627,8 @@ export struct Preprocessor {
                 cond = is_ifdef ? def : !def;
             } else {
                 // `#ifdef expects a macro name` / `#ifndef expects a macro name`
-                long doff = 0;
-                long dlen = 0;
+                int64 doff = 0;
+                int64 dlen = 0;
                 unsafe {
                     Token dt = this.in_[pos + 1];
                     doff = dt.off;
@@ -1649,10 +1649,10 @@ export struct Preprocessor {
                 this.diag_add(hline, hc, "#else without #if", -1, 0, false);
                 return true;
             }
-            long idx = this.cond_n_ - 1;
-            long seen_else = 0;
-            long pa = 0;
-            long anyt = 0;
+            int64 idx = this.cond_n_ - 1;
+            int64 seen_else = 0;
+            int64 pa = 0;
+            int64 anyt = 0;
             unsafe {
                 seen_else = this.conds_[idx].seen_else;
                 pa = this.conds_[idx].parent_active;
@@ -1685,7 +1685,7 @@ export struct Preprocessor {
 
     // Mirrors Preprocessor::rejectIvyInclude (E4): in `.vyn` files `#include`
     // is removed — emit a diagnostic and skip the line. `pos` points at `#`.
-    bool reject_vyn_include(long pos) {
+    bool reject_vyn_include(int64 pos) {
         if (pos + 1 >= this.in_n_) {
             return false;
         }
@@ -1699,8 +1699,8 @@ export struct Preprocessor {
         if (!this.lexeme_eq(d.off, d.len, "include")) {
             return false;
         }
-        long hl = this.tok_line(pos);
-        long hc = this.tok_col(pos);
+        int64 hl = this.tok_line(pos);
+        int64 hc = this.tok_col(pos);
         this.diag_add(hl, hc,
                       "#include is removed in .vyn files — use 'import <module>;' instead (or 'import cpp ...' / 'import c ...' for C/C++ headers)",
                       -1, 0, false);
@@ -1712,13 +1712,13 @@ export struct Preprocessor {
     // when inactive (a pragma flag persists regardless of conditional state).
     // Unknown pragmas always warn; `#pragma vyn cnumber` only sets the flag
     // when active.
-    bool parse_pragma(long pos) {
+    bool parse_pragma(int64 pos) {
         if (!this.dir_is(pos, "pragma")) {
             return false;
         }
-        long e = this.line_end(pos);
-        long q = pos + 2;
-        long nargs = e - q;
+        int64 e = this.line_end(pos);
+        int64 q = pos + 2;
+        int64 nargs = e - q;
         bool recognized = false;
         if (nargs >= 2) {
             Token a0;
@@ -1739,10 +1739,10 @@ export struct Preprocessor {
             }
         }
         if (!recognized) {
-            long hl = this.tok_line(pos);
-            long hc = this.tok_col(pos);
-            long aoff = -1;
-            long alen = 0;
+            int64 hl = this.tok_line(pos);
+            int64 hc = this.tok_col(pos);
+            int64 aoff = -1;
+            int64 alen = 0;
             if (nargs >= 1) {
                 unsafe {
                     aoff = this.in_[q].off;
@@ -1758,10 +1758,10 @@ export struct Preprocessor {
     // Mirrors collectMessage: joins the rest of a #error/#warning line's token
     // lexemes with single spaces (string-literal quotes stripped) into the
     // arena, NUL-terminated, and sets next_ past the line. Returns the offset.
-    long collect_message(long p, long dir_line) {
-        long start = this.src_n_;
+    int64 collect_message(int64 p, int64 dir_line) {
+        int64 start = this.src_n_;
         bool first = true;
-        long q = p;
+        int64 q = p;
         while (q < this.in_n_ && !this.tok_eof(q) && this.tok_line(q) == dir_line) {
             if (!first) {
                 unsafe {
@@ -1773,8 +1773,8 @@ export struct Preprocessor {
             unsafe {
                 tk = this.in_[q];
             }
-            long off = tk.off;
-            long len = tk.len;
+            int64 off = tk.off;
+            int64 len = tk.len;
             if (this.kind_eq(tk, "string") && tk.len >= 2) {
                 unsafe {
                     if (this.src_[tk.off] == '"' && this.src_[tk.off + tk.len - 1] == '"') {
@@ -1793,7 +1793,7 @@ export struct Preprocessor {
     }
 
     // Mirrors Preprocessor::parseError. `pos` points at `#`.
-    bool parse_error(long pos) {
+    bool parse_error(int64 pos) {
         if (!this.dir_is(pos, "error")) {
             return false;
         }
@@ -1801,17 +1801,17 @@ export struct Preprocessor {
             this.next_ = this.line_end(pos);
             return true;
         }
-        long hl = this.tok_line(pos);
-        long hc = this.tok_col(pos);
-        long start = this.collect_message(pos + 2, hl);
-        long mlen = this.src_n_ - start;
+        int64 hl = this.tok_line(pos);
+        int64 hc = this.tok_col(pos);
+        int64 start = this.collect_message(pos + 2, hl);
+        int64 mlen = this.src_n_ - start;
         this.diag_add(hl, hc, "#error: ", start, mlen, false);
         this.has_error_ = true;
         return true;
     }
 
     // Mirrors Preprocessor::parseWarning. `pos` points at `#`.
-    bool parse_warning(long pos) {
+    bool parse_warning(int64 pos) {
         if (!this.dir_is(pos, "warning")) {
             return false;
         }
@@ -1819,16 +1819,16 @@ export struct Preprocessor {
             this.next_ = this.line_end(pos);
             return true;
         }
-        long hl = this.tok_line(pos);
-        long hc = this.tok_col(pos);
-        long start = this.collect_message(pos + 2, hl);
-        long mlen = this.src_n_ - start;
+        int64 hl = this.tok_line(pos);
+        int64 hc = this.tok_col(pos);
+        int64 start = this.collect_message(pos + 2, hl);
+        int64 mlen = this.src_n_ - start;
         this.diag_add(hl, hc, "#warning: ", start, mlen, true);
         return true;
     }
 
     // Mirrors Preprocessor::parseLine (`#line N ["file"]`). `pos` points at `#`.
-    bool parse_line(long pos) {
+    bool parse_line(int64 pos) {
         if (!this.dir_is(pos, "line")) {
             return false;
         }
@@ -1836,10 +1836,10 @@ export struct Preprocessor {
             this.next_ = this.line_end(pos);
             return true;
         }
-        long hline = this.tok_line(pos);
-        long hl = hline;
-        long hc = this.tok_col(pos);
-        long p = pos + 2;
+        int64 hline = this.tok_line(pos);
+        int64 hl = hline;
+        int64 hc = this.tok_col(pos);
+        int64 p = pos + 2;
         if (p >= this.in_n_ || this.tok_eof(p) || this.tok_line(p) != hline) {
             this.diag_add(hl, hc, "#line: expected line number", -1, 0, false);
             this.next_ = this.line_end(pos);
@@ -1854,16 +1854,16 @@ export struct Preprocessor {
         unsafe {
             nt = this.in_[p];
         }
-        long v = 0;
+        int64 v = 0;
         bool any = false;
-        long i = 0;
+        int64 i = 0;
         unsafe {
             while (i < nt.len) {
                 char c = this.src_[nt.off + i];
                 if (c < '0' || c > '9') {
                     break;
                 }
-                v = v * 10 + (long)(c - '0');
+                v = v * 10 + (int64)(c - '0');
                 any = true;
                 i = i + 1;
             }
@@ -1888,7 +1888,7 @@ export struct Preprocessor {
             if (st.len >= 2) {
                 unsafe {
                     if (this.src_[st.off] == '"' && this.src_[st.off + st.len - 1] == '"') {
-                        long n = st.len - 2;
+                        int64 n = st.len - 2;
                         if (n > 511) {
                             n = 511;
                         }
@@ -1909,7 +1909,7 @@ export struct Preprocessor {
         return true;
     }
 
-    long digit_val(long c) {
+    int64 digit_val(int64 c) {
         if (c >= 48 && c <= 57) {
             return c - 48;
         }
@@ -1924,14 +1924,14 @@ export struct Preprocessor {
 
     // Mirrors parseIntLiteral: decimal / 0x / 0b / octal with an optional
     // suffix (suffix stripped, value stored as a 64-bit signed integer).
-    long parse_int(long off, long len) {
+    int64 parse_int(int64 off, int64 len) {
         if (len <= 0) {
             return 0;
         }
-        long base = 10;
-        long i = 0;
-        long c0 = 0;
-        long c1 = 0;
+        int64 base = 10;
+        int64 i = 0;
+        int64 c0 = 0;
+        int64 c1 = 0;
         unsafe {
             c0 = this.src_[off];
             if (len >= 2) {
@@ -1948,9 +1948,9 @@ export struct Preprocessor {
             base = 8;
             i = 1;
         }
-        long e = i;
+        int64 e = i;
         while (e < len) {
-            long c = 0;
+            int64 c = 0;
             unsafe {
                 c = this.src_[off + e];
             }
@@ -1974,10 +1974,10 @@ export struct Preprocessor {
         if (e == i) {
             return 0;
         }
-        long v = 0;
-        long k = i;
+        int64 v = 0;
+        int64 k = i;
         while (k < e) {
-            long c = 0;
+            int64 c = 0;
             unsafe {
                 c = this.src_[off + k];
             }
@@ -1988,7 +1988,7 @@ export struct Preprocessor {
     }
 
     // Map a token to a small integer kind code for the expression stream.
-    long op_code(Token t) {
+    int64 op_code(Token t) {
         if (this.kind_eq(t, "integer")) return 1;
         if (this.kind_eq(t, "(")) return 2;
         if (this.kind_eq(t, ")")) return 3;
@@ -2017,14 +2017,14 @@ export struct Preprocessor {
         return 0;
     }
 
-    long int_val(Token t) {
+    int64 int_val(Token t) {
         if (!this.kind_eq(t, "integer")) {
             return 0;
         }
         return this.parse_int(t.off, t.len);
     }
 
-    void ex_push(long k, long v, long off, long len) {
+    void ex_push(int64 k, int64 v, int64 off, int64 len) {
         if (this.ex_n_ >= this.ex_cap_) {
             return;
         }
@@ -2037,7 +2037,7 @@ export struct Preprocessor {
         this.ex_n_ = this.ex_n_ + 1;
     }
 
-    long ex_peek() {
+    int64 ex_peek() {
         if (this.ex_pos_ >= this.ex_n_) {
             return -1;
         }
@@ -2047,11 +2047,11 @@ export struct Preprocessor {
         return -1;
     }
 
-    bool ex_check(long k) {
+    bool ex_check(int64 k) {
         return this.ex_peek() == k;
     }
 
-    bool ex_consume(long k) {
+    bool ex_consume(int64 k) {
         if (!this.ex_check(k)) {
             return false;
         }
@@ -2059,80 +2059,80 @@ export struct Preprocessor {
         return true;
     }
 
-    long ex_expr() {
+    int64 ex_expr() {
         return this.ex_ternary();
     }
 
-    long ex_ternary() {
-        long c = this.ex_lor();
+    int64 ex_ternary() {
+        int64 c = this.ex_lor();
         if (this.ex_consume(4)) {
-            long tv = this.ex_ternary();
+            int64 tv = this.ex_ternary();
             if (!this.ex_consume(5)) {
                 this.ex_err("#if expression: expected ':' in ternary");
                 return 0;
             }
-            long ev = this.ex_ternary();
+            int64 ev = this.ex_ternary();
             return c != 0 ? tv : ev;
         }
         return c;
     }
 
-    long ex_lor() {
-        long v = this.ex_land();
+    int64 ex_lor() {
+        int64 v = this.ex_land();
         while (this.ex_check(6)) {
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_land();
+            int64 r = this.ex_land();
             v = (v != 0 || r != 0) ? 1 : 0;
         }
         return v;
     }
 
-    long ex_land() {
-        long v = this.ex_bor();
+    int64 ex_land() {
+        int64 v = this.ex_bor();
         while (this.ex_check(7)) {
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_bor();
+            int64 r = this.ex_bor();
             v = (v != 0 && r != 0) ? 1 : 0;
         }
         return v;
     }
 
-    long ex_bor() {
-        long v = this.ex_bxor();
+    int64 ex_bor() {
+        int64 v = this.ex_bxor();
         while (this.ex_check(8)) {
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_bxor();
+            int64 r = this.ex_bxor();
             v = v | r;
         }
         return v;
     }
 
-    long ex_bxor() {
-        long v = this.ex_band();
+    int64 ex_bxor() {
+        int64 v = this.ex_band();
         while (this.ex_check(9)) {
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_band();
+            int64 r = this.ex_band();
             v = v ^ r;
         }
         return v;
     }
 
-    long ex_band() {
-        long v = this.ex_eq();
+    int64 ex_band() {
+        int64 v = this.ex_eq();
         while (this.ex_check(10)) {
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_eq();
+            int64 r = this.ex_eq();
             v = v & r;
         }
         return v;
     }
 
-    long ex_eq() {
-        long v = this.ex_rel();
+    int64 ex_eq() {
+        int64 v = this.ex_rel();
         while (this.ex_check(11) || this.ex_check(12)) {
-            long op = this.ex_peek();
+            int64 op = this.ex_peek();
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_rel();
+            int64 r = this.ex_rel();
             if (op == 11) {
                 v = v == r ? 1 : 0;
             } else {
@@ -2142,13 +2142,13 @@ export struct Preprocessor {
         return v;
     }
 
-    long ex_rel() {
-        long v = this.ex_shift();
+    int64 ex_rel() {
+        int64 v = this.ex_shift();
         while (this.ex_check(13) || this.ex_check(14) ||
                this.ex_check(15) || this.ex_check(16)) {
-            long op = this.ex_peek();
+            int64 op = this.ex_peek();
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_shift();
+            int64 r = this.ex_shift();
             if (op == 13) {
                 v = v < r ? 1 : 0;
             } else if (op == 15) {
@@ -2162,12 +2162,12 @@ export struct Preprocessor {
         return v;
     }
 
-    long ex_shift() {
-        long v = this.ex_add();
+    int64 ex_shift() {
+        int64 v = this.ex_add();
         while (this.ex_check(17) || this.ex_check(18)) {
-            long op = this.ex_peek();
+            int64 op = this.ex_peek();
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_add();
+            int64 r = this.ex_add();
             if (op == 17) {
                 v = v << r;
             } else {
@@ -2177,12 +2177,12 @@ export struct Preprocessor {
         return v;
     }
 
-    long ex_add() {
-        long v = this.ex_mul();
+    int64 ex_add() {
+        int64 v = this.ex_mul();
         while (this.ex_check(19) || this.ex_check(20)) {
-            long op = this.ex_peek();
+            int64 op = this.ex_peek();
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_mul();
+            int64 r = this.ex_mul();
             if (op == 19) {
                 v = v + r;
             } else {
@@ -2192,12 +2192,12 @@ export struct Preprocessor {
         return v;
     }
 
-    long ex_mul() {
-        long v = this.ex_unary();
+    int64 ex_mul() {
+        int64 v = this.ex_unary();
         while (this.ex_check(21) || this.ex_check(22) || this.ex_check(23)) {
-            long op = this.ex_peek();
+            int64 op = this.ex_peek();
             this.ex_pos_ = this.ex_pos_ + 1;
-            long r = this.ex_unary();
+            int64 r = this.ex_unary();
             if (op == 21) {
                 v = v * r;
             } else if (op == 22) {
@@ -2219,10 +2219,10 @@ export struct Preprocessor {
         return v;
     }
 
-    long ex_unary() {
+    int64 ex_unary() {
         if (this.ex_check(24)) {
             this.ex_pos_ = this.ex_pos_ + 1;
-            long v = this.ex_unary();
+            int64 v = this.ex_unary();
             return v == 0 ? 1 : 0;
         }
         if (this.ex_check(20)) {
@@ -2240,9 +2240,9 @@ export struct Preprocessor {
         return this.ex_primary();
     }
 
-    long ex_primary() {
+    int64 ex_primary() {
         if (this.ex_consume(2)) {
-            long v = this.ex_expr();
+            int64 v = this.ex_expr();
             if (!this.ex_consume(3)) {
                 this.ex_err("#if expression: expected ')' in #if expression");
                 return 0;
@@ -2254,15 +2254,15 @@ export struct Preprocessor {
             return 0;
         }
         if (this.ex_peek() == 1) {
-            long v = 0;
+            int64 v = 0;
             unsafe {
                 v = this.ex_[this.ex_pos_].val;
             }
             this.ex_pos_ = this.ex_pos_ + 1;
             return v;
         }
-        long toff = 0;
-        long tlen = 0;
+        int64 toff = 0;
+        int64 tlen = 0;
         unsafe {
             toff = this.ex_[this.ex_pos_].off;
             tlen = this.ex_[this.ex_pos_].len;
@@ -2277,35 +2277,35 @@ export struct Preprocessor {
     // One non-recursive substitution pass over macro `mi`'s body, appended to
     // the flattened expression stream. Mirrors evalConstExpr step 2 (inserted
     // tokens are not re-examined).
-    void emit_body_one(long mi) {
-        long bs = 0;
-        long bc = 0;
+    void emit_body_one(int64 mi) {
+        int64 bs = 0;
+        int64 bc = 0;
         unsafe {
             bs = this.macros_[mi].body_start;
             bc = this.macros_[mi].body_count;
         }
-        long k = 0;
+        int64 k = 0;
         while (k < bc) {
             Token bt;
             unsafe {
                 bt = this.in_[bs + k];
             }
             if (this.kind_eq(bt, "identifier")) {
-                long mi2 = this.find_macro(bt.off, bt.len);
-                long isfn2 = 0;
+                int64 mi2 = this.find_macro(bt.off, bt.len);
+                int64 isfn2 = 0;
                 if (mi2 >= 0) {
                     unsafe {
                         isfn2 = this.macros_[mi2].is_fn;
                     }
                 }
                 if (mi2 >= 0 && isfn2 == 0 && !this.in_stack(bt.off, bt.len)) {
-                    long bs2 = 0;
-                    long bc2 = 0;
+                    int64 bs2 = 0;
+                    int64 bc2 = 0;
                     unsafe {
                         bs2 = this.macros_[mi2].body_start;
                         bc2 = this.macros_[mi2].body_count;
                     }
-                    long t = 0;
+                    int64 t = 0;
                     while (t < bc2) {
                         Token s;
                         unsafe {
@@ -2324,12 +2324,12 @@ export struct Preprocessor {
     }
 
     // Mirrors Preprocessor::evalConstExpr over the token slice [es, ee).
-    long eval_expr(long es, long ee, long line, long col) {
+    int64 eval_expr(int64 es, int64 ee, int64 line, int64 col) {
         this.ex_n_ = 0;
         this.ex_pos_ = 0;
         this.ex_line_ = line;
         this.ex_col_ = col;
-        long i = es;
+        int64 i = es;
         while (i < ee) {
             Token t;
             unsafe {
@@ -2338,7 +2338,7 @@ export struct Preprocessor {
             bool is_ident = this.kind_eq(t, "identifier");
             bool is_kw = this.kind_eq(t, "keyword");
             if ((is_ident || is_kw) && this.lexeme_eq(t.off, t.len, "defined")) {
-                long j = i + 1;
+                int64 j = i + 1;
                 bool have_paren = false;
                 if (j < ee && this.kat(this.in_, j, "(")) {
                     have_paren = true;
@@ -2371,8 +2371,8 @@ export struct Preprocessor {
                 continue;
             }
             if (is_ident) {
-                long mi = this.find_macro(t.off, t.len);
-                long isfn = 0;
+                int64 mi = this.find_macro(t.off, t.len);
+                int64 isfn = 0;
                 if (mi >= 0) {
                     unsafe {
                         isfn = this.macros_[mi].is_fn;
@@ -2387,7 +2387,7 @@ export struct Preprocessor {
                 continue;
             }
             if (is_kw) {
-                long v = 0;
+                int64 v = 0;
                 if (this.lexeme_eq(t.off, t.len, "true")) {
                     v = 1;
                 }
@@ -2398,7 +2398,7 @@ export struct Preprocessor {
             this.ex_push(this.op_code(t), this.int_val(t), t.off, t.len);
             i = i + 1;
         }
-        long v = this.ex_expr();
+        int64 v = this.ex_expr();
         if (this.ex_pos_ < this.ex_n_) {
             this.diag_add(line, col,
                           "#if: trailing tokens in expression", -1, 0, false);
@@ -2410,9 +2410,9 @@ export struct Preprocessor {
 
     // `pos` points at `#`. Returns true and sets `next_` past the directive
     // line when it was a `#define`; false leaves `pos` for the caller.
-    bool parse_define(long pos) {
-        long hline = 0;
-        long hc = 0;
+    bool parse_define(int64 pos) {
+        int64 hline = 0;
+        int64 hc = 0;
         unsafe {
             hline = this.in_[pos].line;
             hc = this.in_[pos].col;
@@ -2430,11 +2430,11 @@ export struct Preprocessor {
             }
         }
 
-        long p = pos + 2;
-        long name_off = 0;
-        long name_len = 0;
-        long name_line = 0;
-        long name_col = 0;
+        int64 p = pos + 2;
+        int64 name_off = 0;
+        int64 name_len = 0;
+        int64 name_line = 0;
+        int64 name_col = 0;
         bool have_name = false;
         if (p < this.in_n_ && !this.tok_eof(p)) {
             unsafe {
@@ -2450,7 +2450,7 @@ export struct Preprocessor {
         if (!have_name) {
             // `#define expects a macro name` at the `#` token.
             this.diag_add(hline, hc, "#define expects a macro name", -1, 0, false);
-            long q = p;
+            int64 q = p;
             while (q < this.in_n_ && !this.tok_eof(q) && this.tok_line(q) == hline) {
                 q = q + 1;
             }
@@ -2463,7 +2463,7 @@ export struct Preprocessor {
             this.diag_add(name_line, name_col,
                           "cannot redefine predefined macro: ",
                           name_off, name_len, false);
-            long q2 = p;
+            int64 q2 = p;
             while (q2 < this.in_n_ && !this.tok_eof(q2) && this.tok_line(q2) == hline) {
                 q2 = q2 + 1;
             }
@@ -2484,11 +2484,11 @@ export struct Preprocessor {
             }
         }
 
-        long pstart = this.param_n_;
-        long pcnt = 0;
+        int64 pstart = this.param_n_;
+        int64 pcnt = 0;
         bool is_va = false;
         if (function_like) {
-            long q = p + 1;  // at `(`
+            int64 q = p + 1;  // at `(`
             q = q + 1;       // consume `(`
             while (q < this.in_n_ && !this.tok_eof(q) && !this.kat(this.in_, q, ")")) {
                 if (this.kat(this.in_, q, "...")) {
@@ -2517,8 +2517,8 @@ export struct Preprocessor {
                     continue;
                 }
                 // Unexpected token in the parameter list: report it and skip.
-                long uq_line = 0;
-                long uq_col = 0;
+                int64 uq_line = 0;
+                int64 uq_col = 0;
                 unsafe {
                     uq_line = this.in_[q].line;
                     uq_col = this.in_[q].col;
@@ -2533,7 +2533,7 @@ export struct Preprocessor {
                 // Unterminated macro parameter list: name position, skip line.
                 this.diag_add(name_line, name_col,
                               "unterminated macro parameter list", -1, 0, false);
-                long z = p;
+                int64 z = p;
                 while (z < this.in_n_ && !this.tok_eof(z) && this.tok_line(z) == hline) {
                     z = z + 1;
                 }
@@ -2548,11 +2548,11 @@ export struct Preprocessor {
         }
 
         // Collect body tokens until end of the directive line.
-        long b = p;
+        int64 b = p;
         while (b < this.in_n_ && !this.tok_eof(b) && this.tok_line(b) == hline) {
             b = b + 1;
         }
-        long body_count = b - p;
+        int64 body_count = b - p;
         this.register_macro(name_off, name_len, p, body_count, pstart, pcnt,
                             function_like, is_va);
         this.next_ = b;
@@ -2564,10 +2564,10 @@ export struct Preprocessor {
     // Emit the token at `i` verbatim, expanding object-like macros only
     // (function-like names without args are verbatim). Mirrors emitToken
     // for the unrecognized-directive path.
-    void emit_at(long i) {
+    void emit_at(int64 i) {
         Token t = this.at(i);
         if (this.line_offset_ != 0 && t.line != 0) {
-            long r = t.line;
+            int64 r = t.line;
             r = r + this.line_offset_;
             if (r < 1) {
                 r = 1;
@@ -2583,12 +2583,12 @@ export struct Preprocessor {
         if (this.try_expand_predefined(t)) {
             return;
         }
-        long mi = this.find_macro(t.off, t.len);
+        int64 mi = this.find_macro(t.off, t.len);
         if (mi < 0) {
             this.out_push(t);
             return;
         }
-        long is_fn = 0;
+        int64 is_fn = 0;
         unsafe {
             is_fn = this.macros_[mi].is_fn;
         }
@@ -2600,16 +2600,16 @@ export struct Preprocessor {
     }
 
     // Process a single non-directive token; sets next_.
-    void step(long i) {
+    void step(int64 i) {
         Token t = this.at(i);
         if (this.kind_eq(t, "identifier")) {
             if (this.try_expand_predefined(t)) {
                 this.next_ = i + 1;
                 return;
             }
-            long mi = this.find_macro(t.off, t.len);
+            int64 mi = this.find_macro(t.off, t.len);
             if (mi >= 0) {
-                long is_fn = 0;
+                int64 is_fn = 0;
                 unsafe {
                     is_fn = this.macros_[mi].is_fn;
                 }
@@ -2647,13 +2647,13 @@ export struct Preprocessor {
         this.register_predefined("__ivy__", "integer", "202604L");
         this.register_predefined("__DATE__", "string", "\"\"");
         this.register_predefined("__TIME__", "string", "\"\"");
-        long i = 0;
+        int64 i = 0;
         while (i < this.in_n_ && !this.tok_eof(i)) {
             // O1: temporaries from the previous top-level token are dead.
             this.scratch_.reset();
             Token t = this.at(i);
             if (this.kind_eq(t, "#")) {
-                long before = i;
+                int64 before = i;
                 // E4: `.vyn` files reject `#include` (use `import`).
                 if (this.active() && this.is_vyn_ && this.reject_vyn_include(before)) {
                     i = this.next_;
@@ -2723,10 +2723,10 @@ export struct Preprocessor {
     // ends with a final newline.  O1: the preprocessor arena owns the buffer;
     // it stays valid until elease().
     char* reconstruct_source() {
-        long total = 0;
+        int64 total = 0;
         uint32 line = 1;
         bool at_line_start = true;
-        long i = 0;
+        int64 i = 0;
         unverified { unsafe {
             while (i < this.out_n_) {
                 Token t = this.out_[i];
@@ -2747,7 +2747,7 @@ export struct Preprocessor {
             }
             total = total + 1;  // the final newline
             char* r = (char*) this.arena_.alloc_bytes(total + 1);
-            long o = 0;
+            int64 o = 0;
             line = 1;
             at_line_start = true;
             i = 0;
@@ -2766,7 +2766,7 @@ export struct Preprocessor {
                     r[o] = 32;
                     o = o + 1;
                 }
-                long k = 0;
+                int64 k = 0;
                 while (k < t.len) {
                     r[o] = this.src_[t.off + k];
                     o = o + 1;
@@ -2796,7 +2796,7 @@ export struct Preprocessor {
 // of its print loop before the newline).
 export struct TokenPrinter {
     Token* out;
-    long n;
+    int64 n;
     char* src;
 
     bool is_eof(Token t) {
@@ -2812,7 +2812,7 @@ export struct TokenPrinter {
 
     void show() {
         Arena arena;
-        long i = 0;
+        int64 i = 0;
         while (i < this.n) {
             Token t;
             unsafe {

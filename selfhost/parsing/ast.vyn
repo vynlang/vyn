@@ -322,7 +322,7 @@ export struct AExpr {
 // kind codes (mirror dumpStmt in src/app/main.cpp):
 //   1 compound  2 decl  3 if  4 while  5 dowhile  6 for  7 rangefor
 //   8 return  9 break  10 continue  11 nextcase  12 exprstmt  13 unsafe
-//   14 null  15 switch  16 structbind
+//   14 null  15 switch  16 structbind  17 static_assert  18 unverified
 //
 // H6.2w: a structured binding (`auto [a, b] = expr;`) stores its initializer
 // in `a` and its names as a run of `sn` interned name pointers starting at
@@ -333,7 +333,8 @@ export struct AStmt {
     AType type;         // decl type / rangefor element type
     long flag;          // rangefor isRef (7) | if isConstexpr (3)
     long a;             // expr index (cond / return value / exprstmt value)
-                        // or stmt index (for init(6) / unsafe body(13))
+                        // or stmt index (for init(6) / unsafe body(13) /
+                        // unverified body(18))
     long b;             // stmt index (then / body / for cond is expr)
     long c;             // stmt index (else) / for incr is expr
     long sstart;        // first child stmt index (compound(1) children walk via
@@ -773,6 +774,12 @@ export struct AstDumper {
         }
         if (s.kind == 13) {
             io::println("unsafe");
+            this.dump_stmt(s.a, depth + 1);
+            return;
+        }
+        // O3: `unverified { ... }` (B1 suppression only; never grants A).
+        if (s.kind == 18) {
+            io::println("unverified");
             this.dump_stmt(s.a, depth + 1);
             return;
         }

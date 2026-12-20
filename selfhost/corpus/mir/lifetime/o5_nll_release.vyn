@@ -1,0 +1,29 @@
+// O5: NLL-lite - a reference borrow ends at its last use in the enclosing
+// statement list instead of at the end of the scope.  After the last use a
+// new mutable borrow of the same variable is accepted.
+void mut_then_mut() {
+    int32 x = 1;
+    int32& r = x;
+    r = 2;
+    int32& s = x;
+    s = 3;
+}
+
+void shared_then_mut() {
+    int32 x = 1;
+    const int32& a = x;
+    int32 y = a;
+    int32& b = x;
+    b = 2;
+}
+
+// The last use must come after the declaration statement: a borrow that is
+// never used again still lives until scope exit, so the conflicting borrow
+// below stays rejected (this function documents the conservative edge).
+void last_use_in_decl() {
+    int32 x = 1;
+    int32& r = x;
+    int32& s = x;
+    r = 2;
+    s = 3;
+}

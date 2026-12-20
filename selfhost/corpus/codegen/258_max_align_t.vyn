@@ -5,13 +5,13 @@ struct S { max_align_t m; int8 b; };
 int32 main() {
     if (sizeof(max_align_t) != 16) { return 1; }
     if (sizeof(S) != 32) { return 2; }
-    unsafe {
+    unverified { unsafe {
         S s;
         s.b = 1;
         if (s.b != 1) { return 3; }
         if ((&s + 1) - &s != 1) { return 4; }
         int64 stride = static_cast<int64>(&s + 1) - static_cast<int64>(&s);
         if (stride != sizeof(S)) { return 5; }
-    }
+    } }
     return 0;
 }

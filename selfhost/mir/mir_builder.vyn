@@ -689,7 +689,7 @@ export struct MirBuilder {
             this.mu.en_n = 0;
 
             this.mu.fn_cap = u.fn_n + 16;
-            this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 160);
+            this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 168);
             this.mu.fn_n = 0;
 
             long nsc = u.st_n * 2 + 64;

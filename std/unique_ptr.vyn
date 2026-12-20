@@ -12,10 +12,18 @@ extern "C" void   __vyn_panic(const char* msg, int line);
 // copy constructor (steals ownership + nulls the source).
 //
 // Access:
-//   • operator*  — dereference, returns T& (requires unsafe context)
-//   • get()      — raw pointer access (unsafe)
-//   • release()  — hand ownership to caller, internal ptr nulled (unsafe)
-//   • reset(p)  — free old pointee, adopt new pointer (unsafe)
+//   • operator*  — mutable dereference, returns T& (panics on null)
+//   • get()      — mutable dereference, returns T& (panics on null)
+//   • cref()     — read-only dereference, returns const T&
+//   • cget()     — read-only dereference, returns const T&
+//   • has_value()- true when an object is owned
+//   • release()  — raw ownership hand-over, returns T* (unsafe; nulls
+//                  the internal pointer)
+//   • reset(p)   — free old pointee, adopt a raw T* (unsafe)
+//
+// The constructor from T*, reset(T*) and release() are the raw-ownership
+// boundary of the smart pointer; every other accessor returns `T&` or
+// `const T&` so callers do not need an `unsafe` block.
 
 export template <typename T>
 struct unique_ptr {
@@ -55,9 +63,32 @@ struct unique_ptr {
         }
     }
 
-    // Raw pointer access (unsafe).
-    T* get() {
-        return this.raw_;
+    // O5: mutable accessor returns T& - dereferences the owned object.
+    // Panics when the pointer is null, so callers stay out of `unsafe`.
+    T& get() {
+        unsafe {
+            if (this.raw_ == (T*)0) {
+                __vyn_panic("unique_ptr get of null", 0);
+            }
+            return *(T*)this.raw_;
+        }
+    }
+
+    // O5: read-only accessor paired with get(), returns const T&.
+    const T& cget() const {
+        unsafe {
+            if (this.raw_ == (T*)0) {
+                __vyn_panic("unique_ptr cget of null", 0);
+            }
+            return *(T*)this.raw_;
+        }
+    }
+
+    // O5: ownership check, no raw pointer escapes to the caller.
+    bool has_value() {
+        unsafe {
+            return this.raw_ != (T*)0;
+        }
     }
 
     // Release ownership - return raw ptr, null internal.
@@ -83,11 +114,21 @@ struct unique_ptr {
         }
     }
 
-    // Dereference — returns T& (requires unsafe context).
+    // Dereference - returns T& (panics on null, no unsafe needed).
     T& operator*() {
         unsafe {
             if (this.raw_ == (T*)0) {
                 __vyn_panic("unique_ptr dereference of null", 0);
+            }
+            return *(T*)this.raw_;
+        }
+    }
+
+    // O5: read-only dereference paired with operator*.
+    const T& cref() const {
+        unsafe {
+            if (this.raw_ == (T*)0) {
+                __vyn_panic("unique_ptr cref of null", 0);
             }
             return *(T*)this.raw_;
         }

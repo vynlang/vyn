@@ -1,0 +1,44 @@
+// O3: inside `unverified`, the borrow/lifetime messages (B1) are suppressed.
+// `check_borrow` and `check_assign_borrow` reject branches are exercised
+// here: a second mutable borrow, a mutable borrow of an immutably borrowed
+// variable, and an assignment while mutably/immutably borrowed.
+// The same code under `unsafe` alone must be rejected - see
+// `o3_borrow_rejected.vyn`.  `check_ref_binding` has its own pair:
+// `o3_unverified_ref_temp.vyn` / `o3_ref_binding_rejected.vyn`.
+void second_mut() {
+    int32 x = 1;
+    unsafe {
+        int32& a = x;
+        unverified {
+            int32& b = x;
+        }
+        int32 y = a;
+    }
+}
+
+void mut_after_shared() {
+    int32 x = 1;
+    unverified {
+        const int32& a = x;
+        int32& b = x;
+        int32 y = a;
+    }
+}
+
+void assign_while_mut() {
+    int32 x = 1;
+    unverified {
+        int32& a = x;
+        x = 2;
+        int32 y = a;
+    }
+}
+
+void assign_while_shared() {
+    int32 x = 1;
+    unverified {
+        const int32& a = x;
+        x = 2;
+        int32 y = a;
+    }
+}

@@ -871,38 +871,54 @@ later pass (L11 is satisfied by `std/`, the place that sets the pattern).
   `mir.vyn` (`b735375`).  Verification with the rebuilt stage 1:
   `cgdrive.vyn -c` exits 0 and writes the same 15 374-byte object (SHA256
   `8CAF67A61110E53FFA6BAF5305E42361C5AB68A37E4B6BD99A5477C4C0BCB984`);
-  `o5_borrow.ps1` reports R-ref 44/45 with **0 teardown-crash**;
-  `audit_unsafe.ps1 -Corpus selfhost` reports `files=31 failed=0 crashed=0`;
-  golden 1 188 fixtures / 14 052 checks / 0 failures, bootstrap
-  stage1==stage2 `827B1639…`, `check_repro.ps1` REPRO PASS (stage 1
-  `D199E7FA…`), `o0_audit.ps1 -Check` OK.  Still open from O5:
-  `std/start.vyn` `export extern` parse failure (`O5-D2`) and the
-  no-`const`-overload limitation (`O5-D3`), recorded in
+  `o5_borrow.ps1` reports **0 teardown-crash**;
+  `audit_unsafe.ps1 -Corpus selfhost` reports `files=31 failed=0 crashed=0`.
+- **O5-D2 `export extern "C"` fixed (follow-up, 2026-12-20).**
+  `parse_export` had no `extern` branch, so `std/start.vyn`'s
+  `export extern "C" int32 main()` failed with
+  `expected a declaration after 'export'`.  The branch now parses the
+  `extern "C"` declaration or block through `parse_extern_c` and marks every
+  function it adds as exported (`aa375ac`).  The emitter keeps the C symbol
+  for `extern "C"` functions, including `main`, and skips the synthetic entry
+  wrapper when the user's `main` is `extern "C"` (`2a772e6`); otherwise
+  `std/start.vyn` emitted `@vyn_main` twice.  Fixture
+  `selfhost/corpus/parser/module/18_export_extern_c.vyn` (`expected:O5`) and
+  its full-mode golden records (`3e6911b`, `847922a`); the O5 gate now
+  requires 45/45 R-ref with no refused file (`d745784`).  Verification:
+  `std/start.vyn -c` exits 0 (`.obj` 569 B, `.vym` 55 B); `o5_borrow.ps1`
+  reports R-ref **45/45** (0 refused, 0 teardown-crash);
+  `audit_unsafe.ps1 -Corpus std` reports `files=14 failed=0 crashed=0`;
+  golden 1 189 fixtures / 14 063 checks / 0 failures, bootstrap
+  stage1==stage2 `544EEA4F…`, `check_repro.ps1` REPRO PASS (stage 1
+  `544EEA4F…`), `o0_audit.ps1 -Check` OK, coverage 56.33 %.  Still open from
+  O5: the no-`const`-overload limitation (`O5-D3`), recorded in
   `selfhost/ORACLE_BUGS.md` §1.8.
 
 ### Measurements
 
 | Measure | O4 | O5 | Command |
 | --- | --- | --- | --- |
-| files / logical lines | 45 / 40 787 | **45 / 41 447** (std 1 557, selfhost 39 890) | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
+| files / logical lines | 45 / 40 787 | **45 / 41 467** (std 1 557, selfhost 39 910) | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
 | unsafe blocks (selfhost / std) | 1 740 (1 672 / 68) | **1 794 (1 718 / 76)** | same |
-| unsafe-free line coverage (std / selfhost) | 56.16 % (46.10 % / 56.54 %) | **56.31 % (46.82 % / 56.68 %)** (`unverified_lines=1017`) | same |
-| R-ref | 44/45 | **44/45** (0 teardown-crash after O5-D1 fix; 1 refused: `std/start.vyn`) | `pwsh -NoProfile -File selfhost/o5_borrow.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| unsafe-free line coverage (std / selfhost) | 56.16 % (46.10 % / 56.54 %) | **56.33 % (46.82 % / 56.70 %)** (`unverified_lines=1017`) | same |
+| R-ref | 44/45 | **45/45** (0 refused, 0 teardown-crash after O5-D1/D2 fixes) | `pwsh -NoProfile -File selfhost/o5_borrow.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
 | R-false-accept | 6/12 = 50.0 % | **6/12 = 50.0 %** (rejected-wrong 0) | same |
 | borrow accounting | files=36, borrow_lines=107, scope_lines=35 | **files=39, borrow_lines=134, scope_lines=42, PASS** | `pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
 | L11 T*/T& ratio | - | **std 107/15=7.133, selfhost 2102/17=123.647**; std T* allowlist `release, cstr, arena_alloc, arena_alloc_array` | `o5_borrow.ps1` |
-| golden | 1 185 fixtures / 14 019 checks | **1 188 fixtures / 14 052 checks / 0 failures** (10/10 modes) | `pwsh -NoProfile -File selfhost/build.ps1 -Golden` |
-| `check_repro.ps1` | REPRO PASS (91 artifacts) | **REPRO PASS (91 artifacts: 46 object, 42 .vym, 3 executable; stage 1 `D199E7FA.`)** | `pwsh -NoProfile -File selfhost/check_repro.ps1 -TempRoot <dir>` |
+| golden | 1 185 fixtures / 14 019 checks | **1 189 fixtures / 14 063 checks / 0 failures** (10/10 modes) | `pwsh -NoProfile -File selfhost/build.ps1 -Golden` |
+| `check_repro.ps1` | REPRO PASS (91 artifacts) | **REPRO PASS (91 artifacts: 46 object, 42 .vym, 3 executable; stage 1 `544EEA4F.`)** | `pwsh -NoProfile -File selfhost/check_repro.ps1 -TempRoot <dir>` |
 | `o0_audit.ps1 -Check` | CHECK OK (1 740/68/1 672, within 2 %) | **CHECK OK (1 794/76/1 718)** | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` |
 | `--audit-unsafe` corpus | sites=479 A=457 B1=32 B2=0 C2=4 | **sites=495 files=1204 failed=427 diagnostics=427 A=473 B1=32 B2=0 C1=0 C2=4** | `audit_unsafe.ps1 -Corpus selfhost/corpus` |
 | `--audit-unsafe` selfhost | sites=5622 A=5494 B1=110 B2=0 C2=30 | **sites=5727 files=31 failed=0 diagnostics=0 errors=0 crashed=0 A=5599 B1=110 B2=0 C1=0 C2=30** (after O5-D1 fix) | `audit_unsafe.ps1 -Corpus selfhost -Exclude corpus` |
-| `--audit-unsafe` std | sites=206 failed=1 | **sites=206 files=14 failed=1 diagnostics=1 A=206 B1=0 B2=0 C1=0 C2=0** (pre-existing `std/start.vyn` parse error) | `audit_unsafe.ps1 -Corpus std` |
+| `--audit-unsafe` std | sites=206 failed=1 | **sites=206 files=14 failed=0 diagnostics=0 errors=0 crashed=0 A=206 B1=0 B2=0 C1=0 C2=0** (after O5-D2 fix) | `audit_unsafe.ps1 -Corpus std` |
 | `o4_provenance.ps1` | PASS | **PASS** (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`) | `o4_provenance.ps1 -Driver <stage1> -VymDir <std-vym>` |
 
 The +21 `--audit-unsafe` corpus sites and +105 selfhost sites are A sites
 (473 vs 457, 5599 vs 5494): the three O5 fixtures add borrow-accounting lines
 and `mir_builder.vyn` adds the arena side-table pool accessors (all inside
-`unsafe`); B1 stays 32/110 and B2 stays 0.
+`unsafe`); B1 stays 32/110 and B2 stays 0.  O5-D2 adds 20 selfhost logical
+lines (the parser `export extern` branch and the emitter symbol check), taking
+coverage from 56.31 % to 56.33 % with the same 1 794 unsafe blocks.
 
 ### What O5 did NOT change
 

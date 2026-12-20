@@ -1,0 +1,53 @@
+// O4 (Hermes): the minimal `expected<T, E>` API: member `has()`,
+// member `value_or(d)`, and the free exported template function
+// `map(...)` (spliced from `std/expected.vyn` because a `.vym` interface
+// cannot carry a template function's parameter list).
+import expected;
+
+struct Inc {
+    int32 operator()(int32 x) {
+        return x + 1;
+    }
+};
+
+int32 main() {
+    expected<int32, int32> ok;
+    ok.hasValue = true;
+    ok.value = 4;
+    if (!ok.has()) {
+        return 1;
+    }
+    if (ok.value_or(-1) != 4) {
+        return 2;
+    }
+
+    expected<int32, int32> bad;
+    bad.hasValue = false;
+    bad.error = 9;
+    if (bad.has()) {
+        return 3;
+    }
+    if (bad.value_or(-1) != -1) {
+        return 4;
+    }
+
+    Inc inc;
+    expected<int32, int32> mapped = map<int32, int32, Inc>(ok, inc);
+    if (!mapped.has()) {
+        return 5;
+    }
+    if (mapped.value_or(0) != 5) {
+        return 6;
+    }
+
+    expected<int32, int32> kept = map<int32, int32, Inc>(bad, inc);
+    if (kept.has()) {
+        return 7;
+    }
+    if (kept.error != 9) {
+        return 8;
+    }
+
+    io::println("{} {}", mapped.value_or(0), kept.error);
+    return 0;
+}

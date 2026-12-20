@@ -11,15 +11,15 @@ knows it) or when a fix must reach the first generation.
 
 | | |
 |---|---|
-| size | 27 227 136 bytes |
-| SHA-256 | `89405B0DF24E9DBDD80045F633764BE14B8A9C6372DB25E0010E2CB6303D893C` |
-| built from | the rename sources (`vyn-rename`, the commit that renames the language to Vyn) |
-| built by | `selfhost/build.ps1 -SelfLink` - one generation built by the pre-rename seed, then re-bootstrapped from that stage 1 until stage 1 and stage 2 agreed (the rename changes emitted symbol names, so the first generation cannot match its own seed) |
+| size | 27 239 424 bytes |
+| SHA-256 | `B643661C6F3796002B12520199911AA43D495C6949CF307586B63390F402047A` |
+| built from | the O3 (Themis) sources — working tree on top of `ebbcd48`; older seeds cannot parse `unverified { }` |
+| built by | `selfhost/build.ps1 -SelfLink` - one generation built by the O2 seed `89405B0D…`, then re-bootstrapped from that stage 1 until stage 1 and stage 2 agreed |
 | runtime | `rt.obj` from `std/rt.vyn` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86` + `--system-libs`, `-Wl,/Brepro` |
 
-The seed's `--version` reports `1707dd0`, the parent commit: a seed cannot
-embed the hash of the commit that adds it.
+The seed's `--version` reports `ebbcd48a5607`, the parent commit it was built
+on: a seed cannot embed the hash of the commit that adds it.
 
 `selfhost/build.ps1` verifies the hash before using the seed
 (`-SkipHashCheck` bypasses it).  `vyn-stage0.sha256` is in `sha256sum` format.

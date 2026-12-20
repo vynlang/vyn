@@ -1967,6 +1967,36 @@ export struct Parser {
         }
     }
 
+    // O4 (Hermes): read a template-parameter pool record past the current
+    // count, for splicing exported free function templates from a module
+    // source (same rollback pattern as `raw_fn`/`raw_param`).
+    ATemplateParam raw_tpl_param(long i) {
+        unsafe {
+            if (i >= 0 && i < this.tpp_cap_) {
+                return this.tppool_[i];
+            }
+        }
+        ATemplateParam tp;
+        tp.name = "";
+        tp.constraint = "";
+        tp.is_typename = 0;
+        tp.is_variadic = 0;
+        tp.line = 0;
+        tp.col = 0;
+        return tp;
+    }
+
+    // Pool index of an `AType` offset?  (AParam* is 128 bytes, ATemplateParam*
+    // is 96 bytes; used only to copy a spliced template function's template
+    // parameter run.)
+    long tpl_param_offset(ATemplateParam* p) {
+        unsafe {
+            long a = (long) p;
+            long b = (long) this.tppool_;
+            return (a - b) / 96;
+        }
+    }
+
     // H6.2aa: pool index of a param pointer (AParam is 128 bytes).
     long param_offset(AParam* p) {
         unsafe {
@@ -3495,6 +3525,29 @@ export struct Parser {
             su.line = ustart.line;
             su.col = ustart.col;
             return this.push_stmt(su);
+        }
+        // O4 (Hermes): `discard e;`.  Evaluates `e` and marks the value as
+        // deliberately discarded; the HIR builder records the discard in the
+        // provenance side-table and exempts expected<T,E> from the must-use
+        // lint.
+        if (this.kw("discard")) {
+            Token dstart = this.peek(0);
+            this.next();
+            if (this.at(";")) {
+                this.error_at(this.peek(0), "expected expression after 'discard'");
+                this.synchronize();
+                AStmt sd = this.fresh_stmt(14);
+                sd.line = dstart.line;
+                sd.col = dstart.col;
+                return this.push_stmt(sd);
+            }
+            long dval = this.parse_expr();
+            this.expect(";", "expected ';' after 'discard'");
+            AStmt sd2 = this.fresh_stmt(19);
+            sd2.a = dval;
+            sd2.line = dstart.line;
+            sd2.col = dstart.col;
+            return this.push_stmt(sd2);
         }
         if (this.at("[") && this.kind_eq(this.peek(1), "[")) {
             Token start = this.peek(0);
@@ -5285,14 +5338,19 @@ export struct Parser {
             return;
         }
         if (this.kw("template")) {
+            // O4: remember the pool sizes so a template *function* that
+            // follows a template struct in the same module is still marked
+            // as a function, not confused with the earlier struct.
+            long sc0 = this.struct_count();
+            long fn0 = this.fn_count();
             this.parse_template(dline, dcol);
             // The oracle marks the last template struct when its parameter
             // list is non-empty, else the last template function
             // (parser.cpp:1877-1896).
-            if (this.struct_count() > 0 &&
+            if (this.struct_count() > sc0 &&
                 this.get_struct(this.struct_count() - 1).tpl_n != 0) {
                 this.mark_struct_exported(this.struct_count() - 1);
-            } else if (this.fn_count() > 0 &&
+            } else if (this.fn_count() > fn0 &&
                        this.get_fn(this.fn_count() - 1).tpl_n != 0) {
                 this.mark_fn_exported(this.fn_count() - 1);
             }

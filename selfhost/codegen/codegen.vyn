@@ -301,7 +301,7 @@ export struct LlvmC {
     long tag;
 
     void* context_create() {
-        unsafe {
+        unverified {
             return LLVMContextCreate();
         }
     }
@@ -313,7 +313,7 @@ export struct LlvmC {
     }
 
     void* module_create(const char* module_id, void* c) {
-        unsafe {
+        unverified {
             return LLVMModuleCreateWithNameInContext(module_id, c);
         }
     }
@@ -325,7 +325,7 @@ export struct LlvmC {
     }
 
     char* module_print(void* m) {
-        unsafe {
+        unverified {
             return LLVMPrintModuleToString(m);
         }
     }
@@ -348,38 +348,38 @@ export struct LlvmC {
     }
 
     void* void_type(void* c) {
-        unsafe {
+        unverified {
             return LLVMVoidTypeInContext(c);
         }
     }
 
     void* int32_type(void* c) {
-        unsafe {
+        unverified {
             return LLVMInt32TypeInContext(c);
         }
     }
 
     void* function_type(void* return_type, void** param_types,
                         unsigned int param_count, int is_var_arg) {
-        unsafe {
+        unverified {
             return LLVMFunctionType(return_type, param_types, param_count, is_var_arg);
         }
     }
 
     void* add_function(void* m, const char* name, void* function_ty) {
-        unsafe {
+        unverified {
             return LLVMAddFunction(m, name, function_ty);
         }
     }
 
     void* append_block(void* c, void* func, const char* name) {
-        unsafe {
+        unverified {
             return LLVMAppendBasicBlockInContext(c, func, name);
         }
     }
 
     void* create_builder(void* c) {
-        unsafe {
+        unverified {
             return LLVMCreateBuilderInContext(c);
         }
     }
@@ -397,19 +397,19 @@ export struct LlvmC {
     }
 
     void* build_ret_void(void* builder) {
-        unsafe {
+        unverified {
             return LLVMBuildRetVoid(builder);
         }
     }
 
     void* build_ret(void* builder, void* v) {
-        unsafe {
+        unverified {
             return LLVMBuildRet(builder, v);
         }
     }
 
     void* const_int(void* int_ty, unsigned long long n, int sign_extend) {
-        unsafe {
+        unverified {
             return LLVMConstInt(int_ty, n, sign_extend);
         }
     }
@@ -420,7 +420,7 @@ export struct LlvmC {
 
     void* memory_buffer_copy(const char* input_data, unsigned long long n,
                              const char* buffer_name) {
-        unsafe {
+        unverified {
             return LLVMCreateMemoryBufferWithMemoryRangeCopy(input_data, n,
                                                              buffer_name);
         }
@@ -444,7 +444,7 @@ export struct LlvmC {
     }
 
     char* default_target_triple() {
-        unsafe {
+        unverified {
             return LLVMGetDefaultTargetTriple();
         }
     }
@@ -458,7 +458,7 @@ export struct LlvmC {
     void* create_target_machine(void* target, const char* triple, const char* cpu,
                                 const char* features, int level, int reloc,
                                 int code_model) {
-        unsafe {
+        unverified {
             return LLVMCreateTargetMachine(target, triple, cpu, features, level,
                                            reloc, code_model);
         }
@@ -483,7 +483,7 @@ export struct LlvmC {
     }
 
     void* create_target_data_layout(void* target_machine) {
-        unsafe {
+        unverified {
             return LLVMCreateTargetDataLayout(target_machine);
         }
     }
@@ -835,7 +835,7 @@ export struct Linker {
     // Copy `s` into the Linker arena and return the copy.  Created strings stay
     // valid until `release()`.
     char* arena_dup(const char* s) {
-        unsafe {
+        unverified { unsafe {
             long n = (long) __vyn_strlen(s);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
             if (r == (char*) 0) {
@@ -848,7 +848,7 @@ export struct Linker {
             }
             r[n] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*) 0; }
     }
 
@@ -963,7 +963,7 @@ export struct Linker {
 
     // `<dir>\<name>`; LLVM on Windows keeps `bin\` and `lib\` under one root.
     char* join2(const char* dir, const char* name) {
-        unsafe {
+        unverified { unsafe {
             long dl = (long) __vyn_strlen(dir);
             long nl = (long) __vyn_strlen(name);
             char* r = (char*) this.arena_.alloc_bytes(dl + nl + 2);
@@ -974,13 +974,13 @@ export struct Linker {
             while (k < nl) { r[dl + 1 + k] = name[k]; k = k + 1; }
             r[dl + 1 + nl] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // `"<exe>" <arg>` for `_popen`.
     char* quote_join(const char* exe, const char* arg) {
-        unsafe {
+        unverified { unsafe {
             StrBuf sb;
             sb.setup((unsigned long long) (__vyn_strlen(exe) + __vyn_strlen(arg) + 4));
             sb.add_char(34);
@@ -991,13 +991,13 @@ export struct Linker {
             char* out = this.arena_dup(sb.str());
             sb.release();
             return out;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // Run `command`, return its stdout as an owned NUL-terminated buffer.
     char* capture_cmd(const char* command) {
-        unsafe {
+        unverified { unsafe {
             void* pipe = _popen(command, "r");
             if (pipe == (void*) 0) {
                 char* empty = (char*) this.arena_.alloc_bytes(1);
@@ -1020,7 +1020,7 @@ export struct Linker {
             char* out = this.arena_dup(sb.str());
             sb.release();
             return out;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -1047,7 +1047,7 @@ export struct Linker {
     // LLVM root: `$LLVM_ROOT`, then the historical `D:\Cpp\Clang`, then
     // `llvm-config --prefix`.  Returns an owned string (possibly empty).
     char* llvm_root(const char* cfg) {
-        unsafe {
+        unverified { unsafe {
             char* env = getenv("LLVM_ROOT");
             if (env != (char*) 0 && env[0] != 0) {
                 return this.arena_dup(env);
@@ -1061,13 +1061,13 @@ export struct Linker {
             char* out = this.capture_cmd(cmd);
             this.trim_end(out);
             return out;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // Lowercase `s` into a fresh buffer (the SDK list is lowercase).
     char* lower_dup(const char* s) {
-        unsafe {
+        unverified { unsafe {
             long n = (long) __vyn_strlen(s);
             char* r = (char*) this.arena_.alloc_bytes(n + 1);
             long k = 0;
@@ -1079,7 +1079,7 @@ export struct Linker {
             }
             r[n] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -1254,7 +1254,7 @@ export struct Linker {
     // accepted; the parent prefix is copied verbatim. A leading dot is not
     // treated as an extension, like std::filesystem::path::stem().
     char* temp_obj_path(const char* exe_path) {
-        unsafe {
+        unverified { unsafe {
             long n = (long) __vyn_strlen(exe_path);
             long sep = -1;
             long i = 0;
@@ -1305,14 +1305,14 @@ export struct Linker {
             }
             out[o] = 0;
             return out;
-        }
+        } }
     }
 
     // H9.8: `<exe dir>/<stem>__cpp<i>.obj` / `<stem>__c<i>.obj`, exactly the
     // oracle's `exeP.parent_path() / (exeP.stem() + "__cpp" + i + ".obj")`
     // (codegen.cpp:2874-2875).
     char* header_obj_path(const char* exe_path, long ix, long is_cpp) {
-        unsafe {
+        unverified { unsafe {
             char* t = this.temp_obj_path(exe_path);
             long n = (long) __vyn_strlen(t);
             if (n >= 9) { n = n - 9; }  // drop "__tmp.obj"
@@ -1330,7 +1330,7 @@ export struct Linker {
             char* r = this.arena_dup(sb.str());
             sb.release();
             return r;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -1373,7 +1373,7 @@ export struct Linker {
     // `VYN_LINKER` first, then `where clang++` (codegen.cpp:2830-2860).
     // Returns an owned copy, or null when neither yields a path.
     char* find_linker() {
-        unsafe {
+        unverified { unsafe {
             char* env = getenv("VYN_LINKER");
             if (env != (char*) 0 && env[0] != 0) {
                 return this.arena_dup(env);
@@ -1398,7 +1398,7 @@ export struct Linker {
             }
             _pclose(pipe);
             return found;
-        }
+        } }
     }
 
     int link_text(const char* ir, unsigned long long len, const char* exe_path,

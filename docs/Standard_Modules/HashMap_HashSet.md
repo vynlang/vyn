@@ -38,8 +38,9 @@ m.insert("Bob", 25);
 int32 age = m.get("Alice");        // V& — đọc/ghi
 m.get("Alice") = 31;               // ghi qua V&
 m["Alice"] = 31;                   // operator[] cũng trả V& (panic nếu thiếu key)
-const int32& ro = m.cget("Alice"); // const V& (O5, cặp của get)
-const int32& ro2 = m.at("Alice");  // const V& (O5, cặp của operator[])
+const vyn::hash_map<vyn::string, int32>& cm = m;
+const int32& ro = cm.get("Alice"); // const V& (O5-D3, overload của get)
+const int32& ro2 = cm["Alice"];    // const V& (O5-D3, overload của operator[])
 
 // Xóa — không trả bool
 m.remove("Bob");    // tombstone; gọi remove("Nobody") là no-op
@@ -49,8 +50,9 @@ bool has = m.contains("Alice");  // true
 uint64 len = m.len();            // Số cặp key-value
 ```
 
-> **O5:** `get`/`operator[]` trả `V&`, `cget`/`at` trả `const V&`; lookup đi qua
-> `find_slot(K) -> long` nội bộ (chỉ số slot, không trả raw pointer). API
+> **O5:** `get`/`operator[]` trả `V&`, bản `const` trả `const V&` (O5-D3 overload
+> cùng tên trên receiver const); lookup đi qua `find_slot(K) const -> long` nội
+> bộ (chỉ số slot, không trả raw pointer). API
 > `getOr`/`optional<V>`/`empty`/`clear`/`keys`/`values`/`iter` trong tài liệu cũ
 > chưa có trong `std/hash_map.vyn`. Key phải là kiểu so sánh theo byte
 > (`int32`/`int64`/`uint64`...), hash = `key % cap`.
@@ -89,14 +91,14 @@ for (const int32& v : scores.values()) {
 |--------|-----------|-------|
 | `insert(key, val)` | `void insert(K key, V val)` | Thêm hoặc ghi đè |
 | `get(key)` | `V& get(K key)` | Truy cập/ghi (panic nếu key không có) |
-| `cget(key)` | `const V& cget(K key) const` | Truy cập read-only (O5, cặp của `get`) |
+| `get(key)` const | `const V& get(K key) const` | Truy cập read-only (O5-D3, overload của `get`) |
 | `operator[]` | `V& operator[](K key)` | Truy cập/ghi (panic nếu key không có) |
-| `at(key)` | `const V& at(K key) const` | Truy cập read-only (O5, cặp của `operator[]`) |
-| `contains(key)` | `bool contains(K key)` | Có key? |
+| `operator[]` const | `const V& operator[](K key) const` | Truy cập read-only (O5-D3, overload của `operator[]`) |
+| `contains(key)` | `bool contains(K key) const` | Có key? |
 | `remove(key)` | `void remove(K key)` | Xóa (đánh tombstone), no-op nếu không có |
 | `len()` | `uint64 len()` | Số phần tử |
 
-Nội bộ: `hashKey(K)`, `rehash()`, `find_slot(K) -> long` (chỉ số slot hoặc -1).
+Nội bộ: `hashKey(K) const`, `rehash()`, `find_slot(K) const -> long` (chỉ số slot hoặc -1).
 
 ---
 

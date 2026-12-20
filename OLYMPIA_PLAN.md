@@ -852,12 +852,12 @@ Năm cột số, không phải một. Cột `unsafe` để **định hướng**;
 
 | Việc | Cách chạy | Kết quả ghi vào |
 |---|---|---|
-| Rà 57 mục `ORACLE_BUGS.md` loại A | fixture hồi quy của O0 | cột trạng thái §6.2 |
-| Chạy **corpus âm độc lập** (O0) | `check_negative.ps1` | R-false-accept |
-| Đo **line coverage** | `audit_unsafe.ps1 -Coverage` | % đã kiểm |
-| Kiểm **không chơi số** (L4′) | `audit_unsafe.ps1 -Explain` | khối không có lý do |
-| Chạy full corpus 1116 fixture × 10 mode | `check_golden.ps1` | xanh/đỏ |
-| Đo lại `selfhost/` tự biên dịch chính nó (F2) | `build.ps1 -SelfLink` | stage1 == stage2 |
+| Rà 57 mục `ORACLE_BUGS.md` loại A | `ORACLE_BUGS.md` §1/§9/§10 | cột trạng thái §6.2 |
+| Chạy **corpus âm độc lập** (O0) | `o0_negative.ps1 -Driver <stage1>` (hoặc `o0_audit.ps1 -Check`) | R-false-accept |
+| Đo **line coverage** | `o0_audit.ps1 -Split -Coverage` | % đã kiểm |
+| Kiểm **không chơi số** (L4′) | `o0_audit.ps1 -Explain` / `-Check` | khối không có lý do |
+| Chạy full corpus 1 190 fixture × 10 mode | `check_golden.ps1 -Driver <stage1> -Runtime <rt.obj> -VymDir <std-vym> -TempRoot <dir>` | xanh/đỏ |
+| Đo lại `selfhost/` tự biên dịch chính nó (F2) | `build.ps1 -SelfLink` + `check_repro.ps1` | stage1 == stage2, REPRO PASS |
 
 ### 6.2. `ORACLE_BUGS.md` — mục `accepted` phải hết hạn (L9)
 

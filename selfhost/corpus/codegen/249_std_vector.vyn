@@ -15,7 +15,8 @@ int main() {
     if (v[1] != 2) {
         return 2;
     }
-    const int32& first = v.at(0);
+    const vector<int32>& cv = v;
+    const int32& first = cv[0];
     if (first != 1) {
         return 4;
     }

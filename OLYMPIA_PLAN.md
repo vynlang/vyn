@@ -1,7 +1,7 @@
 # Olympia — kế hoạch trả nợ sau 0.6.0
 
-- **Trạng thái**: 🚧 **Iris xong · O0 xong · O1 (Prometheus) xong · O2 (Athena) xong** — O3–O5 chưa mở; O6a/O6b bị chặn
-- **Cập nhật**: 2026-12-19 (rev 13 — **O2 Athena xong**: `BorrowState.has_mutable` → `mutable_depth` (đối xứng `shared_count`: `+= 1` khi cấp, `-= 1` khi release, không xuống âm), `release_borrows_in_scope` tìm innermost→outermost như `check_borrow`/`check_assign_borrow`; trace `borrow:` chỉ in dưới `--audit-unsafe`; 2 fixture accounting mới (`expected:O2`), `o2_accounting.ps1` **PASS** (25 file, 68 dòng borrow, 22 dòng scope, không âm/không dư); R-false-accept giữ **7/12 = 58.3 %**; `unsafe` **1 743** (std 68 / selfhost 1 675, 44 khối có lý do); coverage **55.95 %** (std 45.52 %, selfhost 56.34 %); 10/10 mode golden xanh (1 169 fixture, `c` 3 507, `o` 2 338, `run` 48, `link` 930 check — 0 lỗi), `check_repro.ps1` REPRO PASS (91 artifact); `audit_unsafe.ps1` sites=469 (không đổi); ABI không đổi (`rt.obj` `DAFD7D23…` không đổi); §5 điền số O2. Rev 12 (2026-12-19) — **O1 Prometheus xong**: `std/arena.vyn` + migrate `selfhost/` + `std/`; R-false-accept giữ **7/12 = 58.3 %**; RSS hai lượt lệch **0.45 % / 0.34 %** (≤ 5 %); coverage **55.94 %** (không giảm từ 55.24 %); `unsafe` **1 735** (std 68 / selfhost 1 667, 35 khối có lý do); 10/10 mode golden xanh (1 167 fixture), `check_repro.ps1` REPRO PASS; ABI không đổi; B-C3/B-C19/B-R2 đóng trong `ORACLE_BUGS.md` §10; §5 điền số O1; **O1 bao gồm re-freeze `golden/manifest.txt` `runtime_sha256`/`runtime_size`** theo `rt.obj` mới (`DAFD7D23…`, 11 743 B), không còn cảnh báo "runtime differs". Rev 11 (2026-12-18) — **Iris đóng băng bàn giao** ở repo riêng `vynlang/Iris` / `D:\project\vyn-iris` (commit `32d87da`/`ec93c1f`, 2026-12-17, `docs/HANDOFF-FREEZE.md`); §2.3 + §5 ghi nhận. **R-false-accept đã đo**: 7/12 = **58.3 %** bằng `selfhost/o0_negative.ps1 -Driver bin/vyn.exe` (7 `accepted`, 4 `rejected`, 1 `rejected-wrong`); `o0_audit.ps1 -Check` học trạng thái thứ tư `rejected-wrong` và in R-false-accept; §5 điền số O0. Rev 9 (2026-12-12) = **O0 Zeus xong**, baseline **1 734** khối `unsafe`, **0/1 734** có lý do, coverage **55.24 %**)
+- **Trạng thái**: 🚧 **Iris xong · O0 xong · O1 (Prometheus) xong · O2 (Athena) xong · O3 (Themis) xong** — O4–O5 chưa mở; O6a/O6b bị chặn
+- **Cập nhật**: 2026-12-20 (rev 14 — **O3 Themis xong**: `unverified { }` chạy thật (`in_unverified()`/`unverified_depth_`, AST kind 18, HIR kind 15, MIR `st_unverified`); `unsafe` = **A + C2** — 5 guard early-return B1/B2 gỡ, `check_store` (I4) và C1 giữ nguyên; quyết định **không** early-return sau O2 ghi ở `O_NOTES.md` §O3; corpus âm: `n7`/`n10` bị từ chối → **R-false-accept 6/12 = 50.0 %**; R-ref **44/45** (không đổi); `unsafe` **1 723** (std 68 / selfhost 1 655, 44 khối có lý do); coverage **56.03 %** (std 45.52 %, selfhost 56.43 %, `unverified_lines=1017`); `--audit-unsafe` sites corpus=479 (B1=32, B2=0 — B1 chỉ trong `unverified`), selfhost=5570 (B1=110, B2=0), std=206 (B1=0); 1181 fixture golden xanh 10/10 mode, `check_repro.ps1` REPRO PASS; ABI không đổi (`rt.obj` `DAFD7D23…`). Rev 13 (2026-12-19) — **O2 Athena xong**: `BorrowState.has_mutable` → `mutable_depth` (đối xứng `shared_count`: `+= 1` khi cấp, `-= 1` khi release, không xuống âm), `release_borrows_in_scope` tìm innermost→outermost như `check_borrow`/`check_assign_borrow`; trace `borrow:` chỉ in dưới `--audit-unsafe`; 2 fixture accounting mới (`expected:O2`), `o2_accounting.ps1` **PASS** (25 file, 68 dòng borrow, 22 dòng scope, không âm/không dư); R-false-accept giữ **7/12 = 58.3 %**; `unsafe` **1 743** (std 68 / selfhost 1 675, 44 khối có lý do); coverage **55.95 %** (std 45.52 %, selfhost 56.34 %); 10/10 mode golden xanh (1 169 fixture, `c` 3 507, `o` 2 338, `run` 48, `link` 930 check — 0 lỗi), `check_repro.ps1` REPRO PASS (91 artifact); `audit_unsafe.ps1` sites=469 (không đổi); ABI không đổi (`rt.obj` `DAFD7D23…` không đổi); §5 điền số O2. Rev 12 (2026-12-19) — **O1 Prometheus xong**: `std/arena.vyn` + migrate `selfhost/` + `std/`; R-false-accept giữ **7/12 = 58.3 %**; RSS hai lượt lệch **0.45 % / 0.34 %** (≤ 5 %); coverage **55.94 %** (không giảm từ 55.24 %); `unsafe` **1 735** (std 68 / selfhost 1 667, 35 khối có lý do); 10/10 mode golden xanh (1 167 fixture), `check_repro.ps1` REPRO PASS; ABI không đổi; B-C3/B-C19/B-R2 đóng trong `ORACLE_BUGS.md` §10; §5 điền số O1; **O1 bao gồm re-freeze `golden/manifest.txt` `runtime_sha256`/`runtime_size`** theo `rt.obj` mới (`DAFD7D23…`, 11 743 B), không còn cảnh báo "runtime differs". Rev 11 (2026-12-18) — **Iris đóng băng bàn giao** ở repo riêng `vynlang/Iris` / `D:\project\vyn-iris` (commit `32d87da`/`ec93c1f`, 2026-12-17, `docs/HANDOFF-FREEZE.md`); §2.3 + §5 ghi nhận. **R-false-accept đã đo**: 7/12 = **58.3 %** bằng `selfhost/o0_negative.ps1 -Driver bin/vyn.exe` (7 `accepted`, 4 `rejected`, 1 `rejected-wrong`); `o0_audit.ps1 -Check` học trạng thái thứ tư `rejected-wrong` và in R-false-accept; §5 điền số O0. Rev 9 (2026-12-12) = **O0 Zeus xong**, baseline **1 734** khối `unsafe`, **0/1 734** có lý do, coverage **55.24 %**)
 - **Người tạo**: User + AI
 - **Thay thế**: dòng `I*` của [PLAN.md](PLAN.md) — PLAN.md đóng băng tại trạng thái hiện có,
   không xoá; Olympia là dòng kế tiếp cho tới khi đóng nợ xong mới quay lại mở tính năng.
@@ -72,6 +72,9 @@ early-return** trong `unverified` *vì* `has_mutable` là boolean: set `has_muta
 đè borrow mutable đang sống ở scope ngoài, release set `= 0` làm borrow ngoài biến mất
 khỏi tầm kiểm tra. Nghĩa là chính sách `unverified` hiện tại **được dựng trên bug**.
 Làm O3 trước O2 thì O3 phải sửa lại lần hai — đúng loại fan-out cần tránh.
+**Sau O2**, O3 đã đo lại và **vẫn chọn không early-return**: `register_borrower` bỏ hẳn
+guard nên `return true` sớm sẽ đăng ký `ar_` mà không tăng `bsc_` (accounting âm); lý do
+đầy đủ ở `selfhost/O_NOTES.md` §O3.
 
 **Vì sao L8/L9/L10.** Tổng `unsafe` đo **độ phủ của máy kiểm tra**, không đo **code đúng**.
 Hai chiến dịch cùng hạ 1 734 → 400 có thể khác nhau một trời một vực: một cái xoá cấp phát
@@ -88,7 +91,7 @@ Vì vậy nghiệm thu phải dựa trên **audit độc lập** (L8) và **`acc
 | **O0** | **Zeus** | ✅ **xong** — Cổng đo: `o0_audit.ps1` phân loại theo nguyên nhân + đếm khối **có lý do**; chốt baseline; định nghĩa R-ref; dựng **corpus âm độc lập** và **bảng audit `ORACLE_BUGS.md`** | baseline + **R-ref** + **R-false-accept** + **line coverage của phần đã kiểm** | 1 737 | **Không** | 📋 |
 | **O1** | **Prometheus** | ✅ **xong** — `std/arena.vyn` + thay `__vyn_alloc`/`__vyn_free` tay bằng arena | **R-false-accept không tăng**; 0 rò rỉ qua 2 lượt corpus lớn; 57 mục `ORACLE_BUGS.md` không mục nào mới đỏ | 1 735 | **Không** | 📋 |
 | **O2** | **Athena** | ✅ **xong** — `BorrowState.has_mutable` → `mutable_depth` (đối xứng `shared_count`); `release_borrows_in_scope` innermost→outermost như `check_borrow`/`check_assign_borrow`; trace `borrow:` chỉ dưới `--audit-unsafe`; 2 fixture `expected:O2` + `o2_accounting.ps1` | Fixture accounting xanh (không âm, không dư); **corpus âm**: borrow lồng nhau bị chặn đúng | 1 743 | **Không** | 📋 |
-| **O3** | **Themis** | `unverified { }` chạy thật; `unsafe` mất B1/B2; fixture âm/dương | **Toàn bộ fixture dương cũ vẫn chấp nhận**; **corpus âm**: 4 diagnostic B1 + state B2 bắt đúng; `unsafe` = A + C2 | ≤ 800 | **Không** (chỉ đổi ngữ nghĩa `unsafe`) | 📋 |
+| **O3** | **Themis** | ✅ **xong** — `unverified { }` chạy thật; `unsafe` mất B1/B2 (`unsafe` = A + C2); 12 fixture âm/dương + corpus âm `n7`/`n10` reject; migrate `selfhost/` + `std/` | **Toàn bộ fixture dương cũ vẫn chấp nhận** (R-ref 44/45); **corpus âm**: R-false-accept 6/12 = 50.0 %; `unsafe` = A + C2 (`--audit-unsafe` không còn B1/B2 cho `unsafe`) | 1 723 | **Không** (chỉ đổi ngữ nghĩa `unsafe`) | 📋 |
 | **O4** | **Hermes** | Ask 4 của Loki: `expected` must-use + `discard e;` dưới provenance | 0 lần drop `expected` ngầm; `discard` xuất hiện trong provenance output | — | **Có** (`discard`) | 📋 |
 | **O5** | **Hephaestus** | `T&` reborrow + NLL-lite, thay `T*` + `unsafe` ở accessor | R-ref ≤ 2%; **R-false-accept không tăng**; **line coverage tăng** | ≤ 400 | **Có** (ngữ nghĩa `T&`) | 📋 |
 | **O6a** | **Demeter** | **Olympia mở rộng, Windows** — ABI **MSVC/LLP64**: fixture ABI (`sizeof`/offset `vptr`/thứ tự vtable/ký hiệu), layout `8` kiểu `std/` khớp C++ | `.cpp` gọi được kiểu `std/vector` **không wrapper** trên **Win64**; fixture ABI xanh; **0 fixture** cũ đỏ | không áp | **Có** (RTTI slot, thunk `this`) | 🚫 **chặn** — §2.4 |
@@ -326,7 +329,7 @@ cột trạng thái `fixed` / `accepted until O<x>` / `open`.
 |---|---|---|
 | Baseline (O0) | **1 734** khối (1 673 `selfhost/` + **61** `std/`), **0** khối có lý do `// O<n>:`, coverage **55.24 %** | toàn bộ khối hiện tại không có lý do |
 | Sau O1 | kỳ vọng ~900 | chỉ đếm khối có lý do (L4′) |
-| Sau O3 | kỳ vọng ~800 | phần A còn lại |
+| Sau O3 | **1 723** (1 655 `selfhost/` + 68 `std/`, **44** khối có lý do) — kỳ vọng cũ ~800 sai | O3 không xoá khối A: block B1-only → `unverified` (selfhost −20 khối `unsafe`), block trộn A+B1 → `unverified { unsafe { … } }` (vẫn còn khối A); phần A còn lại chờ O5 |
 | Sau O5 | kỳ vọng ~400 | R1–R9 che phần lớn `->` |
 
 **Đây là định hướng, không phải nghiệm thu.** Trượt định hướng mà ba chỉ số §3.1 xanh →
@@ -560,7 +563,7 @@ chỉ ở record có `--audit-unsafe` (`expected:O2`); `check_repro.ps1` xanh.
 
 ---
 
-### O3 — Themis: tách `unsafe` khỏi `unverified`
+### O3 — Themis: tách `unsafe` khỏi `unverified` — ✅ **XONG (2026-12-20)**
 
 **Mục.** Hôm nay `unsafe` = A + B1 + B2 + C1 (tắt 4 diagnostic borrow + ghi state)
 ([spec/ownership.md](spec/ownership.md) §7.1). Sau O3: `unsafe` = **A + C2** (quyền thao
@@ -597,6 +600,18 @@ Không làm `unverified fn` (chờ FFI thật).
    kiểm không được ít đi.
 
 **Xong khi.** Năm mục trên xanh. Tổng `unsafe` được ghi lại, không phải điều kiện.
+
+**Kết quả (2026-12-20).** Cả năm mục nghiệm thu xanh: corpus âm độc lập `n7` (mutably
+borrowed) và `n10` (moved-out) bị từ chối → **R-false-accept 6/12 = 50.0 %** (giảm từ
+7/12); R-ref **44/45** không đổi; 1 169 fixture cũ vẫn accept, 12 fixture mới được bless
+(tổng 1 181), golden 10/10 mode xanh (`expected:O3`); `--audit-unsafe` không còn B1/B2 cho `unsafe`
+(B1 phát 32/110 site, tất cả trong `unverified`; B2=0); coverage **56.03 %** (không giảm
+từ 55.95 %); `selfhost/` + `std/` biên dịch sạch (riêng `std/start.vyn` lỗi parser có
+trước). Quyết định sau O2: **không** early-return — suppress riêng `diag()` ở nhánh reject
+của B1 qua `in_unverified()`; `unsafe` còn A + C2 + C1 (move guard vẫn tắt trong
+`unsafe`, giữ nguyên theo quyết định O3). Không thêm `AFn`/slot effect (`unverified fn`
+làm lỗi sạch trỏ 0.7.1/I7). Tổng `unsafe` **1 723** (44 có lý do) — định hướng ~800 sai
+vì O3 không xoá khối A; chi tiết + commit ở §5 và `selfhost/O_NOTES.md` §O3.
 
 ---
 
@@ -770,7 +785,7 @@ Năm cột số, không phải một. Cột `unsafe` để **định hướng**;
 | **O0** | `f343e6b` | **1 734 / 0** | định nghĩa xong, chưa có số | **7/12 = 58.3 %** (12 fixture, `o0_negative.ps1 -Driver bin/vyn.exe`: 7 `accepted`, 4 `rejected`, 1 `rejected-wrong`) | **55.24 %** | 2026-12-12 | ✅ **xong** — `o0_audit.ps1 -Check` xanh; `O_NOTES.md` §O0; `corpus/negative/`; `ORACLE_BUGS.md` §10 |
 | **O1** | `c32c374` (code `6d0ef9f`, docs `7dfe694`) | **1 735 / 35** (std 68, selfhost 1 667) | **44/45** (1 từ chối: `std/start.vyn` `export extern "C"` — lỗi parser có trước O1) | **7/12 = 58.3 %** (không tăng) | **55.94 %** (std 45.52 %, selfhost 56.33 %) | 2026-12-19 | ✅ **xong** — `O_NOTES.md` §O1; RSS 2 lượt lệch **0.45 %/0.34 %**; 10/10 mode golden (1 167 fixture ×): lex/tokens/ast/hir/mir/llvm 1 167, c 3 501, o 2 334, run 48, link 930 check — 0 lỗi; `check_repro.ps1` REPRO PASS (91 artifact); ABI không đổi; B-C3/B-C19/B-R2 đóng (§10); `manifest.txt` re-freeze `runtime_sha256`/`runtime_size` theo `rt.obj` mới (`DAFD7D23…`, 11 743 B) |
 | **O2** | `3d389cd` (code) · `6516557` (fixtures) · `3bdd8a0` (golden `expected:O2`) · `2cc5af6` (`o2_accounting.ps1`) · `69cdf70` (`o0_audit.ps1`) | **1 743 / 44** (std 68, selfhost 1 675) | 44/45 (không đổi — không thêm file `selfhost/`/`std/`) | **7/12 = 58.3 %** (không tăng) | **55.95 %** (std 45.52 %, selfhost 56.34 %) | 2026-12-19 | ✅ **xong** — `O_NOTES.md` §O2; `o2_accounting.ps1` PASS (files=25, borrow_lines=68, scope_lines=22); 10/10 mode golden (1 169 fixture: lex/tokens/ast/hir/mir/llvm 1 169, c 3 507, o 2 338, run 48, link 930 check) 0 lỗi; `check_repro.ps1` REPRO PASS (91 artifact); `audit_unsafe.ps1` sites=469 không đổi; ABI không đổi (`rt.obj` `DAFD7D23…` không đổi, không re-freeze); `manifest.txt` `fixtures=1169`, provenance `expected:O2` cho 2 fixture |
-| O3 | | | | | | | |
+| **O3** | code `794cda6`..`bf5339e` · fixtures `3b5e444`..`986f516` · golden `d258df9` · negative `78d2aeb` · audit rebaseline `355d9e2` · docs `791b745`..`8a14008` · seed `3464cdf`/`a24ea51`/`99e3643` | **1 723 / 44** (std 68, selfhost 1 655) | **44/45** (không đổi — không thêm file `selfhost/`/`std/`; `std/start.vyn` lỗi parser có trước) | **6/12 = 50.0 %** (giảm từ 7/12; `n7`/`n10` reject) | **56.03 %** (std 45.52 %, selfhost 56.43 %, `unverified_lines=1017`) | 2026-12-20 | ✅ **xong** — `O_NOTES.md` §O3; `unverified { }` (AST 18, HIR 15, MIR `st_unverified`); `unsafe` = A + C2; 5 guard B1/B2 gỡ, `check_store` và C1 giữ; `o2_accounting.ps1` PASS (files=36, borrow_lines=107, scope_lines=35); golden 13 969 check / 0 lỗi (1 181 fixture; 12 fixture `expected:O3`); `check_repro.ps1` REPRO PASS; `audit_unsafe.ps1` corpus 479 (B1=32, B2=0), selfhost 5570 (B1=110, B2=0), std 206 (B1=0) — B1 chỉ trong `unverified`; seed mới `B643661C…` 27 239 424 B; ABI không đổi (`rt.obj` `DAFD7D23…`) |
 | O4 | | | | | | | |
 | O5 | | | | | | | |
 | **O6a** (Demeter) | | không áp | — | — | — | | 🚫 **bị chặn** — cần §2.4 câu 1 trả lời trước |

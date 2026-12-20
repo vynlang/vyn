@@ -46,12 +46,16 @@ vyn::slice<int32> part = arr.slice(0, 3);   // [1, 2, 3]
 ```vyn
 vyn::slice<int32> s = v.slice();
 
-int32 a = s[0];       // Bounds-checked, panic nếu out-of-range
-int32 b = s.front();  // Phần tử đầu
-int32 c = s.back();   // Phần tử cuối
-size len = s.len();    // Số phần tử
-bool e = s.empty();    // true nếu rỗng
+int32 a = s[0];       // Bounds-checked, panic nếu out-of-range (T&)
+s[1] = 7;             // ghi qua T&
+const int32& c = s.at(0); // const T& — dạng đọc-only (O5)
+uint64 len = s.len(); // Số phần tử
 ```
+
+> **O5:** `operator[]` trả `T&`, `at(i) const` trả `const T&`. Các method
+> `front`/`back`/`empty`/`slice`/`contains`/`iter`/`mut_slice` trong tài liệu cũ
+> chưa có trong `std/slice.vyn` (code hiện có `len`, `operator[]`, `at`,
+> `subslice(start, end)`).
 
 ---
 
@@ -69,15 +73,13 @@ vyn::slice<int32> tail = full.slice(3);     // [40, 50] (từ index 3 đến h�
 
 | Method | Signature | Mô tả |
 |--------|-----------|-------|
-| `len()` | `size len() const` | Số phần tử |
-| `empty()` | `bool empty() const` | `true` nếu rỗng |
-| `operator[]` | `const T& operator[](size index) const` | Truy cập bounds-checked |
-| `front()` | `const T& front() const` | Phần tử đầu |
-| `back()` | `const T& back() const` | Phần tử cuối |
-| `slice(from, to)` | `vyn::slice<T> slice(size from, size to) const` | Sub-slice |
-| `slice(from)` | `vyn::slice<T> slice(size from) const` | Sub-slice từ index đến hết |
-| `contains(val)` | `bool contains(const T& val) const` | Có chứa giá trị? |
-| `iter()` | `Iterator<T> iter() const` | Iterator cho `for` loop |
+| `len()` | `uint64 len()` | Số phần tử |
+| `operator[]` | `T& operator[](uint64 i)` | Truy cập/ghi bounds-checked |
+| `at(i)` | `const T& at(uint64 i) const` | Truy cập read-only bounds-checked (O5) |
+| `subslice(start, end)` | `slice<T> subslice(uint64 start, uint64 end)` | Sub-slice `[start, end)` |
+
+> Các method `empty`/`front`/`back`/`slice`/`contains`/`iter` trong tài liệu cũ
+> chưa có trong code.
 
 ---
 

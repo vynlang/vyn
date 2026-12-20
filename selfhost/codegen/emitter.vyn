@@ -2269,16 +2269,17 @@ export struct Emitter {
         this.ps("@Z\"");
     }
 
-    // The symbol after `@`: user `main` is `vyn_main`, extern "C" names are
-    // left alone and every other function is MSVC-mangled.
+    // The symbol after `@`: extern "C" names are left alone (including an
+    // `extern "C" main`), the user `main` is `vyn_main` and every other
+    // function is MSVC-mangled.
     void emit_fn_symbol(const char* name, long is_extern_c, long fi,
                         long line, long col) {
-        if (this.streq(name, "main")) {
-            this.ps("vyn_main");
-            return;
-        }
         if (is_extern_c != 0) {
             this.ps(name);
+            return;
+        }
+        if (this.streq(name, "main")) {
+            this.ps("vyn_main");
             return;
         }
         this.emit_mangled_name(name, fi, line, col);
@@ -5215,7 +5216,8 @@ export struct Emitter {
             unsafe {
                 func = this.mu->fns[fi];
             }
-            if (this.streq(func.name, "main") && func.has_body != 0) {
+            if (this.streq(func.name, "main") && func.has_body != 0 &&
+                func.is_extern_c == 0) {
                 found = fi;
                 break;
             }

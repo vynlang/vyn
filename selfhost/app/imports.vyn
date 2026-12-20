@@ -132,7 +132,7 @@ export struct Imports {
 
     // Heap copy of `[off, off+n)` from the preprocessor arena (NUL-terminated).
     char* dup_range(char* arena, long off, long n) {
-        unsafe {
+        unverified { unsafe {
             char* p = (char*) this.arena_.alloc_bytes(n + 1);
             long k = 0;
             while (k < n) {
@@ -141,13 +141,13 @@ export struct Imports {
             }
             p[n] = 0;
             return p;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // `dir / (name + ext)` as described in the file header.
     char* join(const char* dir, const char* name, const char* ext) {
-        unsafe {
+        unverified { unsafe {
             long dl = (long)__vyn_strlen(dir);
             long nl = (long)__vyn_strlen(name);
             long el = (long)__vyn_strlen(ext);
@@ -182,7 +182,7 @@ export struct Imports {
             while (i < el) { p[o] = ext[i]; o = o + 1; i = i + 1; }
             p[o] = 0;
             return p;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -193,12 +193,12 @@ export struct Imports {
 
     // `std::filesystem::current_path()` as an absolute heap string.
     char* cwd() {
-        unsafe {
+        unverified { unsafe {
             char* buf = (char*) this.arena_.alloc_bytes(4096);
             char* r = _getcwd(buf, 4096);
             if (r == (char*)0) { buf[0] = 0; }
             return buf;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -206,7 +206,7 @@ export struct Imports {
     // `<cwd>/../lib`, `<cwd>/../../lib`; first existing wins. Returns null
     // when none exists (the oracle then appends nothing).
     char* auto_lib_dir() {
-        unsafe {
+        unverified { unsafe {
             char* base = this.cwd();
             char* c1 = this.join(base, "lib", "");
             if (this.exists(c1)) { return c1; }
@@ -219,17 +219,17 @@ export struct Imports {
             char* c3 = this.join(up2, "lib", "");
             if (this.exists(c3)) { return c3; }
             return (char*)0;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // Candidate path `dir/name+ext`, or null when it does not exist.
     char* probe(const char* dir, const char* name, const char* ext) {
-        unsafe {
+        unverified { unsafe {
             char* c = this.join(dir, name, ext);
             if (this.exists(c)) { return c; }
             return (char*)0;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -238,7 +238,7 @@ export struct Imports {
     // legacy `.vym` second, so one binary reads both a renamed tree and the
     // pre-rename seed tree during the transition.  Null when nothing exists.
     char* resolve(const char* name, CliPath* dirs) {
-        unsafe {
+        unverified { unsafe {
             CliPath* d = dirs;
             while (d != (CliPath*)0) {
                 char* c = this.probe(d->value, name, ".vym");
@@ -260,7 +260,7 @@ export struct Imports {
             s = this.probe(stdDir, name, ".ivm");
             if (s != (char*)0) { return s; }
             return (char*)0;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -268,7 +268,7 @@ export struct Imports {
     // then `<cwd>/std`, then `<cwd>` (`main.cpp:1090-1098`).  The Vyn
     // extension is tried first, `.vyn` second (transition seed, see `resolve`).
     char* resolve_source(const char* name, CliPath* dirs) {
-        unsafe {
+        unverified { unsafe {
             CliPath* d = dirs;
             while (d != (CliPath*)0) {
                 char* c = this.probe(d->value, name, ".vyn");
@@ -290,7 +290,7 @@ export struct Imports {
             c = this.probe(base, name, ".ivy");
             if (c != (char*)0) { return c; }
             return (char*)0;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
@@ -369,7 +369,7 @@ export struct Imports {
     // lexemes between `<` and `>` joined with one space.  `start` is the `<`;
     // a missing `>` (a parse error the parser reports later) stops at `n`.
     char* angle_name(char* arena, Token* toks, long start, long n) {
-        unsafe {
+        unverified { unsafe {
             long total = 0;
             long j = start + 1;
             while (j < n && !this.kind_eq(toks, j, ">")) {
@@ -392,21 +392,21 @@ export struct Imports {
             }
             p[o] = 0;
             return p;
-        }
+        } }
         unsafe { return (char*)0; }
     }
 
     // Quoted header spelling: strip the two quote characters when present
     // (the oracle does not unescape; len < 2 keeps the raw lexeme).
     char* quoted_name(char* arena, Token* toks, long i) {
-        unsafe {
+        unverified { unsafe {
             long off = toks[i].off;
             long len = toks[i].len;
             if (len >= 2) {
                 return this.dup_range(arena, off + 1, len - 2);
             }
             return this.dup_range(arena, off, len);
-        }
+        } }
         unsafe { return (char*)0; }
     }
 

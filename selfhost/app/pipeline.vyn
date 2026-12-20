@@ -408,7 +408,8 @@ export struct Cg {
                         // I1d-10: an imported method keeps its access label.
                         m.is_private = mm.is_private;
                         m.is_protected = mm.is_protected;
-                        this.pa.push_method(m);
+                        long mi = this.pa.push_method(m);
+                        this.pa.set_method_const(mi, mm.is_const);
                         k = k + 1;
                     }
                     s.methods = this.pa.method_at(mstart);

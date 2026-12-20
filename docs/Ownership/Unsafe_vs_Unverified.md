@@ -1,13 +1,16 @@
 # 🛡️ `unsafe` vs `unverified`
 
-> **Status.** `unverified` is an **accepted design, not a shipped keyword**. It ships in **0.7.0**
-> (`I3` in `PLAN.md`), together with the breaking change that takes borrow checking off the list
-> of things `unsafe` switches off (`I3b`). Provenance notes and `--warn-unverified-escape` land later, in **0.7.2**
-> (`I8`) — §4 and the release table in §9 are the only parts of this page that are not 0.7.0.
+> **Status: shipped — Olympia/O3.** `unverified { }` is a real keyword and `unsafe` no longer
+> switches borrow/lifetime checking off: `unsafe` = `A` + `C2`, `unverified` = `B1` message
+> suppression + `B2` bookkeeping (`I3` + `I3b` in `PLAN.md`, 0.7.0). Provenance notes and
+> `--warn-unverified-escape` land later, in **0.7.2** (`I8`); `unverified fn` is not shipped
+> (planned for 0.7.1 / `I7`) — §4 and the release table in §9 are the only parts of this page
+> that are not 0.7.0.
 >
 > **Two versions on one page.** Every table column marked **today** describes the compiler as
-> of 0.6 (what you can run now). Columns marked **0.7** describe the target this page designs.
-> Where the two differ, the row says so in words. Nothing marked 0.7 is available today.
+> of 0.6 (before O3). Columns marked **0.7** describe the behaviour that shipped in Olympia/O3.
+> Where the two differ, the row says so in words. The code now follows the **0.7** columns;
+> the *today* columns are kept so the breaking change stays readable.
 
 ---
 
@@ -48,8 +51,8 @@ Do you need to touch memory the type system does not describe?
 ```
 
 The important consequence: **`unverified` never grants a raw pointer, and `unsafe` is not a
-general-purpose "stop checking ownership" switch.** Today it happens to behave like one in
-the borrow checker — that is the overloading this design removes (see §5).
+general-purpose "stop checking ownership" switch.** Before O3 it behaved like one in the
+borrow checker — O3 removed that overloading (see §5).
 
 ### What nesting does, and does not, change
 
@@ -106,7 +109,7 @@ rule. **This cost applies from 0.7.0, with or without any provenance note.**
 A common and dangerous misconception: *"inside `unverified`, the compiler stops protecting me."*
 It does not. The keyword suppresses **one** group of diagnostics.
 
-| Capability | `safe` | `unsafe` (today) | `unsafe` (0.7) | `unverified` (0.7) |
+| Capability | `safe` | `unsafe` (0.6, before O3) | `unsafe` (O3) | `unverified` (O3) |
 | :--- | :--- | :--- | :--- | :--- |
 | Raw pointer / `nullptr` / deref / `reinterpret_cast` | ✗ | ✓ | ✓ | ✗ |
 | Borrow & lifetime messages (`B1`) | ✓ | **off** | **✓ runs** | **suppressed, message only** |
@@ -114,7 +117,7 @@ It does not. The keyword suppresses **one** group of diagnostics.
 | Use-after-move rejection (HIR check) | ✓ | ✓ | ✓ | ✓ |
 | Runtime bounds check on fixed-size arrays (`C2`) | ✓ | **off** | **off** (named debt) | still emitted |
 
-Before 0.7, `unsafe` switched `B1` and `B2` off with an early return; that is the breaking
+Before O3, `unsafe` switched `B1` and `B2` off with an early return; that is the breaking
 change in `PLAN.md` `I3b`. Code that relied on it must say `unverified { }` — and code that
 relied on the bookkeeping being skipped cannot be converted at all (§6).
 
@@ -125,7 +128,7 @@ emitted, code generation is unchanged, bounds checks are still emitted, and the 
 check still fires.
 
 The table row for use-after-move names the first of the two checks, because that is the one you
-normally see: `selfhost/hir/hir_builder.vyn:5369`, which runs on the tree before any lowering
+normally see: `selfhost/hir/hir_builder.vyn:5687`, which runs on the tree before any lowering
 (`app/main.vyn:627`, `app/pipeline.vyn:1147` — the `compile()` entry that
 `codegen/cgdrive.vyn:72` calls — and `mir/mirdrive.vyn:133`) and rejects the program there.
 The audit label `C1` names a second check that runs later; it is not redundant, and it is not
@@ -133,7 +136,7 @@ only parity — see below.
 
 ### What the audit calls `C1`
 
-The second move check lives in the lowering stage (`selfhost/mir/mir_builder.vyn:2149`, `:2411`).
+The second move check lives in the lowering stage (`selfhost/mir/mir_builder.vyn:2205`, `:2466`).
 The first check builds the increment before the body (`hir_builder.vyn:5260` vs `:5267`), so a
 move in the body is invisible to it. So
 `selfhost/corpus/hir/move/39_for_var_out_of_scope.vyn` with the trailing
@@ -141,9 +144,9 @@ move in the body is invisible to it. So
 the whole thing) and then fails at `3:34: use of moved-out variable 'i'` — the second check is
 the only one that rejects it.
 
-Inside `unsafe` that check is off, together with its bookkeeping (`:2149`, `:2411`, and the
-`mark_moved_out` at `:2436` are all inside the `unsafe_depth_ == 0` test), so this compiles
-today:
+Inside `unsafe` that check is off, together with its bookkeeping (`:2205`, `:2466`, and the
+`mark_moved_out` at `:2491` are all inside the `unsafe_depth_ == 0` test), so this still
+compiles inside `unsafe`:
 
 ```vyn
 void f() {
@@ -160,17 +163,18 @@ With `--audit-unsafe` the same file fails at `3:28`. A use written inside the bl
 rejected, by the first check: `int32 x = 1; unsafe { move(x); int32 y = x; }` gives `5:19`.
 
 Practical meaning for you: `unverified` keeps the move check and turns its bookkeeping back on
-inside the block. A program that moves a value inside `unsafe` and then reads it in a `for`
-increment compiles today and will be **rejected** after migration — a tightening, not a
-leniency, and `I3b` has to account for it. Do not rely on `unverified` to make a move check
-lenient; it does not, and it is not supposed to. The audit itself runs the check, so an audited
-file can exit non-zero where a plain compile exits zero: the audit reports what migration will
-do, not what the current compiler does.
+inside the block. A program that moves a value inside `unverified { }` and then reads it in a
+`for` increment is **rejected** at `3:28` (O3 fixture `mir/lifetime/o3_move_c1_rejected.vyn`) —
+a tightening, not a leniency, and the migration notes account for it. Do not rely on
+`unverified` to make a move check lenient; it does not, and it is not supposed to. The audit
+itself runs the check, so an audited file can exit non-zero where a plain compile exits zero:
+the audit reports what `unverified` does, which after O3 is also what the plain compile does
+for a block.
 
-And a warning about what 0.7 does **not** fix: after the migration, `unsafe` still leaves this
-second move check off. The release takes the borrow/lifetime powers away from `unsafe`, so it
-becomes **A + C2** — raw operations and suppressed bounds checks — but the `for`-increment hole
-above stays compilable inside `unsafe`. Only `unverified` runs the check.
+And a warning about what 0.7 does **not** fix: inside `unsafe`, this second move check off
+remains. O3 takes the borrow/lifetime powers away from `unsafe`, so it becomes **A + C2** — raw
+operations and suppressed bounds checks — but the `for`-increment hole above stays compilable
+inside `unsafe`. Only `unverified` runs the check.
 
 ---
 
@@ -227,29 +231,31 @@ not to conclude that the value came from safe code.
 
 ---
 
-## 5. What `unsafe` really does today
+## 5. What `unsafe` does (before and after O3)
 
-`unsafe` currently overloads five independent capabilities (raw-pointer privilege; borrow and
+Before O3, `unsafe` overloaded five independent capabilities (raw-pointer privilege; borrow and
 lifetime diagnostics; borrow bookkeeping; MIR move-state guards; and runtime bounds-check
-relaxation). Only the first is the reason the keyword exists. The rest is history being
+relaxation). Only the first is the reason the keyword exists; the rest was history being
 grandfathered.
 
-**0.7 changes this** (`PLAN.md` `I3b`): `unsafe` keeps only the raw-pointer privilege and
+**O3 changed this** (`PLAN.md` `I3b`): `unsafe` keeps only the raw-pointer privilege and
 keeps the bounds-check relaxation (still named debt, still not part of its definition).
-Borrow and lifetime messages — `B1` — and borrow bookkeeping — `B2` — stop being suppressed by
-`unsafe`; code that relied on that must say `unverified { }`.
+Borrow and lifetime messages — `B1` — and borrow bookkeeping — `B2` — are no longer suppressed
+by `unsafe`; code that relied on that must say `unverified { }`. The MIR move-state guard
+(`C1`) is still off inside `unsafe` (see §3).
 
-Two of the old behaviours are worth knowing as a user (both still true **before** 0.7):
+Two of the old behaviours are worth knowing as a user (both true **before** O3):
 
-- **Borrow checking is off inside `unsafe`** — not merely quieter: the bookkeeping that later
-  diagnostics depend on is skipped too, which is why escaping a borrow out of an `unsafe` block
-  can silently disarm a later check.
+- **Borrow checking was off inside `unsafe`** — not merely quieter: the bookkeeping that later
+  diagnostics depend on was skipped too, which is why escaping a borrow out of an `unsafe` block
+  could silently disarm a later check. After O3 the bookkeeping always runs; only the message is
+  suppressed, and only inside `unverified`.
 - **`unsafe` disables the runtime bounds check on fixed-size array indexing.** This is a named
   technical debt, not part of the definition of `unsafe`
-  (`codegen/emitter.vyn:974`, reached from `:2515`; only fixed-size arrays are affected).
+  (`codegen/emitter.vyn:958`, reached from `:2579`; only fixed-size arrays are affected).
   **Do not use `unsafe` to obtain faster array indexing.** That behaviour is an implementation
   accident, not a language guarantee, and it may change independently of your code (`I10`
-  exists to change it).
+  exists to change it). `unverified` does not disable it.
 
 ---
 
@@ -258,7 +264,8 @@ Two of the old behaviours are worth knowing as a user (both still true **before*
 Do not `sed` `unsafe` into `unverified`. The two keywords grant different things, and a block
 that was written under the old rules may have been relying on the extra relaxation.
 
-The audit (`--audit-unsafe`) ships with 0.7.0 (`I2`); until then, classify each site by hand.
+The audit (`--audit-unsafe`) ships with 0.7.0 (`I2`) and classifies each site; for `unsafe`
+after O3 it no longer reports `B1`/`B2` (those labels now fire only inside `unverified`).
 The audit prints one line per class that applies to a site — **a site can carry several**,
 because the capabilities are independent. The classes are `A` raw operation, `B1` borrow
 message, `B2` borrow bookkeeping, `C1` MIR move guard, `C2` bounds-check relaxation. Seeing `A`
@@ -280,29 +287,29 @@ as usual. That is the benefit and the warning at once — a previously silent es
 report at a later line. That report is the compiler working, not `unverified` failing.
 
 ```vyn
-// today: the borrow is taken inside unsafe, so it is never recorded
+// before O3: the borrow is taken inside unsafe, so it was never recorded
 int32 x = 1;
 unsafe {
-    const int32& b = x;   // check_borrow returns early: no borrower registered
+    const int32& b = x;   // check_borrow returned early: no borrower registered
 }
-x = 2;                    // silent — measured: compiles clean today
+x = 2;                    // silent — compiled clean on 0.6
 ```
 
 ```vyn
-// after 0.7: the same code with the contract stated instead
+// after O3: the same code with the contract stated instead
 int32 x = 1;
 unverified {
-    const int32& b = x;   // bookkeeping runs; the borrow is recorded
+    const int32& b = x;   // bookkeeping runs; the borrow is recorded (the message is suppressed)
 }
 x = 2;                    // now reports: cannot assign to 'x' — it is immutably borrowed
 ```
 
 That new error is exactly the class of report that shows up after migration. It is not
 `unverified` misbehaving: with the old `unsafe`, the borrow was invisible to every later check,
-which is the latent bug the migration exposes. (Measured on the current compiler: the first
-block compiles clean, and the same borrow written in safe code reports `cannot assign to 'x' —
-it is immutably borrowed`. Once bookkeeping runs inside the block, that is the diagnostic you
-get.)
+which is the latent bug the migration exposes. (Measured: on 0.6 the first block compiled
+clean; in O3 the second block compiles the borrow but reports `cannot assign to 'x' — it is
+immutably borrowed` at `x = 2` — the same diagnostic as safe code, because `B2` bookkeeping
+runs inside `unverified`.)
 
 ---
 
@@ -323,9 +330,9 @@ get.)
 
 ## 8. A wrapper that legitimately needs `unverified`
 
-> **Sketch.** This does not compile **today** (0.6), because `unverified` ships in 0.7.0.
-> Everything except the `unverified { }` wrapper — including the input checks below — compiles
-> on the current compiler and was checked against it.
+> **Checked on the O3 compiler** (0.7.0): the snippet below compiles. It did not compile on
+> 0.6, before the `unverified` keyword existed; everything except the wrapper — including the
+> input checks — already compiled there.
 
 ```vyn
 #pragma vyn cnumber
@@ -429,10 +436,13 @@ Two honest caveats:
 - Normative semantics, capability table and schedule: `spec/ownership.md` §7 (§7.1 capabilities,
   §7.2 `unverified` semantics, §7.6 provenance, §7.7 schedule).
 - Implementation anchors, with the guard line separated from the function that owns it:
-  `hir/hir_builder.vyn:1185` `require_unsafe` (guard `:1186`);
-  `mir/mir_builder.vyn:1272` `check_borrow` (guard `:1273`), `:1368` `check_assign_borrow`
-  (`:1369`), `:1631` `check_return` (`:1643`), `:1754` `check_ref_binding` (`:1755`) — the four
-  live `B1` diagnostics; `:1429` `register_borrower` (`:1431`), `:1467`
-  `release_borrows_in_scope` — the bookkeeping; `:2149` and `:2411` — MIR move guards, with the
-  HIR check at `hir_builder.vyn:5369`; `codegen/emitter.vyn:974` (`C2`), single call `:2515`.
+  `hir/hir_builder.vyn:1142` `require_unsafe` (guard `:1143`);
+  `mir/mir_builder.vyn:1285` `in_unverified`, `:3090` `st_unverified`;
+  `:1295` `check_borrow` (reject branches `:1324`, `:1340`, `:1368`), `:1400`
+  `check_assign_borrow` (`:1428`, `:1444`), `:1684` `check_return` (`:1736`, `:1765`, `:1785`),
+  `:1810` `check_ref_binding` (`:1838`) — the four live `B1` diagnostics;
+  `:1464` `register_borrower` (no guard), `:1499` `release_borrows_in_scope` — the bookkeeping;
+  `:2205` and `:2466` — MIR move guards, `mark_moved_out` `:2491`, with the HIR check at
+  `hir_builder.vyn:5687`; `:1859` `check_store` (guard `:1860`, `I4`);
+  `codegen/emitter.vyn:958` (`C2`, guard `:960`), single call `:2579`.
 - `docs/Ownership/Unsafe_and_Casts.md` — what counts as a raw operation (`A`).

@@ -127,11 +127,38 @@ Vyn ↔ C++ **hôm nay không hoạt động**. Không được ghi là tương 
 ứng viên vì LLVM/clang dùng), khoá nó bằng fixture ABI (`sizeof`, offset
 `vptr`, thứ tự vtable, tên symbol) và chỉ khi đó mới thêm `dynamic_cast`/RTTI.
 
-**Olympia (0.6.1–0.7.0) không mở ABI.** Dòng trả nợ `O0`–`O5`
+**Olympia (0.6.1–0.7.0): O0–O5 không mở ABI.** Dòng trả nợ `O0`–`O5`
 ([OLYMPIA_PLAN.md](../OLYMPIA_PLAN.md)) **không** đụng §2.1/§2.2/§2.3: nó không
 thêm `unverified fn`, không sửa layout, không đổi tên symbol, không thêm RTTI.
 (Ghi chú: tài liệu đó đánh số riêng `O0`–`O5`, **không** trùng `I0`–`I10` của
 `PLAN.md`.)
+
+**Quyết định O6 (Demeter) — mở ABI có chủ ý, theo từng nền tảng.** Điều kiện
+mở lại ở trên đã được thoả: cần gọi hàm ảo và truyền `std::vector`-tương đương
+giữa Vyn và C++ biên dịch bằng MSVC trên Win64. Mỗi nền tảng là **một** chiến
+dịch riêng, mỗi binary chỉ có **một** ABI, không trộn hai ABI:
+
+- **O6a = MSVC / LLP64 (Win64)**, đang triển khai: `long` 4 byte (`int32`),
+  `long long` 8 byte, con trỏ 8 byte, `max_align_t` 8/8; layout struct theo
+  quy tắc MSVC (thứ tự field, padding, đa kế thừa có thêm `vptr` cho mỗi
+  base đa hình kế tiếp); vtable MSVC (Complete/Object locator, RTTI chưa thêm
+  trong O6a — không thêm `dynamic_cast`/`typeid`); giữ mangle hàm MSVC, bổ sung
+  mangle specialization; thunk điều chỉnh `this`; `#pragma pack` ảnh hưởng layout.
+  Layout `std/` (`vector`, `unique_ptr`, `string`, `hash_map`, `arena`) phải
+  khớp `std::` tương ứng hoặc đổi tên. Khoá bằng fixture ABI
+  `selfhost/abi/o6a_abi_layout.vyn` + reference C++ (`clang++ -target
+  x86_64-pc-windows-msvc`) + golden `selfhost/abi/expected.txt`, cổng
+  `selfhost/o6a_abi.ps1`.
+- **O6b = Itanium / LP64 (Linux x64)**, vẫn **chặn**: cần golden keyed theo
+  `platform=win64|linux`, chuẩn hoá đường dẫn `out.obj`/`\`, và harness build
+  Linux. Khi mở: `long` 8 byte (`int64`), `max_align_t` 16/16, vtable Itanium
+  có cặp offset-to-top/RTTI, mangle Itanium.
+
+Nghiệm thu O6a: `.cpp` biên dịch bằng MSVC gọi được kiểu tương đương
+`std::vector` của Vyn không cần wrapper trên Win64 và gọi được hàm ảo qua
+vtable; fixture ABI xanh so với `cl`/`clang -target *-msvc`; không fixture cũ
+nào đỏ nếu không có lý do ghi lại (không re-bless hàng loạt); `check_repro.ps1`
+xanh. Không đổi cú pháp Vyn (ABI là ngữ nghĩa máy).
 
 Ràng buộc ABI dành cho dự án **Iris** (ánh xạ ABI Vyn ↔ C++): **`std/arena.vyn`
 không lộ quyền sở hữu bộ nhớ ra biên FFI** — arena sở hữu và tự free toàn bộ,

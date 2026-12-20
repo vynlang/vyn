@@ -42,17 +42,12 @@ int32 last = v.pop();  // last = 30, v = [10, 20]
 vyn::vector<int32> v = {10, 20, 30};
 
 int32 a = v[0];        // 10 — bounds-checked, panic nếu out-of-range
-int32 b = v[2];        // 30
-int32 c = v.front();   // 10 — phần tử đầu
-int32 d = v.back();    // 30 — phần tử cuối
-
-// Unsafe: bỏ bounds check
-unsafe {
-    int32 e = v.unsafeGet(100); // Không bounds check — UB nếu out-of-range
-}
+v[1] = 25;             // ghi qua T&
+const int32& c = v.at(0); // const T& — dạng đọc-only của operator[]
+size len = v.len();    // 3
 ```
 
-> Bounds check trong safe zone: truy cập `v[i]` với `i >= v.len()` gọi `__vyn_panic` — chương trình dừng ngay với error message rõ ràng.
+> Bounds check: truy cập `v[i]` với `i >= v.len()` gọi `__vyn_panic` — chương trình dừng ngay với error message rõ ràng. **O5:** `operator[]` trả `T&`, `at(i) const` trả `const T&` (cặp shared); subset hiện chỉ có `len`, `push(T)`, `pop()`, `operator[]`, `at` — `front`/`back`/`empty`/`capacity`/`unsafeGet` trong tài liệu cũ chưa có trong code.
 
 ---
 
@@ -61,13 +56,11 @@ unsafe {
 ```vyn
 vyn::vector<int32> v = {1, 2, 3};
 
-size length = v.len();       // 3
-size cap = v.capacity();     // >= 3 (có thể lớn hơn do pre-allocation)
-bool empty = v.empty();      // false
-
-v.reserve(100);              // Pre-allocate capacity cho ít nhất 100 phần tử
-v.clear();                   // Xóa tất cả, len = 0, capacity giữ nguyên
+uint64 length = v.len();     // 3
 ```
+
+> Các method `capacity`/`empty`/`reserve`/`clear` chỉ có trong tài liệu cũ, chưa
+> được cài trong `std/vector.vyn`.
 
 ---
 
@@ -75,22 +68,14 @@ v.clear();                   // Xóa tất cả, len = 0, capacity giữ nguyên
 
 | Method | Signature | Mô tả |
 |--------|-----------|-------|
-| `len()` | `size len() const` | Số phần tử |
-| `capacity()` | `size capacity() const` | Dung lượng đã cấp phát |
-| `empty()` | `bool empty() const` | `true` nếu rỗng |
-| `push(val)` | `void push(T val)` | Thêm phần tử cuối |
-| `pop()` | `T pop()` | Lấy & xóa phần tử cuối. Panic nếu rỗng |
-| `operator[]` | `T& operator[](size index)` | Truy cập bounds-checked |
-| `front()` | `T& front()` | Phần tử đầu. Panic nếu rỗng |
-| `back()` | `T& back()` | Phần tử cuối. Panic nếu rỗng |
-| `insert(pos, val)` | `void insert(size pos, T val)` | Chèn tại vị trí |
-| `remove(pos)` | `T remove(size pos)` | Xóa tại vị trí, trả phần tử đã xóa |
-| `clear()` | `void clear()` | Xóa tất cả phần tử |
-| `reserve(n)` | `void reserve(size n)` | Cấp phát trước |
-| `contains(val)` | `bool contains(const T& val) const` | Có chứa giá trị? (cần `operator==`) |
-| `iter()` | `Iterator<T> iter() const` | Iterator dùng cho `for` loop |
-| `slice()` | `vyn::slice<T> slice() const` | View vào toàn bộ vector |
-| `slice(from, to)` | `vyn::slice<T> slice(size from, size to) const` | View vào phạm vi |
+| `len()` | `uint64 len()` | Số phần tử |
+| `push(val)` | `void push(T val)` | Thêm phần tử cuối (grow 2x) |
+| `pop()` | `void pop()` | Giảm `len` một (không realloc) |
+| `operator[]` | `T& operator[](uint64 i)` | Truy cập/ghi bounds-checked |
+| `at(i)` | `const T& at(uint64 i) const` | Truy cập read-only bounds-checked (O5, cặp của `operator[]`) |
+
+> Các method `capacity`/`empty`/`front`/`back`/`insert`/`remove`/`clear`/
+> `reserve`/`contains`/`iter`/`slice` trong tài liệu cũ chưa có trong code.
 
 ---
 

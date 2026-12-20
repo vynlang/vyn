@@ -139,7 +139,7 @@ B1–B13 là bug template của oracle, port **tái hiện nguyên văn**. Chi t
 | ID | Loại | Triệu chứng | Oracle location | Port location | Bằng chứng |
 |---|---|---|---|---|---|
 | **M1** | A | `.vym`: return type của **free function** ghi **không escape**, trong khi `type()` escape cả tên gốc → `long long` thành `long\slong` | `module_io.cpp:132` | **H10.15**: `func()` dùng `type(f.ret)` như mọi type khác (bỏ `type_raw`); reader vẫn `unesc(rets)` nên đọc lại đúng. Trước fix, dòng `func widen long long 1 ...` bị `cur.tok()` cắt tại space → ret `long`, `nparams` = 0, các cờ lệch | `H81_NOTES.md` §6, `H10_NOTES.md` H10.15, `17_export_long_long` |
-| **M2** | A (accepted) | `serializeType` escape **cả chuỗi type** (kể cả tên gốc), nên type C-style có dấu cách bị escape (`long\slong`) | `module_io.cpp` (`escape(serializeType(...))`) | **H10.15 accepted**: escape tên gốc là **quy ước bắt buộc** vì format `.vym` phân tách token bằng space; `type()` escape ở **mọi** vị trí (field/param/method/return/tpl arg), reader unescape tương ứng. Không phải bug-compat mà là format thống nhất | `H73_NOTES.md` §2, `H10_NOTES.md` H10.15, `17_export_long_long` |
+| **M2** | A (đã đóng) | `serializeType` escape **cả chuỗi type** (kể cả tên gốc), nên type C-style có dấu cách bị escape (`long\slong`) | `module_io.cpp` (`escape(serializeType(...))`) | **Đã đóng ở O5-D3 (2026-12-20; hết hạn O3).** Oracle `serializeType` không còn: `selfhost/parsing/module_io.vyn` `type()` escape tên gốc ở **mọi** vị trí (field/param/method/return/tpl arg) và reader `unesc` tương ứng, vì format `.vym` phân tách token bằng space; M1 (return type free function) đã sửa ở H10.15 nên format đồng nhất. Không phải bug-compat — mục **biến mất** chứ không phải "sửa". Kiểm chứng: `17_export_long_long.vyn` golden xanh (11 check, 0 failures) với driver stage 1 `C17C742B…`; `O_NOTES.md` §O5 | `H73_NOTES.md` §2, `H10_NOTES.md` H10.15, `17_export_long_long` |
 | **M3** | D | `Linker::link_text` **không** passthrough `-l`/`-L`/`-Wl,` → không thể tự link chính compiler | `codegen.cpp:2830-2860` | `selfhost/codegen/codegen.vyn` `Linker` (`set_self_link`/`collect_self_link`, H9.4) | `PLAN.md` H9.4 — **đã sửa** bằng cờ `--self-link`, không phải bug-compat |
 
 ### 1.8 Olympia — bug phát hiện trong đợt trả nợ (chưa sửa)
@@ -491,9 +491,14 @@ và bump version là bước riêng, chỉ làm khi user yêu cầu.
 Mốc nào trượt thì mục đó chuyển sang `open` và **chặn đóng Olympia**
 (`OLYMPIA_PLAN.md` §7).
 
+**Trạng thái 2026-12-20 (sau O5-D3): cả 5/5 hàng đã đóng** — P5 ở O0,
+B-C3/B-C19/B-R2 ở O1, M2 chốt ở O5-D3 (muộn hơn mốc O3 nhưng đã ghi lý do:
+`serializeType` không còn trong port nên mục biến mất, không phải sửa). Không
+còn hàng nào `accepted`, không có hàng nào `open` hay quá hạn.
+
 | ID | Nguồn | Vì sao từng được chấp nhận | Hết hạn ở | Sửa thế nào, hoặc chứng minh không phải bug |
 |---|---|---|---|---|
-| **M2** | A | `serializeType` của oracle escape cả chuỗi type nên type C-style có dấu cách bị escape | **O3** | O3 đụng đúng đường chẩn đoán; nếu `serializeType` không còn thì mục này **biến mất** chứ không phải "sửa". Ghi lại dòng nào thay thế nó |
+| **M2** | A | `serializeType` của oracle escape cả chuỗi type nên type C-style có dấu cách bị escape | **O3** (đã xong; chốt ở O5-D3, 2026-12-20) | **Đóng — biến mất, không phải nợ.** Oracle `serializeType` không còn; `module_io.vyn` `type()` escape tên gốc ở mọi vị trí và reader `unesc` tương ứng (format `.vym` phân tách token bằng space); M1 đã sửa H10.15 nên return type free function cũng cùng quy tắc. Fixture `17_export_long_long.vyn` golden xanh 11/11 check, 0 failures; ghi ở `O_NOTES.md` §O5. Cả 5 hàng của bảng này đã đóng, không còn `accepted` quá hạn |
 | **P5** | A | port **cố ý** tái hiện double-`<` của `lifetime<...>` template để chẩn đoán khớp từng chữ | **O0** (đã xong) | **Không phải nợ.** Đây là bug-compat có chủ ý và có fixture `provenance=expected:H10.x`; mục này được **đóng hẳn** ở O0, giữ nguyên hành vi. Ghi vào `O_NOTES.md` §4 để không ai mở lại |
 | **B-C3** | B | `&<local struct>` làm oracle crash; port sinh địa chỉ đúng | **O1** (đã xong) | **Đóng ở O1.** Arena của O1 chỉ thuộc `selfhost/`/`std/` (dữ liệu của trình biên dịch), không đổi cấp phát local của chương trình được biên dịch; local struct vẫn nằm trên stack. Fixture cổng `h10_B-C3_addr_of_struct` xanh 14/14 check trong `check_golden.ps1` (commit `2c1ac2a`, 2026-12-19) |
 | **B-C19** | B | Record local sống qua call làm hỏng machine code; port không viết theo pattern đó | **O1** (đã xong) | **Đóng ở O1.** Arena không làm record local sống lâu hơn: codegen vẫn cấp local bằng `alloca` trên stack, arena chỉ chứa pool/buffer nội bộ của compiler. Fixture cổng `h10_C19_record_across_call` xanh 14/14 check trong `check_golden.ps1` (commit `2c1ac2a`, 2026-12-19) |

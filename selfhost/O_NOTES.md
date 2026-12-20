@@ -774,3 +774,125 @@ filter also passed with no old fixture changes).
 - No change to `promise`, borrow/lifetime rules, `unsafe`/`unverified`
   semantics, `rt.obj`, objects/preprocessed output of existing fixtures, or
   ABI.
+
+## O5 - Hephaestus: `T&` reborrow, NLL-lite, accessor `T&`/`const T&`
+
+O5 makes `T&` (C++ alias = Rust `&mut T`) and `const T&` (= `&T`) carry the
+borrow semantics `spec/ownership.md` §3.1-§3.3 already documents, and moves the
+`std/` object accessors from `T*` + `unsafe` to `T&`/`const T&` with no new
+user syntax.  The compiler's own `T*` accessors are deliberately left for a
+later pass (L11 is satisfied by `std/`, the place that sets the pattern).
+
+### Decisions
+
+- **NLL-lite is conservative last-use.**  A declared reference (`st_decl`,
+  initializer kind 6, `type.is_ref`) is released right after the last statement
+  in the same statement-list that mentions its name, and only when that last
+  use comes **after** the declaration statement (`lu_at > decl_stmt`).  A
+  reference that is never mentioned again has no last-use entry and keeps the
+  old scope-exit behaviour, so `int32& r = x; int32& s = x;` still rejects with
+  `cannot create a second mutable reference to 'x'`.  `scan_list(first, follow)`
+  only walks one statement-list (`follow = 0` for a single-statement body);
+  `scan_stmt_uses`/`scan_expr_uses` cover statement kinds 1-8, 11-12, 14-16 and
+  expression kinds 8, 10-13, 15, 19-20.  Member receiver (`14`), unary (`9`),
+  `delete` (`21`) and cast (`18`) are **not** recursed into, i.e. treated as
+  "no use seen", which keeps borrows live longer (never shorter).
+  `release_active_ref` is shared with the scope-exit path, so the
+  `--audit-unsafe` trace format and `before == after` accounting are unchanged.
+- **Reborrow.**  Binding a reference from an active reference variable
+  (`st_decl` init kind 6 with an active ref, or `T&` argument to a `T&`
+  parameter/initializer) calls `reborrow_into_l` on the original source and
+  registers the borrower (`register_borrower_l`), raising `mutable_depth` when
+  both are mutable and keeping shared when either side is `const`.  Parameters
+  do **not** get state created for them (so `30c_param_mut_mut` still rejects).
+  A call returning `T&`/`const T&` (`ex_call`, `ex_call` looks up the callee's
+  first `type.is_ref` parameter) hands `rr_ok_/rr_src_/rr_mut_` to `st_decl`
+  for the same treatment; `st_decl` resets `rr_*` before building the
+  initializer.  `--audit-unsafe` shows the nested borrow as `mutable_depth=2`
+  inside the callee and the release back to 1 at its scope end.
+- **No `const`-method overload.**  Parser `parse_method_tail()` consumes `const`
+  after the parameter list and `this` has no const flag, so
+  `T& get()` + `const T& get() const` is rejected as ambiguous.  The shared
+  pair therefore uses distinct names (`get`/`cget`, `operator*`/`cref`,
+  `operator[]`/`at`).  A method returning `const T&` cannot `return this.get();`
+  (temporary reference fails the lifetime check); it dereferences its own
+  field (`this.raw_`/`this.vals_`/`this.data_`) instead.  Both limitations are
+  recorded in `spec/ownership.md` §3.3.2 and
+  `docs/Ownership/Borrowing_and_Lifetimes.md` §5.
+- **`.vym` carries reference types.**  `ModuleWriter`/`ModuleReader` serialize
+  `is_const`/`is_ref`/`ptr_depth` so `T&`/`const T&` method returns survive the
+  import boundary (needed by `248`/`249` and the O5 fixtures).
+- **Side tables, no pool fields.**  `MirBuilder` adds `lu_at_/lu_name_`,
+  `su_name_/su_stmt_` and `rr_ok_/rr_src_/rr_mut_`, all arena-allocated; no
+  field was added to `HExpr`/`HStmt`/`AExpr`/`AStmt`/`BorrowState`/`ActiveRef`.
+- **`std/` accessors (L11).**  `unique_ptr`: `T& get()`, `T& operator*()`,
+  `const T& cget() const`, `const T& cref() const`, `bool has_value()`; the raw
+  ownership boundary stays `T* release()`, `void reset(T*)`, `unique_ptr(T*)`.
+  `vector`/`slice`: `T& operator[](uint64)` + new `const T& at(uint64) const`.
+  `hash_map`: `V& get(K)`, `V& operator[](K)` + new `const V& cget(K) const`,
+  `const V& at(K) const`, lookup through internal `long find_slot(K)` (slot
+  index, no raw pointer).  Only four `T*`-returning `std/` functions remain and
+  all are on the FFI/raw-ownership boundary: `unique_ptr.release`,
+  `string.cstr`, `arena_alloc`, `arena_alloc_array`.  Every `T&` has a
+  `const T&` counterpart.  `selfhost/` accessors were not migrated in O5.
+
+### Fixtures and gate
+
+- New fixtures (full modes, `expected:O5`):
+  `mir/lifetime/o5_nll_release.vyn` (`mut_then_mut`, `shared_then_mut`,
+  `last_use_in_decl` - the conservative reject at line 26),
+  `mir/lifetime/o5_reborrow_ref.vyn` (`set(int32&)`, `Box{get/cget}`,
+  `reborrow_inner`, `reborrow_param`, `method_accessor`),
+  `mir/lifetime/o5_const_shared.vyn` (`read(const int32&)`, `Box{cget() const}`,
+  `two_shared`, `const_param`, `const_method_accessor`, `const_write_rejected`
+  - `cannot assign to const variable` at 36).
+- Changed fixtures: `codegen/248_std_unique_ptr.vyn` (9 records),
+  `codegen/249_std_vector.vyn` (8 records) - re-blessed with `-Reason O5`; no
+  other golden record changed (`30*`, `90*`, `29_*`, `87_*`, `o2_*`, `o3_*`,
+  `h10_H19*` checked with the O5 driver unchanged).
+- Gate `selfhost/o5_borrow.ps1`: checks the NLL/reborrow/const trace and
+  accounting, runs `o2_accounting.ps1` and `o0_negative.ps1`, recomputes R-ref
+  over all `selfhost/` + `std/` modules and the L11 ratio/allowlist.
+  `o0_audit.ps1 -Check` rebaselined to `blocks=1794, std=76, selfhost=1718`
+  (+63 `mir_builder.vyn` unsafe pool accessors, +8 `std/` `const T&`
+  counterparts).
+- **Pre-existing teardown crash (not O5).**  The stage 1 driver crashes
+  `-1073741819` after writing the object when compiling
+  `selfhost/codegen/cgdrive.vyn -c` (the `.obj` ~15 KB is produced, no
+  `error:` line).  Reproduced with a driver built from clean HEAD `cd3a545`
+  in a separate worktree, so it predates O5; `o5_borrow.ps1` counts a file
+  whose object was written with no diagnostic as accepted ("teardown-crash
+  after codegen"), keeping R-ref at the O1-O4 baseline 44/45.
+
+### Measurements
+
+| Measure | O4 | O5 | Command |
+| --- | --- | --- | --- |
+| files / logical lines | 45 / 40 787 | **45 / 41 447** (std 1 557, selfhost 39 890) | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
+| unsafe blocks (selfhost / std) | 1 740 (1 672 / 68) | **1 794 (1 718 / 76)** | same |
+| unsafe-free line coverage (std / selfhost) | 56.16 % (46.10 % / 56.54 %) | **56.31 % (46.82 % / 56.68 %)** (`unverified_lines=1017`) | same |
+| R-ref | 44/45 | **44/45** (1 teardown-crash after codegen: `cgdrive.vyn`; 1 refused: `std/start.vyn`) | `pwsh -NoProfile -File selfhost/o5_borrow.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| R-false-accept | 6/12 = 50.0 % | **6/12 = 50.0 %** (rejected-wrong 0) | same |
+| borrow accounting | files=36, borrow_lines=107, scope_lines=35 | **files=39, borrow_lines=134, scope_lines=42, PASS** | `pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| L11 T*/T& ratio | - | **std 107/15=7.133, selfhost 2102/17=123.647**; std T* allowlist `release, cstr, arena_alloc, arena_alloc_array` | `o5_borrow.ps1` |
+| golden | 1 185 fixtures / 14 019 checks | **1 188 fixtures / 14 052 checks / 0 failures** (10/10 modes) | `pwsh -NoProfile -File selfhost/build.ps1 -Golden` |
+| `check_repro.ps1` | REPRO PASS (91 artifacts) | **REPRO PASS (91 artifacts: 46 object, 42 .vym, 3 executable; stage 1 `973341FB.`)** | `pwsh -NoProfile -File selfhost/check_repro.ps1 -TempRoot <dir>` |
+| `o0_audit.ps1 -Check` | CHECK OK (1 740/68/1 672, within 2 %) | **CHECK OK (1 794/76/1 718)** | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` |
+| `--audit-unsafe` corpus | sites=479 A=457 B1=32 B2=0 C2=4 | **sites=495 files=1204 failed=427 diagnostics=427 A=473 B1=32 B2=0 C1=0 C2=4** | `audit_unsafe.ps1 -Corpus selfhost/corpus` |
+| `--audit-unsafe` selfhost | sites=5622 A=5494 B1=110 B2=0 C2=30 | **sites=5727 files=31 A=5599 B1=110 B2=0 C1=0 C2=30** (O5 driver: `crashed=1` on the pre-existing `cgdrive.vyn` teardown crash; the non-crashing seed driver on the same tree reports `files=31 failed=0 crashed=0` with identical counts) | `audit_unsafe.ps1 -Corpus selfhost -Exclude corpus` |
+| `--audit-unsafe` std | sites=206 failed=1 | **sites=206 files=14 failed=1 diagnostics=1 A=206 B1=0 B2=0 C1=0 C2=0** (pre-existing `std/start.vyn` parse error) | `audit_unsafe.ps1 -Corpus std` |
+| `o4_provenance.ps1` | PASS | **PASS** (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`) | `o4_provenance.ps1 -Driver <stage1> -VymDir <std-vym>` |
+
+The +21 `--audit-unsafe` corpus sites and +105 selfhost sites are A sites
+(473 vs 457, 5599 vs 5494): the three O5 fixtures add borrow-accounting lines
+and `mir_builder.vyn` adds the arena side-table pool accessors (all inside
+`unsafe`); B1 stays 32/110 and B2 stays 0.
+
+### What O5 did NOT change
+
+- No new user syntax (L1); `T*` stays in the language for FFI (`import c` files,
+  runtime, DI).
+- No `selfhost/` accessor migration; no `const`-method overload in the parser;
+  no tagged union.
+- No `promise`, `unsafe`/`unverified` semantics, `rt.obj`, ABI, or existing
+  fixture/golden byte change outside `248`/`249` and the three O5 fixtures.

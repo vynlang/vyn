@@ -2795,7 +2795,7 @@ export struct MirBuilder {
     // buildStmt in mir_builder.cpp.  The port's HIR statement kinds are
     // 1 compound 2 decl 3 if 4 while 5 dowhile 6 for 7 return 8 break
     // 9 continue 10 nextcase 11 exprstmt 12 unsafe 13 null 14 switch
-    // 15 unverified (O3).
+    // 15 unverified (O3) 16 discard (O4).
     void build_stmt(long idx) {
         long kind = 0;
         unsafe {
@@ -2851,6 +2851,10 @@ export struct MirBuilder {
         }
         if (kind == 15) {
             this.st_unverified(idx);
+            return;
+        }
+        if (kind == 16) {
+            this.st_discard(idx);
             return;
         }
         if (kind == 14) {
@@ -3095,6 +3099,22 @@ export struct MirBuilder {
         this.unverified_depth_ = this.unverified_depth_ + 1;
         this.build_stmt(body);
         this.unverified_depth_ = this.unverified_depth_ - 1;
+    }
+
+    // O4 (Hermes): `discard e;` evaluates `e` and drops the value.  The
+    // provenance side-table is HIR-side; MIR only needs the eval.
+    void st_discard(long idx) {
+        long val = -1;
+        unsafe {
+            val = this.sp[idx].a;
+        }
+        long ei = this.build_expr(val);
+        long inst = this.emit(2);
+        unsafe {
+            this.mu.insts[inst].a = ei;
+            this.mu.insts[inst].line = this.mu.exprs[ei].line;
+            this.mu.insts[inst].col = this.mu.exprs[ei].col;
+        }
     }
 
     void st_if(long idx) {

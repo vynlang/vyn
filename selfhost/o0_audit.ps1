@@ -411,7 +411,13 @@ if ($Check) {
     # O3 rebaseline (2026-12-19): the pure-B1 `unsafe` blocks in selfhost/ were
     # renamed to `unverified` (no new `unsafe` block was added), so the counts
     # moved from 1743 / 68 / 1675 to 1723 / 68 / 1655.
-    $expected = @{ blocks = 1723; std = 68; sh = 1655 }
+    #
+    # O5 rebaseline (2026-12-20): mir_builder.vyn added the NLL-lite/reborrow
+    # side tables and their unsafe pool accessors (selfhost 1655 -> 1718, +63),
+    # and std/ gained the const T& counterparts (cget/cref/at/find_slot etc.:
+    # std 68 -> 76, +8).  The lexed count is blocks=1794, std=76,
+    # selfhost=1718.  (O4's 1740 was within 2% of 1723 and was not rebaselined.)
+    $expected = @{ blocks = 1794; std = 76; sh = 1718 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

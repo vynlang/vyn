@@ -1,0 +1,31 @@
+// O5-D3: flipping `const` on a method separates the overloads of the same
+// name.  A mutable receiver binds `int32& get()`, a const receiver binds
+// `const int32& get() const`; `return this.get();` forwards the receiver's
+// lifetime, and a const method rejects writing a field.
+struct Box {
+    int32 v;
+    int32& get() { return this.v; }
+    const int32& get() const { return this.v; }
+    int32& forward() { return this.get(); }
+    const int32& read() const { return this.get(); }
+    const int32& bad() const { this.v = 9; return this.v; }
+};
+
+void mutable_receiver() {
+    Box b;
+    b.v = 3;
+    int32& r = b.get();
+    r = 4;
+    int32& f = b.forward();
+    f = 5;
+}
+
+void const_receiver() {
+    Box b;
+    b.v = 6;
+    const Box& cb = b;
+    const int32& c = cb.get();
+    const int32& d = cb.read();
+    const int32& e = b.read();
+    int32 y = c + d + e;
+}

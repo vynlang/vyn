@@ -89,6 +89,8 @@ export struct MirBuilder {
     long cur_fn_;
     long cur_blk_;
     long unsafe_depth_;
+    // O3: nesting depth of `unverified` blocks.
+    long unverified_depth_;
     // I2: `--audit-unsafe` (see `set_audit`).
     long audit_;
     char* audit_file_;
@@ -539,7 +541,7 @@ export struct MirBuilder {
     // `release`, so there is no per-string free and no tracking list.
     const char* keep_string(const char* s, long n) {
         // O1: raw copy into arena storage.
-        unsafe {
+        unverified { unsafe {
             char* p = (char*) this.arena_.alloc_bytes(n + 1);
             long i = 0;
             while (i < n) {
@@ -548,7 +550,7 @@ export struct MirBuilder {
             }
             p[n] = 0;
             return p;
-        }
+        } }
         return "";
     }
 
@@ -752,6 +754,7 @@ export struct MirBuilder {
         this.cur_fn_ = -1;
         this.cur_blk_ = -1;
         this.unsafe_depth_ = 0;
+        this.unverified_depth_ = 0;
         this.audit_ = 0;
         this.audit_mir_ = 0;
         unsafe {
@@ -1276,15 +1279,20 @@ export struct MirBuilder {
         }
     }
 
+    // O3: true inside an `unverified` block.  B1 messages are suppressed
+    // there, but the check still returns the same decision and does not touch
+    // the borrow state on rejection.  (`unsafe` no longer suppresses B1/B2.)
+    bool in_unverified() {
+        return this.unverified_depth_ > 0;
+    }
+
     // checkBorrow in mir_builder.cpp.  Returns true when the borrow is
     // allowed; the caller registers the borrower only for a true result.
-    // I2: under `--audit-unsafe` the check runs inside `unsafe` as well, and
-    // the message it would print is reported as a `B1` site instead (a
-    // rejected borrow still returns false, so it is not registered).
+    // O3: the check runs everywhere, including `unsafe`.  Inside `unverified`
+    // the message is suppressed; under `--audit-unsafe` a suppressed message
+    // is still reported as a `B1` site (a rejected borrow returns false, so
+    // it is not registered).
     bool check_borrow(const char* name, long is_mut, long line, long col) {
-        if (this.unsafe_depth_ > 0 && this.audit_ == 0) {
-            return true;
-        }
         if (this.bsc_n_ <= 0) {
             return true;
         }
@@ -1313,9 +1321,11 @@ export struct MirBuilder {
                 mut = this.bs_[hit].mutable_depth;
             }
             if (shared > 0) {
-                if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                    this.audit_site("B1", line, col,
-                                    "mutable reference to immutably borrowed variable");
+                if (this.in_unverified()) {
+                    if (this.audit_ != 0) {
+                        this.audit_site("B1", line, col,
+                                        "mutable reference to immutably borrowed variable");
+                    }
                     return false;
                 }
                 this.db_n_ = 0;
@@ -1327,9 +1337,11 @@ export struct MirBuilder {
                 return false;
             }
             if (mut > 0) {
-                if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                    this.audit_site("B1", line, col,
-                                    "second mutable reference to the same variable");
+                if (this.in_unverified()) {
+                    if (this.audit_ != 0) {
+                        this.audit_site("B1", line, col,
+                                        "second mutable reference to the same variable");
+                    }
                     return false;
                 }
                 this.db_n_ = 0;
@@ -1353,9 +1365,11 @@ export struct MirBuilder {
             mut2 = this.bs_[hit].mutable_depth;
         }
         if (mut2 > 0) {
-            if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                this.audit_site("B1", line, col,
-                                "immutable reference to a mutably borrowed variable");
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "immutable reference to a mutably borrowed variable");
+                }
                 return false;
             }
             this.db_n_ = 0;
@@ -1379,14 +1393,11 @@ export struct MirBuilder {
 
     // H10.3 (H19): an assignment to a variable that is currently borrowed
     // mutates storage a live reference aliases.  The oracle never diagnoses
-    // this (`LIFETIME_NOTES.md` 8.7, `stage/s14`).  `unsafe` stays the
-    // deliberate escape hatch, because the self-host runtime takes
-    // `&<local>` out-parameters inside it (`mir/interpreter.vyn`), so the
-    // check is skipped there just like the other borrow checks.
+    // this (`LIFETIME_NOTES.md` 8.7, `stage/s14`).  O3: the check runs
+    // everywhere, including `unsafe`; `unverified` suppresses only the
+    // message (the self-host runtime's `&<local>` out-parameters migrated
+    // there, see `mir/interpreter.vyn`).
     void check_assign_borrow(const char* name, long line, long col) {
-        if (this.unsafe_depth_ > 0 && this.audit_ == 0) {
-            return;
-        }
         if (this.bsc_n_ <= 0) {
             return;
         }
@@ -1414,9 +1425,11 @@ export struct MirBuilder {
             shared = this.bs_[hit].shared_count;
         }
         if (mut > 0) {
-            if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                this.audit_site("B1", line, col,
-                                "assignment to a mutably borrowed variable");
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "assignment to a mutably borrowed variable");
+                }
                 return;
             }
             this.db_n_ = 0;
@@ -1428,9 +1441,11 @@ export struct MirBuilder {
             return;
         }
         if (shared > 0) {
-            if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                this.audit_site("B1", line, col,
-                                "assignment to an immutably borrowed variable");
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "assignment to an immutably borrowed variable");
+                }
                 return;
             }
             this.db_n_ = 0;
@@ -1443,16 +1458,11 @@ export struct MirBuilder {
     }
 
     // registerBorrower in mir_builder.cpp: record the reference in the
-    // innermost scope's active-ref list.
+    // innermost scope's active-ref list.  O3: B2 bookkeeping always runs,
+    // inside `unsafe` and `unverified` alike (kept balanced with
+    // `release_borrows_in_scope`).
     void register_borrower(const char* ref_var, const char* source_var, long is_mut,
                            long line, long col) {
-        if (this.unsafe_depth_ > 0) {
-            if (this.audit_ != 0) {
-                this.audit_site("B2", line, col, "borrow bookkeeping");
-            } else {
-                return;
-            }
-        }
         if (this.ars_n_ <= 0) {
             return;
         }
@@ -1683,9 +1693,6 @@ export struct MirBuilder {
         if (ptd == 0 && isref == 0) {
             return;
         }
-        if (this.unsafe_depth_ > 0 && this.audit_ == 0) {
-            return;
-        }
         long k = 0;
         long n = 0;
         long ek = 0;
@@ -1726,9 +1733,11 @@ export struct MirBuilder {
             }
             if (named) {
                 if (!this.seq_l(n, retlt)) {
-                    if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                        this.audit_site("B1", line, col,
-                                        "returned reference lifetime does not match");
+                    if (this.in_unverified()) {
+                        if (this.audit_ != 0) {
+                            this.audit_site("B1", line, col,
+                                            "returned reference lifetime does not match");
+                        }
                         return;
                     }
                     this.db_n_ = 0;
@@ -1753,9 +1762,11 @@ export struct MirBuilder {
             return;
         }
         if (k == 3) {
-            if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                this.audit_site("B1", line, col,
-                                "returning a reference to a local variable");
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "returning a reference to a local variable");
+                }
                 return;
             }
             this.db_n_ = 0;
@@ -1771,9 +1782,11 @@ export struct MirBuilder {
                 ret_named = this.slen(reinterpret_cast<const char*>(retlt)) > 0;
             }
         }
-        if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-            this.audit_site("B1", line, col,
-                            "returned reference has unknown lifetime");
+        if (this.in_unverified()) {
+            if (this.audit_ != 0) {
+                this.audit_site("B1", line, col,
+                                "returned reference has unknown lifetime");
+            }
             return;
         }
         this.db_n_ = 0;
@@ -1793,11 +1806,8 @@ export struct MirBuilder {
     // declaration - using the reference afterwards is a use-after-destroy
     // (`stage/s8_use_after_destroy.vyn`).  A call that *returns* a reference
     // is a place and stays accepted (`codegen/51_ref_local_call.vyn`).
-    // `unsafe` is the escape hatch, like for the other borrow checks.
+    // O3: the check runs everywhere; `unverified` suppresses only the message.
     void check_ref_binding(long vi, long line, long col) {
-        if (this.unsafe_depth_ > 0 && this.audit_ == 0) {
-            return;
-        }
         long k = 0;
         long isref = 0;
         long ptr = 0;
@@ -1825,9 +1835,11 @@ export struct MirBuilder {
             }
         }
         if (!place) {
-            if (this.audit_ != 0 && this.unsafe_depth_ > 0) {
-                this.audit_site("B1", line, col,
-                                "binding a reference to a temporary value");
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "binding a reference to a temporary value");
+                }
                 return;
             }
             this.db_n_ = 0;
@@ -2782,7 +2794,8 @@ export struct MirBuilder {
 
     // buildStmt in mir_builder.cpp.  The port's HIR statement kinds are
     // 1 compound 2 decl 3 if 4 while 5 dowhile 6 for 7 return 8 break
-    // 9 continue 10 nextcase 11 exprstmt 12 unsafe 13 null 14 switch.
+    // 9 continue 10 nextcase 11 exprstmt 12 unsafe 13 null 14 switch
+    // 15 unverified (O3).
     void build_stmt(long idx) {
         long kind = 0;
         unsafe {
@@ -2834,6 +2847,10 @@ export struct MirBuilder {
         }
         if (kind == 12) {
             this.st_unsafe(idx);
+            return;
+        }
+        if (kind == 15) {
+            this.st_unverified(idx);
             return;
         }
         if (kind == 14) {
@@ -3065,6 +3082,19 @@ export struct MirBuilder {
         this.unsafe_depth_ = this.unsafe_depth_ + 1;
         this.build_stmt(body);
         this.unsafe_depth_ = this.unsafe_depth_ - 1;
+    }
+
+    // O3 (I3): `unverified { ... }`.  Only the B1 message suppression reads
+    // `in_unverified()`; A, C1 and C2 are untouched (the body still has to be
+    // inside `unsafe` for those).
+    void st_unverified(long idx) {
+        long body = -1;
+        unsafe {
+            body = this.sp[idx].a;
+        }
+        this.unverified_depth_ = this.unverified_depth_ + 1;
+        this.build_stmt(body);
+        this.unverified_depth_ = this.unverified_depth_ - 1;
     }
 
     void st_if(long idx) {
@@ -3706,6 +3736,7 @@ export struct MirBuilder {
     void build_function(long fi) {
         this.cur_fn_ = fi;
         this.unsafe_depth_ = 0;
+        this.unverified_depth_ = 0;
         this.pm_n_ = 0;
         this.sc_n_ = 0;
         this.bid_next_ = 0;

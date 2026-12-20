@@ -7,10 +7,10 @@
 > (planned for 0.7.1 / `I7`) — §4 and the release table in §9 are the only parts of this page
 > that are not 0.7.0.
 >
-> **Two versions on one page.** Every table column marked **today** describes the compiler as
-> of 0.6 (before O3). Columns marked **0.7** describe the behaviour that shipped in Olympia/O3.
-> Where the two differ, the row says so in words. The code now follows the **0.7** columns;
-> the *today* columns are kept so the breaking change stays readable.
+> **Two versions on one page.** Every table column marked **0.6 (before O3)** describes the
+> compiler before Olympia/O3. Columns marked **O3** describe the behaviour that shipped in
+> Olympia/O3. Where the two differ, the row says so in words. The code now follows the **O3**
+> columns; the *before O3* columns are kept so the breaking change stays readable.
 
 ---
 

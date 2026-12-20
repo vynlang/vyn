@@ -1,7 +1,7 @@
 void f() {
     int32 x = 1;
-    unsafe {
+    unverified { unsafe {
         int32& a = x;
         int32& b = x;
-    }
+    } }
 }

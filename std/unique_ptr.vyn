@@ -60,13 +60,15 @@ struct unique_ptr {
         return this.raw_;
     }
 
-    // Release ownership — return raw ptr, null internal.
+    // Release ownership - return raw ptr, null internal.
     T* release() {
-        unsafe {
+        // O3: the pointer cast needs A (`unsafe`); the escaping return is
+        // the B1 site (`unverified`).
+        unverified { unsafe {
             T* p = this.raw_;
             this.raw_ = (T*)0;
             return p;
-        }
+        } }
     }
 
     // Reset - free old pointee, adopt new pointer.

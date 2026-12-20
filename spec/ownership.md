@@ -124,7 +124,7 @@ Khi gán `x = ...` (Assign lhs):
 ### 2.6. Move-state check và `unsafe`
 
 `unsafe {}` **không** bỏ qua use-after-move ở HIR. Kiểm tra vẫn chạy
-(`hir_builder.vyn:5369`, chỉ track bare identifier; `mark_moved_out` ở `:5984`), và ba fixture
+(`hir_builder.vyn:5687`, chỉ track bare identifier; `mark_moved_out` ở `:6325`), và ba fixture
 `corpus/hir/move/45_unsafe_no_bypass.vyn`, `46_unsafe_no_bypass_then_read.vyn`,
 `47_unsafe_assign_reinitializes.vyn` pin đúng hành vi đó.
 
@@ -434,8 +434,8 @@ chưa có summary, cast, con trỏ: **bỏ note**, không đoán. Nhiều block:
 dataflow, không chọn block gần nhất.
 
 **Không thêm field vào `HExpr`/`HStmt`/`BorrowState`.** Các pool dùng stride viết cứng
-(`hir_builder.vyn:380` `HExpr*152`, `:383` `HStmt*136`, `parser.vyn:383` `AExpr*176`,
-`parser.vyn:384` `AStmt*136`, `mir_builder.vyn:722` `BorrowState*24`, `:727` `ActiveRef*32`),
+(`hir_builder.vyn:401` `HExpr*152`, `:404` `HStmt*136`, `parser.vyn:387` `AExpr*176`,
+`parser.vyn:388` `AStmt*136`, `mir_builder.vyn:700` `BorrowState*24`, `:708` `ActiveRef*32`),
 và `sizeof` không tin được trong bootstrap này (`mir/selfedgeprobe.vyn:49-54`). Golden gate
 (`selfhost/check_golden.ps1`, `golden/manifest.txt`: 1114 fixture, byte-exact) **không** bắt
 được stride lệch: field mới không in ra dump thì golden vẫn xanh trong khi pool ghi lẫn record

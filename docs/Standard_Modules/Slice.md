@@ -48,14 +48,15 @@ vyn::slice<int32> s = v.slice();
 
 int32 a = s[0];       // Bounds-checked, panic nếu out-of-range (T&)
 s[1] = 7;             // ghi qua T&
-const int32& c = s.at(0); // const T& — dạng đọc-only (O5)
+const vyn::slice<int32>& cs = s;
+const int32& c = cs[0]; // const T& — overload const của operator[] (O5-D3)
 uint64 len = s.len(); // Số phần tử
 ```
 
-> **O5:** `operator[]` trả `T&`, `at(i) const` trả `const T&`. Các method
-> `front`/`back`/`empty`/`slice`/`contains`/`iter`/`mut_slice` trong tài liệu cũ
-> chưa có trong `std/slice.vyn` (code hiện có `len`, `operator[]`, `at`,
-> `subslice(start, end)`).
+> **O5:** `operator[]` trả `T&`, bản `const` trả `const T&` (O5-D3 overload
+> cùng tên). Các method `front`/`back`/`empty`/`slice`/`contains`/`iter`/
+> `mut_slice` trong tài liệu cũ chưa có trong `std/slice.vyn` (code hiện có
+> `len`, `operator[]`, `subslice(start, end)`).
 
 ---
 
@@ -75,7 +76,7 @@ vyn::slice<int32> tail = full.slice(3);     // [40, 50] (từ index 3 đến h�
 |--------|-----------|-------|
 | `len()` | `uint64 len()` | Số phần tử |
 | `operator[]` | `T& operator[](uint64 i)` | Truy cập/ghi bounds-checked |
-| `at(i)` | `const T& at(uint64 i) const` | Truy cập read-only bounds-checked (O5) |
+| `operator[]` const | `const T& operator[](uint64 i) const` | Truy cập read-only bounds-checked (O5-D3) |
 | `subslice(start, end)` | `slice<T> subslice(uint64 start, uint64 end)` | Sub-slice `[start, end)` |
 
 > Các method `empty`/`front`/`back`/`slice`/`contains`/`iter` trong tài liệu cũ

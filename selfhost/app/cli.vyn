@@ -71,6 +71,8 @@ export struct CliArgs {
     // I2: `--audit-unsafe` and `--audit-mir-after-hir-error` (selfhost-only).
     int32 audit_unsafe;
     int32 audit_mir_after_hir_error;
+    // O4 (Hermes): `--audit-provenance` (selfhost-only; display only).
+    int32 audit_provenance;
     int32 target;        // 0 = unset, 1 = itanium, 2 = msvc
     // O1: `-I` nodes live in `arena_`; diagnostic/print scratch lives in
     // `scratch_` and is rewound after each use.
@@ -100,6 +102,7 @@ export struct CliArgs {
         this.self_link = 0;
         this.audit_unsafe = 0;
         this.audit_mir_after_hir_error = 0;
+        this.audit_provenance = 0;
         this.target = 0;
     }
 
@@ -390,6 +393,9 @@ export struct CliArgs {
                 } else if (this.streq(arg, "--audit-mir-after-hir-error")) {
                     // I2: run the MIR builder even when the HIR build failed.
                     this.audit_mir_after_hir_error = 1;
+                } else if (this.streq(arg, "--audit-provenance")) {
+                    // O4: display the provenance side-table on stderr.
+                    this.audit_provenance = 1;
                 } else if (this.streq(arg, "--target")) {
                     if (i + 1 >= argc) {
                         io::eprintln("vyn: error: option '--target' requires an ABI name");

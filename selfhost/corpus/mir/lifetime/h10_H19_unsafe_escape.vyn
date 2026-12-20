@@ -6,9 +6,9 @@
 // See H10_NOTES.md H10.3 for the rationale.
 void unsafe_escape() {
     int32 x = 1;
-    unsafe {
+    unverified { unsafe {
         int32& a = x;
         int32& b = x;
         x = 3;
-    }
+    } }
 }

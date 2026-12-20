@@ -1,0 +1,20 @@
+// O3: `unsafe` and `unverified` are independent keywords and either nesting
+// order means the same thing: A comes from `unsafe`, B1 suppression from
+// `unverified`.  Both functions need both capabilities.
+void unverified_outer() {
+    int32 x = 1;
+    unverified { unsafe {
+        int32& a = x;
+        int32& b = x;
+        x = 2;
+    } }
+}
+
+void unsafe_outer() {
+    int32 x = 1;
+    unsafe { unverified {
+        int32& a = x;
+        int32& b = x;
+        x = 2;
+    } }
+}

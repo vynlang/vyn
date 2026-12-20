@@ -476,3 +476,169 @@ still `DAFD7D23...`).
   `--audit-unsafe`).
 - No ABI change: no `.vyn`/`.h`/`.hpp` signature changed; `rt.obj` hash is
   the O1 hash.
+
+## O3 - Themis: `unverified { }` and `unsafe` = A + C2
+
+O3 ships the `unverified { }` block and takes B1/B2 away from `unsafe`
+(`I3` + `I3b` in `PLAN.md`).  After O3:
+
+- `unsafe` grants A (raw operations) and still disables C2 (fixed-array
+  bounds check, named debt) and C1 (MIR move guard); it no longer touches
+  B1/B2.
+- `unverified { }` suppresses B1 *messages* only; B2 bookkeeping always runs,
+  C1 and C2 are not touched, and A is never granted.
+- `unverified` is a **block** keyword only.  `unverified fn` is a clean parse
+  error that names 0.7.1 / `I7`; it never grants A.
+
+### Decision after O2: still no early-return
+
+O2 made `has_mutable` a counter, which removed the original reason §7.3
+gave for rejecting early-return (a boolean could be overwritten and release
+to 0).  O3 re-checked and **still chose no early-return**:
+
+- `register_borrower`'s `unsafe_depth_` guard is removed outright (B2 must
+  run for every granted borrow, in `unsafe` too), so an early `return true`
+  in `check_borrow` would register an `ar_` entry without bumping
+  `bsc_`; `release_borrows_in_scope` would then subtract without a matching
+  increment -> negative accounting (measured in O2's probe table).
+- Instead, each of the four B1 reject branches checks `in_unverified()`
+  right before `diag()`: when true it records the audit site (if
+  `audit_ != 0`) and returns `false`/`return` without changing state; when
+  false it emits the diagnostic exactly as before.  On a reject `shared_count`
+  and `mutable_depth` do not move and no `ar_` is written; the caller only
+  calls `register_borrower` when `allowed` (`mir_builder.vyn:2930`/`:2932`).
+  `add_borrow_state` (`:1314`) still creates an empty 0/0 entry before the
+  checks, harmless and balanced.
+- B2 (`register_borrower` / `release_borrows_in_scope`) runs everywhere, so
+  `o2_accounting.ps1` stays green with the larger borrow counts below.
+
+### What changed
+
+- `selfhost/parsing/lexer.vyn`: `unverified` keyword.
+- `selfhost/parsing/ast.vyn`: `AStmt` kind 18 (`unverified {}`) plus dump.
+- `selfhost/parsing/parser.vyn`: `parse_statement` / `parse_top`; block form
+  only; `unverified fn` reports
+  `'unverified fn' is not supported yet (planned for 0.7.1 / I7); ...`
+  (`:3481`, `:5434`).
+- `selfhost/hir/hir.vyn` + `hir_builder.vyn`: `HStmt` kind 15 (no new
+  `HStmt` field; stride stays 136) and dump; `unverified` never calls
+  `require_unsafe`.
+- `selfhost/mir/mir_builder.vyn`:
+  - `unverified_depth_`, `in_unverified()` (`:1285`, reads
+    `unverified_depth_ > 0`), `st_unverified` (`:3090`) beside `st_unsafe`
+    (`:3077`); reset per function at `:756` and `:3738` like `unsafe_depth_`.
+  - Removed the 5 `unsafe_depth_` guards in `check_borrow` (`:1295`),
+    `check_assign_borrow` (`:1400`), `register_borrower` (`:1464`),
+    `check_return` (`:1684`) and `check_ref_binding` (`:1810`); kept
+    `check_store` (`:1859`, guard `:1860`, I4) and the two C1 guards
+    (`:2205`, `:2466`, `mark_moved_out` `:2491`); C2 in `emitter.vyn`
+    (`:958`, guard `:960`, call `:2579`) untouched.
+  - B1 audit sites now fire only under `in_unverified() && audit_ != 0`
+    (`check_borrow` `:1324`/`:1340`/`:1368`, `check_assign_borrow`
+    `:1428`/`:1444`, `check_return` `:1736`/`:1765`/`:1785`,
+    `check_ref_binding` `:1838`), so `unsafe` records no B1/B2 at all.
+- Migration (one file per commit): 9 `selfhost/` files (`app/imports`,
+  `app/main`, `app/pipeline`, `codegen/codegen`, `codegen/emitter`,
+  `mir/interpreter`, `parsing/module_io`, `parsing/preprocessor`, plus
+  `mir/mir_builder.vyn`) and `std/unique_ptr.vyn` (`release()` wrapped in
+  `unverified { unsafe { ... } }` with an `// O3:` reason).  Pure-B1 blocks
+  became `unverified { }`; mixed A+B1 blocks became
+  `unverified { unsafe { ... } }`.  10 corpus fixtures were wrapped the same
+  way.  `std/start.vyn`'s parse failure (`export extern "C"`) is pre-existing
+  and untouched; R-ref stays 44/45.
+- 12 new fixtures (all `expected:O3`):
+  - positive: `mir/lifetime/o3_unverified_borrow.vyn`,
+    `o3_unverified_return.vyn`, `o3_unverified_ref_temp.vyn`,
+    `o3_unverified_nest.vyn`, `o3_unverified_accounting.vyn`;
+  - negative: `o3_borrow_rejected.vyn`, `o3_return_rejected.vyn`,
+    `o3_ref_binding_rejected.vyn`, `o3_move_hir_rejected.vyn`,
+    `o3_move_c1_rejected.vyn`, `o3_no_a_rejected.vyn`,
+    `parser/err/o3_unverified_fn.vyn`.
+- Corpus negative (`o0_negative.ps1`, `corpus/negative/manifest.txt`):
+  `n7` now also expects `mutably borrowed` (rejected: `cannot assign to 'x'
+  - it is mutably borrowed`), `n10` rejected (`use of moved-out variable
+  'x'`); the manifest writer emits UTF-8 LF/no-BOM and the driver output is
+  decoded as UTF-8.
+
+### The numbers (2026-12-20)
+
+Run directory from `selfhost/build.ps1 -SelfLink -Golden` with the refreshed
+seed:
+`D:\AppData\Local\Temp\opencode\o3final\h95_bootstrap_20261220_083712_667_19064`
+(stage 1 == stage 2 == self-link, SHA-256
+`685EC500E77775A012A2D8C33F20810FFB87383F4D07912F3E260259041BAE8F`,
+27 239 424 B, version `0.6.0 (a24ea5134310)`; `rt.obj` unchanged at
+`DAFD7D2371211736B24EACE1CAAE0DBE632CC3F2F979FDDF8306F93EE807F45`,
+11 743 B).  `--- BOOTSTRAP PASS ---`, golden 13 969 checks / 0 failures.
+
+Seed refresh: `selfhost/bootstrap/vyn-stage0.exe` is the O3 stage 1
+`B643661C6F3796002B12520199911AA43D495C6949CF307586B63390F402047A`
+(27 239 424 B, built on `ebbcd48`).  The previous seed `89405B0D…` cannot
+parse `unverified`, so O3's first stage 1 came from a transitional O3
+compiler; re-bootstrapping from the refreshed seed passes stage1 == stage2
+(the hash above differs only in the embedded git stamp: `ebbcd48` in the
+seed vs `a24ea51` in the final build).
+
+| Measure | O2 | O3 | Command |
+| --- | --- | --- | --- |
+| files / logical lines | 45 / 40 346 | **45 / 40 430** | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
+| unsafe blocks (selfhost / std) | 1 743 (1 675 / 68) | **1 723 (1 655 / 68)** | same |
+| blocks with `// O<n>: reason` | 44 / 1 743 | **44 / 1 723** | same (`-Check`) |
+| unsafe-free line coverage (std / selfhost) | 55.95 % (45.52 % / 56.34 %) | **56.03 % (45.52 % / 56.43 %)** (`unverified_lines=1017`) | same |
+| R-ref | 44/45 | **44/45** (unchanged) | compile all `selfhost/` + `std/` |
+| R-false-accept | 7/12 = 58.3 % (4 rejected-right, 1 rejected-wrong, 7 accepted) | **6/12 = 50.0 %** (n2/n6/n7/n10/n11/n12 rejected-right, 0 rejected-wrong, n1/n3/n4/n5/n8/n9 accepted) | `pwsh -NoProfile -File selfhost/o0_negative.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| borrow accounting | files=25, borrow_lines=68, scope_lines=22 | **files=36, borrow_lines=107, scope_lines=35, PASS** | `pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| `--audit-unsafe` corpus | sites=469 files=1185 failed=414 diag=414 errors=0 crashed=0 A=457 B1=20 B2=2 C1=0 C2=4 | **sites=479 files=1197 failed=423 diagnostics=423 errors=0 crashed=0 A=457 B1=32 B2=0 C1=0 C2=4** | `pwsh -NoProfile -File selfhost/audit_unsafe.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe -VymDir <runDir>\std-vym` |
+| `--audit-unsafe` selfhost | - | **sites=5570 files=31 failed=0 diagnostics=0 errors=0 crashed=0 A=5442 B1=110 B2=0 C1=0 C2=30** | same with `-Corpus selfhost -Exclude corpus -VymDir <stage1>;<module dirs>;<runDir>\std-vym` |
+| `--audit-unsafe` std | - | **sites=206 files=14 failed=1 diagnostics=1 errors=0 crashed=0 A=206 B1=0 B2=0 C1=0 C2=0** (the 1 failed file is `std/start.vyn`, pre-existing parse error) | same with `-Corpus std` |
+| `o0_audit.ps1 -Check` | CHECK OK (1 743/68/1 675) | **CHECK OK** after O3 rebaseline 1 723/68/1 655 | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` |
+
+B1/B2 audit lines checked against lexical `unverified { }` ranges: selfhost
+110 lines, 0 outside; corpus 32 lines, 1 "outside" attributed to
+`corpus/codegen/248_std_unique_ptr.vyn:70:13` which is actually
+`std/unique_ptr.vyn:70` inside its `unverified { unsafe { ... } }`; std 0
+lines.  `unsafe` produces **no** B1/B2 sites anywhere (B2 = 0; the 2 B2
+sites O2 saw came from `unsafe` and are gone).
+
+### Golden and repro gates
+
+Run with the driver, `rt.obj` and `std-vym` from the run directory above
+(`checks: 13969, failures: 0` — `GOLDEN CHECK PASS (1181 fixtures)`):
+
+- `-Modes lex` -> 1 181 checks, 0 failures, PASS
+- `-Modes tokens` -> 1 181 checks, 0 failures, PASS
+- `-Modes ast` -> 1 181 checks, 0 failures, PASS
+- `-Modes hir` -> 1 181 checks, 0 failures, PASS
+- `-Modes mir` -> 1 181 checks, 0 failures, PASS
+- `-Modes llvm` -> 1 181 checks, 0 failures, PASS
+- `-Modes c` -> 3 543 checks (1 181 record + object + module interface), 0 failures, PASS
+- `-Modes o` -> 2 362 checks (1 181 record + preprocessed file), 0 failures, PASS
+- `-Modes run` -> 48 checks, 0 failures, PASS
+- `-Modes link` -> 930 checks, 0 failures, PASS
+
+Golden re-bless (all provenance lines `expected:O3`):
+
+- 10 migrated fixtures re-blessed (wrapped form changes ast/hir/mir/llvm
+  dumps), 12 new fixtures blessed in full modes (120 new records;
+  `corpus.txt` +12 = 1 181), `248_std_unique_ptr.vyn` HIR dump updated
+  (`unsafe` -> `unverified`); `manifest.txt` `fixtures=1181`,
+  `updated_reason=O3`, `runtime_sha256` still `DAFD7D23...`.
+- Every provenance line in `manifest.txt` shows `expected:O3`.
+
+- `check_repro.ps1 -TempRoot D:\AppData\Local\Temp\opencode\o3repro`: **REPRO
+  PASS** - 91 artifacts (46 objects, 42 `.vym`, 3 executables) byte-identical
+  between the two trees at different depths; stage 1 SHA-256
+  `31F8DC5C5C5CD89D21147ADE62FA9D383F0904C87218BF9C32941EA9F84A779E`
+  (the repro clone's git stamp differs from the working tree's `a24ea51`).
+
+### What O3 did NOT change
+
+- C2 (fixed-array bounds-check suppression in `unsafe`) is untouched
+  (`emitter.vyn:958`, `:960`, `:2579`; `I10`).
+- C1 move guards stay in `mir_builder.vyn` and remain off inside `unsafe`;
+  `unverified` runs them (tightening for migrated code).
+- `check_store` keeps its `unsafe_depth_` guard (`:1860`, I4).
+- `unverified fn`, provenance notes and `--warn-unverified-escape` are not
+  shipped (0.7.1/I7, 0.7.2/I8).
+- No ABI change: `rt.obj` hash and size are unchanged; no new `AFn` or
+  function layout slot was added.

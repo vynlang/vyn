@@ -810,31 +810,47 @@ later pass (L11 is satisfied by `std/`, the place that sets the pattern).
   for the same treatment; `st_decl` resets `rr_*` before building the
   initializer.  `--audit-unsafe` shows the nested borrow as `mutable_depth=2`
   inside the callee and the release back to 1 at its scope end.
-- **No `const`-method overload.**  Parser `parse_method_tail()` consumes `const`
-  after the parameter list and `this` has no const flag, so
-  `T& get()` + `const T& get() const` is rejected as ambiguous.  The shared
-  pair therefore uses distinct names (`get`/`cget`, `operator*`/`cref`,
-  `operator[]`/`at`).  A method returning `const T&` cannot `return this.get();`
-  (temporary reference fails the lifetime check); it dereferences its own
-  field (`this.raw_`/`this.vals_`/`this.data_`) instead.  Both limitations are
-  recorded in `spec/ownership.md` §3.3.2 and
-  `docs/Ownership/Borrowing_and_Lifetimes.md` §5.
+- **`const`-method overload (O5-D3).**  `Parser` keeps a per-method const flag
+  in the side-table `mconst_` parallel to `mpool_` (no field added to
+  `AFunction`; `push_method` now returns the method index), set by
+  `parse_method_tail()` when the declaration ends in `const`.  `.vym` records
+  the flag as a `#c` suffix on the method name (`ModMethod` 128 bytes,
+  `strip_method_const` strips it before unescaping, `from_parser` reads it via
+  `method_const_at`, `pipeline.merge_unit` copies it).  In HIR,
+  `build_method_signature` types `this` as `const S&` for a const method;
+  `rank_overload` ranks the receiver (`+100` for an exact const match, `+90`
+  for a const method on a mutable receiver; a non-const method is rejected for
+  a const receiver) and `resolve_overload` rejects a const receiver even when
+  only one overload exists; `build_member` propagates `is_const` to the result
+  type when the receiver is a value; `find_fn_sig` matches the `this` const
+  flag; body selection uses `method_const_at`.  The emitter mangles a const
+  `this` (`const T&`) as `ABV` (`AAV` for mutable).  MIR `ex_call` copies the
+  result lifetime from the method receiver, so a const accessor can
+  `return this.get();`.  The rewrite also fixed the stale HIR pool strides
+  (`HFunction` 168→176, `HExpr` 152→160; the structs were already 176/160
+  since I1d-10/H10.9).  `std/` now uses same-name overloads: `unique_ptr`
+  `T& get()` + `const T& get() const`, `T& operator*()` +
+  `const T& operator*() const` (no `cget`/`cref`); `vector`/`slice`
+  `T& operator[](uint64)` + `const T& operator[](uint64) const` (no `at`);
+  `hash_map` `get`/`get() const`, `operator[]`/`operator[] const`
+  (no `cget`/`at`), with `hashKey`/`find_slot`/`contains` const.
 - **`.vym` carries reference types.**  `ModuleWriter`/`ModuleReader` serialize
   `is_const`/`is_ref`/`ptr_depth` so `T&`/`const T&` method returns survive the
   import boundary (needed by `248`/`249` and the O5 fixtures).
 - **Side tables, no pool fields.**  `MirBuilder` adds `lu_at_/lu_name_`,
   `su_name_/su_stmt_` and `rr_ok_/rr_src_/rr_mut_`, all arena-allocated; no
   field was added to `HExpr`/`HStmt`/`AExpr`/`AStmt`/`BorrowState`/`ActiveRef`.
-- **`std/` accessors (L11).**  `unique_ptr`: `T& get()`, `T& operator*()`,
-  `const T& cget() const`, `const T& cref() const`, `bool has_value()`; the raw
-  ownership boundary stays `T* release()`, `void reset(T*)`, `unique_ptr(T*)`.
-  `vector`/`slice`: `T& operator[](uint64)` + new `const T& at(uint64) const`.
-  `hash_map`: `V& get(K)`, `V& operator[](K)` + new `const V& cget(K) const`,
-  `const V& at(K) const`, lookup through internal `long find_slot(K)` (slot
-  index, no raw pointer).  Only four `T*`-returning `std/` functions remain and
-  all are on the FFI/raw-ownership boundary: `unique_ptr.release`,
-  `string.cstr`, `arena_alloc`, `arena_alloc_array`.  Every `T&` has a
-  `const T&` counterpart.  `selfhost/` accessors were not migrated in O5.
+- **`std/` accessors (L11).**  `unique_ptr`: `T& get()` + `const T& get() const`,
+  `T& operator*()` + `const T& operator*() const`, `bool has_value() const`;
+  the raw ownership boundary stays `T* release()`, `void reset(T*)`,
+  `unique_ptr(T*)`.  `vector`/`slice`: `T& operator[](uint64)` +
+  `const T& operator[](uint64) const`.  `hash_map`: `V& get(K)` +
+  `const V& get(K) const`, `V& operator[](K)` + `const V& operator[](K) const`,
+  lookup through internal `long find_slot(K) const` (slot index, no raw
+  pointer).  Only four `T*`-returning `std/` functions remain and all are on
+  the FFI/raw-ownership boundary: `unique_ptr.release`, `string.cstr`,
+  `arena_alloc`, `arena_alloc_array`.  Every `T&` has a `const T&` counterpart
+  with the same name.  `selfhost/` accessors were not migrated in O5.
 
 ### Fixtures and gate
 
@@ -893,38 +909,66 @@ later pass (L11 is satisfied by `std/`, the place that sets the pattern).
   `544EEA4F…`), `o0_audit.ps1 -Check` OK, coverage 56.33 %.  Still open from
   O5: the no-`const`-overload limitation (`O5-D3`), recorded in
   `selfhost/ORACLE_BUGS.md` §1.8.
+- **O5-D3 `const`-method overload (follow-up, 2026-12-20).**  New fixture
+  `mir/lifetime/o5d3_const_overload.vyn` (full modes, `expected:O5`):
+  `Box{get()/get() const/forward()/read()/bad()}` (writing a field in a const
+  method rejects with `cannot assign to const variable` at 11:32),
+  `mutable_receiver`, `const_receiver`.  `codegen/248_std_unique_ptr.vyn` and
+  `codegen/249_std_vector.vyn` now call the const overloads through a `const`
+  reference; `205_operator_index_ref.vyn`, `232_range_for_struct_range.vyn`,
+  `233_range_for_struct_elem.vyn` and `o5_reborrow_ref.vyn` were re-blessed
+  (the MIR now records the receiver lifetime, and const receivers print
+  `const`).  Gate `o5_borrow.ps1` checks the const-method rejection and a
+  positive/negative temp module (`const Box&` calls `get()`; the object
+  mangles `?get@Box@@YAAVAAV@Z` and `?get@Box@@YAAVABV@Z`; a const receiver
+  calling a non-const-only method reports `no matching overload for argument
+  types`).  `o0_audit.ps1 -Check` rebaselined to `blocks=1801, std=76,
+  selfhost=1725`; coverage stays 56.33 %.  Verification with the rebuilt
+  stage 1 (`C17C742B…`): bootstrap stage1==stage2, `check_repro.ps1` REPRO
+  PASS (91 artifacts, stage 1 `C17C742B…`), golden **1 190 fixtures /
+  14 074 checks / 0 failures** (10/10 modes), `o5_borrow.ps1` PASS
+  (fixtures=4, borrow accounting files=40 borrow_lines=134 scope_lines=42,
+  L11 std 107/15=7.133 / selfhost 2106/19=110.842), `o4_provenance.ps1`
+  PASS, `audit_unsafe.ps1` corpus `files=1206 failed=433 A=426 B1=31 C2=4`,
+  selfhost `files=31 failed=0 A=5620 B1=96 C2=30` (B1 110→96: a method call
+  now forwards its receiver's lifetime), std `files=14 failed=0 A=206`.
 
 ### Measurements
 
 | Measure | O4 | O5 | Command |
 | --- | --- | --- | --- |
-| files / logical lines | 45 / 40 787 | **45 / 41 467** (std 1 557, selfhost 39 910) | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
-| unsafe blocks (selfhost / std) | 1 740 (1 672 / 68) | **1 794 (1 718 / 76)** | same |
+| files / logical lines | 45 / 40 787 | **45 / 41 594** (std 1 557, selfhost 40 037, after O5-D3) | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
+| unsafe blocks (selfhost / std) | 1 740 (1 672 / 68) | **1 801 (1 725 / 76)** (after O5-D3) | same |
 | unsafe-free line coverage (std / selfhost) | 56.16 % (46.10 % / 56.54 %) | **56.33 % (46.82 % / 56.70 %)** (`unverified_lines=1017`) | same |
 | R-ref | 44/45 | **45/45** (0 refused, 0 teardown-crash after O5-D1/D2 fixes) | `pwsh -NoProfile -File selfhost/o5_borrow.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
 | R-false-accept | 6/12 = 50.0 % | **6/12 = 50.0 %** (rejected-wrong 0) | same |
-| borrow accounting | files=36, borrow_lines=107, scope_lines=35 | **files=39, borrow_lines=134, scope_lines=42, PASS** | `pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
-| L11 T*/T& ratio | - | **std 107/15=7.133, selfhost 2102/17=123.647**; std T* allowlist `release, cstr, arena_alloc, arena_alloc_array` | `o5_borrow.ps1` |
-| golden | 1 185 fixtures / 14 019 checks | **1 189 fixtures / 14 063 checks / 0 failures** (10/10 modes) | `pwsh -NoProfile -File selfhost/build.ps1 -Golden` |
-| `check_repro.ps1` | REPRO PASS (91 artifacts) | **REPRO PASS (91 artifacts: 46 object, 42 .vym, 3 executable; stage 1 `544EEA4F.`)** | `pwsh -NoProfile -File selfhost/check_repro.ps1 -TempRoot <dir>` |
-| `o0_audit.ps1 -Check` | CHECK OK (1 740/68/1 672, within 2 %) | **CHECK OK (1 794/76/1 718)** | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` |
-| `--audit-unsafe` corpus | sites=479 A=457 B1=32 B2=0 C2=4 | **sites=495 files=1204 failed=427 diagnostics=427 A=473 B1=32 B2=0 C1=0 C2=4** | `audit_unsafe.ps1 -Corpus selfhost/corpus` |
-| `--audit-unsafe` selfhost | sites=5622 A=5494 B1=110 B2=0 C2=30 | **sites=5727 files=31 failed=0 diagnostics=0 errors=0 crashed=0 A=5599 B1=110 B2=0 C1=0 C2=30** (after O5-D1 fix) | `audit_unsafe.ps1 -Corpus selfhost -Exclude corpus` |
-| `--audit-unsafe` std | sites=206 failed=1 | **sites=206 files=14 failed=0 diagnostics=0 errors=0 crashed=0 A=206 B1=0 B2=0 C1=0 C2=0** (after O5-D2 fix) | `audit_unsafe.ps1 -Corpus std` |
+| borrow accounting | files=36, borrow_lines=107, scope_lines=35 | **files=40, borrow_lines=134, scope_lines=42, PASS** (after O5-D3) | `pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| L11 T*/T& ratio | - | **std 107/15=7.133, selfhost 2106/19=110.842** (after O5-D3); std T* allowlist `release, cstr, arena_alloc, arena_alloc_array` | `o5_borrow.ps1` |
+| golden | 1 185 fixtures / 14 019 checks | **1 190 fixtures / 14 074 checks / 0 failures** (10/10 modes, after O5-D3) | `pwsh -NoProfile -File selfhost/check_golden.ps1 -Driver <stage1> ...` |
+| `check_repro.ps1` | REPRO PASS (91 artifacts) | **REPRO PASS (91 artifacts: 46 object, 42 .vym, 3 executable; stage 1 `C17C742B…`)** | `pwsh -NoProfile -File selfhost/check_repro.ps1 -TempRoot <dir>` |
+| `o0_audit.ps1 -Check` | CHECK OK (1 740/68/1 672, within 2 %) | **CHECK OK (1 801/76/1 725)** (after O5-D3) | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` |
+| `--audit-unsafe` corpus | sites=479 A=457 B1=32 B2=0 C2=4 | **sites=447 files=1206 failed=433 diagnostics=433 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=4** (after O5-D3) | `audit_unsafe.ps1 -Corpus selfhost/corpus` |
+| `--audit-unsafe` selfhost | sites=5622 A=5494 B1=110 B2=0 C2=30 | **sites=5734 files=31 failed=0 diagnostics=0 errors=0 crashed=0 A=5620 B1=96 B2=0 C1=0 C2=30** (after O5-D3, with `-VymDir <stage1 dir>`) | `audit_unsafe.ps1 -Corpus selfhost -Exclude corpus -VymDir <stage1 dir>` |
+| `--audit-unsafe` std | sites=206 failed=1 | **sites=206 files=14 failed=0 diagnostics=0 errors=0 crashed=0 A=206 B1=0 B2=0 C1=0 C2=0** | `audit_unsafe.ps1 -Corpus std -VymDir <std-vym>` |
 | `o4_provenance.ps1` | PASS | **PASS** (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`) | `o4_provenance.ps1 -Driver <stage1> -VymDir <std-vym>` |
 
-The +21 `--audit-unsafe` corpus sites and +105 selfhost sites are A sites
-(473 vs 457, 5599 vs 5494): the three O5 fixtures add borrow-accounting lines
-and `mir_builder.vyn` adds the arena side-table pool accessors (all inside
-`unsafe`); B1 stays 32/110 and B2 stays 0.  O5-D2 adds 20 selfhost logical
-lines (the parser `export extern` branch and the emitter symbol check), taking
-coverage from 56.31 % to 56.33 % with the same 1 794 unsafe blocks.
+On selfhost, B1 drops from 110 to 96 (and A rises 5599→5620) because
+`mir_builder.vyn` now records the receiver's lifetime for a method call, so
+`return this.get();` in the compiler's own accessors is accepted instead of
+reported as an unknown lifetime; the new `method_const_at`/`set_method_const`
+side-table accessors are A sites.  O5-D3 adds 127 selfhost logical lines
+(parser `mconst_` side-table, `module_io` `is_const`, HIR overload ranking and
+`const this`, MIR receiver lifetime, emitter `ABV` mangle), taking blocks from
+1 794 to 1 801 and keeping coverage at 56.33 %; L11 selfhost `T&` count rises
+from 17 to 19 so the ratio falls from 123.647 to 110.842 (still ≥ std 7.133).
+The corpus `--audit-unsafe` run reports `sites=447 files=1206 failed=433
+diagnostics=433 A=426 B1=31 B2=0 C1=0 C2=4` (the 433 failures are the negative
+fixtures that are expected to be rejected).
 
 ### What O5 did NOT change
 
 - No new user syntax (L1); `T*` stays in the language for FFI (`import c` files,
   runtime, DI).
-- No `selfhost/` accessor migration; no `const`-method overload in the parser;
-  no tagged union.
+- No `selfhost/` accessor migration; no tagged union.
 - No `promise`, `unsafe`/`unverified` semantics, `rt.obj`, ABI, or existing
   fixture/golden byte change outside `248`/`249` and the three O5 fixtures.

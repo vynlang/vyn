@@ -1,0 +1,27 @@
+// O3: `unsafe` no longer suppresses B1.  Every function from
+// `o3_unverified_borrow.vyn` without `unverified` must be rejected.
+void second_mut() {
+    int32 x = 1;
+    unsafe {
+        int32& a = x;
+        int32& b = x;
+    }
+}
+
+void mut_after_shared() {
+    int32 x = 1;
+    const int32& a = x;
+    int32& b = x;
+}
+
+void assign_while_mut() {
+    int32 x = 1;
+    int32& a = x;
+    x = 2;
+}
+
+void assign_while_shared() {
+    int32 x = 1;
+    const int32& a = x;
+    x = 2;
+}

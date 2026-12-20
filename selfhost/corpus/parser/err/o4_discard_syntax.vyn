@@ -1,0 +1,6 @@
+// O4 (Hermes): `discard` requires a terminating ';'.
+int32 main() {
+    int32 x = 1;
+    discard x
+    return 0;
+}

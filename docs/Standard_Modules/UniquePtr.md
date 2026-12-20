@@ -49,18 +49,23 @@ vyn::unique_ptr<int32> c;  // Không sở hữu gì
 ```vyn
 vyn::unique_ptr<int32> p = vyn::make_unique<int32>(42);
 
-// Deref — đọc giá trị bên trong
-int32 val = p.get();    // 42 (safe accessor)
+// Deref — đọc/ghi giá trị bên trong, không cần unsafe
+int32 val = p.get();    // 42 (T&, panic nếu null)
+p.get() = 7;            // ghi qua T&
+*p = 9;                 // operator* cũng trả T&
 
-// Deref qua operator* (chỉ trong unsafe hoặc khi compiler chứng minh non-null)
-unsafe {
-    int32 val2 = *p;    // 42
-}
+// Đọc chỉ — cặp const T& đi kèm
+const int32& ro = p.cget();  // const T&
+const int32& ro2 = p.cref(); // const T&
 
 // Member access cho struct/class
 vyn::unique_ptr<Point> pt = vyn::make_unique<Point>(3, 4);
 int32 x = pt.get().x;  // 3
 ```
+
+> **O5:** accessor trả `T&`/`const T&` thay cho `T*`, nên `p.get()`/`*p` dùng
+> được ngoài `unsafe` (panic nếu null). Vì subset chưa overload được method
+> theo `const`, dạng read-only dùng tên khác (`cget`/`cref`).
 
 ---
 
@@ -87,7 +92,7 @@ vyn::unique_ptr<int32> b = move(a);
 ```vyn
 vyn::unique_ptr<int32> p;  // Empty (null)
 
-if (p.hasValue) {
+if (p.has_value()) {
     io::println(p.get());
 } else {
     io::println("null unique_ptr");
@@ -95,7 +100,7 @@ if (p.hasValue) {
 
 // Sau khi gán
 p = vyn::make_unique<int32>(99);
-// p.hasValue == true
+// p.has_value() == true
 ```
 
 ---
@@ -104,11 +109,16 @@ p = vyn::make_unique<int32>(99);
 
 | Method | Signature | Mô tả |
 |--------|-----------|-------|
-| `get()` | `T& get()` | Truy cập giá trị (panic nếu null) |
-| `get() const` | `const T& get() const` | Truy cập read-only |
-| `hasValue` | `bool hasValue` | `true` nếu sở hữu giá trị |
-| `reset()` | `void reset()` | Free giá trị, đặt về null |
+| `get()` | `T& get()` | Truy cập/ghi giá trị (panic nếu null) |
+| `cget()` | `const T& cget() const` | Truy cập read-only (cặp của `get`) |
+| `operator*` | `T& operator*()` | Deref mutable (panic nếu null) |
+| `cref()` | `const T& cref() const` | Deref read-only (cặp của `operator*`) |
+| `has_value()` | `bool has_value()` | `true` nếu sở hữu giá trị |
+| `reset(p)` | `void reset(T* p)` | Free giá trị cũ, nhận raw pointer (ranh giới ownership) |
 | `release()` | `T* release()` | **Unsafe** — trả raw pointer, từ bỏ ownership |
+
+`unique_ptr(T* p)`, `reset(T*)` và `release()` là **ranh giới ownership thô**
+của smart pointer; ngoài chúng, mọi accessor trả `T&`/`const T&`.
 
 ---
 
@@ -127,8 +137,8 @@ void example() {
 ```
 
 Destructor `~unique_ptr()`:
-1. Nếu `hasValue`: gọi `~T()` (destructor của T), rồi free heap memory
-2. Nếu `!hasValue`: không làm gì
+1. Nếu `has_value()`: giải phóng heap memory (qua `Alloc`), đặt raw pointer về null
+2. Nếu `!has_value()`: không làm gì
 
 ---
 

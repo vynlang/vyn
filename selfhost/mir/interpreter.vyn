@@ -881,7 +881,7 @@ export struct InterpreterModel {
             return "";
         }
         long len = this.slen(msg);
-        unsafe {
+        unverified { unsafe {
             char* copy = (char*) this.arena_.alloc_bytes(len + 1);
             if (copy == (char*) 0) {
                 this.allocation_failed = 1;
@@ -896,7 +896,7 @@ export struct InterpreterModel {
             this.string_buffers[this.string_buffer_count] = (long) copy;
             this.string_buffer_count = this.string_buffer_count + 1;
             return copy;
-        }
+        } }
         return "";
     }
 
@@ -2212,7 +2212,7 @@ export struct InterpreterModel {
 
     long format_g(double v, long precision, long alt, char* out) {
         Arena arena;
-        unsafe {
+        unverified { unsafe {
             long pos = 0;
             long neg = 0;
             double a = v;
@@ -2357,7 +2357,7 @@ export struct InterpreterModel {
             }
             arena.free_all();
             return pos;
-        }
+        } }
         return 0;
     }
 
@@ -3283,7 +3283,7 @@ export struct InterpreterModel {
 
     void error_undefined_var(long line, long col, const char* name) {
         Arena arena;
-        unsafe {
+        unverified { unsafe {
             char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(name));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
@@ -3296,12 +3296,12 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, "'");
             this.error(line, col, msg);
             arena.free_all();
-        }
+        } }
     }
 
     void error_unsupported_unary(long line, long col, const char* op) {
         Arena arena;
-        unsafe {
+        unverified { unsafe {
             char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(op));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
@@ -3314,12 +3314,12 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, "'");
             this.error(line, col, msg);
             arena.free_all();
-        }
+        } }
     }
 
     void error_unsupported_binary(long line, long col, const char* op) {
         Arena arena;
-        unsafe {
+        unverified { unsafe {
             char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(op));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
@@ -3332,12 +3332,12 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, "'");
             this.error(line, col, msg);
             arena.free_all();
-        }
+        } }
     }
 
     void error_index_out_of_bounds(long line, long col, long idx, long sz) {
         Arena arena;
-        unsafe {
+        unverified { unsafe {
             char* msg = (char*) arena.alloc_bytes(128);
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
@@ -3352,7 +3352,7 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, ")");
             this.error(line, col, msg);
             arena.free_all();
-        }
+        } }
     }
 
     // True when `op` is exactly `plain` followed by one character, e.g.
@@ -4194,7 +4194,7 @@ export struct InterpreterModel {
 
     void error_function_not_found(const char* name) {
         Arena arena;
-        unsafe {
+        unverified { unsafe {
             char* msg = (char*) arena.alloc_bytes(this.diagnostic_scratch_size(name));
             if (msg == (char*) 0) {
                 this.allocation_failed = 1;
@@ -4209,7 +4209,7 @@ export struct InterpreterModel {
             this.append_to_msg(msg, &len, "' not found");
             this.error(0, 0, msg);
             arena.free_all();
-        }
+        } }
     }
 
 

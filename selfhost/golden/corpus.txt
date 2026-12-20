@@ -1183,3 +1183,6 @@ selfhost/corpus/codegen/o4_expected_api.vyn
 selfhost/corpus/codegen/o4_expected_discard.vyn
 selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn
 selfhost/corpus/parser/err/o4_discard_syntax.vyn
+selfhost/corpus/mir/lifetime/o5_nll_release.vyn
+selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn
+selfhost/corpus/mir/lifetime/o5_const_shared.vyn

@@ -2704,3 +2704,9 @@ vyn: '<OUT>\out.obj' generated
 selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expected value; use 'discard' to ignore it
 @@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 90 1
 selfhost/corpus/parser/err/o4_discard_syntax.vyn:5:5: error: expected ';' after 'discard'
+@@ selfhost/corpus/mir/lifetime/o5_nll_release.vyn 147 1
+selfhost/corpus/mir/lifetime/o5_nll_release.vyn:26:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 31 0
+vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 94 1
+selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable

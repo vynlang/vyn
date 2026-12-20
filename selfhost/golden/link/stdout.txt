@@ -245,7 +245,8 @@ shared 11
 1 2
 @@ selfhost/corpus/codegen/247_std_math.vyn 9 0
 7 9 3.0
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 15 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 22 0
+8 8 8
 unique_ptr ok
 @@ selfhost/corpus/codegen/25_array_loop.vyn 0 12
 @@ selfhost/corpus/codegen/26_array_unsafe.vyn 0 0

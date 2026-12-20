@@ -1242,3 +1242,6 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/codegen/o4_expected_discard.vyn 0 0
 @@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 0 0
 @@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o5_nll_release.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 0 0

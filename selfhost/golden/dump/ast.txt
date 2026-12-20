@@ -3477,7 +3477,7 @@ function
   return double math::clamp(double val, double lo, double hi)
   (declaration only)
 
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 862 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 1607 0
 function 
   return int main()
   block
@@ -3494,18 +3494,40 @@ function
           block
             return
               int 1    decl unique_ptr q
-    unsafe
+    if
+      call
+        member . has_value
+          ident q      then
       block
-        if
-          binary !=
+        return
+          int 2    unsafe
+      block
+        decl unique_ptr r =
+          call
+            ident unique_ptr            new int32_t
+              int 7        expr
+          assign =
             call
               member . get
-                ident q            C-cast<int32_t>(
-              int 0            )
-          then
+                ident r            int 8        decl const int32_t cr =
+          call
+            member . cget
+              ident r        decl const int32_t rr =
+          call
+            member . cref
+              ident r        if
+          binary ||
+            binary !=
+              ident cr              int 8            binary !=
+              ident rr              int 8          then
           block
             return
-              int 2    expr
+              int 3        expr
+          call
+            member . println
+              ident io            string "{} {} {}"            call
+              member . get
+                ident r            ident cr            ident rr    expr
       call
         member . println
           ident io        string "unique_ptr ok"    return
@@ -3514,7 +3536,7 @@ function [extern "C"]
   return void __vyn_panic(const char* msg, int line)
   (declaration only)
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 1314 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 1514 0
 function 
   return int main()
   block
@@ -3541,7 +3563,15 @@ function
           ident v          int 1        int 2      then
       block
         return
-          int 2    expr
+          int 2    decl const int32_t first =
+      call
+        member . at
+          ident v        int 0    if
+      binary !=
+        ident first        int 1      then
+      block
+        return
+          int 4    expr
       assign =
         index
           ident v          int 1        int 20    decl int32_t s =
@@ -19373,3 +19403,125 @@ function
 selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expected value; use 'discard' to ignore it
 @@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 90 1
 selfhost/corpus/parser/err/o4_discard_syntax.vyn:5:5: error: expected ';' after 'discard'
+@@ selfhost/corpus/mir/lifetime/o5_nll_release.vyn 898 1
+function 
+  return void mut_then_mut()
+  block
+    decl int32_t x =
+      int 1    decl int32_t r =
+      ident x    expr
+      assign =
+        ident r        int 2    decl int32_t s =
+      ident x    expr
+      assign =
+        ident s        int 3
+function 
+  return void shared_then_mut()
+  block
+    decl int32_t x =
+      int 1    decl const int32_t a =
+      ident x    decl int32_t y =
+      ident a    decl int32_t b =
+      ident x    expr
+      assign =
+        ident b        int 2
+function 
+  return void last_use_in_decl()
+  block
+    decl int32_t x =
+      int 1    decl int32_t r =
+      ident x    decl int32_t s =
+      ident x    expr
+      assign =
+        ident r        int 2    expr
+      assign =
+        ident s        int 3
+selfhost/corpus/mir/lifetime/o5_nll_release.vyn:26:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 920 0
+function 
+  return void set(int32_t p)
+  block
+    expr
+      assign =
+        ident p        int 5
+function 
+  return void reborrow_inner()
+  block
+    decl int32_t x =
+      int 1    decl int32_t r =
+      ident x    block
+      decl int32_t s =
+        ident r      expr
+        assign =
+          ident s          int 2    expr
+      assign =
+        ident r        int 3
+function 
+  return void reborrow_param()
+  block
+    decl int32_t x =
+      int 1    decl int32_t r =
+      ident x    expr
+      call
+        ident set        ident r    decl int32_t y =
+      ident r
+function 
+  return void method_accessor()
+  block
+    decl Box b
+    expr
+      assign =
+        member . v
+          ident b        int 1    expr
+      assign =
+        call
+          member . get
+            ident b        int 3    decl const int32_t c =
+      call
+        member . cget
+          ident b    decl int32_t y =
+      ident c
+@@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 1020 1
+function 
+  return int32_t read(const int32_t x)
+  block
+    return
+      ident x
+function 
+  return void two_shared()
+  block
+    decl int32_t x =
+      int 7    decl const int32_t a =
+      ident x    decl const int32_t b =
+      ident x    decl int32_t y =
+      binary +
+        ident a        ident b
+function 
+  return void const_param()
+  block
+    decl int32_t x =
+      int 7    decl int32_t y =
+      call
+        ident read        ident x
+function 
+  return void const_method_accessor()
+  block
+    decl Box b
+    expr
+      assign =
+        member . v
+          ident b        int 4    decl const int32_t r =
+      call
+        member . cget
+          ident b    decl const int32_t s =
+      ident r    decl int32_t y =
+      ident s
+function 
+  return void const_write_rejected()
+  block
+    decl int32_t x =
+      int 1    decl const int32_t a =
+      ident x    expr
+      assign =
+        ident a        int 2
+selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable

@@ -11,6 +11,10 @@
 #        reference and a `T&` method accessor compiles and runs;
 #      * o5_const_shared.vyn - `const T&` shared borrows and const method
 #        accessors compile; writing through a const reference is rejected.
+#      * o5d3_const_overload.vyn - flipping `const` on a method separates
+#        `T& get()` from `const T& get() const`; the const overload is chosen
+#        on a const receiver, `return this.get();` forwards the receiver
+#        lifetime, and writing a field in a const method is rejected.
 #      The `--audit-unsafe` borrow trace must stay accounting-clean.
 #   2. `o2_accounting.ps1` still passes over the whole lifetime corpus.
 #   3. R-false-accept on the frozen negative corpus is unchanged (6/12) and
@@ -161,6 +165,75 @@ try {
         }
     }
 
+    $co = Get-O5Fixture "o5d3_const_overload.vyn"
+    if (Test-Path -LiteralPath $co) {
+        Remove-Item -LiteralPath $obj, $vymOut -ErrorAction SilentlyContinue
+        $r = Invoke-Driver @($co, "-c", "-o", $obj)
+        $text = ($r.Lines -join "`n")
+        if ($r.Exit -eq 0) { $problems.Add("o5d3_const_overload.vyn: expected const-method write to be rejected, got exit 0") }
+        if ($text -notmatch "cannot assign to const variable") {
+            $problems.Add("o5d3_const_overload.vyn: missing const-assign diagnostic")
+        }
+    }
+
+    # Positive const-overload check: both overloads emit separate bodies and
+    # the const receiver selects the `ABV` mangle (mutable `AAV`).
+    $posPath = Join-Path $tmp "o5d3_const_overload_pos.vyn"
+    $posText = @"
+struct Box {
+    int32 v;
+    int32& get() { return this.v; }
+    const int32& get() const { return this.v; }
+    int32& forward() { return this.get(); }
+    const int32& read() const { return this.get(); }
+};
+
+void main() {
+    Box b;
+    b.v = 3;
+    int32& r = b.get();
+    r = 4;
+    int32& e = b.forward();
+    e = 5;
+    const Box& cb = b;
+    const int32& c = cb.get();
+    const int32& d = cb.read();
+}
+"@
+    [System.IO.File]::WriteAllText($posPath, ($posText -replace "`r`n", "`n"),
+        [System.Text.UTF8Encoding]::new($false))
+    $r = Invoke-Driver @($posPath, "--llvm")
+    $text = ($r.Lines -join "`n")
+    if ($r.Exit -ne 0) { $problems.Add("o5d3 const overload (positive): expected exit 0, got " + $r.Exit) }
+    if ($text -match ':\d+:\d+:\s*error:') { $problems.Add("o5d3 const overload (positive): unexpected diagnostic") }
+    if (-not $text.Contains("?get@Box@@YAAVAAV@Z") -or -not $text.Contains("?get@Box@@YAAVABV@Z")) {
+        $problems.Add("o5d3 const overload (positive): missing AAV/ABV overload mangles")
+    }
+
+    # A const receiver must reject a method that only has a non-const `this`.
+    $negPath = Join-Path $tmp "o5d3_const_receiver_neg.vyn"
+    $negText = @"
+struct Box {
+    int32 v;
+    int32& get() { return this.v; }
+};
+
+void main() {
+    Box b;
+    b.v = 3;
+    const Box& cb = b;
+    const int32& c = cb.get();
+}
+"@
+    [System.IO.File]::WriteAllText($negPath, ($negText -replace "`r`n", "`n"),
+        [System.Text.UTF8Encoding]::new($false))
+    $r = Invoke-Driver @($negPath, "--hir")
+    $text = ($r.Lines -join "`n")
+    if ($r.Exit -eq 0) { $problems.Add("o5d3 const receiver (negative): expected rejection, got exit 0") }
+    if ($text -notmatch "no matching overload for argument types") {
+        $problems.Add("o5d3 const receiver (negative): missing overload diagnostic")
+    }
+
     # --- 2. O2 borrow accounting over the lifetime corpus --------------------
     $o2 = Join-Path $PSScriptRoot "o2_accounting.ps1"
     $ErrorActionPreference = "Continue"
@@ -308,7 +381,7 @@ finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-Write-Output ("O5 borrow: fixtures=3")
+Write-Output ("O5 borrow: fixtures=4")
 if ($problems.Count -gt 0) {
     foreach ($p in $problems) { Write-Output ("  FAIL: " + $p) }
     Write-Output ("FAILED: " + $problems.Count + " O5 problem(s)")

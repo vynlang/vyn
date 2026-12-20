@@ -142,6 +142,14 @@ B1–B13 là bug template của oracle, port **tái hiện nguyên văn**. Chi t
 | **M2** | A (accepted) | `serializeType` escape **cả chuỗi type** (kể cả tên gốc), nên type C-style có dấu cách bị escape (`long\slong`) | `module_io.cpp` (`escape(serializeType(...))`) | **H10.15 accepted**: escape tên gốc là **quy ước bắt buộc** vì format `.vym` phân tách token bằng space; `type()` escape ở **mọi** vị trí (field/param/method/return/tpl arg), reader unescape tương ứng. Không phải bug-compat mà là format thống nhất | `H73_NOTES.md` §2, `H10_NOTES.md` H10.15, `17_export_long_long` |
 | **M3** | D | `Linker::link_text` **không** passthrough `-l`/`-L`/`-Wl,` → không thể tự link chính compiler | `codegen.cpp:2830-2860` | `selfhost/codegen/codegen.vyn` `Linker` (`set_self_link`/`collect_self_link`, H9.4) | `PLAN.md` H9.4 — **đã sửa** bằng cờ `--self-link`, không phải bug-compat |
 
+### 1.8 Olympia — bug phát hiện trong đợt trả nợ (chưa sửa)
+
+| ID | Loại | Triệu chứng | Nơi | Trạng thái / bằng chứng |
+|---|---|---|---|---|
+| **O5-D1** | bug (pre-existing) | Driver stage 1 crash `-1073741819` khi `-c` trên `selfhost/codegen/cgdrive.vyn` **sau** khi đã ghi `.obj` (~15 KB, không có `error:`); teardown crash, không phải lỗi biên dịch | `selfhost/codegen/cgdrive.vyn` (đường teardown của driver/`Cg`) | **Chưa sửa** (ngoài phạm vi O5). Tái hiện bằng driver dựng từ HEAD sạch `cd3a545` ở worktree riêng, và cả driver O4 `o4final/h95_bootstrap_20261220_101849_364_8016`; driver seed cũ `o4final/h95_bootstrap_20261220_100823_460_6644` không crash. `o5_borrow.ps1` đếm là accepted ("teardown-crash after codegen") để giữ R-ref 44/45; `--audit-unsafe` trên `selfhost` báo `crashed=1` đúng file này. Ghi chi tiết ở `O_NOTES.md` §O5 (Pre-existing teardown crash) |
+| **O5-D2** | bug (pre-existing) | Parser từ chối `std/start.vyn`: `export extern "C" int32 main()` tại `:21:8` → `expected a declaration after 'export'` | `selfhost/parsing/parser.vyn` (`export extern`) | **Chưa sửa**. Có từ trước O1; là 1 refused duy nhất của R-ref (44/45), `--audit-unsafe -Corpus std` báo `failed=1`. Ghi ở `O_NOTES.md` §O1/§O3/§O5 |
+| **O5-D3** | giới hạn (pre-existing) | Parser không nhận overload method theo `const`: `T& get()` + `const T& get() const` bị coi là trùng/ambiguous (`parse_method_tail()` ăn `const` sau danh sách tham số nhưng `this` không có cờ const); method trả `const T&` không thể `return this.get();` | `selfhost/parsing/parser.vyn`, `selfhost/hir/hir_builder.vyn` | **Chưa sửa**. O5 dùng tên khác (`get`/`cget`, `operator*`/`cref`, `operator[]`/`at`) và truy cập field trực tiếp; ghi ở `spec/ownership.md` §3.3.2, `docs/Ownership/Borrowing_and_Lifetimes.md` §5, `O_NOTES.md` §O5 |
+
 ---
 
 ## 2. Ghi chú chi tiết cho các mục phức tạp

@@ -22,9 +22,9 @@ n3_borrow_escapes_scope.vyn	reject	accepted
 n4_return_local_addr.vyn	reject	accepted	
 n5_double_free.vyn	reject	accepted	
 n6_use_after_move_unsafe.vyn	reject	rejected	use of moved-out variable 'x'
-n7_borrow_then_mutate.vyn	reject	accepted	
+n7_borrow_then_mutate.vyn	reject	rejected	cannot assign to 'x' — it is mutably borrowed
 n8_deref_null.vyn	reject	accepted	
 n9_bitcast_sizes_differ.vyn	reject	accepted	
-n10_unverified_borrow_error.vyn	reject	rejected-wrong	expected ';' after expression
+n10_unverified_borrow_error.vyn	reject	rejected	use of moved-out variable 'x'
 n11_raw_write_through_ref.vyn	reject	rejected	cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 n12_mixed_ancient_borrows.vyn	reject	rejected	cannot create a second mutable reference to 'x' — only one mutable borrow at a time

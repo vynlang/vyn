@@ -31,6 +31,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# The driver writes UTF-8 on all platforms; decode it the same way everywhere
+# so the recorded diagnostic (which may contain an em dash) is not mangled by
+# the host console code page.
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
 if (-not (Test-Path -LiteralPath $Driver -PathType Leaf)) {
     Write-Output ("FAILED: driver not found: " + $Driver)
     exit 1
@@ -55,7 +60,7 @@ $expect = @{
     'n4_return_local_addr'        = @('escapes', 'outlives', 'dangling', 'lifetime')
     'n5_double_free'              = @('double free', 'freed', 'already freed')
     'n6_use_after_move_unsafe'    = @('moved-out')
-    'n7_borrow_then_mutate'       = @('second mutable', 'already borrowed', 'mutable borrow')
+    'n7_borrow_then_mutate'       = @('second mutable', 'already borrowed', 'mutable borrow', 'mutably borrowed')
     'n8_deref_null'               = @('null', 'nullptr')
     'n9_bitcast_sizes_differ'     = @('size', 'cast', 'alignment')
     'n10_unverified_borrow_error' = @('moved-out')
@@ -152,7 +157,7 @@ if ($Update) {
         $diag = if ($r.Diagnostic -ne '') { $r.Diagnostic } else { '' }
         $lines.Add(($cols[0].Trim() + "`t" + $cols[1].Trim() + "`t" + $st + "`t" + $diag))
     }
-    [System.IO.File]::WriteAllLines($manifest, $lines)
+    [System.IO.File]::WriteAllText($manifest, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
     Write-Output ""
     Write-Output "manifest updated: $manifest"
 }

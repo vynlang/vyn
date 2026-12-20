@@ -8037,7 +8037,7 @@ declare void @__vyn_write_newline(i32)
 @.str.2 = private unnamed_addr constant [23 x i8] c"unique_ptr get of null\00"
 @.str.3 = private unnamed_addr constant [31 x i8] c"unique_ptr dereference of null\00"
 @.str.4 = private unnamed_addr constant [2 x i8] c" \00"
-@@ selfhost/corpus/codegen/249_std_vector.vyn 16321 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 16324 0
 ; LLVM IR emitted by vyn
 %struct.Arena = type { i64 }
 %struct.Alloc = type {}
@@ -8046,7 +8046,7 @@ declare void @__vyn_write_newline(i32)
 declare void @__vyn_memcpy(ptr, ptr, i64)
 declare void @__vyn_panic(ptr, i32)
 declare void @"?0Arena@@AEXAAV@Z"(ptr)
-declare i64 @"?alloc_bytes@Arena@@Y_KAAVJ@Z"(ptr, i64)
+declare i64 @"?alloc_bytes@Arena@@Y_KAAV_J@Z"(ptr, i64)
 declare void @"?arena_free_all@Arena@@YXAAV@Z"(ptr)
 declare void @"?arena_reset@Arena@@YXAAV@Z"(ptr)
 declare void @"?free_all@Arena@@YXAAV@Z"(ptr)
@@ -8236,7 +8236,7 @@ bb2:
 %tmp.23 = getelementptr %struct.vector_int32_t_, ptr %other.1, i32 0, i32 2
 %tmp.24 = load i64, ptr %tmp.23
 %tmp.25 = mul i64 %tmp.24, 4
-%tmp.26 = call i64 @"?alloc_bytes@Arena@@Y_KAAVJ@Z"(ptr %tmp.22, i64 %tmp.25)
+%tmp.26 = call i64 @"?alloc_bytes@Arena@@Y_KAAV_J@Z"(ptr %tmp.22, i64 %tmp.25)
 %tmp.27 = inttoptr i64 %tmp.26 to ptr
 store ptr %tmp.27, ptr %tmp.20
 %tmp.28 = load ptr, ptr %this.0
@@ -8348,7 +8348,7 @@ bb3:
 %tmp.40 = getelementptr %struct.vector_int32_t_, ptr %tmp.39, i32 0, i32 3
 %tmp.41 = load i64, ptr %newCap.3
 %tmp.42 = mul i64 %tmp.41, 4
-%tmp.43 = call i64 @"?alloc_bytes@Arena@@Y_KAAVJ@Z"(ptr %tmp.40, i64 %tmp.42)
+%tmp.43 = call i64 @"?alloc_bytes@Arena@@Y_KAAV_J@Z"(ptr %tmp.40, i64 %tmp.42)
 %tmp.44 = inttoptr i64 %tmp.43 to ptr
 store ptr %tmp.44, ptr %buf.4
 %tmp.45 = load ptr, ptr %this.0

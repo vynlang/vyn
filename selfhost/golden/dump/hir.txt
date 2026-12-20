@@ -5870,13 +5870,13 @@ function unique_ptr<int32_t>::operator*
               member . raw_
                 this
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 10952 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 10955 0
 function Arena::Arena
   return void(Arena& this)
   (declaration only)
 
 function Arena::alloc_bytes
-  return unsigned uint64_t(Arena& this, long n)
+  return unsigned uint64_t(Arena& this, int64_t n)
   (declaration only)
 
 function Arena::arena_free_all

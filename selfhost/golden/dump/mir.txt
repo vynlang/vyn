@@ -5613,12 +5613,12 @@ function unique_ptr<int32_t>::operator*
         int 0
     jump [unsafe]
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 9161 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 9170 0
 function Arena::Arena
   return void(Arena& this)
 
 function Arena::alloc_bytes
-  return unsigned uint64_t(Arena& this, long n)
+  return unsigned uint64_t(Arena& this, int64_t n)
 
 function Arena::arena_free_all
   return void(Arena& this)
@@ -5840,7 +5840,7 @@ function vector<int32_t>::vector
         call : unsigned uint64_t
           member .arena_ : Arena
             this
-          C-cast : long
+          C-cast : int64_t
             binary '*' : unsigned uint64_t
               member .cap_ : unsigned uint64_t
                 ident other
@@ -5933,7 +5933,7 @@ function vector<int32_t>::push
         call : unsigned uint64_t
           member .arena_ : Arena
             this
-          C-cast : long
+          C-cast : int64_t
             binary '*' : unsigned uint64_t
               ident newCap
               int 4

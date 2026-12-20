@@ -222,13 +222,18 @@ int32& s = r;       // reborrow r → s, r tạm thời bị treo tới hết l�
 - Reborrow qua tham số: caller chỉ cần giữ ref gốc sống; callee nhận borrow
   lồng (`mutable_depth++` khi exclusive), release khi scope callee đóng.
 - Reborrow qua call: khi hàm trả `T&`/`const T&` nhận đúng một tham số ref
-  (ví dụ method `T& get()`, `const T& cget() const`), MIR ghi nhận nguồn là
+  (ví dụ method `T& get()`, `const T& get() const`), MIR ghi nhận nguồn là
   biến active ref của argument; nếu nguồn shared hoặc accessor `const` thì
   reborrow shared (`mutable_depth=0, shared_count+1`).
-- Không có overload theo `const` method: parser nuốt `const` sau danh sách tham
-  số và `this` không mang cờ const, nên cặp accessor dùng **tên khác nhau**
-  (`get`/`cget`, `operator[]`/`at`, `operator*`/`cref`). Đây là giới hạn của
-  subset, không phải thay đổi cú pháp.
+- Method được **overload theo trailing `const`** (O5-D3): `this` mang cờ const
+  khi khai báo `... const`; receiver `const T&` chỉ gọi được method const,
+  receiver mutable ưu tiên method non-const (method const trên receiver
+  mutable bị xếp sau). Ghi field qua `this` trong method const bị chặn
+  (`cannot assign to const variable`). Hai bản mangle khác nhau (`AAV` cho
+  `T& this`, `ABV` cho `const T& this`). Method trả `const T&` có thể
+  `return this.get();` (lifetime của kết quả call method lấy từ receiver).
+  `std/` dùng overload cùng tên (`get`, `operator*`, `operator[]`) cho cả bản
+  `T&` và `const T&`.
 
 ### 3.4. Lifetime annotation (A5 native syntax)
 
@@ -503,8 +508,23 @@ nào được thêm vào `HExpr`/`HStmt`/`AExpr`/`AStmt`/`BorrowState`/`ActiveRe
 (`module_io`) serialize thêm `is_const`/`is_ref`/`ptr_depth` để method accessor
 trả `T&`/`const T&` đi qua `.vym` được.
 
+**O5-D3 (Hephaestus) — cờ `const` cho method dùng side-table.** `Parser` thêm
+cờ `method_const_` và mảng `mconst_` song song `mpool_` (cấp phát cạnh pool
+`AFunction`, không thêm field nào vào `AFunction`); `parse_method_tail()` đặt
+cờ khi gặp `const` sau danh sách tham số. `ModuleWriter`/`ModuleReader` ghi/đọc
+suffix `#c` trên tên method nên `ModMethod` tăng lên **128 byte**
+(`is_const`). `HFunction` (176 byte) và `HExpr` (160 byte) có stride viết cứng
+được sửa lại cho khớp layout thật (trước đó thiếu `is_protected`/`retlt`, lệch
+từ O5-D1); `build_method_signature` đặt `AType.is_const` cho `this`,
+`rank_overload` xếp hạng receiver const/mutable, `resolve_overload` từ chối
+receiver const gọi method non-const, `build_member` truyền `is_const` vào kiểu
+kết quả, `emit_mangled_name` mangle `this` const `ABV` (mutable `AAV`), và
+`ex_call` trong MIR lấy lifetime của call method từ receiver để
+`return this.get();` qua được lifetime check.
+
 **Không thêm field vào `HExpr`/`HStmt`/`BorrowState`.** Các pool dùng stride viết cứng
-(`hir_builder.vyn:401` `HExpr*152`, `:404` `HStmt*136`, `parser.vyn:387` `AExpr*176`,
+(`hir_builder.vyn:417` `HFunction*176`, `:420` `HExpr*160`, `HStmt*136`,
+`parser.vyn:387` `AExpr*176`,
 `parser.vyn:388` `AStmt*136`, `mir_builder.vyn:700` `BorrowState*24`, `:708` `ActiveRef*32`),
 và `sizeof` không tin được trong bootstrap này (`mir/selfedgeprobe.vyn:49-54`). Golden gate
 (`selfhost/check_golden.ps1`, `golden/manifest.txt`: 1114 fixture, byte-exact) **không** bắt

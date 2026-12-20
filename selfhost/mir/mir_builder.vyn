@@ -1553,6 +1553,7 @@ export struct MirBuilder {
     // NLL-lite early release share this body.
     void release_active_ref(long i) {
         long rel = 0;
+        // O5: active-ref side-table raw array read.
         unsafe {
             rel = this.ar_[i].released;
         }
@@ -1561,6 +1562,7 @@ export struct MirBuilder {
         }
         long src = 0;
         long ism = 0;
+        // O5: active-ref side-table raw read for release.
         unsafe {
             src = (long) this.ar_[i].source_var;
             ism = this.ar_[i].is_mutable;
@@ -1601,11 +1603,13 @@ export struct MirBuilder {
             } else {
                 long c = 0;
                 long dd = 0;
+                // O5: borrow-state side-table raw read.
                 unsafe {
                     c = this.bs_[hit].shared_count;
                     dd = this.bs_[hit].mutable_depth;
                 }
                 if (c > 0) {
+                    // O5: borrow-state side-table raw decrement.
                     unsafe {
                         this.bs_[hit].shared_count = c - 1;
                     }
@@ -1617,6 +1621,7 @@ export struct MirBuilder {
                 }
             }
         }
+        // O5: active-ref side-table raw write (mark released).
         unsafe {
             this.ar_[i].released = 1;
         }
@@ -1628,6 +1633,7 @@ export struct MirBuilder {
         while (j >= 0) {
             long rel = 0;
             long rv = 0;
+            // O5: scan active-ref side-table for the matching source.
             unsafe {
                 rel = this.ar_[j].released;
                 rv = (long) this.ar_[j].ref_var;
@@ -1641,6 +1647,7 @@ export struct MirBuilder {
     }
 
     const char* active_ref_src(long ei) {
+        // O5: active-ref side-table raw read (source name).
         unsafe {
             return this.ar_[ei].source_var;
         }
@@ -1649,6 +1656,7 @@ export struct MirBuilder {
 
     long active_ref_is_mut(long ei) {
         long m = 0;
+        // O5: active-ref side-table raw read (mutability).
         unsafe {
             m = this.ar_[ei].is_mutable;
         }
@@ -1662,6 +1670,7 @@ export struct MirBuilder {
         while (i < this.ar_n_) {
             long rel = 0;
             long sv = 0;
+            // O5: scan active-ref side-table for the source variable.
             unsafe {
                 rel = this.ar_[i].released;
                 sv = (long) this.ar_[i].source_var;
@@ -1689,6 +1698,7 @@ export struct MirBuilder {
         long j = this.bs_n_ - 1;
         while (j >= 0) {
             long nm = 0;
+            // O5: scan borrow-state side-table by variable name.
             unsafe {
                 nm = (long) this.bs_[j].name;
             }
@@ -1703,6 +1713,7 @@ export struct MirBuilder {
         }
         long shared = 0;
         long mut = 0;
+        // O5: borrow-state side-table raw read before the borrow check.
         unsafe {
             shared = this.bs_[hit].shared_count;
             mut = this.bs_[hit].mutable_depth;
@@ -1710,6 +1721,7 @@ export struct MirBuilder {
         if (shared > 0) {
             return this.check_borrow(src, 1, line, col);
         }
+        // O5: borrow-state side-table raw write (mutable depth).
         unsafe {
             this.bs_[hit].mutable_depth = mut + 1;
         }
@@ -1726,6 +1738,7 @@ export struct MirBuilder {
         while (j >= 0) {
             long rel = 0;
             long rv = 0;
+            // O5: scan active-ref side-table for release.
             unsafe {
                 rel = this.ar_[j].released;
                 rv = (long) this.ar_[j].ref_var;
@@ -1741,12 +1754,14 @@ export struct MirBuilder {
     // O5: register-based wrappers (the names are kept as `long` in the
     // side tables so the casts live in one place).
     void release_early_l(long name_l) {
+        // O5: reinterpret the register-held name back to char*.
         unsafe {
             this.release_early(reinterpret_cast<const char*>(name_l));
         }
     }
 
     long find_active_ref_l(long name_l) {
+        // O5: reinterpret the register-held name back to char*.
         unsafe {
             return this.find_active_ref(reinterpret_cast<const char*>(name_l));
         }
@@ -1754,6 +1769,7 @@ export struct MirBuilder {
     }
 
     long active_ref_src_l(long ei) {
+        // O5: active-ref side-table raw read via long wrapper.
         unsafe {
             return (long) this.ar_[ei].source_var;
         }
@@ -1761,6 +1777,7 @@ export struct MirBuilder {
     }
 
     bool check_borrow_l(long src_l, long is_mut, long line, long col) {
+        // O5: reinterpret register-held names back to char*.
         unsafe {
             return this.check_borrow(reinterpret_cast<const char*>(src_l),
                                      is_mut, line, col);
@@ -1769,6 +1786,7 @@ export struct MirBuilder {
     }
 
     bool reborrow_into_l(long src_l, long is_mut, long line, long col) {
+        // O5: reinterpret register-held names back to char*.
         unsafe {
             return this.reborrow_into(reinterpret_cast<const char*>(src_l),
                                       is_mut, line, col);
@@ -1778,6 +1796,7 @@ export struct MirBuilder {
 
     void register_borrower_l(long ref_l, long src_l, long is_mut, long line,
                              long col) {
+        // O5: reinterpret register-held names back to char*.
         unsafe {
             this.register_borrower(reinterpret_cast<const char*>(ref_l),
                                    reinterpret_cast<const char*>(src_l),
@@ -1786,6 +1805,7 @@ export struct MirBuilder {
     }
 
     long rr_src_l() {
+        // O5: last-use side-table raw read (reborrow source).
         unsafe {
             return (long) this.rr_src_;
         }
@@ -1798,6 +1818,7 @@ export struct MirBuilder {
         long i = 0;
         while (i < this.su_n_) {
             long sn = 0;
+            // O5: scan last-use side-table by name.
             unsafe {
                 sn = this.su_name_[i];
             }
@@ -1811,6 +1832,7 @@ export struct MirBuilder {
         }
         if (this.su_n_ >= this.su_cap_) {
             long ncap = this.su_cap_ * 2 + 64;
+            // O5: grow the last-use side-table in the arena (raw casts).
             unsafe {
                 long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
@@ -1825,6 +1847,7 @@ export struct MirBuilder {
             }
             this.su_cap_ = ncap;
         }
+        // O5: last-use side-table raw write.
         unsafe {
             this.su_name_[this.su_n_] = name;
             this.su_stmt_[this.su_n_] = stmt;
@@ -1836,10 +1859,12 @@ export struct MirBuilder {
         long i = 0;
         while (i < this.su_n_) {
             long sn = 0;
+            // O5: last-use side-table raw read (stmt lookup).
             unsafe {
                 sn = this.su_name_[i];
             }
             if (this.seq_p(sn, name)) {
+                // O5: last-use side-table raw read (stmt lookup).
                 unsafe {
                     return this.su_stmt_[i];
                 }
@@ -1860,6 +1885,7 @@ export struct MirBuilder {
         long ast = -1;
         long an = 0;
         long nm = 0;
+        // O5: read HIR expr and side-table arrays while scanning uses.
         unsafe {
             k = this.ep[ei].kind;
             a = this.ep[ei].a;
@@ -1877,6 +1903,7 @@ export struct MirBuilder {
             long j = 0;
             while (j < an) {
                 long ai = -1;
+                // O5: read the HIR argument list while scanning uses.
                 unsafe {
                     ai = this.ha[ast + j];
                 }
@@ -1904,6 +1931,7 @@ export struct MirBuilder {
         long b = -1;
         long c = -1;
         long ss = -1;
+        // O5: read the HIR stmt fields while scanning uses.
         unsafe {
             k = this.sp[si].kind;
             a = this.sp[si].a;
@@ -1915,6 +1943,7 @@ export struct MirBuilder {
             long s2 = ss;
             while (s2 >= 0) {
                 this.scan_stmt_uses(s2, pos);
+                // O5: follow the HIR stmt sibling link.
                 unsafe {
                     s2 = this.sp[s2].next;
                 }
@@ -1947,6 +1976,7 @@ export struct MirBuilder {
                 long val = -1;
                 long first = -1;
                 long nxt = -1;
+                // O5: read the HIR call node while scanning uses.
                 unsafe {
                     val = this.hc[ci].value;
                     first = this.hc[ci].sstart;
@@ -1956,6 +1986,7 @@ export struct MirBuilder {
                 long s2 = first;
                 while (s2 >= 0) {
                     this.scan_stmt_uses(s2, pos);
+                    // O5: follow the HIR stmt sibling link (call arguments).
                     unsafe {
                         s2 = this.sp[s2].next;
                     }
@@ -1968,6 +1999,7 @@ export struct MirBuilder {
     void add_lu(long at, long name_l) {
         if (this.lu_n_ >= this.lu_cap_) {
             long ncap = this.lu_cap_ * 2 + 64;
+            // O5: grow the last-use side-table in the arena (raw casts).
             unsafe {
                 long* q = (long*) this.arena_.alloc_bytes(ncap * 8);
                 long* r = (long*) this.arena_.alloc_bytes(ncap * 8);
@@ -1982,6 +2014,7 @@ export struct MirBuilder {
             }
             this.lu_cap_ = ncap;
         }
+        // O5: last-use side-table raw write.
         unsafe {
             this.lu_at_[this.lu_n_] = at;
             this.lu_name_[this.lu_n_] = name_l;
@@ -1999,6 +2032,7 @@ export struct MirBuilder {
         long b = -1;
         long c = -1;
         long ss = -1;
+        // O5: read the HIR stmt fields while scanning uses.
         unsafe {
             k = this.sp[si].kind;
             a = this.sp[si].a;
@@ -2025,6 +2059,7 @@ export struct MirBuilder {
             while (ci >= 0) {
                 long first = -1;
                 long nxt = -1;
+                // O5: read the HIR call node while scanning uses.
                 unsafe {
                     first = this.hc[ci].sstart;
                     nxt = this.hc[ci].next;
@@ -2040,11 +2075,13 @@ export struct MirBuilder {
             return;
         }
         long k = 0;
+        // O5: read the HIR stmt kind while scanning uses.
         unsafe {
             k = this.sp[si].kind;
         }
         if (k == 1) {
             long ss = -1;
+            // O5: read the HIR stmt start index.
             unsafe {
                 ss = this.sp[si].sstart;
             }
@@ -2062,6 +2099,7 @@ export struct MirBuilder {
             if (follow == 0) {
                 break;
             }
+            // O5: follow the HIR stmt sibling link.
             unsafe {
                 k = this.sp[k].next;
             }
@@ -2071,6 +2109,7 @@ export struct MirBuilder {
             long kind = 0;
             long isref = 0;
             long name_l = 0;
+            // O5: read the HIR stmt fields for last-use tracking.
             unsafe {
                 kind = this.sp[k].kind;
                 name_l = (long) this.sp[k].sval;
@@ -2080,6 +2119,7 @@ export struct MirBuilder {
             }
             if (kind == 2 && isref != 0) {
                 long last = -1;
+                // O5: reinterpret the name offset to char* for side-table lookup.
                 unsafe {
                     last = this.su_get(reinterpret_cast<const char*>(name_l));
                 }
@@ -2090,6 +2130,7 @@ export struct MirBuilder {
             if (follow == 0) {
                 break;
             }
+            // O5: follow the HIR stmt sibling link.
             unsafe {
                 k = this.sp[k].next;
             }
@@ -2101,11 +2142,13 @@ export struct MirBuilder {
         while (i < this.lu_n_) {
             long at = 0;
             long nm = 0;
+            // O5: last-use side-table raw read.
             unsafe {
                 at = this.lu_at_[i];
                 nm = this.lu_name_[i];
             }
             if (at == idx) {
+                // O5: last-use side-table raw write (mark consumed).
                 unsafe {
                     this.lu_at_[i] = -1;
                 }
@@ -2966,6 +3009,7 @@ export struct MirBuilder {
         this.rr_mut_ = 0;
         long rty_ref = 0;
         long rty_const = 0;
+        // O5: read HIR expr type flags for temporary last-use.
         unsafe {
             rty_ref = this.ep[idx].type.is_ref != 0 ? 1 : 0;
             rty_const = this.ep[idx].type.is_const ? 1 : 0;
@@ -2975,6 +3019,7 @@ export struct MirBuilder {
             if (cfi >= 0) {
                 long pstart = -1;
                 long pn = 0;
+                // O5: read HIR function metadata from the union pool.
                 unsafe {
                     pstart = this.hu.fns[cfi].pstart;
                     pn = this.hu.fns[cfi].pn;
@@ -2983,18 +3028,21 @@ export struct MirBuilder {
                 while (kk < an && kk < pn) {
                     long pref = 0;
                     long pconst = 0;
+                    // O5: read HIR param type flags from the pool.
                     unsafe {
                         pref = this.hp[pstart + kk].type.is_ref ? 1 : 0;
                         pconst = this.hp[pstart + kk].type.is_const ? 1 : 0;
                     }
                     if (pref != 0) {
                         long mi = -1;
+                        // O5: read MIR call arguments from the pool.
                         unsafe {
                             mi = this.mu.args[argstart + kk];
                         }
                         long mk = 0;
                         long mnm = 0;
                         if (mi >= 0) {
+                            // O5: read MIR argument expression kind and name.
                             unsafe {
                                 mk = this.mu.exprs[mi].kind;
                                 mnm = (long) this.mu.exprs[mi].sval;
@@ -3002,6 +3050,7 @@ export struct MirBuilder {
                         }
                         if (mk == 6) {
                             this.rr_ok_ = 1;
+                            // O5: store the reborrow source name in the last-use side-table.
                             unsafe {
                                 this.rr_src_ = reinterpret_cast<const char*>(mnm);
                             }
@@ -3120,6 +3169,7 @@ export struct MirBuilder {
                 if (cfi >= 0) {
                     long pstart = -1;
                     long pn = 0;
+                    // O5: read HIR function metadata for method lifetime forwarding.
                     unsafe {
                         pstart = this.hu.fns[cfi].pstart;
                         pn = this.hu.fns[cfi].pn;
@@ -3130,6 +3180,7 @@ export struct MirBuilder {
                 }
                 long mi = -1;
                 if (mth != 0 && an > 0) {
+                    // O5: read the MIR call receiver argument.
                     unsafe {
                         mi = this.mu.args[argstart];
                         if (mi >= 0) {
@@ -3753,11 +3804,13 @@ export struct MirBuilder {
     // provenance side-table is HIR-side; MIR only needs the eval.
     void st_discard(long idx) {
         long val = -1;
+        // O4: read the discarded statement operand from the MIR stmt pool.
         unsafe {
             val = this.sp[idx].a;
         }
         long ei = this.build_expr(val);
         long inst = this.emit(2);
+        // O4: emit the discard instruction into the MIR union pool.
         unsafe {
             this.mu.insts[inst].a = ei;
             this.mu.insts[inst].line = this.mu.exprs[ei].line;
@@ -4267,6 +4320,7 @@ export struct MirBuilder {
     // arity wins over a same-name overload with another arity; -1 none).
     long find_hfn_l(long name, long an) {
         long n = 0;
+        // O5: read HIR function count from the union pool.
         unsafe {
             n = this.hu.fn_n;
         }
@@ -4275,6 +4329,7 @@ export struct MirBuilder {
         while (i < n) {
             long fnm = 0;
             long pn = 0;
+            // O5: scan HIR functions for a name/arity match.
             unsafe {
                 fnm = (long) this.hu.fns[i].name;
                 pn = this.hu.fns[i].pn;

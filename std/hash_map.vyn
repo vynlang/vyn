@@ -240,6 +240,7 @@ struct hash_map {
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);
         }
+        // O5: mutable accessor returns V& by dereferencing the raw values array.
         unsafe {
             return *(V*)((char*)this.vals_ + (uint64)i * sizeof(V));
         }
@@ -312,6 +313,7 @@ struct hash_map {
         if (i < 0) {
             __vyn_panic("hash_map key not found", 0);
         }
+        // O5: const accessor returns const V& by dereferencing the raw values array.
         unsafe {
             return *(V*)((char*)this.vals_ + (uint64)i * sizeof(V));
         }

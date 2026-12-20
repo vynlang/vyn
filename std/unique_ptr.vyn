@@ -66,6 +66,7 @@ struct unique_ptr {
     // O5: mutable accessor returns T& - dereferences the owned object.
     // Panics when the pointer is null, so callers stay out of `unsafe`.
     T& get() {
+        // O5: get() dereferences raw_ after the null check.
         unsafe {
             if (this.raw_ == (T*)0) {
                 __vyn_panic("unique_ptr get of null", 0);
@@ -76,6 +77,7 @@ struct unique_ptr {
 
     // O5-D3: read-only overload paired with get(), returns const T&.
     const T& get() const {
+        // O5: const get() dereferences raw_ after the null check.
         unsafe {
             if (this.raw_ == (T*)0) {
                 __vyn_panic("unique_ptr get of null", 0);
@@ -86,6 +88,7 @@ struct unique_ptr {
 
     // O5: ownership check, no raw pointer escapes to the caller.
     bool has_value() const {
+        // O5: has_value() compares the raw pointer against null.
         unsafe {
             return this.raw_ != (T*)0;
         }
@@ -126,6 +129,7 @@ struct unique_ptr {
 
     // O5-D3: read-only overload paired with operator*.
     const T& operator*() const {
+        // O5: const operator* dereferences raw_ after the null check.
         unsafe {
             if (this.raw_ == (T*)0) {
                 __vyn_panic("unique_ptr dereference of null", 0);

@@ -587,6 +587,7 @@ export struct Cg {
     // `toff[k]`/`texp[k]` are the template-parameter pool offset (or -1) and
     // exported flag of source function `main_fn + k`.
     long raw_at(long* p, long i) {
+        // O4: raw-pointer indexing into the exported template-parameter pool.
         unsafe {
             return p[i];
         }

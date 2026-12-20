@@ -122,6 +122,7 @@ struct vector {
         if (this.len_ == 0 || i >= this.len_) {
             __vyn_panic("vector index out of range", 0);
         }
+        // O5: operator[] returns T& by indexing the raw data buffer.
         unsafe {
             char* slot = (char*)this.data_ + i * sizeof(T);
             return *(T*)slot;

@@ -1978,6 +1978,7 @@ export struct Parser {
     // count, for splicing exported free function templates from a module
     // source (same rollback pattern as `raw_fn`/`raw_param`).
     ATemplateParam raw_tpl_param(long i) {
+        // O4: read the template-parameter pool through raw indexing.
         unsafe {
             if (i >= 0 && i < this.tpp_cap_) {
                 return this.tppool_[i];
@@ -1997,6 +1998,7 @@ export struct Parser {
     // is 96 bytes; used only to copy a spliced template function's template
     // parameter run.)
     long tpl_param_offset(ATemplateParam* p) {
+        // O4: compute the template-parameter pool offset by pointer arithmetic.
         unsafe {
             long a = (long) p;
             long b = (long) this.tppool_;
@@ -2110,15 +2112,18 @@ export struct Parser {
     // O5-D3: per-method `const` flag, parallel to mpool_ (the AFunction pool).
     void set_method_const(long i, long v) {
         if (i < 0 || i >= this.m_cap_) { return; }
+        // O5: write the const-method side-table entry.
         unsafe { this.mconst_[i] = v; }
     }
 
     // `const` flag of method `i` in the run starting at `base`.
     long method_const_at(AFunction* base, long i) {
         long d = 0;
+        // O5: recover the method index from a pool pointer by pointer arithmetic.
         unsafe { d = reinterpret_cast<long>(base) - reinterpret_cast<long>(this.mpool_); }
         long k = d / 264 + i;
         if (k < 0 || k >= this.m_cap_) { return 0; }
+        // O5: read the const-method side-table entry.
         unsafe { return this.mconst_[k]; }
     }
 

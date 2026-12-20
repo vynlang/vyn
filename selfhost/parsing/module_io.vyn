@@ -607,6 +607,7 @@ export struct ModuleUnit {
 
     // O5-D3: trailing `#c` marker on a method-record name token.
     long strip_method_const(const char* raw) {
+        // O5: copy and strip the trailing #c marker from the raw name buffer.
         unsafe {
             char* name = (char*) raw;
             if (name == (char*) 0) { return 0; }

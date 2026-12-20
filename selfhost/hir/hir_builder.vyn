@@ -1174,6 +1174,7 @@ export struct HirBuilder {
     // flag never changes semantics or diagnostics.
     void set_provenance(long on, char* file) {
         this.prov_show_ = on;
+        // O4: provenance side-table stores the source file-name pointer.
         unsafe {
             this.prov_file_ = file;
         }
@@ -1185,6 +1186,7 @@ export struct HirBuilder {
         if (this.slen(dst) == 0 || this.slen(src) == 0) { return; }
         if (this.seq(dst, src)) { return; }
         if (this.al_n_ >= this.al_cap_) { return; }
+        // O4: alias side-table raw array append (arena-owned storage).
         unsafe {
             this.al_dst_[this.al_n_] = (long) dst;
             this.al_src_[this.al_n_] = (long) src;
@@ -1205,6 +1207,7 @@ export struct HirBuilder {
     // "<expr>" for a non-identifier expression.
     void prov_discard(const char* name, long line, long col) {
         if (this.prov_n_ >= this.prov_cap_) { return; }
+        // O4: provenance side-table raw array append.
         unsafe {
             this.prov_kind_[this.prov_n_] = 0;
             this.prov_line_[this.prov_n_] = line;
@@ -1219,6 +1222,7 @@ export struct HirBuilder {
     long prov_find_alias(const char* name, const char* fnm) {
         long i = this.al_n_ - 1;
         while (i >= 0) {
+            // O4: scan the alias side-table with raw pointer casts.
             unsafe {
                 if (this.seq(reinterpret_cast<const char*>(this.al_fn_[i]), fnm) &&
                     this.seq(reinterpret_cast<const char*>(this.al_dst_[i]), name)) {
@@ -1231,6 +1235,7 @@ export struct HirBuilder {
     }
 
     const char* ptr_text(long p) {
+        // O4: reinterpret a provenance string offset back to char*.
         unsafe {
             return reinterpret_cast<const char*>(p);
         }
@@ -1238,6 +1243,7 @@ export struct HirBuilder {
     }
 
     long prov_fn_at(long i) {
+        // O4: provenance side-table raw array read (function).
         unsafe {
             return this.prov_fn_[i];
         }
@@ -1245,6 +1251,7 @@ export struct HirBuilder {
     }
 
     long prov_name_at(long i) {
+        // O4: provenance side-table raw array read (name).
         unsafe {
             return this.prov_name_[i];
         }
@@ -1252,6 +1259,7 @@ export struct HirBuilder {
     }
 
     long prov_line_at(long i) {
+        // O4: provenance side-table raw array read (line).
         unsafe {
             return this.prov_line_[i];
         }
@@ -1259,6 +1267,7 @@ export struct HirBuilder {
     }
 
     long prov_col_at(long i) {
+        // O4: provenance side-table raw array read (column).
         unsafe {
             return this.prov_col_[i];
         }
@@ -1266,6 +1275,7 @@ export struct HirBuilder {
     }
 
     long al_src_at(long i) {
+        // O4: alias side-table raw array read.
         unsafe {
             return this.al_src_[i];
         }
@@ -5758,6 +5768,7 @@ export struct HirBuilder {
             // explicitly discarded; dropping it implicitly is rejected.
             if (val >= 0) {
                 HExpr ve;
+                // O4: read the discarded expression from the HIR union pool.
                 unsafe {
                     ve = this.u.exprs[val];
                 }
@@ -5804,6 +5815,7 @@ export struct HirBuilder {
             // deliberate drop in the provenance side-table.  It is exempt
             // from the expected must-use lint.
             long dval = this.build_expr(a.a);
+            // O4: record the discarded expression in the provenance side-table.
             unsafe {
                 const char* dn = "<expr>";
                 AExpr de = this.ep_[a.a];
@@ -6232,9 +6244,11 @@ export struct HirBuilder {
             // O5-D3: even a lone method overload rejects a `const` receiver
             // when the method is non-const (the ranking path is bypassed).
             HFunction hf;
+            // O5: read the lone H-function from the HIR union pool.
             unsafe { hf = this.u.fns[only]; }
             if (hf.pn > 0 && argcount > 0) {
                 HParam p0;
+                // O5: read the first parameter from the HIR union pool.
                 unsafe { p0 = this.u.params[hf.pstart]; }
                 if (this.seq(p0.name, "this") && p0.type.is_const == 0) {
                     AType at = this.arg_type(argstart);

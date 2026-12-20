@@ -2696,3 +2696,11 @@ vyn: '<OUT>\out.obj' generated
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 31 0
+vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 31 0
+vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 118 1
+selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expected value; use 'discard' to ignore it
+@@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 90 1
+selfhost/corpus/parser/err/o4_discard_syntax.vyn:5:5: error: expected ';' after 'discard'

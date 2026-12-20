@@ -1179,3 +1179,7 @@ selfhost/corpus/mir/lifetime/o3_unverified_nest.vyn
 selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn
 selfhost/corpus/mir/lifetime/o3_unverified_return.vyn
 selfhost/corpus/parser/err/o3_unverified_fn.vyn
+selfhost/corpus/codegen/o4_expected_api.vyn
+selfhost/corpus/codegen/o4_expected_discard.vyn
+selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn
+selfhost/corpus/parser/err/o4_discard_syntax.vyn

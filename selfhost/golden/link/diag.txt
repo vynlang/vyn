@@ -635,3 +635,7 @@ vyn: '<OUT>\app.exe' generated
 vyn: '<OUT>\app.exe' generated
 @@ selfhost/corpus/codegen/273_detail_vtable.vyn 31 0
 vyn: '<OUT>\app.exe' generated
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 31 0
+vyn: '<OUT>\app.exe' generated
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 31 0
+vyn: '<OUT>\app.exe' generated

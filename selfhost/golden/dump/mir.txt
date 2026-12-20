@@ -23384,3 +23384,240 @@ function unknown_ref
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 2915 0
+function Inc::operator()
+  return int32_t(Inc& this, int32_t x)
+  block 0
+    ret
+      binary '+' : int32_t
+        ident x
+        int 1
+
+function main
+  return int32_t()
+  block 0
+    alloca expected<int32_t,int32_t> ok
+    store
+      member .hasValue : bool
+        ident ok
+      bool true
+    store
+      member .value : int32_t
+        ident ok
+      int 4
+    condbranch
+      prefix '!' : bool
+        call : bool
+          ident ok
+  block 1
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident ok
+          prefix '-' : int
+            int 1
+        int 4
+  block 2
+    ret
+      int 1
+  block 3
+    alloca expected<int32_t,int32_t> bad
+    store
+      member .hasValue : bool
+        ident bad
+      bool false
+    store
+      member .error : int32_t
+        ident bad
+      int 9
+    condbranch
+      call : bool
+        ident bad
+  block 4
+    ret
+      int 2
+  block 5
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident bad
+          prefix '-' : int
+            int 1
+        prefix '-' : int
+          int 1
+  block 6
+    ret
+      int 3
+  block 7
+    alloca Inc inc
+    alloca expected<int32_t,int32_t> mapped
+      call : expected<int32_t,int32_t>
+        ident ok
+        ident inc
+    condbranch
+      prefix '!' : bool
+        call : bool
+          ident mapped
+  block 8
+    ret
+      int 4
+  block 9
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident mapped
+          int 0
+        int 5
+  block 10
+    ret
+      int 5
+  block 11
+    alloca expected<int32_t,int32_t> kept
+      call : expected<int32_t,int32_t>
+        ident bad
+        ident inc
+    condbranch
+      call : bool
+        ident kept
+  block 12
+    ret
+      int 6
+  block 13
+    condbranch
+      binary '!=' : bool
+        member .error : int32_t
+          ident kept
+        int 9
+  block 14
+    ret
+      int 7
+  block 15
+    eval
+      call : void
+        string "{} {}" [lt: static]
+        call : int32_t
+          ident mapped
+          int 0
+        member .error : int32_t
+          ident kept
+    ret
+      int 0
+  block 16
+    ret
+      int 8
+
+function expected<int32_t,int32_t>::has
+  return bool(expected<int32_t,int32_t>& this)
+  block 0
+    ret
+      member .hasValue : bool
+        this
+
+function expected<int32_t,int32_t>::value_or
+  return int32_t(expected<int32_t,int32_t>& this, int32_t d)
+  block 0
+    condbranch
+      member .hasValue : bool
+        this
+  block 1
+    ret
+      ident d
+  block 2
+    ret
+      member .value : int32_t
+        this
+
+function map<int32_t,int32_t,Inc>
+  return expected<int32_t,int32_t>(expected<int32_t,int32_t> r, Inc f)
+  block 0
+    condbranch
+      member .hasValue : bool
+        ident r
+  block 1
+    ret
+      ident r
+  block 2
+    store
+      member .value : int32_t
+        ident r
+      call : int32_t
+        ident f
+        member .value : int32_t
+          ident r
+    jump
+
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 1276 0
+function expected<int32_t,int32_t>::has
+  return bool(expected<int32_t,int32_t>& this)
+  block 0
+    ret
+      member .hasValue : bool
+        this
+
+function expected<int32_t,int32_t>::value_or
+  return int32_t(expected<int32_t,int32_t>& this, int32_t d)
+  block 0
+    condbranch
+      member .hasValue : bool
+        this
+  block 1
+    ret
+      ident d
+  block 2
+    ret
+      member .value : int32_t
+        this
+
+function make
+  return expected<int32_t,int32_t>(int32_t x)
+  block 0
+    alloca expected<int32_t,int32_t> r
+    store
+      member .hasValue : bool
+        ident r
+      bool true
+    store
+      member .value : int32_t
+        ident r
+      ident x
+    ret
+      ident r
+
+function main
+  return int32_t()
+  block 0
+    alloca expected<int32_t,int32_t> r
+    store
+      member .hasValue : bool
+        ident r
+      bool true
+    store
+      member .value : int32_t
+        ident r
+      int 7
+    alloca expected<int32_t,int32_t> a
+      ident r
+    alloca expected<int32_t,int32_t> b
+      ident a
+    eval
+      ident b
+    eval
+      call : expected<int32_t,int32_t>
+        int 3
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident r
+          int 0
+        int 7
+  block 1
+    ret
+      int 0
+  block 2
+    ret
+      int 1
+
+@@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 118 1
+selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expected value; use 'discard' to ignore it
+@@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 90 1
+selfhost/corpus/parser/err/o4_discard_syntax.vyn:5:5: error: expected ';' after 'discard'

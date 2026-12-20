@@ -514,3 +514,6 @@ guard 9
 @@ selfhost/corpus/codegen/274_own_type_pointer.vyn 0 0
 @@ selfhost/corpus/codegen/272_static_cast_base.vyn 0 0
 @@ selfhost/corpus/codegen/273_detail_vtable.vyn 0 0
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 5 0
+5 9
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 0 0

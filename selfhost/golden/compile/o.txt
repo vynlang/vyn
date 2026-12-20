@@ -1238,3 +1238,7 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/o3_unverified_return.vyn 0 0
 @@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 0 0
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 0 0
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 0 0
+@@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 0 0
+@@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 0 0

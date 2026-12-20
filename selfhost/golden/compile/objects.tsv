@@ -1179,3 +1179,7 @@ selfhost/corpus/mir/lifetime/o3_unverified_nest.vyn	A7E0F6F72F408A655FB2AB391701
 selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/o3_unverified_return.vyn	B564979FDB907194564EBDBE0C844D0D993C50C46646959A8BF232BD9A8C3202	789	-	0
 selfhost/corpus/parser/err/o3_unverified_fn.vyn	-	0	-	0
+selfhost/corpus/codegen/o4_expected_api.vyn	836F6915604A8FB6D579BD9EE17975C597DEB2E618A3CA07B3763B81A41BED40	1966	-	0
+selfhost/corpus/codegen/o4_expected_discard.vyn	D0777EAA5F4A8E56E46138C06B7792F6D5601E60FDB25EAB05F572DC3431AB79	1151	-	0
+selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn	-	0	-	0
+selfhost/corpus/parser/err/o4_discard_syntax.vyn	-	0	-	0

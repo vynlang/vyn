@@ -24209,3 +24209,236 @@ function unknown_ref
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 3297 0
+function Inc::operator()
+  return int32_t(Inc& this, int32_t x)
+  block
+    return
+      binary '+' : int32_t
+        ident x
+        int 1
+
+function main
+  return int32_t()
+  block
+    decl expected<int32_t,int32_t> ok
+    expr
+      assign '=' : bool
+        member . hasValue
+          ident ok
+        bool true
+    expr
+      assign '=' : int32_t
+        member . value
+          ident ok
+        int 4
+    if
+      prefix '!' : bool
+        call 'expected<int32_t,int32_t>::has' : bool
+          ident ok
+      block
+        return
+          int 1
+    if
+      binary '!=' : bool
+        call 'expected<int32_t,int32_t>::value_or' : int32_t
+          ident ok
+          prefix '-' : int
+            int 1
+        int 4
+      block
+        return
+          int 2
+    decl expected<int32_t,int32_t> bad
+    expr
+      assign '=' : bool
+        member . hasValue
+          ident bad
+        bool false
+    expr
+      assign '=' : int32_t
+        member . error
+          ident bad
+        int 9
+    if
+      call 'expected<int32_t,int32_t>::has' : bool
+        ident bad
+      block
+        return
+          int 3
+    if
+      binary '!=' : bool
+        call 'expected<int32_t,int32_t>::value_or' : int32_t
+          ident bad
+          prefix '-' : int
+            int 1
+        prefix '-' : int
+          int 1
+      block
+        return
+          int 4
+    decl Inc inc
+    decl expected<int32_t,int32_t> mapped =
+      call 'map<int32_t,int32_t,Inc>' : expected<int32_t,int32_t>
+        ident ok
+        ident inc
+    if
+      prefix '!' : bool
+        call 'expected<int32_t,int32_t>::has' : bool
+          ident mapped
+      block
+        return
+          int 5
+    if
+      binary '!=' : bool
+        call 'expected<int32_t,int32_t>::value_or' : int32_t
+          ident mapped
+          int 0
+        int 5
+      block
+        return
+          int 6
+    decl expected<int32_t,int32_t> kept =
+      call 'map<int32_t,int32_t,Inc>' : expected<int32_t,int32_t>
+        ident bad
+        ident inc
+    if
+      call 'expected<int32_t,int32_t>::has' : bool
+        ident kept
+      block
+        return
+          int 7
+    if
+      binary '!=' : bool
+        member . error
+          ident kept
+        int 9
+      block
+        return
+          int 8
+    expr
+      call 'io::println' : void
+        string "{} {}"
+        call 'expected<int32_t,int32_t>::value_or' : int32_t
+          ident mapped
+          int 0
+        member . error
+          ident kept
+    return
+      int 0
+
+function expected<int32_t,int32_t>::has
+  return bool(expected<int32_t,int32_t>& this)
+  block
+    return
+      member . hasValue
+        this
+
+function expected<int32_t,int32_t>::value_or
+  return int32_t(expected<int32_t,int32_t>& this, int32_t d)
+  block
+    if
+      member . hasValue
+        this
+      block
+        return
+          member . value
+            this
+    return
+      ident d
+
+function map<int32_t,int32_t,Inc>
+  return expected<int32_t,int32_t>(expected<int32_t,int32_t> r, Inc f)
+  block
+    if
+      member . hasValue
+        ident r
+      block
+        expr
+          assign '=' : int32_t
+            member . value
+              ident r
+            call 'Inc::operator()' : int32_t
+              ident f
+              member . value
+                ident r
+    return
+      ident r
+
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 1392 0
+function expected<int32_t,int32_t>::has
+  return bool(expected<int32_t,int32_t>& this)
+  block
+    return
+      member . hasValue
+        this
+
+function expected<int32_t,int32_t>::value_or
+  return int32_t(expected<int32_t,int32_t>& this, int32_t d)
+  block
+    if
+      member . hasValue
+        this
+      block
+        return
+          member . value
+            this
+    return
+      ident d
+
+function make
+  return expected<int32_t,int32_t>(int32_t x)
+  block
+    decl expected<int32_t,int32_t> r
+    expr
+      assign '=' : bool
+        member . hasValue
+          ident r
+        bool true
+    expr
+      assign '=' : int32_t
+        member . value
+          ident r
+        ident x
+    return
+      ident r
+
+function main
+  return int32_t()
+  block
+    decl expected<int32_t,int32_t> r
+    expr
+      assign '=' : bool
+        member . hasValue
+          ident r
+        bool true
+    expr
+      assign '=' : int32_t
+        member . value
+          ident r
+        int 7
+    decl expected<int32_t,int32_t> a =
+      ident r
+    decl expected<int32_t,int32_t> b =
+      ident a
+    discard
+      ident b
+    discard
+      call 'make' : expected<int32_t,int32_t>
+        int 3
+    if
+      binary '!=' : bool
+        call 'expected<int32_t,int32_t>::value_or' : int32_t
+          ident r
+          int 0
+        int 7
+      block
+        return
+          int 1
+    return
+      int 0
+
+@@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 118 1
+selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expected value; use 'discard' to ignore it
+@@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 90 1
+selfhost/corpus/parser/err/o4_discard_syntax.vyn:5:5: error: expected ';' after 'discard'

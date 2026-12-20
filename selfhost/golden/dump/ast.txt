@@ -19190,3 +19190,186 @@ function
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 2340 0
+function 
+  return int32_t main()
+  block
+    decl expected ok
+    expr
+      assign =
+        member . hasValue
+          ident ok        bool true    expr
+      assign =
+        member . value
+          ident ok        int 4    if
+      prefix !
+        call
+          member . has
+            ident ok      then
+      block
+        return
+          int 1    if
+      binary !=
+        call
+          member . value_or
+            ident ok          prefix -
+            int 1        int 4      then
+      block
+        return
+          int 2    decl expected bad
+    expr
+      assign =
+        member . hasValue
+          ident bad        bool false    expr
+      assign =
+        member . error
+          ident bad        int 9    if
+      call
+        member . has
+          ident bad      then
+      block
+        return
+          int 3    if
+      binary !=
+        call
+          member . value_or
+            ident bad          prefix -
+            int 1        prefix -
+          int 1      then
+      block
+        return
+          int 4    decl Inc inc
+    decl expected mapped =
+      call
+        ident map        ident ok        ident inc    if
+      prefix !
+        call
+          member . has
+            ident mapped      then
+      block
+        return
+          int 5    if
+      binary !=
+        call
+          member . value_or
+            ident mapped          int 0        int 5      then
+      block
+        return
+          int 6    decl expected kept =
+      call
+        ident map        ident bad        ident inc    if
+      call
+        member . has
+          ident kept      then
+      block
+        return
+          int 7    if
+      binary !=
+        member . error
+          ident kept        int 9      then
+      block
+        return
+          int 8    expr
+      call
+        member . println
+          ident io        string "{} {}"        call
+          member . value_or
+            ident mapped          int 0        member . error
+          ident kept    return
+      int 0
+function 
+  return expected map(expected r, F f)
+  block
+    if
+      member . hasValue
+        ident r      then
+      block
+        expr
+          assign =
+            member . value
+              ident r            call
+              ident f              member . value
+                ident r    return
+      ident r
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 1140 0
+function 
+  return expected make(int32_t x)
+  block
+    decl expected r
+    expr
+      assign =
+        member . hasValue
+          ident r        bool true    expr
+      assign =
+        member . value
+          ident r        ident x    return
+      ident r
+function 
+  return int32_t main()
+  block
+    decl expected r
+    expr
+      assign =
+        member . hasValue
+          ident r        bool true    expr
+      assign =
+        member . value
+          ident r        int 7    decl expected a =
+      ident r    decl expected b =
+      ident a    discard
+      ident b    discard
+      call
+        ident make        int 3    if
+      binary !=
+        call
+          member . value_or
+            ident r          int 0        int 7      then
+      block
+        return
+          int 1    return
+      int 0
+function 
+  return expected map(expected r, F f)
+  block
+    if
+      member . hasValue
+        ident r      then
+      block
+        expr
+          assign =
+            member . value
+              ident r            call
+              ident f              member . value
+                ident r    return
+      ident r
+@@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 707 1
+function 
+  return int32_t main()
+  block
+    decl expected r
+    expr
+      assign =
+        member . hasValue
+          ident r        bool true    expr
+      assign =
+        member . value
+          ident r        int 1    expr
+      ident r    return
+      int 0
+function 
+  return expected map(expected r, F f)
+  block
+    if
+      member . hasValue
+        ident r      then
+      block
+        expr
+          assign =
+            member . value
+              ident r            call
+              ident f              member . value
+                ident r    return
+      ident r
+selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expected value; use 'discard' to ignore it
+@@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 90 1
+selfhost/corpus/parser/err/o4_discard_syntax.vyn:5:5: error: expected ';' after 'discard'

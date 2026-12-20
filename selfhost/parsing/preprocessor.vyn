@@ -705,7 +705,7 @@ export struct Preprocessor {
         // The message lives in the Diags arena, which outlives every reader
         // (the driver prints it before releasing the preprocessor); the
         // lifetime checker cannot see through the helper call.
-        unsafe {
+        unverified {
             return this.diags_.msg(i);
         }
         unsafe {
@@ -2727,7 +2727,7 @@ export struct Preprocessor {
         uint32 line = 1;
         bool at_line_start = true;
         long i = 0;
-        unsafe {
+        unverified { unsafe {
             while (i < this.out_n_) {
                 Token t = this.out_[i];
                 if (this.kind_eq(t, "eof")) {
@@ -2779,7 +2779,7 @@ export struct Preprocessor {
             o = o + 1;
             r[o] = 0;
             return r;
-        }
+        } }
         unsafe { return (char*) 0; }
     }
 };

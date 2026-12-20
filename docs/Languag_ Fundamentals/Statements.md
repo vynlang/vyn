@@ -188,3 +188,33 @@ auto [x, y] = getPoint();
 - **Declaration Statement:** Declares local variables or constants (`int32 x = 5;`, `const auto y = 10;`).
 - **Expression Statement:** Evaluates expressions for side effects (`callFunction();`, `x = y + 1;`).
 - **Compound Statement (Block):** Group of statements enclosed in `{ ... }` creating a lexical scope.
+
+---
+
+### 6. Discard Statement (`discard`)
+
+`discard expr;` evaluates an expression and explicitly drops its value (Olympia/O4).
+
+```vyn
+import expected;
+
+int32 main() {
+    expected<int32, int32> r;
+    r.hasValue = true;
+    r.value = 7;
+    discard r;          // deliberate drop: accepted
+    return 0;
+}
+```
+
+- An `expected<T, E>` expression statement whose value is ignored without
+  `discard` is a compile error:
+  `unused expected value; use 'discard' to ignore it`.
+- `discard` is recorded in the provenance side-table (the ident→ident
+  whitelist of `spec/ownership.md` §7.6); `--audit-provenance` prints a line
+  such as `provenance: <file>:<line>:<col> | discard | <fn> | <name> <- <source>`.
+  A non-identifier expression is shown as `<expr>`.
+- The flag only controls display: it never changes semantics, borrow checking,
+  or diagnostics.
+- `discard` requires an expression and a terminating `;`
+  (`expected expression after 'discard'`, `expected ';' after 'discard'`).

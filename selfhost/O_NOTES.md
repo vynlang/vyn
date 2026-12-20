@@ -992,3 +992,84 @@ fixtures that are expected to be rejected).
 - No `selfhost/` accessor migration; no tagged union.
 - No `promise`, `unsafe`/`unverified` semantics, `rt.obj`, ABI, or existing
   fixture/golden byte change outside `248`/`249` and the three O5 fixtures.
+
+## O6a - Demeter: MSVC / LLP64 ABI on Windows (Olympia extension, in progress)
+
+O6a opens one ABI campaign for **Win64 MSVC / LLP64** only.  O6b
+(Itanium/LP64 Linux) stays blocked on golden keying, path normalisation and a
+Linux build harness; the two platforms are separate campaigns and a binary has
+one ABI, never two.  M1 below is the precondition and the ABI fixture gate;
+**no codegen changed yet**.
+
+### Decisions (M1)
+
+- `long` is platform-dependent: **4 bytes (LLP64 / Win64)** mapped to `int32`
+  on Win64, 8 bytes (LP64 / Linux x64) mapped to `int64` on Linux
+  (`spec/types.md` 2.2).  Everything in `std/` that crosses the ABI must use
+  fixed-width `int32`/`int64`, not `long`.
+- ABI target for O6a is **MSVC**: vtable gets Complete/Object locators, the
+  function mangling stays MSVC (`emitter.vyn:2274`), template-specialization
+  mangling is added, layout follows MSVC rules including `#pragma pack`.
+  O6a does **not** add `dynamic_cast`/`typeid`, RTTI, or new syntax.
+- `max_align_t` is **8/8** on O6a (MSVC), 16/16 reserved for O6b.
+  `selfhost/corpus/hir/type/sizeof_max_align.vyn` still pins 16/16 and will be
+  re-blessed (with its reason recorded) when the emitter changes.
+- The golden ABI fixture comes **before** any codegen change: a C++ reference
+  compiled as MSVC defines the expected layout; the Vyn fixture must match it.
+
+### Fixture and gate
+
+- `selfhost/abi/o6a_abi_layout.vyn` - Vyn fixture, 45 output lines:
+  `sizeof`/`alignof` for primitives (`char`, `short`, `int`, `long`, `long
+  long`, `float`, `double`, pointer, `max_align_t`), struct layouts `S1`/`S2`/
+  `S3`, nested `Inner`/`Outer`, single-inheritance `P` and multiple-inheritance
+  `C`, including per-field byte offsets and `vptr` slot offsets.
+- Field offsets are measured by zeroing the object, storing unique byte
+  markers, and scanning the raw bytes; `vptr` offsets are measured by comparing
+  8-byte words across three zero-field objects.  The unsafe blocks carry
+  `// O6a:` reason comments.
+- `selfhost/abi/o6a_abi_ref.cpp` - C++ reference with the same output;
+  `clang++ -target x86_64-pc-windows-msvc -std=c++17` (placement new into a
+  zeroed buffer to locate vtables).
+- `selfhost/abi/expected.txt` - frozen golden (45 lines) produced by the
+  reference.
+- `selfhost/o6a_abi.ps1` - gate: builds and runs the reference, fails if the
+  reference drifts from the golden (use `-Freeze` only when the reference
+  itself changes deliberately), then compiles and runs the Vyn fixture and
+  compares line for line.
+
+### Baseline (stage1 O5 `C17C742B.`, 2026-12-21)
+
+```powershell
+pwsh -NoProfile -File selfhost/o6a_abi.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe -Runtime <runDir>\rt.obj -VymDir <runDir>\std-vym -Clang <clang++>
+```
+
+`o6a_abi: FAILED  lines=45 mismatches=18 (vyn lines=45)` - the 18 expected
+mismatches before any codegen work:
+
+| Item | Golden (MSVC) | Vyn today |
+| --- | --- | --- |
+| `prim long` | 4/4 | 8/8 |
+| `prim max_align_t` | 8/8 | 16/16 |
+| `S1` size/offsets | 24, `a` 0 / `b` 4 / `c` 8 / `p` 16 | 32, 0 / 8 / 16 / 24 |
+| `Inner` size/align, `y` | 8/4, offset 4 | 16/8, offset 8 |
+| `Outer` size/align, offsets | 16/4, `a` 0 / `in` 4 / `in.x` 4 / `in.y` 8 / `b` 12 | 32/8, 0 / 8 / 8 / 16 / 24 |
+| `C` size/offsets | 40, `a` 8 / `b` 24 / `c` 32 | 24, 8 / 12 / 16 |
+| `C` vptr slots | count 2 (offsets 0, 16) | count 1 (offset 0) |
+
+`S2`, `S3` and `P` (including `P` vptr count 1 at offset 0) already match.
+The gate must reach `PASS lines=45 mismatches=0` before O6a acceptance.
+
+### Commits (M1)
+
+- `6594028` `spec/types.md` - platform-dependent `long` row.
+- `12d4339` `spec/deferred.md` - O6a MSVC/LLP64 open, O6b Itanium/LP64 blocked.
+- `3e7f573` `selfhost/abi/` - fixture, C++ reference, golden expected.
+- `ba65e32` `selfhost/o6a_abi.ps1` - ABI layout gate.
+
+### What M1 did NOT change
+
+- No codegen, emitter, parser, HIR, MIR or `std/` change; no golden fixture or
+  manifest re-bless; `o0_audit.ps1` source set is untouched (it counts only
+  `selfhost/{app,codegen,common,hir,mir,parsing}` + `std/`).
+- `rt.obj`, existing golden and `check_repro.ps1` are untouched.

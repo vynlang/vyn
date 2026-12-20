@@ -154,8 +154,40 @@ stage1/2 và self-link byte-identical
   `hir/type/o4_expected_drop_rejected.vyn`, `parser/err/o4_discard_syntax.vyn`;
   cổng `selfhost/o4_provenance.ps1`.
 
+#### Accessor `std/` trả `T&`/`const T&` thay cho `T*`; NLL-lite + reborrow (Olympia/O5)
+
+- **Cũ**: `unique_ptr::get()`/`operator*`, `vector::operator[]`,
+  `slice::operator[]`, `hash_map::get()`/`operator[]` trả `T*`/`V*` (hoặc
+  `optional<V>` trong tài liệu cũ), người gọi phải vào `unsafe` để deref.
+- **Mới**:
+  - `unique_ptr<T>`: `T& get()`, `T& operator*()`, `const T& cget() const`,
+    `const T& cref() const`, `bool has_value()`. Giữ `T* release()`,
+    `void reset(T*)` và constructor `unique_ptr(T*)` làm ranh giới ownership thô.
+  - `vector<T>`: `T& operator[](uint64)`, thêm `const T& at(uint64) const`.
+  - `slice<T>`: `T& operator[](uint64)`, thêm `const T& at(uint64) const`.
+  - `hash_map<K, V>`: `V& get(K)`, `V& operator[](K)`, thêm
+    `const V& cget(K) const`, `const V& at(K) const`; lookup nội bộ qua
+    `long find_slot(K)` (chỉ số slot, không trả raw pointer).
+  - Subset chưa overload method theo `const` nên cặp read-only dùng **tên
+    khác** (`cget`/`cref`/`at`); không có `get() const`
+    (gọi `get()` trên object const là lỗi).
+- **Ngữ nghĩa borrow**: NLL-lite release biến `T&`/`const T&` đã khai báo ngay
+  sau lần dùng cuối trong cùng statement-list; reborrow ngầm qua tham số `T&`
+  và call trả `T&`/`const T&` (method accessor). Ref không dùng lại vẫn giữ
+  reject tới hết scope. Chi tiết: `spec/ownership.md` §3.3.1–3.3.2,
+  `docs/Ownership/Borrowing_and_Lifetimes.md` §4–5.
+- **Migrate**: code cũ dùng `p.get()` như con trỏ (deref tay) sửa thành dùng
+  trực tiếp giá trị/`T&`; đổi `hasValue` → `has_value()`, `get() const` →
+  `cget()`/`at()`. Tên có thể trùng field (`raw_`/`data_`) vẫn giữ.
+- **Pin**: `codegen/248_std_unique_ptr.vyn`, `codegen/249_std_vector.vyn`,
+  `mir/lifetime/o5_nll_release.vyn`, `o5_reborrow_ref.vyn`,
+  `o5_const_shared.vyn`; cổng `selfhost/o5_borrow.ps1`.
+
 ### Added
 
+- Accessor `std/` trả `T&`/`const T&` (`cget`/`cref`/`at`/`has_value`,
+  `find_slot` nội bộ) + NLL-lite + reborrow ngầm (Olympia/O5, xem mục Breaking
+  ở trên).
 - `discard e;` + lint must-use cho `expected<T, E>` + provenance dump
   `--audit-provenance` (Olympia/O4, xem mục Breaking ở trên).
 - API tối thiểu cho `expected<T, E>` (Olympia/O4): method `has()`,
@@ -198,6 +230,18 @@ stage1/2 và self-link byte-identical
 
 ### Giới hạn còn lại (đã ghi, không sửa trong 0.7.0)
 
+- Compiler (`selfhost/`) chưa chuyển accessor `T*` sang `T&`/`const T&` trong
+  O5; các getter trả base của pool (`lexer.tokens()`, `parser.*_at`,
+  `hir_builder.alloc_types`) phục vụ indexing nội bộ. `std/` (nơi viết mẫu)
+  đã đạt L11: chỉ còn 4 hàm trả `T*` (`unique_ptr.release`, `string.cstr`,
+  `arena_alloc`, `arena_alloc_array`).
+- Method của template specialization vẫn chưa mangle được (`slice<int32>`),
+  nên `std/vector`/`std/slice`/`std/hash_map` chỉ pin qua MIR → LLVM → C → o
+  (không link/run template specialization); xem mục trên.
+- Driver stage 1 dựng từ HEAD crash `-1073741819` khi `-c` trên
+  `selfhost/codegen/cgdrive.vyn` sau khi đã ghi `.obj` (lỗi teardown có từ
+  trước O5; object vẫn được tạo và các file khác không bị). Ghi nhận trong
+  `selfhost/O_NOTES.md` §O5, không sửa trong O5.
 - Access specifier của **base** bị parser bỏ qua
   (`parsing/parser.vyn:4624-4645`), và chưa fixture golden nào vắt qua **ranh
   giới module thật** (`.vym`) cho cả field (`#p`/`#r`) lẫn method. Hai file

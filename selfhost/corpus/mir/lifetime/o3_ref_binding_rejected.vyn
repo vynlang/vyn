@@ -1,0 +1,8 @@
+// O3: `check_ref_binding` runs inside `unsafe`; a reference bound to a
+// temporary value is rejected unless `unverified` wraps the declaration.
+void f() {
+    unsafe {
+        int32& r = 1 + 2;
+        int32 y = r;
+    }
+}

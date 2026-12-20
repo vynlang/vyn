@@ -1,0 +1,19 @@
+// O3: `check_ref_binding` is B1: `unverified` suppresses "binding a reference
+// to a temporary value", so the MIR stage passes.  The later emitter still
+// has no lvalue for the temporary (C15, not part of O3), so codegen reports
+// `expression is not assignable` instead of the borrow diagnostic - the same
+// place the oracle's C15 fell through.  The negative counterpart is
+// `o3_ref_binding_rejected.vyn`.
+void literal_temp() {
+    unverified {
+        int32& r = 1;
+    }
+}
+
+void arithmetic_temp() {
+    int32 a = 1;
+    int32 b = 2;
+    unverified {
+        int32& r = a + b;
+    }
+}

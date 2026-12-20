@@ -77,3 +77,76 @@ const T& $a selectValue(const T& $a x, const T& $a y) {
     return x;
 }
 ```
+
+---
+
+### 4. NLL-lite — borrow ends at last use (O5)
+
+A declared reference variable (`int32& r = x;` / `const int32& r = x;`) is
+released right after the last statement in the same statement list (function
+body, compound block, switch case) that mentions it, not only at scope exit:
+
+```vyn
+int32 x = 0;
+int32& r = x;
+r = 2;              // last use of r → released after this statement
+int32& s = x;       // ✅ OK: the mutable borrow of x ended
+s = 3;
+```
+
+```vyn
+int32 x = 0;
+int32& r = x;
+int32& s = x;       // ❌ Error: r is never used again, so it has no last use
+                    //    and stays live to scope end
+```
+
+The analysis is deliberately conservative:
+
+- Only **declared** reference variables are released early, and only when the
+  last use comes **after** the declaration statement (`last_use > decl_stmt`).
+  A reference that is never used again keeps the old behaviour and stays live
+  to scope exit.
+- The scan stays inside one statement list and does not look through function
+  calls, field/element access, casts or `delete`; such uses are treated as
+  "unknown", which keeps borrows live longer (never shorter).
+- Parameters and chains through methods are not early-released.
+
+### 5. Implicit reborrow (O5)
+
+Binding a new reference from a live reference variable, or from a call that
+returns `T&` / `const T&`, is a **reborrow** rather than a second independent
+borrow:
+
+```vyn
+void set(int32& p) { p = 2; }
+
+int32 x = 0;
+int32& r = x;       // original borrow (mutable_depth = 1)
+set(r);             // parameter int32& p reborrows r (depth = 2), released on return
+int32& s = r;       // reborrow of r
+```
+
+Accessors returning references work the same way:
+
+```vyn
+struct Box { int32 v; int32& get() { return this.v; } const int32& cget() const { return this.v; } }
+
+Box b;
+b.get() = 3;              // write through the mutable reference
+int32& a = b.get();       // reborrow of b
+const int32& c = b.cget(); // shared reborrow
+```
+
+Limitations of this subset (documented, not hidden):
+
+- Methods **cannot be overloaded on a trailing `const`**: the parser consumes
+  `const` after the parameter list and `this` carries no const flag, so a
+  `T& get()` + `const T& get() const` pair is rejected as ambiguous. Shared
+  accessors in `std/` therefore use distinct names (`get`/`cget`,
+  `operator*`/`cref`, `operator[]`/`at`).
+- A method returning `const T&` cannot `return this.get();` (the temporary
+  reference fails the lifetime check); it must dereference its own field
+  (`this.raw_`, `this.vals_`, ...) directly.
+- `&expr` (address-of) is only supported on variables in this subset; taking
+  the address of an accessor call is a clean compile error, not a crash.

@@ -1,0 +1,12 @@
+// O4 (Hermes): an expected<T, E> expression statement must be used or
+// explicitly discarded; dropping it implicitly is a HIR diagnostic.
+// `discard` is the only escape hatch.
+import expected;
+
+int32 main() {
+    expected<int32, int32> r;
+    r.hasValue = true;
+    r.value = 1;
+    r;
+    return 0;
+}

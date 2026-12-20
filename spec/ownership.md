@@ -180,6 +180,56 @@ const int32& cr = a;    // lỗi — đã có mutable borrow (r tồn tại)
 **Borrow Checker**: phân tích trong MIR để đảm bảo không có `T&` nào tồn tại
 lâu hơn dữ liệu.
 
+### 3.3.1. NLL-lite — kết thúc borrow tại lần dùng cuối (O5)
+
+MIR dùng **last-use conservative** trong phạm vi một statement-list (function
+body / compound / switch case): một biến tham chiếu `T&`/`const T&` được release
+ngay sau câu lệnh **cuối cùng** nhắc tên nó, thay vì đợi hết scope. Nhờ vậy hai
+borrow tuần tự trong cùng scope hợp lệ:
+
+```vyn
+int32 x = 0;
+int32& r = x;
+r = 2;              // lần dùng cuối của r → release ngay sau câu lệnh này
+int32& s = x;       // OK — r đã hết borrow
+s = 3;
+```
+
+Giới hạn có chủ đích (không phải NLL đầy đủ):
+
+- Chỉ release sớm khi lần dùng cuối **sau** câu lệnh khai báo (`lu_at > decl_stmt`).
+  Ref được khai báo mà **không dùng lại** → không có last-use → giữ reject như cũ
+  (`int32& r = x; int32& s = x;` vẫn `cannot create a second mutable reference to 'x'`).
+- Scan chỉ đi trong cùng statement-list (`follow = 0` khi statement là thân đơn);
+  không xuyên function call, field/element/cast/delete (các truy cập đó vẫn
+  tính như chưa thấy — hướng bảo thủ).
+- Chỉ áp dụng cho ref khai báo bằng biến (`kind 2`, `type.is_ref`); tham số và
+  chain qua method giữ nguyên luật cũ.
+
+### 3.3.2. Reborrow ngầm qua `T&` / method trả `T&` (O5)
+
+Khai báo một tham chiếu mới từ một active ref đang sống (ident) hoặc từ kết quả
+call trả `T&`/`const T&` (ví dụ `a.x()` / `a.get()` của accessor) là **reborrow**,
+không phải borrow độc lập:
+
+```vyn
+int32 x = 0;
+int32& r = x;       // borrow gốc: mutable_depth=1
+set(r);             // tham số int32& p: reborrow tham số (depth=2), release khi set trả về
+int32& s = r;       // reborrow r → s, r tạm thời bị treo tới hết lần dùng cuối của s
+```
+
+- Reborrow qua tham số: caller chỉ cần giữ ref gốc sống; callee nhận borrow
+  lồng (`mutable_depth++` khi exclusive), release khi scope callee đóng.
+- Reborrow qua call: khi hàm trả `T&`/`const T&` nhận đúng một tham số ref
+  (ví dụ method `T& get()`, `const T& cget() const`), MIR ghi nhận nguồn là
+  biến active ref của argument; nếu nguồn shared hoặc accessor `const` thì
+  reborrow shared (`mutable_depth=0, shared_count+1`).
+- Không có overload theo `const` method: parser nuốt `const` sau danh sách tham
+  số và `this` không mang cờ const, nên cặp accessor dùng **tên khác nhau**
+  (`get`/`cget`, `operator[]`/`at`, `operator*`/`cref`). Đây là giới hạn của
+  subset, không phải thay đổi cú pháp.
+
 ### 3.4. Lifetime annotation (A5 native syntax)
 
 `lifetime<$a>` — giúp theo dõi thời gian sống của borrow:
@@ -442,6 +492,17 @@ Chưa có summary callee / field / element / cast / con trỏ; phần whitelist 
 lại thuộc 0.7.2/I8. Lint must-use cho `expected<T, E>` nằm phía HIR và không
 phải diagnostic provenance.
 
+**O5 (Hephaestus) — NLL-lite/reborrow cũng dùng side-table.** `MirBuilder` thêm
+`lu_at_/lu_name_` (last-use của ref đã khai báo trong statement-list hiện tại),
+`su_name_/su_stmt_` (scratch: statement index cuối nhắc mỗi tên) và
+`rr_ok_/rr_src_/rr_mut_` (nguồn ref của kết quả call trả `T&`/`const T&`, chuyển
+từ `ex_call` sang `st_decl`), tất cả cấp phát từ arena của builder. Không field
+nào được thêm vào `HExpr`/`HStmt`/`AExpr`/`AStmt`/`BorrowState`/`ActiveRef`;
+`release_active_ref` dùng chung nên trace `borrow`/`release` và accounting
+`before == after` giữ nguyên định dạng. Ngoài ra `ModuleWriter`/`ModuleReader`
+(`module_io`) serialize thêm `is_const`/`is_ref`/`ptr_depth` để method accessor
+trả `T&`/`const T&` đi qua `.vym` được.
+
 **Không thêm field vào `HExpr`/`HStmt`/`BorrowState`.** Các pool dùng stride viết cứng
 (`hir_builder.vyn:401` `HExpr*152`, `:404` `HStmt*136`, `parser.vyn:387` `AExpr*176`,
 `parser.vyn:388` `AStmt*136`, `mir_builder.vyn:700` `BorrowState*24`, `:708` `ActiveRef*32`),
@@ -515,6 +576,17 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] Provenance side-table (arena, không thêm field pool) cho `discard`, whitelist ident→ident §7.6; `--audit-provenance` chỉ điều khiển hiển thị.
 - [x] API tối thiểu: `has()`, `value_or()`, `map()` (template tự do, splice từ `std/expected.vyn`).
 - [ ] Provenance đầy đủ (§7.6) và lint opt-in `--warn-unverified-escape` (0.7.2/I8).
+
+### Olympia/O5 - Hephaestus: `T&` reborrow, NLL-lite, accessor `std/`
+
+- [x] NLL-lite conservative: release active ref khai báo tại lần dùng cuối trong cùng statement-list (`lu_at > decl_stmt`); ref không dùng lại vẫn reject (§3.3.1).
+- [x] Reborrow ngầm qua tham số `T&` và call trả `T&`/`const T&` (method accessor); reborrow shared khi nguồn shared/`const` (§3.3.2).
+- [x] `std/unique_ptr`, `std/vector`, `std/slice`, `std/hash_map` chuyển accessor sang `T&` / `const T&` cùng cặp: `get`/`cget`, `operator*`/`cref`, `operator[]`/`at`, `has_value`, `get`/`cget`/`at`, `find_slot` nội bộ (không còn `V*`/`T*` trả ra cho truy cập thường).
+- [x] Giữ `T*` ở ranh giới ownership/FFI: `unique_ptr::release()`/`reset(T*)`/ctor `T*`, `arena_alloc`/`arena_alloc_array`, `string::cstr()`, các file `import c` của compiler.
+- [x] Fixture `o5_nll_release`, `o5_reborrow_ref`, `o5_const_shared` (full-mode, `expected:O5`) + gate `selfhost/o5_borrow.ps1`.
+- [x] L11: `std/` không còn accessor trả `T*` ngoài 4 allowlist; mỗi `T&` có ít nhất một `const T&` đi kèm.
+- [ ] Overload method theo `const` (`T& operator[]` + `const T& operator[] const`): parser chưa hỗ trợ, hiện dùng tên khác (`at`/`cget`/`cref`) — thuộc một đợt parser riêng.
+- [ ] Accessor `T*` của compiler (`selfhost/`) — chưa chuyển trong O5; các getter trả base của pool (`lexer.tokens()`, `parser.*_at`, `hir_builder.alloc_types`) phục vụ indexing nội bộ, không phải accessor object public; `std/` (nơi viết mẫu) đã đạt L11.
 
 ### 0.7.2 - I8: provenance + lint
 

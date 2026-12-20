@@ -1,5 +1,7 @@
 // H6.2aa: instantiate a struct template from an imported module interface
 // (unique_ptr) and call its ctor / methods / dtor.
+// O5: get()/cget()/cref()/operator* return T& / const T& (no unsafe at the
+// call site); has_value() replaces the old raw-pointer null check.
 #pragma vyn cnumber
 
 import unique_ptr;
@@ -13,10 +15,18 @@ int main() {
         }
     }
     unique_ptr<int32> q;
+    if (q.has_value()) {
+        return 2;
+    }
     unsafe {
-        if (q.get() != (int32*)0) {
-            return 2;
+        unique_ptr<int32> r = unique_ptr<int32>(new int32(7));
+        r.get() = 8;
+        const int32& cr = r.cget();
+        const int32& rr = r.cref();
+        if (cr != 8 || rr != 8) {
+            return 3;
         }
+        io::println("{} {} {}", r.get(), cr, rr);
     }
     io::println("unique_ptr ok");
     return 0;

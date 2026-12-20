@@ -60,7 +60,7 @@ Nội bộ compiler chuẩn hóa tên mới về dạng canonical `_t` cũ
 |-----|-----------|-----------|---------|
 | `int` | 4 byte | `int32` | default signed |
 | `short` | 2 byte | `int16` | |
-| `long` | 8 byte (x64) | `int64` | 4 byte (x86) |
+| `long` | 4 byte (LLP64 / Win64) · 8 byte (LP64 / Linux x64) | `int32` (LLP64) · `int64` (LP64) | phụ thuộc ABI nền tảng (O6a = 4, O6b = 8) |
 | `long long` | 8 byte | `int64` | |
 | `unsigned` | — | `uint32` | khi không có base |
 | `float` | 4 byte | `float32` | |

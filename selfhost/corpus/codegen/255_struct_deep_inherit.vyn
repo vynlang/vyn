@@ -14,7 +14,7 @@ struct Q : public P { int32 y; };
 struct R : public Q { int32 z; };
 
 int32 main() {
-    unsafe {
+    unverified { unsafe {
         L l;
         if ((&l + 1) - &l != 1) { return 1; }
         l.g = 111;
@@ -38,6 +38,6 @@ int32 main() {
         if (r.x != 1) { return 9; }
         if (r.y != 2) { return 10; }
         if (r.z != 3) { return 11; }
-    }
+    } }
     return 0;
 }

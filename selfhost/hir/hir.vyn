@@ -39,7 +39,7 @@ export struct HExpr {
 // Statement kinds (mirror dumpHirStmt in src/app/main.cpp):
 //   1 compound  2 decl  3 if  4 while  5 dowhile  6 for  7 return
 //   8 break  9 continue  10 nextcase  11 exprstmt  12 unsafe  13 null
-//   14 switch  15 unverified
+//   14 switch  15 unverified  16 discard (O4)
 export struct HStmt {
     long kind;
     const char* sval;   // decl name / nextcase target
@@ -563,6 +563,11 @@ export struct HirDumper {
         if (s.kind == 15) {
             io::println("unverified");
             this.dump_stmt(s.a, depth + 1);
+            return;
+        }
+        if (s.kind == 16) {
+            io::println("discard");
+            this.dump_expr(s.a, depth + 1);
             return;
         }
         if (s.kind == 13) {

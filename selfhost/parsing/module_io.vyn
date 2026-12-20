@@ -1050,7 +1050,12 @@ export struct ModuleUnit {
         long cf = 0;
         long i = 0;
         while (i < nf) {
-            if (pa.fn_exported(i) != 0) { cf = cf + 1; }
+            if (pa.fn_exported(i) != 0) {
+                // O4 (Hermes): free function templates are not part of the
+                // `.vym` interface; the importer splices them from source.
+                AFunction tf = pa.get_fn(i);
+                if (tf.tpl_n == 0) { cf = cf + 1; }
+            }
             i = i + 1;
         }
         long cs = 0;
@@ -1077,7 +1082,7 @@ export struct ModuleUnit {
         while (i < nf) {
             if (pa.fn_exported(i) != 0) {
                 AFunction f = pa.get_fn(i);
-                cp = cp + f.nparams;
+                if (f.tpl_n == 0) { cp = cp + f.nparams; }
             }
             i = i + 1;
         }
@@ -1116,11 +1121,13 @@ export struct ModuleUnit {
 
         this.alloc_pools(cf, cs, ce, na, nc, cp, cfl, cb, ct, cm, cen, cr, 0);
 
-        // Exported functions.
+        // Exported functions.  O4: free template functions are skipped (the
+        // interface cannot carry their parameter list).
         i = 0;
         while (i < nf) {
             if (pa.fn_exported(i) != 0) {
                 AFunction f = pa.get_fn(i);
+                if (f.tpl_n == 0) {
                 ModFunc mf;
                 mf.name = f.name;
                 mf.ret = f.ret;
@@ -1144,6 +1151,7 @@ export struct ModuleUnit {
                 mf.is_operator = 0;
                 mf.op_symbol = "";
                 this.push_func(mf);
+                }
             }
             i = i + 1;
         }

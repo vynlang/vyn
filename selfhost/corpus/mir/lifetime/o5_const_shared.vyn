@@ -1,0 +1,37 @@
+// O5: `const T&` carries the shared borrow.  Several read-only references
+// may live at once, and the `const` mismatch error still rejects a mutable
+// access through a const reference.
+int32 read(const int32& x) {
+    return x;
+}
+
+struct Box {
+    int32 v;
+    const int32& cget() const { return this.v; }
+};
+
+void two_shared() {
+    int32 x = 7;
+    const int32& a = x;
+    const int32& b = x;
+    int32 y = a + b;
+}
+
+void const_param() {
+    int32 x = 7;
+    int32 y = read(x);
+}
+
+void const_method_accessor() {
+    Box b;
+    b.v = 4;
+    const int32& r = b.cget();
+    const int32& s = r;
+    int32 y = s;
+}
+
+void const_write_rejected() {
+    int32 x = 1;
+    const int32& a = x;
+    a = 2;
+}

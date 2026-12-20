@@ -238,15 +238,12 @@ try {
     $refRate = if ($refTotal -gt 0) { 1.0 - ($refAccepted / [double]$refTotal) } else { 1.0 }
     Write-Output ("R-ref = {0}/{1} accepted ({2:P1} refused, {3} teardown-crash after codegen)" -f $refAccepted, $refTotal, $refRate, $refTeardown.Count)
     foreach ($rj in $refRejected) { Write-Output ("  refused: " + $rj) }
-    # R-ref <= 2%: 45 files, 1 pre-existing rejection (std/start.vyn,
-    # `export extern "C" int32 main()` parser gap) = the O1-O4 baseline 44/45.
-    # Any other refused file would push the rate past the baseline.
+    # R-ref <= 2%: 45 files, so any refusal exceeds the limit.  O5-D2 fixed
+    # `std/start.vyn` (`export extern "C"`), so the baseline is 45/45 accepted.
     foreach ($rj in $refRejected) {
-        if ($rj -ne "std/start.vyn") {
-            $problems.Add("R-ref above baseline: " + $rj + " refused")
-        }
+        $problems.Add("R-ref refused file: " + $rj)
     }
-    if ($refRejected.Count -gt 1) {
+    if ($refRejected.Count -gt 0) {
         $problems.Add("R-ref above baseline: " + $refRejected.Count + "/" + $refTotal + " refused")
     }
 

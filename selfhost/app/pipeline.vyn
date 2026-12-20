@@ -78,6 +78,8 @@ export struct Cg {
     // the MIR move guard only reports when it runs past a rejected HIR.
     long audit_mir_after_;
     long hir_failed_;
+    // O4 (Hermes): `--audit-provenance`; display-only side-table dump.
+    long prov_;
 
     // H9.8: the local headers named by `import cpp` / `import c`, resolved
     // exactly like `main.cpp:1207-1260` (source directory first, then the `-I`
@@ -279,6 +281,21 @@ export struct Cg {
         while (i < this.pa.fn_count()) {
             AFunction f = this.pa.get_fn(i);
             if (this.seq(f.name, name)) { return true; }
+            i = i + 1;
+        }
+        return false;
+    }
+
+    // O4: an already-spliced/declared template function with the same
+    // signature shape (overloads with a different arity are distinct).
+    bool has_tpl_fn(const char* name, long nparams, long tpl_n) {
+        long i = 0;
+        while (i < this.pa.fn_count()) {
+            AFunction f = this.pa.get_fn(i);
+            if (f.tpl_n == tpl_n && f.nparams == nparams &&
+                this.seq(f.name, name)) {
+                return true;
+            }
             i = i + 1;
         }
         return false;
@@ -563,6 +580,62 @@ export struct Cg {
         }
     }
 
+    // O4 (Hermes): copy the exported free function templates of the just-parsed
+    // source module into the main parser.  Like `splice_extern_c`, it runs
+    // after `end_module_source`, reading the raw pool records that remain.
+    // `toff[k]`/`texp[k]` are the template-parameter pool offset (or -1) and
+    // exported flag of source function `main_fn + k`.
+    long raw_at(long* p, long i) {
+        unsafe {
+            return p[i];
+        }
+        return 0;
+    }
+
+    void splice_template_fns(long main_fn, long src_fn_end, long* poff,
+                             long* toff, long* texp) {
+        long i = main_fn;
+        while (i < src_fn_end) {
+            long k = i - main_fn;
+            AFunction sf = this.pa.raw_fn(i);
+            if (sf.tpl_n > 0 && this.raw_at(texp, k) != 0 && sf.body >= 0 &&
+                !this.has_tpl_fn(sf.name, sf.nparams, sf.tpl_n)) {
+                long pstart = this.pa.param_count();
+                long pbase = this.raw_at(poff, k);
+                long j = 0;
+                while (j < sf.nparams) {
+                    AParam p = this.pa.raw_param(pbase + j);
+                    this.pa.push_param(p);
+                    j = j + 1;
+                }
+                long tstart = this.pa.tpl_count();
+                long tbase = this.raw_at(toff, k);
+                j = 0;
+                while (j < sf.tpl_n) {
+                    ATemplateParam tp = this.pa.raw_tpl_param(tbase + j);
+                    this.pa.push_template_param(tp);
+                    j = j + 1;
+                }
+                AFunction d = this.blank_fn(sf.ret, sf.name,
+                                            this.pa.param_at(pstart),
+                                            sf.nparams, sf.is_extern_c);
+                d.tpl_params = this.pa.tpl_param_at(tstart);
+                d.tpl_n = sf.tpl_n;
+                d.body = sf.body;
+                d.minit_start = sf.minit_start;
+                d.minit_n = sf.minit_n;
+                d.line = sf.line;
+                d.col = sf.col;
+                d.is_constexpr = sf.is_constexpr;
+                d.is_consteval = sf.is_consteval;
+                d.is_variadic = sf.is_variadic;
+                this.pa.push_fn(d);
+                this.pa.mark_fn_exported(this.pa.fn_count() - 1);
+            }
+            i = i + 1;
+        }
+    }
+
     // Parse one module source into the main parser's pools and splice its
     // method bodies.  The declaration pools are rolled back afterwards; the
     // expression / statement / member-init pools stay, so a spliced body is a
@@ -594,10 +667,18 @@ export struct Cg {
 
             long nsf = src_fn_end - main_fn;
             long* poff = (long*) this.arena_.alloc_bytes((nsf + 8) * 8);
+            long* toff = (long*) this.arena_.alloc_bytes((nsf + 8) * 8);
+            long* texp = (long*) this.arena_.alloc_bytes((nsf + 8) * 8);
             long fi = main_fn;
             while (fi < src_fn_end) {
                 AFunction sf = this.pa.get_fn(fi);
-                poff[fi - main_fn] = this.pa.param_offset(sf.params);
+                long k = fi - main_fn;
+                poff[k] = this.pa.param_offset(sf.params);
+                toff[k] = -1;
+                if (sf.tpl_n > 0) {
+                    toff[k] = this.pa.tpl_param_offset(sf.tpl_params);
+                }
+                texp[k] = this.pa.fn_exported(fi);
                 fi = fi + 1;
             }
 
@@ -638,6 +719,7 @@ export struct Cg {
             long src_failed = this.pa.end_module_source();
             if (src_failed == 0) {
                 this.splice_extern_c(main_fn, src_fn_end, poff);
+                this.splice_template_fns(main_fn, src_fn_end, poff, toff, texp);
             }
             spp.release();
             slx.release();
@@ -1178,6 +1260,11 @@ export struct Cg {
         this.audit_ = on;
     }
 
+    // O4: turn the provenance display on.  Collection is unconditional.
+    void set_provenance(long on) {
+        this.prov_ = on;
+    }
+
     // I2: keep running after a failed HIR build and report a MIR move guard
     // that fires on a unit HIR already rejected.
     void set_audit_mir_after_hir_error(long on) {
@@ -1191,6 +1278,7 @@ export struct Cg {
         unsafe {
             this.hb_.setup(this.pa, this.pp_.output_count());
             this.hb_.set_audit(this.audit_, this.fname_);
+            this.hb_.set_provenance(this.prov_, this.fname_);
             this.hb_.build();
             long hd = this.hb_.diag_count();
             long k = 0;

@@ -1167,3 +1167,15 @@ selfhost/corpus/hir/type/e_70_private_method_member.vyn
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn
 selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn
 selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn
+selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn
+selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn
+selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn
+selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn
+selfhost/corpus/mir/lifetime/o3_ref_binding_rejected.vyn
+selfhost/corpus/mir/lifetime/o3_return_rejected.vyn
+selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn
+selfhost/corpus/mir/lifetime/o3_unverified_borrow.vyn
+selfhost/corpus/mir/lifetime/o3_unverified_nest.vyn
+selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn
+selfhost/corpus/mir/lifetime/o3_unverified_return.vyn
+selfhost/corpus/parser/err/o3_unverified_fn.vyn

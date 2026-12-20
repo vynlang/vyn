@@ -30368,3 +30368,194 @@ store i32 %tmp.3, ptr %z.4
 ret void
 }
 
+@@ selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn 521 1
+selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:7:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:14:5: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
+selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:20:5: error: cannot assign to 'x' — it is mutably borrowed
+selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:26:5: error: cannot assign to 'x' — it is immutably borrowed
+@@ selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn 96 1
+selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn:6:28: error: use of moved-out variable 'i'
+@@ selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn 97 1
+selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn:7:19: error: use of moved-out variable 'x'
+@@ selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn 322 1
+selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn:5:9: error: raw pointer variable declaration requires an unsafe block
+selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn:5:20: error: C-style cast requires an unsafe block
+selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn:6:24: error: C-style cast requires an unsafe block
+@@ selfhost/corpus/mir/lifetime/o3_ref_binding_rejected.vyn 131 1
+selfhost/corpus/mir/lifetime/o3_ref_binding_rejected.vyn:5:9: error: binding a reference to a temporary value (dangling reference)
+@@ selfhost/corpus/mir/lifetime/o3_return_rejected.vyn 307 1
+selfhost/corpus/mir/lifetime/o3_return_rejected.vyn:9:9: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/o3_return_rejected.vyn:15:9: error: returned reference has unknown lifetime; annotate the function with lifetime<$a> and tie the return to a parameter
+@@ selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn 734 0
+; LLVM IR emitted by vyn
+define void @"?shared_outer@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+%z.4 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %b.2
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+%tmp.2 = load ptr, ptr %a.1
+%tmp.3 = load i32, ptr %tmp.2
+store i32 %tmp.3, ptr %z.4
+ret void
+}
+
+define void @"?mut_rejected_inner@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+ret void
+}
+
+@@ selfhost/corpus/mir/lifetime/o3_unverified_borrow.vyn 1196 0
+; LLVM IR emitted by vyn
+define void @"?second_mut@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+ret void
+}
+
+define void @"?mut_after_shared@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+ret void
+}
+
+define void @"?assign_while_mut@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%y.2 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store i32 2, ptr %x.0
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.2
+ret void
+}
+
+define void @"?assign_while_shared@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%y.2 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store i32 2, ptr %x.0
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.2
+ret void
+}
+
+@@ selfhost/corpus/mir/lifetime/o3_unverified_nest.vyn 467 0
+; LLVM IR emitted by vyn
+define void @"?unverified_outer@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+store i32 2, ptr %x.0
+ret void
+}
+
+define void @"?unsafe_outer@@YXX@Z"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+store i32 2, ptr %x.0
+ret void
+}
+
+@@ selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn 262 1
+; LLVM IR emitted by vyn
+define void @"?literal_temp@@YXX@Z"() {
+%r.0 = alloca ptr
+br label %bb0
+bb0:
+store ptr null, ptr %r.0
+}
+
+selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn:9:20: error: expression is not assignable [nodeIdx=0 type.base=int isRef=0]
+@@ selfhost/corpus/mir/lifetime/o3_unverified_return.vyn 499 0
+; LLVM IR emitted by vyn
+define ptr @"?get@@YAAVAAV@Z"(ptr %arg0) {
+%a.0 = alloca ptr
+store ptr %arg0, ptr %a.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %a.0
+ret ptr %tmp.0
+}
+
+define ptr @"?local_ref@@YAAVX@Z"() {
+%x.0 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+ret ptr %x.0
+}
+
+define ptr @"?unknown_ref@@YAAVAAV@Z"(ptr %arg0) {
+%a.0 = alloca ptr
+store ptr %arg0, ptr %a.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %a.0
+%tmp.1 = call ptr @"?get@@YAAVAAV@Z"(ptr %tmp.0)
+ret ptr %tmp.1
+}
+
+@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 446 1
+selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
+selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
+selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)

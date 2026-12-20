@@ -1167,3 +1167,15 @@ selfhost/corpus/hir/type/e_70_private_method_member.vyn	BA59073A90BD59DF6031C394
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn	C672562CA743A0EB279657F93397BB8710F96AAE8737F08AEA9549E4F23B8D3C	735	-	0
+selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o3_ref_binding_rejected.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o3_return_rejected.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn	4D97BC5C48B760158193646D2345BE8E7F28D4E748A35062BDBFD1E40566B2AB	727	-	0
+selfhost/corpus/mir/lifetime/o3_unverified_borrow.vyn	234986D3B2A0B38099437DCE06C0A281AC5A4D6A42D0E4FA2B9F381F067DCB4C	987	-	0
+selfhost/corpus/mir/lifetime/o3_unverified_nest.vyn	A7E0F6F72F408A655FB2AB39170176F1E4124971C15983FF4D58D538A06691FF	704	-	0
+selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/o3_unverified_return.vyn	B564979FDB907194564EBDBE0C844D0D993C50C46646959A8BF232BD9A8C3202	789	-	0
+selfhost/corpus/parser/err/o3_unverified_fn.vyn	-	0	-	0

@@ -1226,3 +1226,15 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_ref_binding_rejected.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_return_rejected.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_borrow.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_nest.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_return.vyn 0 0
+@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 0 0

@@ -642,3 +642,135 @@ Golden re-bless (all provenance lines `expected:O3`):
   shipped (0.7.1/I7, 0.7.2/I8).
 - No ABI change: `rt.obj` hash and size are unchanged; no new `AFn` or
   function layout slot was added.
+
+## O4 - Hermes: `expected` must-use, `discard`, provenance
+
+O4 ships Ask 4 of Loki: an `expected<T, E>` result can no longer be dropped
+implicitly, `discard e;` is the explicit escape hatch, and `discard` sites live
+in the provenance side-table (whitelist ident->ident of `spec/ownership.md`
+§7.6).  `std/expected.vyn` gains the minimum API (`has()`, `value_or()`,
+`map()`) required by must-use.
+
+### Decisions
+
+- **Keyword, not attribute.** `discard` is a lexer keyword
+  (`parsing/lexer.vyn`), parsed as AST statement kind 19 (`parsing/parser.vyn`,
+  `parsing/ast.vyn`), lowered to HIR statement kind 16 (`hir/hir_builder.vyn`,
+  `hir/hir.vyn`) and MIR `st_discard` -> eval instruction (`mir/mir_builder.vyn`).
+  `discard;` and a missing `;` are source errors
+  (`expected expression after 'discard'`, `expected ';' after 'discard'`).
+- **Must-use lint is HIR-side.** An expression statement whose HIR expression
+  has type `expected<T, E>` (exactly the three-field struct
+  `hasValue`/`value`/`error`) is rejected with
+  `unused expected value; use 'discard' to ignore it`; a `discard e;` statement
+  is exempt.
+- **Provenance is an arena side-table, not a pool field.** `HirBuilder` keeps
+  `prov_kind_/prov_line_/prov_col_/prov_fn_/prov_name_` and
+  `al_dst_/al_src_/al_fn_` (cap `ntoks + 64`), collected unconditionally.  The
+  `--audit-provenance` CLI flag (`app/cli.vyn`, `app/main.vyn`,
+  `app/pipeline.vyn`) only turns display on; it never changes semantics, borrow
+  checks or diagnostics.  The ident->ident alias table is the §7.6 whitelist
+  (plain assignment/initialization inside one function); `discard` prints
+  `provenance: <file>:<line>:<col> | discard | <fn> | <name>[ <- <src> ...]` on
+  stderr, with `<expr>` for a non-identifier expression.  No field was added to
+  `HExpr`/`HStmt`/`AExpr`/`AStmt`/`BorrowState`/`ActiveRef`.
+- **API.** `has()` and `value_or(T d)` are methods on `expected`; `map` is an
+  exported free template function (`map<T, E, F>(r, f)`, explicit template
+  arguments required).  `module_io.from_parser` skips free template functions
+  (the `.vym` interface cannot carry their template parameter list), so
+  `pipeline.splice_template_fns` copies exported template function records and
+  bodies from the module source after `end_module_source`, next to the existing
+  template-struct method splice.  `parse_export` records pool counts before and
+  after `parse_template` so a template function after a template struct is
+  still marked exported.
+- **Coverage refactor.** The first O4 pass lowered unsafe-free coverage from
+  56.03 % to 55.97 % because the new code lived inside `unsafe` blocks.  The
+  display/splice code was split into safe walkers with tiny getters
+  (`prov_*_at`, `al_src_at`, `ptr_text`, `raw_at`) and the `splice_template_fns`
+  wrapper was removed; behaviour is unchanged and coverage rose to 56.16 %.
+
+### Files and fixtures
+
+- Code/config: `selfhost/parsing/{lexer,ast,parser,module_io}.vyn`,
+  `selfhost/hir/{hir,hir_builder}.vyn`, `selfhost/mir/mir_builder.vyn`,
+  `selfhost/app/{cli,main,pipeline}.vyn`, `std/expected.vyn`,
+  `selfhost/build.ps1` (prebuilds `expected.vym` for the golden gate).
+- New fixtures (all `expected:O4`, full modes):
+  `codegen/o4_expected_discard.vyn` (`discard b;`, `discard make(3);`,
+  `value_or`), `codegen/o4_expected_api.vyn` (`has`/`value_or`/`map` on success
+  and error, prints `5 9`), `hir/type/o4_expected_drop_rejected.vyn`
+  (implicit drop rejected at `10:5`), `parser/err/o4_discard_syntax.vyn`
+  (missing `;` after `discard`).
+- `selfhost/o4_provenance.ps1`: runs the driver with `--hir` over the discard
+  and drop fixtures with the flag on/off; checks per-statement provenance lines
+  (`b <- a <- r`, `<expr>`), flag-on/off HIR byte equality, and that the drop
+  fixture is rejected identically without a provenance line.
+- Docs: `spec/ownership.md` (§7.6/§7.7/§8), `docs/Languag_ Fundamentals/Statements.md`
+  (Discard Statement), `docs/Standard_Modules/Expected.md` (API + must-use).
+
+### The numbers (2026-12-20)
+
+Run directory from `selfhost/build.ps1 -SelfLink -Golden` with the refreshed
+O4 seed (`DBF69163…`):
+`D:\AppData\Local\Temp\opencode\o4final\h95_bootstrap_20261220_101849_364_8016`
+(stage 1 == stage 2 == self-link, SHA-256
+`7F68604CC338189FD92C28F482A09B9F37FA4A65D085C7D71C9B4AF035451CF0`,
+27 255 296 B, version `0.6.0 (41ab36db7bad)`; `rt.obj` unchanged at
+`DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`,
+11 743 B).  `--- BOOTSTRAP PASS ---`; golden 14 019 checks / 0 failures.
+
+Seed refresh: `selfhost/bootstrap/vyn-stage0.exe` is the O4 stage 1
+`DBF69163F16A54A1BB4974D85D5020D5E845D5C5A436EDD71F2D7CA89336C5D6`
+(27 254 784 B, built on `41ab36d`).  The previous O3 seed `B643661C…` cannot
+lex `discard`; the final stage 1 built from that seed (`7F68604C…`) differs
+from the checked-in seed only in the coverage refactor, and stage1 == stage2
+still holds when bootstrapping from the refreshed seed.
+
+| Measure | O3 | O4 | Command |
+| --- | --- | --- | --- |
+| files / logical lines | 45 / 40 430 | **45 / 40 787** | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Split -Coverage` |
+| unsafe blocks (selfhost / std) | 1 723 (1 655 / 68) | **1 740 (1 672 / 68)** | same |
+| blocks with `// O<n>: reason` | 44 / 1 723 | **44 / 1 740** | same (`-Check`) |
+| unsafe-free line coverage (std / selfhost) | 56.03 % (45.52 % / 56.43 %) | **56.16 % (46.10 % / 56.54 %)** (`unverified_lines=1017`) | same |
+| R-ref | 44/45 | **44/45** (unchanged) | compile all `selfhost/` + `std/` |
+| R-false-accept | 6/12 = 50.0 % | **6/12 = 50.0 %** (unchanged: n2/n6/n7/n10/n11/n12 rejected-right, 0 rejected-wrong, n1/n3/n4/n5/n8/n9 accepted) | `pwsh -NoProfile -File selfhost/o0_negative.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| borrow accounting | files=36, borrow_lines=107, scope_lines=35 | **files=36, borrow_lines=107, scope_lines=35, PASS** | `pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe` |
+| `--audit-unsafe` corpus | sites=479 files=1197 failed=423 diagnostics=423 errors=0 crashed=0 A=457 B1=32 B2=0 C1=0 C2=4 | **sites=479 files=1201 failed=425 diagnostics=425 errors=0 crashed=0 A=457 B1=32 B2=0 C1=0 C2=4** | `pwsh -NoProfile -File selfhost/audit_unsafe.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe -Corpus selfhost/corpus -VymDir <runDir>\std-vym` |
+| `--audit-unsafe` selfhost | sites=5570 files=31 A=5442 B1=110 B2=0 C1=0 C2=30 | **sites=5622 files=31 failed=0 diagnostics=0 errors=0 crashed=0 A=5494 B1=110 B2=0 C1=0 C2=30** | same with `-Corpus selfhost -Exclude corpus -VymDir <stage1>;<module dirs>;<runDir>\std-vym` |
+| `--audit-unsafe` std | sites=206 files=14 A=206 B1=0 B2=0 C1=0 C2=0 | **sites=206 files=14 failed=1 diagnostics=1 errors=0 crashed=0 A=206 B1=0 B2=0 C1=0 C2=0** (pre-existing `std/start.vyn` parse error) | same with `-Corpus std` |
+| `o0_audit.ps1 -Check` | CHECK OK (1 723/68/1 655) | **CHECK OK** (1 740/68/1 672, within 2 %) | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` |
+| `o4_provenance.ps1` | - | **PASS** (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`) | `pwsh -NoProfile -File selfhost/o4_provenance.ps1 -Driver <runDir>\stage1\vyn_selfhost.exe -VymDir <runDir>\std-vym` |
+
+The +52 `--audit-unsafe` sites in `selfhost/` are A sites from the new
+provenance/splice code (raw pointer access inside `unsafe` blocks); B1 stays
+110 and B2 stays 0.  The corpus grew by the 4 O4 fixtures (2 of them add
+diagnostics), std is unchanged.
+
+### Golden and repro gates
+
+Run with the driver, `rt.obj` and `std-vym` from the run directory above
+(`checks: 14019, failures: 0` - `GOLDEN CHECK PASS (1185 fixtures)`; 10/10
+modes).  Golden re-bless for O4 touched only the 4 new fixtures:
+`update_golden.ps1 -Reason O4 -Fixture "o4_*"` added 46 records, so
+`corpus.txt` +4 = 1 185, `manifest.txt` `fixtures=1185`,
+`link_fixtures=316`, `updated_reason=O4`, and the 4 provenance lines are
+`expected:O4`.  Existing fixtures/golden bytes are unchanged
+(`check_golden.ps1 -Filter "o4_*"` -> 50 checks / 0 failures; the template
+filter also passed with no old fixture changes).
+
+- `check_repro.ps1 -TempRoot D:\AppData\Local\Temp\opencode\o4repro`: **REPRO
+  PASS** - 91 artifacts (46 objects, 42 `.vym`, 3 executables) byte-identical
+  between the two trees at different depths; stage 1 SHA-256
+  `7F68604CC338189FD92C28F482A09B9F37FA4A65D085C7D71C9B4AF035451CF0`
+  (identical to the working-tree stage 1).
+
+### What O4 did NOT change
+
+- Provenance is still the partial `I8` piece: only `discard` sites and the
+  ident->ident whitelist are collected.  Callee summaries, field/element
+  access, casts, pointers and `--warn-unverified-escape` remain 0.7.2/I8.
+- `map` requires explicit template arguments; `.vym` cannot carry free template
+  function bodies, so they are spliced from source.
+- No change to `promise`, borrow/lifetime rules, `unsafe`/`unverified`
+  semantics, `rt.obj`, objects/preprocessed output of existing fixtures, or
+  ABI.

@@ -130,23 +130,28 @@ int32& s = r;       // reborrow of r
 Accessors returning references work the same way:
 
 ```vyn
-struct Box { int32 v; int32& get() { return this.v; } const int32& cget() const { return this.v; } }
+struct Box {
+    int32 v;
+    int32& get() { return this.v; }
+    const int32& get() const { return this.v; }
+}
 
 Box b;
-b.get() = 3;              // write through the mutable reference
-int32& a = b.get();       // reborrow of b
-const int32& c = b.cget(); // shared reborrow
+b.get() = 3;                // write through the mutable reference
+int32& a = b.get();         // reborrow of b
+const Box& cb = b;
+const int32& c = cb.get();  // const receiver selects the const overload
 ```
+
+Methods may be overloaded on a trailing `const` (O5-D3): `this` carries a const
+flag, a `const` receiver only binds to a `const` method, and a mutable receiver
+prefers the non-const overload. Writing a field through `this` in a `const`
+method is rejected (`cannot assign to const variable`). A method returning
+`const T&` can `return this.get();`: the result lifetime is taken from the
+receiver. `std/` uses same-name overloads (`get`, `operator*`, `operator[]`)
+for the `T&` and `const T&` forms.
 
 Limitations of this subset (documented, not hidden):
 
-- Methods **cannot be overloaded on a trailing `const`**: the parser consumes
-  `const` after the parameter list and `this` carries no const flag, so a
-  `T& get()` + `const T& get() const` pair is rejected as ambiguous. Shared
-  accessors in `std/` therefore use distinct names (`get`/`cget`,
-  `operator*`/`cref`, `operator[]`/`at`).
-- A method returning `const T&` cannot `return this.get();` (the temporary
-  reference fails the lifetime check); it must dereference its own field
-  (`this.raw_`, `this.vals_`, ...) directly.
 - `&expr` (address-of) is only supported on variables in this subset; taking
   the address of an accessor call is a clean compile error, not a crash.

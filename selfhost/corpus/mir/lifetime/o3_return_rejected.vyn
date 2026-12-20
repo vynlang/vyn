@@ -1,0 +1,17 @@
+// O3: `check_return` runs inside `unsafe`; returning a reference to a local
+// or a reference with unknown lifetime is rejected unless `unverified` wraps
+// the return (`o3_unverified_return.vyn`).
+const int32& get(const int32& a) { return a; }
+
+fn local_ref() -> const int32& {
+    int32 x = 1;
+    unsafe {
+        return x;
+    }
+}
+
+const int32& unknown_ref(const int32& a) {
+    unsafe {
+        return get(a);
+    }
+}

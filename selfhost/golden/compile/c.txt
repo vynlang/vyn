@@ -2713,3 +2713,5 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to c
 @@ selfhost/corpus/parser/module/18_export_extern_c.vyn 80 0
 vyn: module interface written to '<OUT>\out.vym'
 vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
+selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable

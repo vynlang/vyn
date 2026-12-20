@@ -3477,7 +3477,7 @@ function
   return double math::clamp(double val, double lo, double hi)
   (declaration only)
 
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 1607 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 1639 0
 function 
   return int main()
   block
@@ -3509,13 +3509,13 @@ function
           assign =
             call
               member . get
-                ident r            int 8        decl const int32_t cr =
+                ident r            int 8        decl const unique_ptr crp =
+          ident r        decl const int32_t cr =
           call
-            member . cget
-              ident r        decl const int32_t rr =
-          call
-            member . cref
-              ident r        if
+            member . get
+              ident crp        decl const int32_t rr =
+          prefix *
+            ident crp        if
           binary ||
             binary !=
               ident cr              int 8            binary !=
@@ -3536,7 +3536,7 @@ function [extern "C"]
   return void __vyn_panic(const char* msg, int line)
   (declaration only)
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 1514 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 1534 0
 function 
   return int main()
   block
@@ -3563,10 +3563,10 @@ function
           ident v          int 1        int 2      then
       block
         return
-          int 2    decl const int32_t first =
-      call
-        member . at
-          ident v        int 0    if
+          int 2    decl const vector cv =
+      ident v    decl const int32_t first =
+      index
+        ident cv        int 0    if
       binary !=
         ident first        int 1      then
       block
@@ -19537,3 +19537,44 @@ function [extern "C"]
     return
       call
         ident vyn_main
+@@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 996 1
+function 
+  return void mutable_receiver()
+  block
+    decl Box b
+    expr
+      assign =
+        member . v
+          ident b        int 3    decl int32_t r =
+      call
+        member . get
+          ident b    expr
+      assign =
+        ident r        int 4    decl int32_t f =
+      call
+        member . forward
+          ident b    expr
+      assign =
+        ident f        int 5
+function 
+  return void const_receiver()
+  block
+    decl Box b
+    expr
+      assign =
+        member . v
+          ident b        int 6    decl const Box cb =
+      ident b    decl const int32_t c =
+      call
+        member . get
+          ident cb    decl const int32_t d =
+      call
+        member . read
+          ident cb    decl const int32_t e =
+      call
+        member . read
+          ident b    decl int32_t y =
+      binary +
+        binary +
+          ident c          ident d        ident e
+selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable

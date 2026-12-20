@@ -2906,7 +2906,7 @@ function main
     ret
       int 0
 
-@@ selfhost/corpus/codegen/205_operator_index_ref.vyn 1077 0
+@@ selfhost/corpus/codegen/205_operator_index_ref.vyn 1021 0
 function Arr::operator[]
   return int32_t&(Arr& this, int32_t i)
   block 0
@@ -2939,22 +2939,22 @@ function main
         ident a
       int 2
     store
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident a
         int 0
       int 42
     store
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident a
         int 1
       int 43
     eval
       call : int
         string "%d %d\n" [lt: static]
-        call : int32_t& [lt: unknown]
+        call : int32_t&
           ident a
           int 0
-        call : int32_t& [lt: unknown]
+        call : int32_t&
           ident a
           int 1
     eval
@@ -4271,7 +4271,7 @@ function main
   block 8
     jump
 
-@@ selfhost/corpus/codegen/232_range_for_struct_range.vyn 1920 0
+@@ selfhost/corpus/codegen/232_range_for_struct_range.vyn 1850 0
 function Buf::len
   return unsigned uint64_t(Buf& this)
   block 0
@@ -4322,14 +4322,14 @@ function main
           ident b
   block 2
     alloca int32_t x
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident b
         ident __rfi0
     store
       ident s
       binary '+' : int32_t
         ident s
-        ident x [lt: unknown]
+        ident x
     jump
   block 3
     eval
@@ -4348,13 +4348,13 @@ function main
           ident b
   block 6
     alloca int32_t& x
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident b
         ident __rfi1
     store
-      ident x [lt: unknown]
+      ident x
       binary '+' : int32_t
-        ident x [lt: unknown]
+        ident x
         int 1
     jump
   block 7
@@ -4379,7 +4379,7 @@ function main
         member .v1 : int32_t
           ident b
 
-@@ selfhost/corpus/codegen/233_range_for_struct_elem.vyn 2091 0
+@@ selfhost/corpus/codegen/233_range_for_struct_elem.vyn 2097 0
 function main
   return int32_t()
   block 0
@@ -4495,7 +4495,7 @@ function main
       ident s
       binary '+' : int32_t
         ident s
-        member .x : int32_t
+        member .x : const int32_t
           ident p
     jump
   block 11
@@ -5302,7 +5302,7 @@ function math::max
 function math::clamp
   return double(double val, double lo, double hi)
 
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 6584 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 6649 0
 function Alloc::alloc_raw
   return unsigned uint64_t(Alloc& this, unsigned uint64_t n)
 
@@ -5322,11 +5322,11 @@ function main
         new : int32_t* [lt: unknown]
           int 5
     alloca int32_t v [unsafe]
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident p
     condbranch [unsafe]
       binary '!=' : bool
-        ident v [lt: unknown]
+        ident v
         int 5
   block 1
     eval [unsafe]
@@ -5355,22 +5355,24 @@ function main
         new : int32_t* [lt: unknown]
           int 7
     store [unsafe]
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident r
       int 8
+    alloca const unique_ptr<int32_t>& crp [unsafe]
+      ident r
     alloca const int32_t& cr [unsafe]
-      call : const int32_t& [lt: unknown]
-        ident r
+      call : const int32_t&
+        ident crp
     alloca const int32_t& rr [unsafe]
-      call : const int32_t& [lt: unknown]
-        ident r
+      call : const int32_t&
+        ident crp
     condbranch [unsafe]
       binary '||' : bool
         binary '!=' : bool
-          ident cr [lt: unknown]
+          ident cr
           int 8
         binary '!=' : bool
-          ident rr [lt: unknown]
+          ident rr
           int 8
   block 4
     alloca int __ret
@@ -5384,10 +5386,13 @@ function main
     eval [unsafe]
       call : void
         string "{} {} {}" [lt: static]
-        call : int32_t& [lt: unknown]
+        call : int32_t&
           ident r
-        ident cr [lt: unknown]
-        ident rr [lt: unknown]
+        ident cr
+        ident rr
+    eval [unsafe]
+      call : void
+        ident crp
     eval [unsafe]
       call : void
         ident r
@@ -5404,6 +5409,9 @@ function main
   block 6
     alloca int __ret [unsafe]
       int 3
+    eval [unsafe]
+      call : void
+        ident crp
     eval [unsafe]
       call : void
         ident r
@@ -5491,8 +5499,8 @@ function unique_ptr<int32_t>::get
         int 0
     jump [unsafe]
 
-function unique_ptr<int32_t>::cget
-  return const int32_t&(unique_ptr<int32_t>& this)
+function unique_ptr<int32_t>::get
+  return const int32_t&(const unique_ptr<int32_t>& this)
   block 0
     condbranch [unsafe]
       binary '==' : bool
@@ -5509,12 +5517,12 @@ function unique_ptr<int32_t>::cget
   block 2
     eval [unsafe]
       call : void
-        string "unique_ptr cget of null" [lt: static]
+        string "unique_ptr get of null" [lt: static]
         int 0
     jump [unsafe]
 
 function unique_ptr<int32_t>::has_value
-  return bool(unique_ptr<int32_t>& this)
+  return bool(const unique_ptr<int32_t>& this)
   block 0
     ret [unsafe]
       binary '!=' : bool
@@ -5583,8 +5591,8 @@ function unique_ptr<int32_t>::operator*
         int 0
     jump [unsafe]
 
-function unique_ptr<int32_t>::cref
-  return const int32_t&(unique_ptr<int32_t>& this)
+function unique_ptr<int32_t>::operator*
+  return const int32_t&(const unique_ptr<int32_t>& this)
   block 0
     condbranch [unsafe]
       binary '==' : bool
@@ -5601,11 +5609,11 @@ function unique_ptr<int32_t>::cref
   block 2
     eval [unsafe]
       call : void
-        string "unique_ptr cref of null" [lt: static]
+        string "unique_ptr dereference of null" [lt: static]
         int 0
     jump [unsafe]
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 9049 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 9161 0
 function Arena::Arena
   return void(Arena& this)
 
@@ -5663,7 +5671,7 @@ function main
   block 1
     condbranch
       binary '!=' : bool
-        call : int32_t& [lt: unknown]
+        call : int32_t&
           ident v
           int 1
         int 2
@@ -5676,13 +5684,15 @@ function main
     ret
       ident __ret
   block 3
+    alloca const vector<int32_t>& cv
+      ident v
     alloca const int32_t& first
-      call : const int32_t& [lt: unknown]
-        ident v
+      call : const int32_t&
+        ident cv
         int 0
     condbranch
       binary '!=' : bool
-        ident first [lt: unknown]
+        ident first
         int 1
   block 4
     alloca int __ret
@@ -5694,7 +5704,7 @@ function main
       ident __ret
   block 5
     store
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident v
         int 1
       int 20
@@ -5708,6 +5718,9 @@ function main
       int 4
     eval
       call : void
+        ident cv
+    eval
+      call : void
         ident v
     ret
       ident __ret
@@ -5719,14 +5732,14 @@ function main
           ident v
   block 8
     alloca int32_t x
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident v
         ident __rfi0
     store
       ident s
       binary '+' : int32_t
         ident s
-        ident x [lt: unknown]
+        ident x
     jump
   block 9
     eval
@@ -5742,12 +5755,15 @@ function main
     eval
       call : void
         string "{} {}" [lt: static]
-        call : int32_t& [lt: unknown]
+        call : int32_t&
           ident v
           int 1
         ident s
     alloca int __ret
       int 0
+    eval
+      call : void
+        ident cv
     eval
       call : void
         ident v
@@ -5756,6 +5772,9 @@ function main
   block 12
     alloca int __ret
       int 3
+    eval
+      call : void
+        ident cv
     eval
       call : void
         ident v
@@ -6003,18 +6022,18 @@ function vector<int32_t>::operator[]
         int 0
     jump
 
-function vector<int32_t>::at
-  return const int32_t&(vector<int32_t>& this, unsigned uint64_t i)
+function vector<int32_t>::operator[]
+  return const int32_t&(const vector<int32_t>& this, unsigned uint64_t i)
   block 0
     condbranch
       binary '||' : bool
         binary '==' : bool
-          member .len_ : unsigned uint64_t
+          member .len_ : const unsigned uint64_t
             this
           int 0
         binary '>=' : bool
           ident i
-          member .len_ : unsigned uint64_t
+          member .len_ : const unsigned uint64_t
             this
   block 1
     alloca char* slot [unsafe]
@@ -23785,7 +23804,7 @@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expec
 selfhost/corpus/parser/err/o4_discard_syntax.vyn:5:5: error: expected ';' after 'discard'
 @@ selfhost/corpus/mir/lifetime/o5_nll_release.vyn 147 1
 selfhost/corpus/mir/lifetime/o5_nll_release.vyn:26:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-@@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 1071 0
+@@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 1041 0
 function Box::get
   return int32_t&(Box& this)
   block 0
@@ -23794,10 +23813,10 @@ function Box::get
         this
 
 function Box::cget
-  return const int32_t&(Box& this)
+  return const int32_t&(const Box& this)
   block 0
     ret
-      member .v : int32_t
+      member .v : const int32_t
         this
 
 function set
@@ -23845,14 +23864,14 @@ function method_accessor
         ident b
       int 1
     store
-      call : int32_t& [lt: unknown]
+      call : int32_t&
         ident b
       int 3
     alloca const int32_t& c
-      call : const int32_t& [lt: unknown]
+      call : const int32_t&
         ident b
     alloca int32_t y
-      ident c [lt: unknown]
+      ident c
 
 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 94 1
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable
@@ -23867,3 +23886,5 @@ function main [extern "C"]
     ret
       call : int32_t
 
+@@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
+selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable

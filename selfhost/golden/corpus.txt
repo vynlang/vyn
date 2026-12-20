@@ -1187,3 +1187,4 @@ selfhost/corpus/mir/lifetime/o5_nll_release.vyn
 selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn
 selfhost/corpus/parser/module/18_export_extern_c.vyn
+selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn

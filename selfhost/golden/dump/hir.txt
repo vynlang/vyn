@@ -5530,7 +5530,7 @@ function math::clamp
   return double(double val, double lo, double hi)
   (declaration only)
 
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 7790 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 8092 0
 function Alloc::alloc_raw
   return unsigned uint64_t(Alloc& this, unsigned uint64_t n)
   (declaration only)
@@ -5605,12 +5605,14 @@ function main
             call 'unique_ptr<int32_t>::get' : int32_t&
               ident r
             int 8
+        decl const unique_ptr<int32_t>& crp =
+          ident r
         decl const int32_t& cr =
-          call 'unique_ptr<int32_t>::cget' : const int32_t&
-            ident r
+          call 'unique_ptr<int32_t>::get' : const int32_t&
+            ident crp
         decl const int32_t& rr =
-          call 'unique_ptr<int32_t>::cref' : const int32_t&
-            ident r
+          call 'unique_ptr<int32_t>::operator*' : const int32_t&
+            ident crp
         if
           binary '||' : bool
             binary '!=' : bool
@@ -5623,6 +5625,9 @@ function main
             block
               decl int __ret =
                 int 3
+              expr
+                call 'unique_ptr<int32_t>::~unique_ptr' : void
+                  ident crp
               expr
                 call 'unique_ptr<int32_t>::~unique_ptr' : void
                   ident r
@@ -5638,6 +5643,9 @@ function main
               ident r
             ident cr
             ident rr
+        expr
+          call 'unique_ptr<int32_t>::~unique_ptr' : void
+            ident crp
         expr
           call 'unique_ptr<int32_t>::~unique_ptr' : void
             ident r
@@ -5740,8 +5748,8 @@ function unique_ptr<int32_t>::get
               member . raw_
                 this
 
-function unique_ptr<int32_t>::cget
-  return const int32_t&(unique_ptr<int32_t>& this)
+function unique_ptr<int32_t>::get
+  return const int32_t&(const unique_ptr<int32_t>& this)
   block
     unsafe
       block
@@ -5754,7 +5762,7 @@ function unique_ptr<int32_t>::cget
           block
             expr
               call '__vyn_panic' : void
-                string "unique_ptr cget of null"
+                string "unique_ptr get of null"
                 int 0
         return
           prefix '*' : int32_t
@@ -5763,7 +5771,7 @@ function unique_ptr<int32_t>::cget
                 this
 
 function unique_ptr<int32_t>::has_value
-  return bool(unique_ptr<int32_t>& this)
+  return bool(const unique_ptr<int32_t>& this)
   block
     unsafe
       block
@@ -5840,8 +5848,8 @@ function unique_ptr<int32_t>::operator*
               member . raw_
                 this
 
-function unique_ptr<int32_t>::cref
-  return const int32_t&(unique_ptr<int32_t>& this)
+function unique_ptr<int32_t>::operator*
+  return const int32_t&(const unique_ptr<int32_t>& this)
   block
     unsafe
       block
@@ -5854,7 +5862,7 @@ function unique_ptr<int32_t>::cref
           block
             expr
               call '__vyn_panic' : void
-                string "unique_ptr cref of null"
+                string "unique_ptr dereference of null"
                 int 0
         return
           prefix '*' : int32_t
@@ -5862,7 +5870,7 @@ function unique_ptr<int32_t>::cref
               member . raw_
                 this
 
-@@ selfhost/corpus/codegen/249_std_vector.vyn 10623 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 10952 0
 function Arena::Arena
   return void(Arena& this)
   (declaration only)
@@ -5952,9 +5960,11 @@ function main
               ident v
           return
             ident __ret
+    decl const vector<int32_t>& cv =
+      ident v
     decl const int32_t& first =
-      call 'vector<int32_t>::at' : const int32_t&
-        ident v
+      call 'vector<int32_t>::operator[]' : const int32_t&
+        ident cv
         int 0
     if
       binary '!=' : bool
@@ -5964,6 +5974,9 @@ function main
         block
           decl int __ret =
             int 4
+          expr
+            call 'vector<int32_t>::~vector' : void
+              ident cv
           expr
             call 'vector<int32_t>::~vector' : void
               ident v
@@ -6008,6 +6021,9 @@ function main
             int 3
           expr
             call 'vector<int32_t>::~vector' : void
+              ident cv
+          expr
+            call 'vector<int32_t>::~vector' : void
               ident v
           return
             ident __ret
@@ -6021,6 +6037,9 @@ function main
     block
       decl int __ret =
         int 0
+      expr
+        call 'vector<int32_t>::~vector' : void
+          ident cv
       expr
         call 'vector<int32_t>::~vector' : void
           ident v
@@ -6283,8 +6302,8 @@ function vector<int32_t>::operator[]
             C-cast
               ident slot
 
-function vector<int32_t>::at
-  return const int32_t&(vector<int32_t>& this, unsigned uint64_t i)
+function vector<int32_t>::operator[]
+  return const int32_t&(const vector<int32_t>& this, unsigned uint64_t i)
   block
     if
       binary '||' : bool
@@ -24662,7 +24681,7 @@ function last_use_in_decl
         int 3
 
 selfhost/corpus/mir/lifetime/o5_nll_release.vyn:26:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-@@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 1203 0
+@@ selfhost/corpus/mir/lifetime/o5_reborrow_ref.vyn 1209 0
 function Box::get
   return int32_t&(Box& this)
   block
@@ -24671,7 +24690,7 @@ function Box::get
         this
 
 function Box::cget
-  return const int32_t&(Box& this)
+  return const int32_t&(const Box& this)
   block
     return
       member . v
@@ -24751,3 +24770,5 @@ function main [extern "C"]
     return
       call 'vyn_main' : int32_t
 
+@@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
+selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable

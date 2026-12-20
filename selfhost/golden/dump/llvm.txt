@@ -7681,7 +7681,7 @@ declare ptr @__vyn_fmt_bool(i1)
 declare void @__vyn_write_newline(i32)
 @.str.0 = private unnamed_addr constant [9 x i8] c"{} {} {}\00"
 @.str.1 = private unnamed_addr constant [2 x i8] c" \00"
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 11211 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 11355 0
 ; LLVM IR emitted by vyn
 %struct.Alloc = type {}
 %struct.unique_ptr_int32_t_ = type { ptr }
@@ -7695,11 +7695,12 @@ define i32 @vyn_main() {
 %q.2 = alloca %struct.unique_ptr_int32_t_
 %__ret.3 = alloca i32
 %r.4 = alloca %struct.unique_ptr_int32_t_
-%cr.5 = alloca ptr
-%rr.6 = alloca ptr
-%__ret.7 = alloca i32
+%crp.5 = alloca ptr
+%cr.6 = alloca ptr
+%rr.7 = alloca ptr
 %__ret.8 = alloca i32
 %__ret.9 = alloca i32
+%__ret.10 = alloca i32
 br label %bb0
 bb0:
 store %struct.unique_ptr_int32_t_ zeroinitializer, ptr %p.0
@@ -7716,7 +7717,7 @@ bb1:
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %p.0)
 store %struct.unique_ptr_int32_t_ zeroinitializer, ptr %q.2
 call void @"?0unique_ptr_int32_t_@@AEXAAV@Z"(ptr %q.2)
-%tmp.5 = call i1 @"?has_value@unique_ptr_int32_t_@@Y_NAAV@Z"(ptr %q.2)
+%tmp.5 = call i1 @"?has_value@unique_ptr_int32_t_@@Y_NABV@Z"(ptr %q.2)
 br i1 %tmp.5, label %bb4, label %bb3
 bb2:
 store i32 1, ptr %__ret.3
@@ -7730,62 +7731,69 @@ store i32 7, ptr %tmp.7
 call void @"?0unique_ptr_int32_t_@@AEXAAVPAV@Z"(ptr %r.4, ptr %tmp.7)
 %tmp.8 = call ptr @"?get@unique_ptr_int32_t_@@YAAVAAV@Z"(ptr %r.4)
 store i32 8, ptr %tmp.8
-%tmp.9 = call ptr @"?cget@unique_ptr_int32_t_@@YAAVAAV@Z"(ptr %r.4)
-store ptr %tmp.9, ptr %cr.5
-%tmp.10 = call ptr @"?cref@unique_ptr_int32_t_@@YAAVAAV@Z"(ptr %r.4)
-store ptr %tmp.10, ptr %rr.6
-%tmp.11 = load ptr, ptr %cr.5
-%tmp.12 = load i32, ptr %tmp.11
-%tmp.13 = icmp ne i32 %tmp.12, 8
-br i1 %tmp.13, label %bb.i1, label %bb.i0
+store ptr %r.4, ptr %crp.5
+%tmp.9 = load ptr, ptr %crp.5
+%tmp.10 = call ptr @"?get@unique_ptr_int32_t_@@YAAVABV@Z"(ptr %tmp.9)
+store ptr %tmp.10, ptr %cr.6
+%tmp.11 = load ptr, ptr %crp.5
+%tmp.12 = call ptr @"?operator_@unique_ptr_int32_t_@@YAAVABV@Z"(ptr %tmp.11)
+store ptr %tmp.12, ptr %rr.7
+%tmp.13 = load ptr, ptr %cr.6
+%tmp.14 = load i32, ptr %tmp.13
+%tmp.15 = icmp ne i32 %tmp.14, 8
+br i1 %tmp.15, label %bb.i1, label %bb.i0
 bb.i0:
-%tmp.14 = load ptr, ptr %rr.6
-%tmp.15 = load i32, ptr %tmp.14
-%tmp.16 = icmp ne i32 %tmp.15, 8
+%tmp.16 = load ptr, ptr %rr.7
+%tmp.17 = load i32, ptr %tmp.16
+%tmp.18 = icmp ne i32 %tmp.17, 8
 br label %bb.i1
 bb.i1:
-%tmp.17 = phi i1 [ true, %bb3 ], [ %tmp.16, %bb.i0 ]
-br i1 %tmp.17, label %bb6, label %bb5
+%tmp.19 = phi i1 [ true, %bb3 ], [ %tmp.18, %bb.i0 ]
+br i1 %tmp.19, label %bb6, label %bb5
 bb4:
-store i32 2, ptr %__ret.7
+store i32 2, ptr %__ret.8
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %q.2)
-%tmp.18 = load i32, ptr %__ret.7
-ret i32 %tmp.18
+%tmp.20 = load i32, ptr %__ret.8
+ret i32 %tmp.20
 bb5:
-%tmp.19 = call ptr @"?get@unique_ptr_int32_t_@@YAAVAAV@Z"(ptr %r.4)
-%tmp.20 = load i32, ptr %tmp.19
-%tmp.21 = sext i32 %tmp.20 to i64
-%tmp.22 = call ptr @__vyn_fmt_int(i64 %tmp.21)
-call void @__vyn_write_str(i32 1, ptr %tmp.22)
-%tmp.23 = getelementptr i8, ptr @.str.6, i64 0
-call void @__vyn_write_str(i32 1, ptr %tmp.23)
-%tmp.24 = load ptr, ptr %cr.5
-%tmp.25 = load i32, ptr %tmp.24
-%tmp.26 = sext i32 %tmp.25 to i64
-%tmp.27 = call ptr @__vyn_fmt_int(i64 %tmp.26)
-call void @__vyn_write_str(i32 1, ptr %tmp.27)
-%tmp.28 = getelementptr i8, ptr @.str.6, i64 0
-call void @__vyn_write_str(i32 1, ptr %tmp.28)
-%tmp.29 = load ptr, ptr %rr.6
-%tmp.30 = load i32, ptr %tmp.29
-%tmp.31 = sext i32 %tmp.30 to i64
-%tmp.32 = call ptr @__vyn_fmt_int(i64 %tmp.31)
-call void @__vyn_write_str(i32 1, ptr %tmp.32)
+%tmp.21 = call ptr @"?get@unique_ptr_int32_t_@@YAAVAAV@Z"(ptr %r.4)
+%tmp.22 = load i32, ptr %tmp.21
+%tmp.23 = sext i32 %tmp.22 to i64
+%tmp.24 = call ptr @__vyn_fmt_int(i64 %tmp.23)
+call void @__vyn_write_str(i32 1, ptr %tmp.24)
+%tmp.25 = getelementptr i8, ptr @.str.4, i64 0
+call void @__vyn_write_str(i32 1, ptr %tmp.25)
+%tmp.26 = load ptr, ptr %cr.6
+%tmp.27 = load i32, ptr %tmp.26
+%tmp.28 = sext i32 %tmp.27 to i64
+%tmp.29 = call ptr @__vyn_fmt_int(i64 %tmp.28)
+call void @__vyn_write_str(i32 1, ptr %tmp.29)
+%tmp.30 = getelementptr i8, ptr @.str.4, i64 0
+call void @__vyn_write_str(i32 1, ptr %tmp.30)
+%tmp.31 = load ptr, ptr %rr.7
+%tmp.32 = load i32, ptr %tmp.31
+%tmp.33 = sext i32 %tmp.32 to i64
+%tmp.34 = call ptr @__vyn_fmt_int(i64 %tmp.33)
+call void @__vyn_write_str(i32 1, ptr %tmp.34)
 call void @__vyn_write_newline(i32 1)
+%tmp.35 = load ptr, ptr %crp.5
+call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %tmp.35)
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %r.4)
-%tmp.33 = getelementptr i8, ptr @.str.1, i64 0
-call void @__vyn_write_str(i32 1, ptr %tmp.33)
+%tmp.36 = getelementptr i8, ptr @.str.1, i64 0
+call void @__vyn_write_str(i32 1, ptr %tmp.36)
 call void @__vyn_write_newline(i32 1)
-store i32 0, ptr %__ret.8
+store i32 0, ptr %__ret.9
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %q.2)
-%tmp.34 = load i32, ptr %__ret.8
-ret i32 %tmp.34
+%tmp.37 = load i32, ptr %__ret.9
+ret i32 %tmp.37
 bb6:
-store i32 3, ptr %__ret.9
+store i32 3, ptr %__ret.10
+%tmp.38 = load ptr, ptr %crp.5
+call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %tmp.38)
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %r.4)
 call void @"?1unique_ptr_int32_t_@@AEXAAV@Z"(ptr %q.2)
-%tmp.35 = load i32, ptr %__ret.9
-ret i32 %tmp.35
+%tmp.39 = load i32, ptr %__ret.10
+ret i32 %tmp.39
 }
 
 define void @"?0unique_ptr_int32_t_@@AEXAAV@Z"(ptr %arg0) {
@@ -7884,7 +7892,7 @@ call void @__vyn_panic(ptr %tmp.8, i32 0)
 br label %bb1
 }
 
-define ptr @"?cget@unique_ptr_int32_t_@@YAAVAAV@Z"(ptr %arg0) {
+define ptr @"?get@unique_ptr_int32_t_@@YAAVABV@Z"(ptr %arg0) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 br label %bb0
@@ -7901,12 +7909,12 @@ bb1:
 %tmp.7 = load ptr, ptr %tmp.6
 ret ptr %tmp.7
 bb2:
-%tmp.8 = getelementptr i8, ptr @.str.3, i64 0
+%tmp.8 = getelementptr i8, ptr @.str.2, i64 0
 call void @__vyn_panic(ptr %tmp.8, i32 0)
 br label %bb1
 }
 
-define i1 @"?has_value@unique_ptr_int32_t_@@Y_NAAV@Z"(ptr %arg0) {
+define i1 @"?has_value@unique_ptr_int32_t_@@Y_NABV@Z"(ptr %arg0) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 br label %bb0
@@ -7984,12 +7992,12 @@ bb1:
 %tmp.7 = load ptr, ptr %tmp.6
 ret ptr %tmp.7
 bb2:
-%tmp.8 = getelementptr i8, ptr @.str.4, i64 0
+%tmp.8 = getelementptr i8, ptr @.str.3, i64 0
 call void @__vyn_panic(ptr %tmp.8, i32 0)
 br label %bb1
 }
 
-define ptr @"?cref@unique_ptr_int32_t_@@YAAVAAV@Z"(ptr %arg0) {
+define ptr @"?operator_@unique_ptr_int32_t_@@YAAVABV@Z"(ptr %arg0) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 br label %bb0
@@ -8006,7 +8014,7 @@ bb1:
 %tmp.7 = load ptr, ptr %tmp.6
 ret ptr %tmp.7
 bb2:
-%tmp.8 = getelementptr i8, ptr @.str.5, i64 0
+%tmp.8 = getelementptr i8, ptr @.str.3, i64 0
 call void @__vyn_panic(ptr %tmp.8, i32 0)
 br label %bb1
 }
@@ -8027,11 +8035,9 @@ declare void @__vyn_write_newline(i32)
 @.str.0 = private unnamed_addr constant [9 x i8] c"{} {} {}\00"
 @.str.1 = private unnamed_addr constant [14 x i8] c"unique_ptr ok\00"
 @.str.2 = private unnamed_addr constant [23 x i8] c"unique_ptr get of null\00"
-@.str.3 = private unnamed_addr constant [24 x i8] c"unique_ptr cget of null\00"
-@.str.4 = private unnamed_addr constant [31 x i8] c"unique_ptr dereference of null\00"
-@.str.5 = private unnamed_addr constant [24 x i8] c"unique_ptr cref of null\00"
-@.str.6 = private unnamed_addr constant [2 x i8] c" \00"
-@@ selfhost/corpus/codegen/249_std_vector.vyn 15972 0
+@.str.3 = private unnamed_addr constant [31 x i8] c"unique_ptr dereference of null\00"
+@.str.4 = private unnamed_addr constant [2 x i8] c" \00"
+@@ selfhost/corpus/codegen/249_std_vector.vyn 16321 0
 ; LLVM IR emitted by vyn
 %struct.Arena = type { i64 }
 %struct.Alloc = type {}
@@ -8050,14 +8056,15 @@ declare void @"?free_raw@Alloc@@YXAAV_K@Z"(ptr, i64)
 define i32 @vyn_main() {
 %v.0 = alloca %struct.vector_int32_t_
 %__ret.1 = alloca i32
-%first.2 = alloca ptr
-%__ret.3 = alloca i32
-%s.4 = alloca i32
-%__rfi0.5 = alloca i64
-%__ret.6 = alloca i32
-%x.7 = alloca i32
-%__ret.8 = alloca i32
+%cv.2 = alloca ptr
+%first.3 = alloca ptr
+%__ret.4 = alloca i32
+%s.5 = alloca i32
+%__rfi0.6 = alloca i64
+%__ret.7 = alloca i32
+%x.8 = alloca i32
 %__ret.9 = alloca i32
+%__ret.10 = alloca i32
 br label %bb0
 bb0:
 store %struct.vector_int32_t_ zeroinitializer, ptr %v.0
@@ -8081,78 +8088,86 @@ call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %v.0)
 %tmp.7 = load i32, ptr %__ret.1
 ret i32 %tmp.7
 bb3:
-%tmp.8 = sext i32 0 to i64
-%tmp.9 = call ptr @"?at@vector_int32_t_@@YAAVAAV_K@Z"(ptr %v.0, i64 %tmp.8)
-store ptr %tmp.9, ptr %first.2
-%tmp.10 = load ptr, ptr %first.2
-%tmp.11 = load i32, ptr %tmp.10
-%tmp.12 = icmp ne i32 %tmp.11, 1
-br i1 %tmp.12, label %bb6, label %bb5
+store ptr %v.0, ptr %cv.2
+%tmp.8 = load ptr, ptr %cv.2
+%tmp.9 = sext i32 0 to i64
+%tmp.10 = call ptr @"?operator[]@vector_int32_t_@@YAAVABV_K@Z"(ptr %tmp.8, i64 %tmp.9)
+store ptr %tmp.10, ptr %first.3
+%tmp.11 = load ptr, ptr %first.3
+%tmp.12 = load i32, ptr %tmp.11
+%tmp.13 = icmp ne i32 %tmp.12, 1
+br i1 %tmp.13, label %bb6, label %bb5
 bb4:
-store i32 2, ptr %__ret.3
+store i32 2, ptr %__ret.4
 call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %v.0)
-%tmp.13 = load i32, ptr %__ret.3
-ret i32 %tmp.13
+%tmp.14 = load i32, ptr %__ret.4
+ret i32 %tmp.14
 bb5:
-%tmp.14 = sext i32 1 to i64
-%tmp.15 = call ptr @"?operator[]@vector_int32_t_@@YAAVAAV_K@Z"(ptr %v.0, i64 %tmp.14)
-store i32 20, ptr %tmp.15
-store i32 0, ptr %s.4
-%tmp.16 = sext i32 0 to i64
-store i64 %tmp.16, ptr %__rfi0.5
+%tmp.15 = sext i32 1 to i64
+%tmp.16 = call ptr @"?operator[]@vector_int32_t_@@YAAVAAV_K@Z"(ptr %v.0, i64 %tmp.15)
+store i32 20, ptr %tmp.16
+store i32 0, ptr %s.5
+%tmp.17 = sext i32 0 to i64
+store i64 %tmp.17, ptr %__rfi0.6
 br label %bb7
 bb6:
-store i32 4, ptr %__ret.6
+store i32 4, ptr %__ret.7
+%tmp.18 = load ptr, ptr %cv.2
+call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %tmp.18)
 call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %v.0)
-%tmp.17 = load i32, ptr %__ret.6
-ret i32 %tmp.17
+%tmp.19 = load i32, ptr %__ret.7
+ret i32 %tmp.19
 bb7:
-%tmp.18 = load i64, ptr %__rfi0.5
-%tmp.19 = call i64 @"?len@vector_int32_t_@@Y_KAAV@Z"(ptr %v.0)
-%tmp.20 = icmp slt i64 %tmp.18, %tmp.19
-br i1 %tmp.20, label %bb8, label %bb10
+%tmp.20 = load i64, ptr %__rfi0.6
+%tmp.21 = call i64 @"?len@vector_int32_t_@@Y_KAAV@Z"(ptr %v.0)
+%tmp.22 = icmp slt i64 %tmp.20, %tmp.21
+br i1 %tmp.22, label %bb8, label %bb10
 bb8:
-%tmp.21 = load i64, ptr %__rfi0.5
-%tmp.22 = call ptr @"?operator[]@vector_int32_t_@@YAAVAAV_K@Z"(ptr %v.0, i64 %tmp.21)
-%tmp.23 = load i32, ptr %tmp.22
-store i32 %tmp.23, ptr %x.7
-%tmp.24 = load i32, ptr %s.4
-%tmp.25 = load i32, ptr %x.7
-%tmp.26 = add i32 %tmp.24, %tmp.25
-store i32 %tmp.26, ptr %s.4
+%tmp.23 = load i64, ptr %__rfi0.6
+%tmp.24 = call ptr @"?operator[]@vector_int32_t_@@YAAVAAV_K@Z"(ptr %v.0, i64 %tmp.23)
+%tmp.25 = load i32, ptr %tmp.24
+store i32 %tmp.25, ptr %x.8
+%tmp.26 = load i32, ptr %s.5
+%tmp.27 = load i32, ptr %x.8
+%tmp.28 = add i32 %tmp.26, %tmp.27
+store i32 %tmp.28, ptr %s.5
 br label %bb9
 bb9:
-%tmp.27 = load i64, ptr %__rfi0.5
-%tmp.28 = add i64 %tmp.27, 1
-store i64 %tmp.28, ptr %__rfi0.5
+%tmp.29 = load i64, ptr %__rfi0.6
+%tmp.30 = add i64 %tmp.29, 1
+store i64 %tmp.30, ptr %__rfi0.6
 br label %bb7
 bb10:
-%tmp.29 = load i32, ptr %s.4
-%tmp.30 = icmp ne i32 %tmp.29, 24
-br i1 %tmp.30, label %bb12, label %bb11
+%tmp.31 = load i32, ptr %s.5
+%tmp.32 = icmp ne i32 %tmp.31, 24
+br i1 %tmp.32, label %bb12, label %bb11
 bb11:
-%tmp.31 = sext i32 1 to i64
-%tmp.32 = call ptr @"?operator[]@vector_int32_t_@@YAAVAAV_K@Z"(ptr %v.0, i64 %tmp.31)
-%tmp.33 = load i32, ptr %tmp.32
-%tmp.34 = sext i32 %tmp.33 to i64
-%tmp.35 = call ptr @__vyn_fmt_int(i64 %tmp.34)
-call void @__vyn_write_str(i32 1, ptr %tmp.35)
-%tmp.36 = getelementptr i8, ptr @.str.2, i64 0
-call void @__vyn_write_str(i32 1, ptr %tmp.36)
-%tmp.37 = load i32, ptr %s.4
-%tmp.38 = sext i32 %tmp.37 to i64
-%tmp.39 = call ptr @__vyn_fmt_int(i64 %tmp.38)
-call void @__vyn_write_str(i32 1, ptr %tmp.39)
+%tmp.33 = sext i32 1 to i64
+%tmp.34 = call ptr @"?operator[]@vector_int32_t_@@YAAVAAV_K@Z"(ptr %v.0, i64 %tmp.33)
+%tmp.35 = load i32, ptr %tmp.34
+%tmp.36 = sext i32 %tmp.35 to i64
+%tmp.37 = call ptr @__vyn_fmt_int(i64 %tmp.36)
+call void @__vyn_write_str(i32 1, ptr %tmp.37)
+%tmp.38 = getelementptr i8, ptr @.str.2, i64 0
+call void @__vyn_write_str(i32 1, ptr %tmp.38)
+%tmp.39 = load i32, ptr %s.5
+%tmp.40 = sext i32 %tmp.39 to i64
+%tmp.41 = call ptr @__vyn_fmt_int(i64 %tmp.40)
+call void @__vyn_write_str(i32 1, ptr %tmp.41)
 call void @__vyn_write_newline(i32 1)
-store i32 0, ptr %__ret.8
+store i32 0, ptr %__ret.9
+%tmp.42 = load ptr, ptr %cv.2
+call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %tmp.42)
 call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %v.0)
-%tmp.40 = load i32, ptr %__ret.8
-ret i32 %tmp.40
+%tmp.43 = load i32, ptr %__ret.9
+ret i32 %tmp.43
 bb12:
-store i32 3, ptr %__ret.9
+store i32 3, ptr %__ret.10
+%tmp.44 = load ptr, ptr %cv.2
+call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %tmp.44)
 call void @"?1vector_int32_t_@@AEXAAV@Z"(ptr %v.0)
-%tmp.41 = load i32, ptr %__ret.9
-ret i32 %tmp.41
+%tmp.45 = load i32, ptr %__ret.10
+ret i32 %tmp.45
 }
 
 define void @"?0vector_int32_t_@@AEXAAV@Z"(ptr %arg0) {
@@ -8440,7 +8455,7 @@ call void @__vyn_panic(ptr %tmp.24, i32 0)
 br label %bb1
 }
 
-define ptr @"?at@vector_int32_t_@@YAAVAAV_K@Z"(ptr %arg0, i64 %arg1) {
+define ptr @"?operator[]@vector_int32_t_@@YAAVABV_K@Z"(ptr %arg0, i64 %arg1) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 %i.1 = alloca i64
@@ -31026,7 +31041,7 @@ bb0:
 ret ptr %tmp.1
 }
 
-define ptr @"?cget@Box@@YAAVAAV@Z"(ptr %arg0) {
+define ptr @"?cget@Box@@YAAVABV@Z"(ptr %arg0) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 br label %bb0
@@ -31090,7 +31105,7 @@ store %struct.Box zeroinitializer, ptr %b.0
 store i32 1, ptr %tmp.0
 %tmp.1 = call ptr @"?get@Box@@YAAVAAV@Z"(ptr %b.0)
 store i32 3, ptr %tmp.1
-%tmp.2 = call ptr @"?cget@Box@@YAAVAAV@Z"(ptr %b.0)
+%tmp.2 = call ptr @"?cget@Box@@YAAVABV@Z"(ptr %b.0)
 store ptr %tmp.2, ptr %c.1
 %tmp.3 = load ptr, ptr %c.1
 %tmp.4 = load i32, ptr %tmp.3
@@ -31111,3 +31126,5 @@ bb0:
 ret i32 %tmp.0
 }
 
+@@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
+selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable

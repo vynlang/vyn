@@ -1,0 +1,27 @@
+// O4 (Hermes): `discard e;` is the explicit escape hatch for the expected
+// must-use lint.  The ident->ident alias chain (`b <- a <- r`) is the
+// spec/ownership.md 7.6 whitelist; `--audit-provenance` prints it
+// (selfhost/o4_provenance.ps1).  A non-identifier expression is recorded as
+// `<expr>`.
+import expected;
+
+expected<int32, int32> make(int32 x) {
+    expected<int32, int32> r;
+    r.hasValue = true;
+    r.value = x;
+    return r;
+}
+
+int32 main() {
+    expected<int32, int32> r;
+    r.hasValue = true;
+    r.value = 7;
+    expected<int32, int32> a = r;
+    expected<int32, int32> b = a;
+    discard b;
+    discard make(3);
+    if (r.value_or(0) != 7) {
+        return 1;
+    }
+    return 0;
+}

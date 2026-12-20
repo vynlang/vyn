@@ -456,6 +456,14 @@ Rà lại toàn bộ ID sau khi H10.0–H10.17 xong, theo **Tiêu chí thoát H1
 | **D** - gap | 15 + M3 | G1–G15 vẫn ngoài scope 0.6.0; **M3** đã sửa ở H9.4 bằng `--self-link`, không phải bug-compat |
 | ghi chú | 1 | R3 (không phải bug) |
 
+> **Cập nhật sau Olympia (2026-12-20).** Bảng trên là ảnh chụp lúc đóng H10
+> (2026-11-28). Sau O0–O5, bảng `accepted` ở **§10** đã đóng cả 5 hàng: P5 ở
+> O0 (bug-compat cố ý, có fixture), B-C3/B-C19/B-R2 ở O1, **M2** chốt ở O5-D3
+> (oracle `serializeType` không còn nên mục biến mất; `17_export_long_long`
+> golden xanh). Trạng thái hiện tại: **0 `accepted`, 0 `open`, 0 quá hạn**;
+> **§10 là nguồn chuẩn** cho trạng thái `accepted`, còn §1 ghi trạng thái đã
+> đóng của từng mục. Không còn mục nào chờ sửa trước khi đóng Olympia.
+
 Kiểm chứng tự động của đợt audit:
 
 - 73 dòng ID trong tài liệu; **57/57 mục loại A** có `H10.x`/`H9.x`; 8 dòng

@@ -1,0 +1,37 @@
+// O5: reborrow through a `T&` reference.  Passing an active reference to a
+// `T&` parameter, or binding an inner `T&` from it, reuses the existing
+// borrow instead of creating a second mutable borrow of the source.
+void set(int32& p) {
+    p = 5;
+}
+
+struct Box {
+    int32 v;
+    int32& get() { return this.v; }
+    const int32& cget() const { return this.v; }
+};
+
+void reborrow_inner() {
+    int32 x = 1;
+    int32& r = x;
+    {
+        int32& s = r;
+        s = 2;
+    }
+    r = 3;
+}
+
+void reborrow_param() {
+    int32 x = 1;
+    int32& r = x;
+    set(r);
+    int32 y = r;
+}
+
+void method_accessor() {
+    Box b;
+    b.v = 1;
+    b.get() = 3;
+    const int32& c = b.cget();
+    int32 y = c;
+}

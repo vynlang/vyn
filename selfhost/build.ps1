@@ -493,7 +493,7 @@ if ($Golden) {
     New-Item -ItemType Directory -Force -Path $vymDir | Out-Null
     # O1: `unique_ptr` imports `alloc`, `vector` imports `arena` (which imports
     # `alloc`), so the dependency interfaces are built first in the same dir.
-    foreach ($name in @("alloc", "arena", "math", "unique_ptr", "vector")) {
+    foreach ($name in @("alloc", "arena", "expected", "math", "unique_ptr", "vector")) {
         $src = Join-Path $stdSrc ($name + ".vyn")
         $code = Invoke-Separate $stage1Exe `
                 @($src, "-I", $vymDir, "-I", $stdSrc, "-c", "-o", (Join-Path $vymDir ($name + ".obj"))) `

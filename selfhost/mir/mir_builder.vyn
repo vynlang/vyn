@@ -4966,6 +4966,10 @@ export struct MirBuilder {
                 this.mu.fns[fi].block_start = -1;
                 this.mu.fns[fi].block_n = 0;
                 this.mu.fns[fi].is_variadic = this.hu.fns[i].is_variadic;
+                this.mu.fns[fi].is_virtual = this.hu.fns[i].is_virtual;
+                this.mu.fns[fi].is_pure = this.hu.fns[i].is_pure;
+                this.mu.fns[fi].vtable_of =
+                    reinterpret_cast<const char*>(this.hu.fns[i].vtable_of);
             }
             // The parameters.
             int64 j = 0;

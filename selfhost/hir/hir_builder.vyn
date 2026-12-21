@@ -1647,13 +1647,15 @@ export struct HirBuilder {
             this.seq(t.base, "uptr_t")) {
             return 8;
         }
-        // I1b: `max_align_t` is 16 bytes, the widest scalar the runtime aligns.
-        // It used to fall through to the 4-byte default here while the emitter
-        // printed it `i8`, so `sizeof` and the printed layout disagreed.
+        // O6a: MSVC/LLP64 on Win64. `max_align_t` is the widest scalar
+        // alignment `double` (8/8); `long` is 32-bit, unlike LP64.
         if (this.seq(t.base, "max_align_t")) {
-            return 16;
+            return 8;
         }
-        if (this.seq(t.base, "long") || this.seq(t.base, "long long") ||
+        if (this.seq(t.base, "long")) {
+            return 4;
+        }
+        if (this.seq(t.base, "long long") ||
             this.seq(t.base, "int64_t") || this.seq(t.base, "uint64_t") ||
             this.seq(t.base, "double") || this.seq(t.base, "long double") ||
             this.seq(t.base, "float64_t")) {
@@ -1852,6 +1854,65 @@ export struct HirBuilder {
         }
     }
 
+    // O6a: MSVC base layout.  The primary base is the first polymorphic
+    // base in declaration order (offset 0, sharing the vptr); the remaining
+    // polymorphic bases follow in declaration order, then the non-polymorphic
+    // bases in declaration order.  Each base occupies its whole `struct_size`.
+    int64 base_gindex(AStruct sd, int64 k) {
+        this.load_base(sd, k);
+        return this.find_struct(this.base_name_);
+    }
+
+    int64 primary_base_k(AStruct sd) {
+        int64 k = 0;
+        while (k < sd.nbases) {
+            int64 bi = this.base_gindex(sd, k);
+            if (bi >= 0 && this.struct_poly(bi) != 0) {
+                return k;
+            }
+            k = k + 1;
+        }
+        return -1;
+    }
+
+    int64 layout_base_k(AStruct sd, int64 pos) {
+        int64 pk = this.primary_base_k(sd);
+        if (pk < 0) {
+            return pos;
+        }
+        if (pos == 0) {
+            return pk;
+        }
+        int64 e = 1;
+        int64 k = 0;
+        while (k < sd.nbases) {
+            if (k != pk) {
+                int64 bi = this.base_gindex(sd, k);
+                if (bi >= 0 && this.struct_poly(bi) != 0) {
+                    if (e == pos) {
+                        return k;
+                    }
+                    e = e + 1;
+                }
+            }
+            k = k + 1;
+        }
+        k = 0;
+        while (k < sd.nbases) {
+            if (k != pk) {
+                int64 bi = this.base_gindex(sd, k);
+                if (bi < 0 || this.struct_poly(bi) == 0) {
+                    if (e == pos) {
+                        return k;
+                    }
+                    e = e + 1;
+                }
+            }
+            k = k + 1;
+        }
+        return -1;
+    }
+
     // Compute the field layout of a struct (buildStruct in hir_builder.cpp):
     // one vptr when polymorphic, then the flattened field run -- the bases'
     // fields first (depth first), then this struct's own. That is the same
@@ -1866,7 +1927,6 @@ export struct HirBuilder {
         // below so a nested layout cannot leak into the caller's walk.
         int64 saved_off = this.flat_off_;
         int64 saved_align = this.flat_align_;
-        int64 offset = 0;
         int64 align = 1;
         int64 poly = 0;
         int64 j = 0;
@@ -1882,8 +1942,7 @@ export struct HirBuilder {
         }
         int64 k = 0;
         while (k < sd.nbases) {
-            this.load_base(sd, k);
-            int64 bi = this.find_struct(this.base_name_);
+            int64 bi = this.base_gindex(sd, k);
             if (bi >= 0) {
                 if (this.struct_poly(bi) != 0) {
                     poly = 1;
@@ -1891,18 +1950,55 @@ export struct HirBuilder {
             }
             k = k + 1;
         }
-        if (poly != 0) {
-            offset = 8;
-            align = 8;
+        // O6a: MSVC layout -- own vptr at 0 only when polymorphic without a
+        // polymorphic base; otherwise the primary base is at 0.  The whole
+        // base subobjects (in layout order) then the own fields.
+        int64 pk = this.primary_base_k(sd);
+        this.flat_off_ = 0;
+        this.flat_align_ = 1;
+        if (poly != 0 && pk < 0) {
+            this.flat_off_ = 8;
+            this.flat_align_ = 8;
         }
-        // I1b: the size is the *printed* layout -- the bases' fields first
-        // (depth first), then this struct's own fields, and one vptr. Adding
-        // a base's whole `struct_size` counted the base's vptr and its padding
-        // as a subobject, so `sizeof(PolyD)` was 32 where `%struct.PolyD`
-        // is 16.
-        this.flat_off_ = offset;
-        this.flat_align_ = align;
-        this.add_flat_fields(si, 0);
+        int64 pos = 0;
+        while (pos < sd.nbases) {
+            int64 bk = this.layout_base_k(sd, pos);
+            if (bk < 0) {
+                break;
+            }
+            int64 bi = this.base_gindex(sd, bk);
+            if (bi >= 0) {
+                int64 ba = this.struct_align(bi);
+                int64 bsz = this.struct_size(bi);
+                if (ba < 1) {
+                    ba = 1;
+                }
+                this.flat_off_ = this.align_up(this.flat_off_, ba);
+                this.flat_off_ = this.flat_off_ + bsz;
+                if (ba > this.flat_align_) {
+                    this.flat_align_ = ba;
+                }
+            }
+            pos = pos + 1;
+        }
+        int64 i = 0;
+        while (i < sd.nfields) {
+            AField f;
+            // O6a: read the struct's field record from the arena.
+            unsafe {
+                f = sd.fields[i];
+            }
+            AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
+                f.line, f.col);
+            int64 fsz = this.type_size(ft);
+            int64 fal = this.type_align(ft);
+            this.flat_off_ = this.align_up(this.flat_off_, fal);
+            this.flat_off_ = this.flat_off_ + fsz;
+            if (fal > this.flat_align_) {
+                this.flat_align_ = fal;
+            }
+            i = i + 1;
+        }
         int64 total = this.align_up(this.flat_off_, this.flat_align_);
         align = this.flat_align_;
         // I1d-6: hand the shared cursor back to the caller (see the save
@@ -6101,9 +6197,10 @@ export struct HirBuilder {
             this.seq(b, "unsigned char")) { return 8; }
         if (this.seq(b, "short") || this.seq(b, "int16_t") || this.seq(b, "uint16_t")) { return 16; }
         if (this.seq(b, "int") || this.seq(b, "int32_t") || this.seq(b, "uint32_t") ||
+            this.seq(b, "long") ||
             this.seq(b, "float") || this.seq(b, "float32_t") || this.seq(b, "bfloat16_t") ||
             this.seq(b, "float16_t")) { return 32; }
-        if (this.seq(b, "long") || this.seq(b, "int64_t") || this.seq(b, "uint64_t") ||
+        if (this.seq(b, "int64_t") || this.seq(b, "uint64_t") ||
             this.seq(b, "size_t") || this.seq(b, "ptrdiff_t") || this.seq(b, "uptr_t") ||
             this.seq(b, "long long") || this.seq(b, "double") || this.seq(b, "float64_t")) { return 64; }
         if (this.seq(b, "long double") || this.seq(b, "float128_t") ||
@@ -9869,7 +9966,6 @@ export struct HirBuilder {
         // would leave it pointing into the inner layout; save it.
         int64 saved_off = this.flat_off_;
         int64 saved_align = this.flat_align_;
-        int64 offset = 0;
         int64 align = 1;
         int64 poly = 0;
         int64 j = 0;
@@ -9887,8 +9983,7 @@ export struct HirBuilder {
         // polymorphic too (mirrors layout_struct).
         int64 bk = 0;
         while (bk < sd.nbases) {
-            this.load_base(sd, bk);
-            int64 bi = this.find_struct(this.base_name_);
+            int64 bi = this.base_gindex(sd, bk);
             if (bi >= 0) {
                 if (this.struct_poly(bi) != 0) {
                     poly = 1;
@@ -9896,20 +9991,55 @@ export struct HirBuilder {
             }
             bk = bk + 1;
         }
-        if (poly != 0) {
-            // The vptr of a polymorphic struct (buildStruct in
-            // hir_builder.cpp).
-            offset = 8;
-            align = 8;
+        // O6a: the same MSVC layout as layout_struct: own vptr only when
+        // polymorphic without a polymorphic base, then whole base subobjects
+        // in layout order, then the substituted own fields.
+        int64 pk = this.primary_base_k(sd);
+        this.flat_off_ = 0;
+        this.flat_align_ = 1;
+        if (poly != 0 && pk < 0) {
+            this.flat_off_ = 8;
+            this.flat_align_ = 8;
         }
-        // I1c: the same flattened run `layout_struct` accumulates -- base
-        // fields depth first, then the substituted own fields, with the one
-        // vptr already counted above. Summing whole base subobjects here
-        // (their padding, their vptr, their tail padding) made `sizeof` of a
-        // specialization disagree with the `%struct.` the emitter prints.
-        this.flat_off_ = offset;
-        this.flat_align_ = align;
-        this.add_flat_fields(gidx, 0);
+        int64 pos = 0;
+        while (pos < sd.nbases) {
+            int64 lk = this.layout_base_k(sd, pos);
+            if (lk < 0) {
+                break;
+            }
+            int64 bi = this.base_gindex(sd, lk);
+            if (bi >= 0) {
+                int64 ba = this.struct_align(bi);
+                int64 bsz = this.struct_size(bi);
+                if (ba < 1) {
+                    ba = 1;
+                }
+                this.flat_off_ = this.align_up(this.flat_off_, ba);
+                this.flat_off_ = this.flat_off_ + bsz;
+                if (ba > this.flat_align_) {
+                    this.flat_align_ = ba;
+                }
+            }
+            pos = pos + 1;
+        }
+        int64 i = 0;
+        while (i < sd.nfields) {
+            AField f;
+            // O6a: read the specialization's substituted field record.
+            unsafe {
+                f = sd.fields[i];
+            }
+            AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
+                f.line, f.col);
+            int64 fsz = this.type_size(ft);
+            int64 fal = this.type_align(ft);
+            this.flat_off_ = this.align_up(this.flat_off_, fal);
+            this.flat_off_ = this.flat_off_ + fsz;
+            if (fal > this.flat_align_) {
+                this.flat_align_ = fal;
+            }
+            i = i + 1;
+        }
         int64 total = this.align_up(this.flat_off_, this.flat_align_);
         align = this.flat_align_;
         // I1d-6: hand the shared cursor back to the caller (see the save

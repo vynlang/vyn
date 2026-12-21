@@ -1073,3 +1073,53 @@ The gate must reach `PASS lines=45 mismatches=0` before O6a acceptance.
   manifest re-bless; `o0_audit.ps1` source set is untouched (it counts only
   `selfhost/{app,codegen,common,hir,mir,parsing}` + `std/`).
 - `rt.obj`, existing golden and `check_repro.ps1` are untouched.
+
+### Implementation: LLP64 sizes and MSVC layout (2026-12-21)
+
+- `long` migration: `std/` and selfhost code that crosses the ABI use fixed
+  `int32`/`int64` (`187010a`); fixture `249` re-blessed separately (`c530a95`).
+- LLP64 (`hir_builder.vyn`, `emitter.vyn`): `long` = 4/4, `max_align_t` =
+  8/8.  `long long` stays 8/8.
+- MSVC struct layout (`layout_struct`/`layout_spec` in `hir_builder.vyn`,
+  `%struct.` definitions and GEP paths in `emitter.vyn`): bases are **nested
+  subobjects**, each occupying its whole `sizeof`.  A polymorphic struct with
+  no polymorphic base owns its vptr at offset 0.  Otherwise the first
+  polymorphic base in declaration order is the primary base at offset 0
+  (sharing the vptr); remaining polymorphic bases follow in declaration
+  order, then non-polymorphic bases in declaration order, then own fields.
+  Empty Vyn structs stay 0 bytes.  Verified against
+  `clang++ -Xclang -fdump-record-layouts -target x86_64-pc-windows-msvc`.
+- `Emitter.setup` now copies the `MStruct` base-name pool fields
+  (`bnames`/`bn_n`/`bn_cap`) into the copied `MUnit`; without them the
+  emitter dereferenced a null pool as soon as a struct had a base.
+- Behaviour fixtures updated for the new layout: `257` (`sizeof(Q)` 24), `258`
+  (`max_align_t` 8, `S` 16), `260` (`D<int32>` 24, stride 24), `268` (`Q`/`r`
+  24).
+- Golden: 34 fixtures re-blessed selectively with `expected:O6a` (inheritance,
+  polymorphic/vtable, template-base, sizeof/alignof and cnumber fixtures).
+  Re-bless touched only fixtures whose output changed; four records corrupted
+  by a transient loader error in the parallel re-bless were re-run.  Full
+  golden: `checks: 14074, failures: 0`.
+- ABI gate with the new stage1:
+  `o6a_abi: PASS lines=45 mismatches=0 target=x86_64-pc-windows-msvc`.
+- Bootstrap stage1==stage2 SHA `B97ABBDA…` (27 285 504 B);
+  `check_repro.ps1` REPRO PASS (91 artifacts).
+- `o0_audit.ps1 -Check` OK: unsafe blocks 1 823 (std 76 / selfhost 1 747),
+  reasoned 128/1 823, coverage 56.57 % (`unverified_lines=1017`),
+  R-false-accept 6/12 = 50.0 % (corpus unchanged).
+
+### Commits (implementation)
+
+- `8a54cf5` `hir_builder.vyn` - LLP64 sizes and MSVC base layout.
+- `a02073c` `emitter.vyn` - MSVC nested struct layout and sizes, base-name
+  pool copy in `Emitter.setup`.
+- `e0ab85f` fixtures `257`/`258`/`260`/`268` - MSVC sizes.
+- `e7d67b2` golden - 34 fixtures re-blessed (`expected:O6a`).
+
+### Still open in O6a
+
+- MSVC vtable: `??_7...@@6B@` symbol, COL + object locator, vptr pointing at
+  element 1, per-base vtable for multiple inheritance, virtual-call slot +
+  `this` thunk, `noexcept`, `#pragma pack`, template-specialization mangling.
+- C++ interop acceptance (a `.cpp` calling the Vyn `std::vector`-like type
+  without a wrapper on Win64) and the 8-`std/`-type layout review.

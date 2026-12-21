@@ -274,6 +274,10 @@ export struct Emitter {
             p->fields = u.fields;
             p->fld_n = u.fld_n;
             p->fld_cap = u.fld_cap;
+            // O6a: the base-class name pool is indexed by `MStruct.bstart`.
+            p->bnames = u.bnames;
+            p->bn_n = u.bn_n;
+            p->bn_cap = u.bn_cap;
             // H6.2m: the enum definitions.
             p->enums = u.enums;
             p->en_n = u.en_n;
@@ -515,6 +519,105 @@ export struct Emitter {
             }
         }
         return -1;
+    }
+
+    // O6a: true when the nested struct `si` has a field named `name`
+    // (searched like the flattened `find_field`: bases in declaration order
+    // first, then the own fields).
+    int64 mstruct_has_field(int64 si, const char* name) {
+        MStruct s;
+        // O6a: read the MIR struct record to walk its nested bases.
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0 && this.mstruct_has_field(bi, name) != 0) {
+                return 1;
+            }
+            k = k + 1;
+        }
+        int64 own0 = this.mstruct_base_fields(s);
+        int64 j = own0;
+        // O6a: scan the own fields for the requested member name.
+        unsafe {
+            while (j < s.nfields) {
+                if (this.streq(s.fields[j].name, name)) {
+                    return 1;
+                }
+                j = j + 1;
+            }
+        }
+        return 0;
+    }
+
+    // O6a: print the GEP indices that reach field `name` inside the printed
+    // nested `%struct.si` (the leading pointer `0` is already printed).
+    // Returns 1 when the field was found.
+    int64 emit_field_path(int64 si, const char* name) {
+        MStruct s;
+        // O6a: read the MIR struct record to print the nested GEP path.
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0 && this.mstruct_has_field(bi, name) != 0) {
+                this.ps(", i32 ");
+                this.out_long(this.mstruct_base_elem(s, k));
+                return this.emit_field_path(bi, name);
+            }
+            k = k + 1;
+        }
+        int64 own0 = this.mstruct_base_fields(s);
+        int64 ownb = this.mstruct_own_elem_base(s);
+        int64 j = own0;
+        // O6a: scan the own fields for the requested member name.
+        unsafe {
+            while (j < s.nfields) {
+                if (this.streq(s.fields[j].name, name)) {
+                    this.ps(", i32 ");
+                    this.out_long(ownb + (j - own0));
+                    return 1;
+                }
+                j = j + 1;
+            }
+        }
+        return 0;
+    }
+
+    // O6a: print the GEP indices that reach flattened field `fi` (an index
+    // into `MStruct.fields`: bases depth first in declaration order, then the
+    // own fields).  Used by init lists and `new T(...)`.
+    int64 emit_flat_field_path(int64 si, int64 fi) {
+        MStruct s;
+        // O6a: read the MIR struct record to print the nested GEP path.
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                int64 bnf = 0;
+                // O6a: read the base's flattened field count.
+                unsafe {
+                    bnf = this.mu->structs[bi].nfields;
+                }
+                if (fi < bnf) {
+                    this.ps(", i32 ");
+                    this.out_long(this.mstruct_base_elem(s, k));
+                    return this.emit_flat_field_path(bi, fi);
+                }
+                fi = fi - bnf;
+            }
+            k = k + 1;
+        }
+        this.ps(", i32 ");
+        this.out_long(this.mstruct_own_elem_base(s) + fi);
+        return 1;
     }
 
     // A struct value (not a pointer/reference/array).  Nested struct fields
@@ -1240,7 +1343,9 @@ export struct Emitter {
         if (this.streq(t.base, "char")) return "i8";
         if (this.streq(t.base, "short")) return "i16";
         if (this.streq(t.base, "int")) return "i32";
-        if (this.streq(t.base, "long") || this.streq(t.base, "long long")) return "i64";
+        // O6a: MSVC/LLP64. `long` is 32-bit, `long long` keeps 64 bits.
+        if (this.streq(t.base, "long")) return "i32";
+        if (this.streq(t.base, "long long")) return "i64";
         if (this.streq(t.base, "float")) return "float";
         if (this.streq(t.base, "double") || this.streq(t.base, "long double")) return "double";
         if (this.streq(t.base, "int8_t") || this.streq(t.base, "int8")) return "i8";
@@ -1266,7 +1371,8 @@ export struct Emitter {
         // constant, so it denotes `ptr` like `nullptr_t`.  Spelling it `i8`
         // made `auto a = nullptr` allocate an integer slot.
         if (this.streq(t.base, "nullptr")) return "ptr";
-    if (this.streq(t.base, "max_align_t")) return "i128";
+        // O6a: MSVC `max_align_t` is 8/8 (`double` alignment), not 16.
+        if (this.streq(t.base, "max_align_t")) return "i64";
         return "i8";
     }
 
@@ -1302,7 +1408,8 @@ export struct Emitter {
         if (this.streq(t.base, "bool") || this.streq(t.base, "char")) return 1;
         if (this.streq(t.base, "short")) return 2;
         if (this.streq(t.base, "int") || this.streq(t.base, "unsigned") ||
-            this.streq(t.base, "float")) return 4;
+            this.streq(t.base, "long") || this.streq(t.base, "float")) return 4;
+        if (this.streq(t.base, "long long")) return 8;
         if (this.streq(t.base, "int8_t") || this.streq(t.base, "uint8_t")) return 1;
         if (this.streq(t.base, "int16_t") || this.streq(t.base, "uint16_t")) return 2;
         if (this.streq(t.base, "int32_t") || this.streq(t.base, "uint32_t") ||
@@ -1318,7 +1425,8 @@ export struct Emitter {
         // hands out -- 16 bytes, which is what the HIR folds for
         // `sizeof(max_align_t)`. The printed type used to be `i8`, so the
         // layout said 1 byte per element while `sizeof` said 16.
-        if (this.streq(t.base, "max_align_t")) return 16;
+        // O6a: MSVC/LLP64 `max_align_t` is 8 bytes (LP64's 16 is O6b).
+        if (this.streq(t.base, "max_align_t")) return 8;
         int64 en = this.find_enum(t.base);
         if (en >= 0) {
             AType ut;
@@ -1369,19 +1477,171 @@ export struct Emitter {
         return this.sizeof_type(t);
     }
 
-    // The alignment of a struct as the emitter prints it: the vptr when
-    // polymorphic, then every field (the inherited ones are already flattened
-    // to the front of `MStruct.fields`, so no base walk is needed).
+    // O6a: MSVC base-class layout helpers.  `MStruct.bnames` keeps the
+    // immediate bases in declaration order; `MStruct.fields` keeps the
+    // flattened field run (bases depth first in declaration order, then the
+    // own fields).  The printed struct nests each base subobject:
+    //   - the primary base is the first polymorphic base (declaration
+    //     order); it sits at offset 0 and shares the vptr;
+    //   - the other polymorphic bases follow in declaration order, then the
+    //     non-polymorphic bases in declaration order, each occupying its
+    //     whole `struct_size` with its own padding;
+    //   - when the struct is polymorphic without a polymorphic base, its
+    //     own vptr is at offset 0 before every base.
+    // A missing base (unresolved name) contributes nothing, like an empty
+    // base would.
+    int64 mstruct_base_index(MStruct s, int64 k) {
+        int64 bp = 0;
+        // O6a: read the base-class name pointer from the MIR pool.
+        unsafe {
+            bp = this.mu->bnames[s.bstart + k];
+        }
+        // O6a: cast the pooled name pointer back to a string.
+        unsafe {
+            const char* bnm = reinterpret_cast<const char*>(bp);
+            return this.find_struct(bnm);
+        }
+        return -1;
+    }
+
+    int64 mstruct_base_poly(MStruct s, int64 k) {
+        int64 bi = this.mstruct_base_index(s, k);
+        if (bi < 0) {
+            return 0;
+        }
+        // O6a: read the base's polymorphic flag from MIR.
+        unsafe {
+            return this.mu->structs[bi].is_poly;
+        }
+        return 0;
+    }
+
+    // Index (in declaration order) of the primary base, or -1.
+    int64 mstruct_poly_base_k(MStruct s) {
+        int64 k = 0;
+        while (k < s.nbases) {
+            if (this.mstruct_base_poly(s, k) != 0) {
+                return k;
+            }
+            k = k + 1;
+        }
+        return -1;
+    }
+
+    // Declaration index of the base placed at layout position `pos`.
+    int64 mstruct_layout_base_k(MStruct s, int64 pos) {
+        int64 pk = this.mstruct_poly_base_k(s);
+        if (pk < 0) {
+            return pos;
+        }
+        if (pos == 0) {
+            return pk;
+        }
+        int64 e = 1;
+        int64 k = 0;
+        while (k < s.nbases) {
+            if (k != pk && this.mstruct_base_poly(s, k) != 0) {
+                if (e == pos) {
+                    return k;
+                }
+                e = e + 1;
+            }
+            k = k + 1;
+        }
+        k = 0;
+        while (k < s.nbases) {
+            if (k != pk && this.mstruct_base_poly(s, k) == 0) {
+                if (e == pos) {
+                    return k;
+                }
+                e = e + 1;
+            }
+            k = k + 1;
+        }
+        return -1;
+    }
+
+    // Element index of base `k` in the printed nested `%struct.si`.
+    int64 mstruct_base_elem(MStruct s, int64 k) {
+        int64 pk = this.mstruct_poly_base_k(s);
+        if (pk < 0) {
+            int64 off = 0;
+            if (s.is_poly != 0) {
+                off = 1;
+            }
+            return off + k;
+        }
+        int64 pos = 0;
+        while (pos < s.nbases) {
+            if (this.mstruct_layout_base_k(s, pos) == k) {
+                return pos;
+            }
+            pos = pos + 1;
+        }
+        return -1;
+    }
+
+    // Total flattened fields of the immediate bases; the own fields of
+    // `s.fields` start right after them.
+    int64 mstruct_base_fields(MStruct s) {
+        int64 total = 0;
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                int64 n = 0;
+                // O6a: read the base's flattened field count.
+                unsafe {
+                    n = this.mu->structs[bi].nfields;
+                }
+                total = total + n;
+            }
+            k = k + 1;
+        }
+        return total;
+    }
+
+    // Element index of the first own field in the printed nested struct.
+    int64 mstruct_own_elem_base(MStruct s) {
+        int64 pk = this.mstruct_poly_base_k(s);
+        int64 off = 0;
+        if (pk < 0 && s.is_poly != 0) {
+            off = 1;
+        }
+        return off + s.nbases;
+    }
+
+    // The alignment of a struct as the emitter prints it: own vptr when
+    // polymorphic without a polymorphic base, then the nested bases and the
+    // own fields.
     int64 struct_align(int64 si) {
         MStruct s;
+        // O6a: read the MIR struct record for the nested MSVC alignment.
         unsafe {
             s = this.mu->structs[si];
         }
         int64 a = 1;
-        if (s.is_poly != 0) {
+        int64 pk = this.mstruct_poly_base_k(s);
+        if (s.is_poly != 0 && pk < 0) {
             a = 8;
         }
-        int64 j = 0;
+        int64 pos = 0;
+        while (pos < s.nbases) {
+            int64 k = this.mstruct_layout_base_k(s, pos);
+            if (k >= 0) {
+                int64 bi = this.mstruct_base_index(s, k);
+                if (bi >= 0) {
+                    int64 ba = this.struct_align(bi);
+                    if (ba > a) {
+                        a = ba;
+                    }
+                }
+            }
+            pos = pos + 1;
+        }
+        int64 own0 = this.mstruct_base_fields(s);
+        int64 j = own0;
+        // O6a: walk the own field types for their natural alignment.
         unsafe {
             while (j < s.nfields) {
                 int64 fa = this.sizeof_align(s.fields[j].type);
@@ -1394,33 +1654,58 @@ export struct Emitter {
         return a;
     }
 
-    // The size of a struct as `%struct.Name` is printed: the vptr when
-    // polymorphic, then every field in `MStruct.fields` order, each aligned to
-    // its natural alignment, the total rounded up to the struct alignment.
-    // This is the stride the opaque `getelementptr` applies to `p + n`, so
-    // `p + n`, `p - q` and `new T` cannot disagree.  A base subobject is not a
-    // separate component: the emitter prints inherited fields flattened, so
-    // walking `MStruct.bnames` here would describe a layout that is never
-    // emitted.  `{i8, i32, i8}` is 12, not 8.
+    // The size of a struct as `%struct.Name` is printed: own vptr, then the
+    // nested bases in layout order (each aligned and occupying its whole
+    // size), then the own fields, rounded up to the struct alignment.
     int64 struct_size(int64 si) {
         MStruct s;
+        // O6a: read the MIR struct record for the nested MSVC size.
         unsafe {
             s = this.mu->structs[si];
         }
         int64 off = 0;
-        if (s.is_poly != 0) {
+        int64 align = 1;
+        int64 pk = this.mstruct_poly_base_k(s);
+        if (s.is_poly != 0 && pk < 0) {
             off = 8;
+            align = 8;
         }
-        int64 j = 0;
+        int64 pos = 0;
+        while (pos < s.nbases) {
+            int64 k = this.mstruct_layout_base_k(s, pos);
+            if (k >= 0) {
+                int64 bi = this.mstruct_base_index(s, k);
+                if (bi >= 0) {
+                    int64 ba = this.struct_align(bi);
+                    int64 bsz = this.struct_size(bi);
+                    if (ba < 1) {
+                        ba = 1;
+                    }
+                    off = this.align_up(off, ba);
+                    off = off + bsz;
+                    if (ba > align) {
+                        align = ba;
+                    }
+                }
+            }
+            pos = pos + 1;
+        }
+        int64 own0 = this.mstruct_base_fields(s);
+        int64 j = own0;
+        // O6a: walk the own field types for their size and alignment.
         unsafe {
             while (j < s.nfields) {
                 AType ft = s.fields[j].type;
-                off = this.align_up(off, this.sizeof_align(ft));
+                int64 fa = this.sizeof_align(ft);
+                off = this.align_up(off, fa);
                 off = off + this.sizeof_type(ft);
+                if (fa > align) {
+                    align = fa;
+                }
                 j = j + 1;
             }
         }
-        return this.align_up(off, this.struct_align(si));
+        return this.align_up(off, align);
     }
 
     // Returns the bit width of an integer LLVM type ("i8" -> 8, "ptr" -> 64),
@@ -1433,11 +1718,12 @@ export struct Emitter {
         if (this.streq(s, "i16") || this.streq(s, "short") ||
             this.streq(s, "int16_t") || this.streq(s, "uint16_t")) return 16;
         if (this.streq(s, "i32") || this.streq(s, "int") ||
+            this.streq(s, "long") ||
             this.streq(s, "int32_t") || this.streq(s, "uint32_t")) return 32;
-        if (this.streq(s, "i64") || this.streq(s, "long") ||
+        if (this.streq(s, "i64") ||
             this.streq(s, "long long") || this.streq(s, "int64_t") ||
             this.streq(s, "uint64_t") || this.streq(s, "size_t") ||
-            this.streq(s, "ptrdiff_t")) return 64;
+            this.streq(s, "ptrdiff_t") || this.streq(s, "max_align_t")) return 64;
         if (this.streq(s, "i128") || this.streq(s, "int128_t") ||
             this.streq(s, "uint128_t")) return 128;
         return -1;
@@ -2654,6 +2940,7 @@ export struct Emitter {
             return this.imm(0);
         }
         int64 fi = this.find_field(si, e.sval);
+        int64 found = 1;
         if (fi < 0) {
             if (strict != 0) {
                 this.fail(e.line, e.col, "internal: field not found in struct");
@@ -2661,6 +2948,7 @@ export struct Emitter {
             }
             // lowerLValue keeps the default index 0 (the synthetic `this`).
             fi = 0;
+            found = 0;
         }
         VRef t = this.new_temp();
         this.emit_val(t);
@@ -2668,8 +2956,14 @@ export struct Emitter {
         this.ps(this.llvm_type(st, 0));
         this.ps(", ptr ");
         this.emit_val(addr);
-        this.ps(", i32 0, i32 ");
-        this.out_long(fi);
+        this.ps(", i32 0");
+        if (found != 0) {
+            if (this.emit_field_path(si, e.sval) == 0) {
+                this.ps(", i32 0");
+            }
+        } else {
+            this.ps(", i32 0");
+        }
         this.nl();
         return t;
     }
@@ -4328,10 +4622,6 @@ export struct Emitter {
             // stored over it; and a heap object never got a vtable at all
             // (the alloca path did). `init_vptr` now writes it for `new` too.
             this.init_vptr(t, target, e.line, e.col);
-            int64 slot_base = 0;
-            if (sd.is_poly != 0) {
-                slot_base = 1;
-            }
             int64 i = 0;
             while (i < e.an && i < sd.nfields) {
                 int64 ai = -1;
@@ -4355,8 +4645,8 @@ export struct Emitter {
                 this.ps(this.llvm_type(target, 0));
                 this.ps(", ptr ");
                 this.emit_val(t);
-                this.ps(", i32 0, i32 ");
-                this.out_long(i + slot_base);
+                this.ps(", i32 0");
+                this.emit_flat_field_path(si, i);
                 this.nl();
                 this.ps("store ");
                 this.ps(this.llvm_type(fld.type, 0));
@@ -4427,10 +4717,6 @@ export struct Emitter {
  // first initializer was stored into the vptr slot and then erased by
  // the vtable write, silently dropping the value.
  this.init_vptr(slot, il.type, il.line, il.col);
- int64 slot_base = 0;
- if (sd.is_poly != 0) {
-  slot_base = 1;
- }
         int64 i = 0;
         while (i < il.an && i < sd.nfields) {
             int64 ei = -1;
@@ -4458,8 +4744,8 @@ export struct Emitter {
                 this.ps(ty);
                 this.ps(", ptr ");
                 this.emit_val(slot);
-                this.ps(", i32 0, i32 ");
- this.out_long(i + slot_base);
+                this.ps(", i32 0");
+                this.emit_flat_field_path(si, i);
                 this.nl();
                 this.ps("store ");
                 this.ps(fieldTy);
@@ -4749,8 +5035,70 @@ export struct Emitter {
 
     // --- instruction / block lowering -------------------------------------
 
-    // H6.2y: store the vtable pointer into the object's first field
-    // (CodeGen::initVptr).  Nothing is emitted for a non-polymorphic struct.
+    // O6a: write the vptr of every polymorphic base subobject of `si`.  A
+    // polymorphic struct with no polymorphic base owns its vptr at element 0;
+    // otherwise the primary base's vptr (reached through the nested base) is
+    // the struct's vptr, and every other polymorphic base gets its own store.
+    // Until the MSVC vtable globals are added, all stores use `table`.
+    void init_vptr_into(int64 si, const char* table, VRef ptr, int64 line, int64 col) {
+        MStruct s;
+        // O6a: read the MIR struct record to locate every polymorphic base.
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        if (s.is_poly == 0) {
+            return;
+        }
+        int64 pk = this.mstruct_poly_base_k(s);
+        if (pk < 0) {
+            int64 tn = this.make_struct_type_name(s.name);
+            VRef gep = this.new_temp();
+            this.emit_val(gep);
+            this.ps(" = getelementptr ");
+            // O6a: print the pooled struct type name.
+            unsafe {
+                this.ps(reinterpret_cast<const char*>(tn));
+            }
+            this.ps(", ptr ");
+            this.emit_val(ptr);
+            this.ps(", i32 0, i32 0");
+            this.nl();
+            this.ps("store ptr ");
+            this.emit_vtable_symbol(table);
+            this.ps(", ptr ");
+            this.emit_val(gep);
+            this.nl();
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                int64 isp = 0;
+                // O6a: check whether this base subobject is polymorphic.
+                unsafe {
+                    isp = this.mu->structs[bi].is_poly;
+                }
+                if (isp != 0) {
+                    int64 tn = this.make_struct_type_name(s.name);
+                    VRef bp = this.new_temp();
+                    this.emit_val(bp);
+                    this.ps(" = getelementptr ");
+                    // O6a: print the pooled struct type name.
+                    unsafe {
+                        this.ps(reinterpret_cast<const char*>(tn));
+                    }
+                    this.ps(", ptr ");
+                    this.emit_val(ptr);
+                    this.ps(", i32 0, i32 ");
+                    this.out_long(this.mstruct_base_elem(s, k));
+                    this.nl();
+                    this.init_vptr_into(bi, table, bp, line, col);
+                }
+            }
+            k = k + 1;
+        }
+    }
+
     void init_vptr(VRef slot, AType t, int64 line, int64 col) {
         int64 si = this.find_struct(t.base);
         if (si < 0) {
@@ -4763,19 +5111,7 @@ export struct Emitter {
         if (s.is_poly == 0) {
             return;
         }
-        VRef gep = this.new_temp();
-        this.emit_val(gep);
-        this.ps(" = getelementptr ");
-        this.ps(this.llvm_type(t, 0));
-        this.ps(", ptr ");
-        this.emit_val(slot);
-        this.ps(", i32 0, i32 0");
-        this.nl();
-        this.ps("store ptr ");
-        this.emit_vtable_symbol(s.name);
-        this.ps(", ptr ");
-        this.emit_val(gep);
-        this.nl();
+        this.init_vptr_into(si, s.name, slot, line, col);
     }
 
     void lower_inst(MInst inst) {
@@ -5268,6 +5604,36 @@ export struct Emitter {
     // A pointer/reference to a struct still keeps the definition: the emitter
     // needs the field layout for a member access even though the LLVM type of
     // the value itself is opaque `ptr`.
+    void mark_used_struct(int64* used, int64 si) {
+        unsafe {
+            if (used[si] != 0) {
+                return;
+            }
+            used[si] = 1;
+        }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        // O6a: a nested base subobject needs its `%struct.` definition too.
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                this.mark_used_struct(used, bi);
+            }
+            k = k + 1;
+        }
+        int64 j = 0;
+        unsafe {
+            while (j < s.nfields) {
+                AType ft = s.fields[j].type;
+                this.mark_used_type(used, ft);
+                j = j + 1;
+            }
+        }
+    }
+
     void mark_used_type(int64* used, AType t) {
         if (t.array_size > 0) {
             AType elem = t;
@@ -5280,16 +5646,7 @@ export struct Emitter {
             while (i < this.mu->st_n) {
                 MStruct s = this.mu->structs[i];
                 if (this.streq(s.name, t.base)) {
-                    if (used[i] != 0) {
-                        return;
-                    }
-                    used[i] = 1;
-                    int64 j = 0;
-                    while (j < s.nfields) {
-                        AType ft = s.fields[j].type;
-                        this.mark_used_type(used, ft);
-                        j = j + 1;
-                    }
+                    this.mark_used_struct(used, i);
                     return;
                 }
                 i = i + 1;
@@ -5374,13 +5731,44 @@ export struct Emitter {
                     this.ps(reinterpret_cast<const char*>(tn));
                 }
                 this.ps(" = type {");
-                // H6.2y: a polymorphic struct starts with the vptr.
+                // O6a: MSVC layout.  A polymorphic struct with no
+                // polymorphic base owns its vptr at offset 0; otherwise the
+                // first polymorphic base is the primary base at offset 0 and
+                // shares it.  Bases are nested structs in layout order
+                // (primary, other polymorphic, then non-polymorphic), then
+                // the struct's own fields.
                 int64 first = 1;
-                if (s.is_poly != 0) {
+                int64 pk = this.mstruct_poly_base_k(s);
+                if (s.is_poly != 0 && pk < 0) {
                     this.ps(" ptr");
                     first = 0;
                 }
-                int64 j = 0;
+                int64 pos = 0;
+                while (pos < s.nbases) {
+                    int64 k = this.mstruct_layout_base_k(s, pos);
+                    if (k >= 0) {
+                        int64 bp = 0;
+                        // O6a: read the base-class name pointer from MIR.
+                        unsafe { bp = this.mu->bnames[s.bstart + k]; }
+                        const char* bnm = "";
+                        // O6a: cast the pooled name pointer back to a string.
+                        unsafe { bnm = reinterpret_cast<const char*>(bp); }
+                        if (first == 0) {
+                            this.ps(", ");
+                        } else {
+                            this.ps(" ");
+                            first = 0;
+                        }
+                        int64 btn = this.make_struct_type_name(bnm);
+                        // O6a: print the pooled base struct type name.
+                        unsafe {
+                            this.ps(reinterpret_cast<const char*>(btn));
+                        }
+                    }
+                    pos = pos + 1;
+                }
+                int64 own0 = this.mstruct_base_fields(s);
+                int64 j = own0;
                 while (j < s.nfields) {
                     if (first == 0) {
                         this.ps(", ");

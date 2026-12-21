@@ -17527,7 +17527,7 @@ function
           int 3    if
       binary !=
         sizeof(Q)
-        int 16      then
+        int 24      then
       block
         return
           int 4    unsafe
@@ -17582,20 +17582,20 @@ function
             return
               int 8    return
       int 0
-@@ selfhost/corpus/codegen/258_max_align_t.vyn 1525 0
+@@ selfhost/corpus/codegen/258_max_align_t.vyn 1524 0
 function 
   return int32_t main()
   block
     if
       binary !=
         sizeof(max_align_t)
-        int 16      then
+        int 8      then
       block
         return
           int 1    if
       binary !=
         sizeof(S)
-        int 32      then
+        int 16      then
       block
         return
           int 2    unverified
@@ -17704,7 +17704,7 @@ function
               ident r              int 1    if
       binary ==
         sizeof(D)
-        int 16      then
+        int 24      then
       block
         expr
           assign =
@@ -17721,7 +17721,7 @@ function
                   ident p                  int 1              )
               C-cast<int64_t>(
                 ident p              )
-            int 16          then
+            int 24          then
           block
             expr
               assign =
@@ -18256,7 +18256,7 @@ function
           int 3    if
       binary !=
         sizeof(Q)
-        int 16      then
+        int 24      then
       block
         return
           int 4    decl Q r =
@@ -18283,7 +18283,7 @@ function
           int 7    if
       binary !=
         sizeof(expr)
-          ident r        int 16      then
+          ident r        int 24      then
       block
         return
           int 8    return

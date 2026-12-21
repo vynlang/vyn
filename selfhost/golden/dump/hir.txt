@@ -8496,7 +8496,7 @@ function f
     decl int c =
       int 4
     decl int d =
-      int 8
+      int 4
     decl int e =
       int 4
     decl int g =
@@ -8550,7 +8550,7 @@ function f
     decl int c =
       int 4
     decl int d =
-      int 8
+      int 4
     decl int e =
       int 4
     decl int g =
@@ -8708,7 +8708,7 @@ function f
     decl int32_t a =
       int 16
     decl int32_t b =
-      int 16
+      int 24
 
 @@ selfhost/corpus/hir/constexpr/16_float_literal_rendering.vyn 379 0
 function f
@@ -22290,8 +22290,8 @@ function main
           int 3
     if
       binary '!=' : bool
-        int 16
-        int 16
+        int 24
+        int 24
       block
         return
           int 4
@@ -22310,7 +22310,7 @@ function main
         if
           binary '!=' : bool
             ident stride
-            int 16
+            int 24
           block
             return
               int 5
@@ -22360,21 +22360,21 @@ function main
     return
       int 0
 
-@@ selfhost/corpus/codegen/258_max_align_t.vyn 1512 0
+@@ selfhost/corpus/codegen/258_max_align_t.vyn 1510 0
 function main
   return int32_t()
   block
     if
       binary '!=' : bool
-        int 16
-        int 16
+        int 8
+        int 8
       block
         return
           int 1
     if
       binary '!=' : bool
-        int 32
-        int 32
+        int 16
+        int 16
       block
         return
           int 2
@@ -22422,7 +22422,7 @@ function main
             if
               binary '!=' : bool
                 ident stride
-                int 32
+                int 16
               block
                 return
                   int 5
@@ -22512,8 +22512,8 @@ function main
               int 1
     if
       binary '==' : bool
-        int 16
-        int 16
+        int 24
+        int 24
       block
         expr
           assign '=' : int32_t
@@ -22535,7 +22535,7 @@ function main
                   int 1
               C-cast
                 ident p
-            int 16
+            int 24
           block
             expr
               assign '=' : int32_t
@@ -23295,8 +23295,8 @@ function main
           int 3
     if
       binary '!=' : bool
-        int 16
-        int 16
+        int 24
+        int 24
       block
         return
           int 4
@@ -23330,8 +23330,8 @@ function main
           int 7
     if
       binary '!=' : bool
-        int 16
-        int 16
+        int 24
+        int 24
       block
         return
           int 8
@@ -23940,34 +23940,34 @@ function main
     return
       int 0
 
-@@ selfhost/corpus/hir/type/sizeof_max_align.vyn 485 0
+@@ selfhost/corpus/hir/type/sizeof_max_align.vyn 482 0
 function main
   return int32_t()
   block
     if
       binary '!=' : bool
-        int 16
+        int 8
         int 16
       block
         return
           int 1
     if
       binary '!=' : bool
-        int 16
+        int 8
         int 16
       block
         return
           int 2
     if
       binary '!=' : bool
-        int 32
+        int 16
         int 32
       block
         return
           int 3
     if
       binary '!=' : bool
-        int 16
+        int 8
         int 16
       block
         return

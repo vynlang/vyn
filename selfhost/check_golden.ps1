@@ -24,6 +24,11 @@
 #   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Modes lex,ast
 #   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Filter 01_*
 #   powershell -NoProfile -File selfhost/check_golden.ps1 -Driver ... -Golden C:\scratch\golden
+#   ... -Parallel 1          # run fixtures serially (1..5, default 5)
+#
+# Fixtures run through a pool of at most 5 workers (an 8 GB machine limit).
+# Every job gets its own output directory and TEMP/TMP, so concurrent
+# compiler/linker runs cannot collide on scratch `.ll` files or outputs.
 #
 # Exit 0 iff every selected check matches the frozen baseline.
 
@@ -49,10 +54,18 @@ param(
     [string]$Modes = "lex,tokens,ast,hir,mir,llvm,c,o,run,link",
     [string]$Filter = "",
     # How many mismatches to describe per section.
-    [int]$MaxReport = 10
+    [int]$MaxReport = 10,
+    # Fixtures run concurrently.  Default and maximum are 5: each worker
+    # spawns the compiler/linker, so more does not fit an 8 GB machine.
+    [int]$Parallel = 5
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($Parallel -lt 1 -or $Parallel -gt 5) {
+    Write-Output "FAILED: -Parallel must be between 1 and 5 (default 5; 8 GB RAM limit)"
+    exit 1
+}
 
 function Fail([string]$msg) {
     Write-Output ("FAILED: " + $msg)
@@ -123,14 +136,6 @@ if ($manifest["runtime_sha256"] -ne "-" -and $rtUsed -and
 # --- helpers -------------------------------------------------------------------
 $script:Latin1 = [System.Text.Encoding]::GetEncoding(28591)
 
-function Normalize-Lines([byte[]]$bytes) {
-    if ($bytes.Length -eq 0) { return ,[byte[]]@() }
-    $s = $script:Latin1.GetString($bytes)
-    $s = $s.Replace("`r`n", "`n")
-    if ($s.EndsWith("`n")) { $s = $s.Substring(0, $s.Length - 1) }
-    return ,$script:Latin1.GetBytes($s + "`n")
-}
-
 $script:RtPaths = @(
     (Join-Path $repo "build\Release\vynrt.lib"),
     ((Join-Path $repo "build\Release\vynrt.lib") -replace '\\', '/'),
@@ -159,65 +164,6 @@ $script:ClangPaths = @()
 if ($linkerPath) {
     $script:ClangPaths += $linkerPath
     $script:ClangPaths += ($linkerPath -replace '\\', '/')
-}
-
-function Normalize-Paths([byte[]]$bytes, [string]$root) {
-    $s = $script:Latin1.GetString($bytes)
-    $s = $s.Replace($root, "<OUT>")
-    $s = $s.Replace(($root -replace '\\', '/'), "<OUT>")
-    foreach ($p in $script:RtPaths) { $s = $s.Replace($p, "<RT>") }
-    foreach ($p in $script:ClangPaths) { $s = $s.Replace($p, "<CLANG>") }
-    # H9.7: the driver now links with `-Wl,/Brepro`; the oracle did not, so the
-    # five failing-link fixtures print one more flag.  It is a build detail of
-    # the port, not fixture output, so both sides drop it before comparing.
-    $s = $s.Replace(" -Wl,/Brepro", "")
-    return Normalize-Lines ($script:Latin1.GetBytes($s))
-}
-
-function Quote-Arg([string]$s) {
-    if ($s -match '[\s"]') { return '"' + ($s -replace '"', '\"') + '"' }
-    return $s
-}
-
-function Invoke-Merged([string]$exe, [string[]]$argList, [string]$outPath) {
-    Remove-Item -LiteralPath $outPath -ErrorAction SilentlyContinue
-    $line = '"' + $exe + '"'
-    foreach ($a in $argList) { $line += " " + (Quote-Arg $a) }
-    cmd /c "$line > `"$outPath`" 2>&1"
-    return $LASTEXITCODE
-}
-
-function Invoke-Separate([string]$exe, [string[]]$argList, [string]$outPath,
-                         [string]$errPath, [string]$workingDir) {
-    Remove-Item -LiteralPath $outPath, $errPath -ErrorAction SilentlyContinue
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $exe
-    $psi.WorkingDirectory = $workingDir
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.RedirectStandardInput = $true
-    $psi.CreateNoWindow = $true
-    $psi.Arguments = (@($argList | ForEach-Object { Quote-Arg $_ }) -join " ")
-    $p = New-Object System.Diagnostics.Process
-    $p.StartInfo = $psi
-    if (-not $p.Start()) { throw ("cannot start " + $exe) }
-    $p.StandardInput.Close()
-    $fsOut = [System.IO.File]::Create($outPath)
-    $fsErr = [System.IO.File]::Create($errPath)
-    $tOut = $p.StandardOutput.BaseStream.CopyToAsync($fsOut)
-    $tErr = $p.StandardError.BaseStream.CopyToAsync($fsErr)
-    if (-not $p.WaitForExit($TimeoutSec * 1000)) {
-        try { $p.Kill() } catch { }
-        $p.WaitForExit()
-    }
-    $tOut.Wait()
-    $tErr.Wait()
-    $fsOut.Dispose()
-    $fsErr.Dispose()
-    $code = $p.ExitCode
-    $p.Dispose()
-    return $code
 }
 
 function Test-BytesEqual([byte[]]$a, [byte[]]$b) {
@@ -329,12 +275,6 @@ New-Item -ItemType Directory -Force -Path $tempBase | Out-Null
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
 $work = Join-Path $tempBase ("h93check_" + $stamp + "_" + $PID)
 New-Item -ItemType Directory -Force -Path $work | Out-Null
-$env:TEMP = $work
-$env:TMP = $work
-$capture = Join-Path $work "capture.txt"
-$objPath = Join-Path $work "out.obj"
-$vymPath = Join-Path $work "out.vym"
-$preprocPath = Join-Path $work "out.i"
 
 $script:Total = 0
 $script:Failed = 0
@@ -390,24 +330,199 @@ function Check-Record([string]$rel, $goldenRec, [int]$exit, [byte[]]$actual) {
     }
 }
 
-function Check-Hash([string]$rel, [string]$what, [string]$expectedSha, [long]$expectedSize,
-                    [string]$path) {
+function Check-HashInfo([string]$rel, [string]$what, [string]$expectedSha, [long]$expectedSize,
+                        [bool]$exists, [string]$sha, [long]$size) {
     $script:Total++
     if ($expectedSha -eq "-") {
-        if (Test-Path -LiteralPath $path) {
+        if ($exists) {
             Report-Fail $rel ($what + " should not exist, but was written") "" ""
         }
         return
     }
-    if (-not (Test-Path -LiteralPath $path)) {
+    if (-not $exists) {
         Report-Fail $rel ($what + " missing") "" ""
         return
     }
-    $sha = Get-Sha $path
-    $size = Get-Size $path
     if ($sha -ne $expectedSha -or $size -ne $expectedSize) {
         Report-Fail $rel ($what + " differs") ($expectedSha + " (" + $expectedSize + " B)") ($sha + " (" + $size + " B)")
     }
+}
+
+# One worker item = one fixture invocation.  It runs entirely inside the job's
+# own directory (`<mode>_j<N>` under the run root) with its own `tmp` directory
+# as TEMP/TMP, so several copies can run at once without sharing scratch files,
+# `out.obj`/`app.exe` or side-effect files.
+$script:Worker = {
+    $j = $_
+    $cfg = $j.Cfg
+    $lat = [System.Text.Encoding]::GetEncoding(28591)
+    $rtp = $cfg.rtPaths
+    $clp = $cfg.clangPaths
+    $timeoutMs = [int]$cfg.timeoutSec * 1000
+
+    function W-Quote([string]$s) {
+        if ($s -match '[\s"]') { return '"' + ($s -replace '"', '\"') + '"' }
+        return $s
+    }
+    function W-Merged([string]$exe, [string[]]$argList, [string]$outPath, [string]$tmpDir) {
+        Remove-Item -LiteralPath $outPath -ErrorAction SilentlyContinue
+        $line = '"' + $exe + '"'
+        foreach ($a in $argList) { $line += " " + (W-Quote $a) }
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = (Join-Path $env:SystemRoot "System32\cmd.exe")
+        $psi.Arguments = '/d /s /c "' + $line + ' > "' + $outPath + '" 2>&1"'
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.EnvironmentVariables["TEMP"] = $tmpDir
+        $psi.EnvironmentVariables["TMP"] = $tmpDir
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $psi
+        if (-not $p.Start()) { throw ("cannot start Cmd for " + $exe) }
+        $p.WaitForExit()
+        $code = $p.ExitCode
+        $p.Dispose()
+        return $code
+    }
+    function W-Separate([string]$exe, [string[]]$argList, [string]$outPath,
+                        [string]$errPath, [string]$workingDir, [string]$tmpDir) {
+        Remove-Item -LiteralPath $outPath, $errPath -ErrorAction SilentlyContinue
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $exe
+        $psi.WorkingDirectory = $workingDir
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.RedirectStandardInput = $true
+        $psi.CreateNoWindow = $true
+        $psi.EnvironmentVariables["TEMP"] = $tmpDir
+        $psi.EnvironmentVariables["TMP"] = $tmpDir
+        $psi.Arguments = (@($argList | ForEach-Object { W-Quote $_ }) -join " ")
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $psi
+        if (-not $p.Start()) { throw ("cannot start " + $exe) }
+        $p.StandardInput.Close()
+        $fsOut = [System.IO.File]::Create($outPath)
+        $fsErr = [System.IO.File]::Create($errPath)
+        $tOut = $p.StandardOutput.BaseStream.CopyToAsync($fsOut)
+        $tErr = $p.StandardError.BaseStream.CopyToAsync($fsErr)
+        if (-not $p.WaitForExit($timeoutMs)) {
+            try { $p.Kill() } catch { }
+            $p.WaitForExit()
+        }
+        $tOut.Wait()
+        $tErr.Wait()
+        $fsOut.Dispose()
+        $fsErr.Dispose()
+        $code = $p.ExitCode
+        $p.Dispose()
+        return $code
+    }
+    function W-Bytes([string]$path) {
+        if (-not (Test-Path -LiteralPath $path)) { return ,[byte[]]@() }
+        return ,[System.IO.File]::ReadAllBytes($path)
+    }
+    function W-Normalize([byte[]]$bytes, [string]$root) {
+        if ($bytes.Length -eq 0) { return ,[byte[]]@() }
+        $s = $lat.GetString($bytes)
+        $s = $s.Replace($root, "<OUT>")
+        $s = $s.Replace(($root -replace '\\', '/'), "<OUT>")
+        foreach ($p in $rtp) { $s = $s.Replace($p, "<RT>") }
+        foreach ($p in $clp) { $s = $s.Replace($p, "<CLANG>") }
+        $s = $s.Replace(" -Wl,/Brepro", "")
+        $s = $s.Replace("`r`n", "`n")
+        if ($s.EndsWith("`n")) { $s = $s.Substring(0, $s.Length - 1) }
+        return ,$lat.GetBytes($s + "`n")
+    }
+    function W-Info([string]$path) {
+        if (-not (Test-Path -LiteralPath $path)) {
+            return [pscustomobject]@{ Exists = $false; Sha = "-"; Size = [long]0 }
+        }
+        $sha = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        $size = [long](Get-Item -LiteralPath $path).Length
+        return [pscustomobject]@{ Exists = $true; Sha = $sha; Size = $size }
+    }
+
+    $tmpDir = Join-Path $j.Dir "tmp"
+    New-Item -ItemType Directory -Force -Path $j.Dir, $tmpDir | Out-Null
+    $res = [ordered]@{
+        Index = $j.Index; Rel = $j.Rel; Mode = $j.Mode; Exit = 0
+        Text = ,[byte[]]@()
+        ObjExists = $false; ObjSha = "-"; ObjSize = [long]0
+        VymExists = $false; VymSha = "-"; VymSize = [long]0
+        PreExists = $false; PreSha = "-"; PreSize = [long]0
+        Out = ,[byte[]]@(); Err = ,[byte[]]@()
+        ExeExists = $false; ExecRan = $false; ExecExit = 0
+        ExecOut = ,[byte[]]@(); ExecErr = ,[byte[]]@()
+        Side = @{}
+    }
+
+    if ($j.Mode -eq "c") {
+        Remove-Item -LiteralPath $j.Obj, $j.Vym -ErrorAction SilentlyContinue
+        $code = W-Merged $cfg.driverPath $j.Args $j.Capture $tmpDir
+        $res.Exit = $code
+        $res.Text = W-Normalize (W-Bytes $j.Capture) $j.Dir
+        $oi = W-Info $j.Obj
+        $res.ObjExists = $oi.Exists; $res.ObjSha = $oi.Sha; $res.ObjSize = $oi.Size
+        $vi = W-Info $j.Vym
+        $res.VymExists = $vi.Exists; $res.VymSha = $vi.Sha; $res.VymSize = $vi.Size
+    } elseif ($j.Mode -eq "o") {
+        Remove-Item -LiteralPath $j.Pre -ErrorAction SilentlyContinue
+        $code = W-Merged $cfg.driverPath $j.Args $j.Capture $tmpDir
+        $res.Exit = $code
+        $res.Text = W-Normalize (W-Bytes $j.Capture) $j.Dir
+        $pi = W-Info $j.Pre
+        $res.PreExists = $pi.Exists; $res.PreSha = $pi.Sha; $res.PreSize = $pi.Size
+    } elseif ($j.Mode -eq "run") {
+        New-Item -ItemType Directory -Force -Path $j.RunCwd | Out-Null
+        $res.Exit = W-Separate $cfg.driverPath $j.Args $j.Out $j.Err $j.RunCwd $tmpDir
+        $res.Out = W-Bytes $j.Out
+        $res.Err = W-Bytes $j.Err
+    } elseif ($j.Mode -eq "link") {
+        Remove-Item -LiteralPath $j.Exe -ErrorAction SilentlyContinue
+        $code = W-Merged $cfg.driverPath $j.Args $j.Capture $tmpDir
+        $res.Exit = $code
+        $res.Text = W-Normalize (W-Bytes $j.Capture) $j.Dir
+        $res.ExeExists = Test-Path -LiteralPath $j.Exe
+        if ($j.RunExe -and $code -eq 0 -and $res.ExeExists) {
+            New-Item -ItemType Directory -Force -Path $j.ExecCwd | Out-Null
+            $rc = W-Separate $j.Exe @() $j.Out $j.Err $j.ExecCwd $tmpDir
+            $res.ExecRan = $true
+            $res.ExecExit = $rc
+            $res.ExecOut = W-Bytes $j.Out
+            $res.ExecErr = W-Bytes $j.Err
+            $side = @{}
+            foreach ($f in (Get-ChildItem -LiteralPath $j.ExecCwd -Recurse -File | Sort-Object FullName)) {
+                $name = $f.FullName.Substring($j.ExecCwd.Length).TrimStart('\', '/').Replace('\', '/')
+                $side[$name] = [System.IO.File]::ReadAllBytes($f.FullName)
+            }
+            $res.Side = $side
+        }
+    } else {
+        $code = W-Merged $cfg.driverPath $j.Args $j.Capture $tmpDir
+        $res.Exit = $code
+        $res.Text = W-Normalize (W-Bytes $j.Capture) $j.Dir
+    }
+
+    return [pscustomobject]$res
+}
+
+function Invoke-ParallelJobs([object[]]$jobs) {
+    $results = New-Object System.Collections.Generic.List[object]
+    $w = $script:Worker
+    $jobs | ForEach-Object -Parallel $w -ThrottleLimit $Parallel | ForEach-Object {
+        $results.Add($_)
+        if ($results.Count % 250 -eq 0) {
+            Write-Host ("       " + $results.Count + " / " + $jobs.Count)
+        }
+    }
+    return @($results | Sort-Object Index)
+}
+
+$script:WorkerCfg = @{
+    driverPath = $driverPath
+    timeoutSec = $TimeoutSec
+    rtPaths    = @($script:RtPaths)
+    clangPaths = @($script:ClangPaths)
 }
 
 # --- 1. dump modes -------------------------------------------------------------
@@ -419,13 +534,20 @@ foreach ($mode in $dumpModes) {
     Begin-Section ("--" + $mode)
     Write-Output ("[" + $mode + "] " + $all.Count + " fixtures ...")
     $recs = Read-Records $file
-    $n = 0
+    $jobs = New-Object System.Collections.Generic.List[object]
+    $idx = 0
     foreach ($rel in $all) {
-        $code = Invoke-Merged $driverPath (Get-ModeArgs $mode $rel "" "") $capture
-        $text = Normalize-Paths (Read-Bytes $capture) $work
-        Check-Record $rel $recs[$rel] $code $text
-        $n++
-        if ($n % 250 -eq 0) { Write-Output ("       " + $n + " / " + $all.Count) }
+        $dir = Join-Path $work ($mode + "_j" + $idx)
+        $jobs.Add([pscustomobject]@{
+            Index = $idx; Rel = $rel; Mode = $mode; Dir = $dir; Cfg = $script:WorkerCfg
+            Capture = (Join-Path $dir "capture.txt")
+            Args = @(Get-ModeArgs $mode $rel "" "")
+        })
+        $idx++
+    }
+    $results = Invoke-ParallelJobs $jobs.ToArray()
+    foreach ($r in $results) {
+        Check-Record $r.Rel $recs[$r.Rel] $r.Exit $r.Text
     }
 }
 
@@ -438,15 +560,26 @@ if ($modeSet.ContainsKey("c")) {
     Write-Output ("[c] " + $all.Count + " fixtures ...")
     $recs = Read-Records $file
     $tsv = Read-Tsv $tsvPath
+    $jobs = New-Object System.Collections.Generic.List[object]
+    $idx = 0
     foreach ($rel in $all) {
-        Remove-Item -LiteralPath $objPath, $vymPath -ErrorAction SilentlyContinue
-        $code = Invoke-Merged $driverPath (Get-ModeArgs "c" $rel $objPath "") $capture
-        $text = Normalize-Paths (Read-Bytes $capture) $work
-        Check-Record $rel $recs[$rel] $code $text
-        $row = $tsv[$rel]
-        if ($row -eq $null) { Report-Fail $rel "no golden object row" "" ""; continue }
-        Check-Hash $rel "object" $row[1] ([long]$row[2]) $objPath
-        Check-Hash $rel "module interface" $row[3] ([long]$row[4]) $vymPath
+        $dir = Join-Path $work ("c_j" + $idx)
+        $obj = Join-Path $dir "out.obj"
+        $vym = Join-Path $dir "out.vym"
+        $jobs.Add([pscustomobject]@{
+            Index = $idx; Rel = $rel; Mode = "c"; Dir = $dir; Cfg = $script:WorkerCfg
+            Capture = (Join-Path $dir "capture.txt"); Obj = $obj; Vym = $vym
+            Args = @(Get-ModeArgs "c" $rel $obj "")
+        })
+        $idx++
+    }
+    $results = Invoke-ParallelJobs $jobs.ToArray()
+    foreach ($r in $results) {
+        Check-Record $r.Rel $recs[$r.Rel] $r.Exit $r.Text
+        $row = $tsv[$r.Rel]
+        if ($row -eq $null) { Report-Fail $r.Rel "no golden object row" "" ""; continue }
+        Check-HashInfo $r.Rel "object" $row[1] ([long]$row[2]) $r.ObjExists $r.ObjSha $r.ObjSize
+        Check-HashInfo $r.Rel "module interface" $row[3] ([long]$row[4]) $r.VymExists $r.VymSha $r.VymSize
     }
 }
 
@@ -459,14 +592,24 @@ if ($modeSet.ContainsKey("o")) {
     Write-Output ("[o] " + $all.Count + " fixtures ...")
     $recs = Read-Records $file
     $tsv = Read-Tsv $tsvPath
+    $jobs = New-Object System.Collections.Generic.List[object]
+    $idx = 0
     foreach ($rel in $all) {
-        Remove-Item -LiteralPath $preprocPath -ErrorAction SilentlyContinue
-        $code = Invoke-Merged $driverPath (Get-ModeArgs "o" $rel "" $preprocPath) $capture
-        $text = Normalize-Paths (Read-Bytes $capture) $work
-        Check-Record $rel $recs[$rel] $code $text
-        $row = $tsv[$rel]
-        if ($row -eq $null) { Report-Fail $rel "no golden preprocessed row" "" ""; continue }
-        Check-Hash $rel "preprocessed file" $row[1] ([long]$row[2]) $preprocPath
+        $dir = Join-Path $work ("o_j" + $idx)
+        $pre = Join-Path $dir "out.i"
+        $jobs.Add([pscustomobject]@{
+            Index = $idx; Rel = $rel; Mode = "o"; Dir = $dir; Cfg = $script:WorkerCfg
+            Capture = (Join-Path $dir "capture.txt"); Pre = $pre
+            Args = @(Get-ModeArgs "o" $rel "" $pre)
+        })
+        $idx++
+    }
+    $results = Invoke-ParallelJobs $jobs.ToArray()
+    foreach ($r in $results) {
+        Check-Record $r.Rel $recs[$r.Rel] $r.Exit $r.Text
+        $row = $tsv[$r.Rel]
+        if ($row -eq $null) { Report-Fail $r.Rel "no golden preprocessed row" "" ""; continue }
+        Check-HashInfo $r.Rel "preprocessed file" $row[1] ([long]$row[2]) $r.PreExists $r.PreSha $r.PreSize
     }
 }
 
@@ -480,16 +623,22 @@ if ($modeSet.ContainsKey("run")) {
     Write-Output ("[run] " + $interp.Count + " fixtures ...")
     $recsOut = Read-Records $fileOut
     $recsErr = Read-Records $fileErr
-    $oOut = Join-Path $work "i.out"
-    $oErr = Join-Path $work "i.err"
+    $jobs = New-Object System.Collections.Generic.List[object]
     $idx = 0
     foreach ($rel in $interp) {
-        $cwd = Join-Path $work ("interp_" + $idx)
-        New-Item -ItemType Directory -Force -Path $cwd | Out-Null
-        $code = Invoke-Separate $driverPath (Get-ModeArgs "run" $rel "" "") $oOut $oErr $cwd
-        Check-Record ($rel + " (stdout)") $recsOut[$rel] $code (Read-Bytes $oOut)
-        Check-Record ($rel + " (stderr)") $recsErr[$rel] $code (Read-Bytes $oErr)
+        $dir = Join-Path $work ("run_j" + $idx)
+        $jobs.Add([pscustomobject]@{
+            Index = $idx; Rel = $rel; Mode = "run"; Dir = $dir; Cfg = $script:WorkerCfg
+            RunCwd = (Join-Path $dir "run")
+            Out = (Join-Path $dir "i.out"); Err = (Join-Path $dir "i.err")
+            Args = @(Get-ModeArgs "run" $rel "" "")
+        })
         $idx++
+    }
+    $results = Invoke-ParallelJobs $jobs.ToArray()
+    foreach ($r in $results) {
+        Check-Record ($r.Rel + " (stdout)") $recsOut[$r.Rel] $r.Exit $r.Out
+        Check-Record ($r.Rel + " (stderr)") $recsErr[$r.Rel] $r.Exit $r.Err
     }
 }
 
@@ -514,54 +663,57 @@ if ($modeSet.ContainsKey("link")) {
             if ($line -ne "") { $nondet[$line] = $true }
         }
     }
-    $exe = Join-Path $work "app.exe"
-    $oOut = Join-Path $work "l.out"
-    $oErr = Join-Path $work "l.err"
+    $jobs = New-Object System.Collections.Generic.List[object]
     $idx = 0
     foreach ($rel in $linkFixtures) {
-        Remove-Item -LiteralPath $exe -ErrorAction SilentlyContinue
-        $code = Invoke-Merged $driverPath (Get-ModeArgs "link" $rel $exe "") $capture
-        Check-Record ($rel + " (link)") $recsDiag[$rel] $code (Normalize-Paths (Read-Bytes $capture) $work)
-        if ($recsDiag.ContainsKey($rel) -and $recsDiag[$rel][0] -eq 0 -and $code -eq 0 -and
-            -not $nondet.ContainsKey($rel)) {
-            if (-not (Test-Path -LiteralPath $exe)) {
-                Report-Fail $rel "link succeeded but wrote no executable" "" ""
+        $dir = Join-Path $work ("link_j" + $idx)
+        $exe = Join-Path $dir "app.exe"
+        $runExe = ($recsDiag.ContainsKey($rel) -and $recsDiag[$rel][0] -eq 0 -and
+                   -not $nondet.ContainsKey($rel))
+        $jobs.Add([pscustomobject]@{
+            Index = $idx; Rel = $rel; Mode = "link"; Dir = $dir; Cfg = $script:WorkerCfg
+            Capture = (Join-Path $dir "capture.txt"); Exe = $exe
+            ExecCwd = (Join-Path $dir "exec")
+            Out = (Join-Path $dir "l.out"); Err = (Join-Path $dir "l.err")
+            RunExe = $runExe
+            Args = @(Get-ModeArgs "link" $rel $exe "")
+        })
+        $idx++
+    }
+    $results = Invoke-ParallelJobs $jobs.ToArray()
+    foreach ($r in $results) {
+        Check-Record ($r.Rel + " (link)") $recsDiag[$r.Rel] $r.Exit $r.Text
+        if ($recsDiag.ContainsKey($r.Rel) -and $recsDiag[$r.Rel][0] -eq 0 -and $r.Exit -eq 0 -and
+            -not $nondet.ContainsKey($r.Rel)) {
+            if (-not $r.ExeExists) {
+                Report-Fail $r.Rel "link succeeded but wrote no executable" "" ""
             } else {
-                $cwd = Join-Path $work ("exec_" + $idx)
-                New-Item -ItemType Directory -Force -Path $cwd | Out-Null
-                $rc = Invoke-Separate $exe @() $oOut $oErr $cwd
-                Check-Record ($rel + " (stdout)") $recsOut[$rel] $rc (Read-Bytes $oOut)
-                Check-Record ($rel + " (stderr)") $recsErr[$rel] $rc (Read-Bytes $oErr)
-                # Every file the executable wrote, and nothing else.
-                $actual = @{}
-                foreach ($f in (Get-ChildItem -LiteralPath $cwd -Recurse -File | Sort-Object FullName)) {
-                    $name = $f.FullName.Substring($cwd.Length).TrimStart('\', '/').Replace('\', '/')
-                    $actual[$name] = [System.IO.File]::ReadAllBytes($f.FullName)
-                }
+                Check-Record ($r.Rel + " (stdout)") $recsOut[$r.Rel] $r.ExecExit $r.ExecOut
+                Check-Record ($r.Rel + " (stderr)") $recsErr[$r.Rel] $r.ExecExit $r.ExecErr
+                $actual = $r.Side
                 $expectedNames = New-Object System.Collections.Generic.List[string]
                 foreach ($k in $recsSide.Keys) {
                     $bar = $k.IndexOf("|")
-                    if ($bar -gt 0 -and $k.Substring(0, $bar) -eq $rel) {
+                    if ($bar -gt 0 -and $k.Substring(0, $bar) -eq $r.Rel) {
                         $expectedNames.Add($k.Substring($bar + 1))
                     }
                 }
                 foreach ($name in $expectedNames) {
                     $script:Total++
                     if (-not $actual.ContainsKey($name)) {
-                        Report-Fail $rel ("side-effect file missing: " + $name) "" ""
-                    } elseif (-not (Test-BytesEqual $recsSide[$rel + "|" + $name][1] $actual[$name])) {
-                        Report-Fail $rel ("side-effect file differs: " + $name) "" ""
+                        Report-Fail $r.Rel ("side-effect file missing: " + $name) "" ""
+                    } elseif (-not (Test-BytesEqual $recsSide[$r.Rel + "|" + $name][1] $actual[$name])) {
+                        Report-Fail $r.Rel ("side-effect file differs: " + $name) "" ""
                     }
                 }
                 foreach ($name in $actual.Keys) {
                     if (-not $expectedNames.Contains($name)) {
                         $script:Total++
-                        Report-Fail $rel ("unexpected side-effect file: " + $name) "" ""
+                        Report-Fail $r.Rel ("unexpected side-effect file: " + $name) "" ""
                     }
                 }
             }
         }
-        $idx++
     }
 }
 

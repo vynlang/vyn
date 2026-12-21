@@ -1,10 +1,9 @@
-// `max_align_t` is the widest scalar alignment the runtime hands out: 16
-// bytes, printed `i128`. It used to print `i8` while being sized 8, so a
-// struct holding one had a 2-byte stride and `p - q` divided by 16.
+// O6a: on MSVC/LLP64 `max_align_t` is the widest scalar alignment `double`:
+// 8 bytes, printed `i64`. A struct holding one aligns to 8.
 struct S { max_align_t m; int8 b; };
 int32 main() {
-    if (sizeof(max_align_t) != 16) { return 1; }
-    if (sizeof(S) != 32) { return 2; }
+    if (sizeof(max_align_t) != 8) { return 1; }
+    if (sizeof(S) != 16) { return 2; }
     unverified { unsafe {
         S s;
         s.b = 1;

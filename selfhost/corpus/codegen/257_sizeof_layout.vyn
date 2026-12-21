@@ -1,7 +1,6 @@
-// `sizeof()` must agree with the layout the emitter prints. A base is not a
-// subobject of the printed type: its fields are flattened in, so it must not
-// contribute its own size (nor a second vptr). The pointer stride is the same
-// number, which is what `sizeof` has to report.
+// `sizeof()` must agree with the MSVC layout the emitter prints: a base is a
+// nested subobject occupying its whole `sizeof` (the primary polymorphic base
+// shares the vptr at offset 0), and the pointer stride is the same number.
 struct A { int32 a; };
 struct B : public A { int32 b; };
 struct P {
@@ -13,7 +12,7 @@ int32 main() {
     if (sizeof(A) != 4) { return 1; }
     if (sizeof(B) != 8) { return 2; }
     if (sizeof(P) != 16) { return 3; }
-    if (sizeof(Q) != 16) { return 4; }
+    if (sizeof(Q) != 24) { return 4; }
     unsafe {
         Q* q = new Q();
         int64 stride = static_cast<int64>(q + 1) - static_cast<int64>(q);

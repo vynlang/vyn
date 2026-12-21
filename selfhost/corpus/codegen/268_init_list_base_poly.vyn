@@ -1,7 +1,5 @@
-// A polymorphic base: the vptr is not a field, so the flattened initializer
-// lists `{ v, k }` and the emitter shifts the element index by one for the
-// vptr. `build_struct_init` used the own-field count, so `Q q = {4, 6}`
-// reported `too many initializers` on a struct that holds two fields.
+// O6a: a polymorphic primary base is nested at offset 0 and shares the vptr;
+// the initializer still lists the flattened fields `{ v, k }`.
 template <typename T> struct P {
     virtual T id() { return this.v; }
     T v;
@@ -14,11 +12,11 @@ int32 main() {
     if (q.v != 4) { return 1; }
     if (q.k != 6) { return 2; }
     if (q.id() != 4) { return 3; }
-    if (sizeof(Q) != 16) { return 4; }
+    if (sizeof(Q) != 24) { return 4; }
     Q r = {.v = 2, .k = 8};
     if (r.v != 2) { return 5; }
     if (r.k != 8) { return 6; }
     if (r.id() != 2) { return 7; }
-    if (sizeof(r) != 16) { return 8; }
+    if (sizeof(r) != 24) { return 8; }
     return 0;
 }

@@ -113,6 +113,8 @@ export struct HStruct {
     int64 is_poly;
     int64 nbases;
     int64 bstart;
+    // O6a: effective `#pragma pack` value for the layout (0 = default).
+    int64 pack;
 };
 
 // H6.2m: an enum definition in HIR.  Only what the codegen needs survives the

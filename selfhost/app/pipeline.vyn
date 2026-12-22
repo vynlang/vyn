@@ -359,6 +359,7 @@ export struct Cg {
         f.is_pure_virtual = 0;
         f.is_private = 0;
         f.is_protected = 0;
+        f.is_noexcept = 0;
         return f;
     }
 
@@ -374,6 +375,7 @@ export struct Cg {
                                             mf.nparams, mf.is_extern_c);
                 f.is_constexpr = mf.is_constexpr;
                 f.is_consteval = mf.is_consteval;
+                f.is_noexcept = mf.is_noexcept;
                 this.pa.push_fn(f);
                 this.pa.mark_fn_exported(this.pa.fn_count() - 1);
                 i = i + 1;
@@ -408,6 +410,8 @@ export struct Cg {
                         // I1d-10: an imported method keeps its access label.
                         m.is_private = mm.is_private;
                         m.is_protected = mm.is_protected;
+                        // O6a: an imported method keeps its `noexcept` flag.
+                        m.is_noexcept = mm.is_noexcept;
                         int64 mi = this.pa.push_method(m);
                         this.pa.set_method_const(mi, mm.is_const);
                         k = k + 1;
@@ -575,6 +579,7 @@ export struct Cg {
                     d.line = sf.line;
                     d.col = sf.col;
                     d.is_variadic = sf.is_variadic;
+                    d.is_noexcept = sf.is_noexcept;
                     this.pa.push_fn(d);
                 }
                 i = i + 1;
@@ -632,6 +637,7 @@ export struct Cg {
                 d.is_constexpr = sf.is_constexpr;
                 d.is_consteval = sf.is_consteval;
                 d.is_variadic = sf.is_variadic;
+                d.is_noexcept = sf.is_noexcept;
                 this.pa.push_fn(d);
                 this.pa.mark_fn_exported(this.pa.fn_count() - 1);
             }

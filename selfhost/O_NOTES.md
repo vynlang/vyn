@@ -1116,10 +1116,95 @@ The gate must reach `PASS lines=45 mismatches=0` before O6a acceptance.
 - `e0ab85f` fixtures `257`/`258`/`260`/`268` - MSVC sizes.
 - `e7d67b2` golden - 34 fixtures re-blessed (`expected:O6a`).
 
+### Implementation: MSVC vtable, RTTI, comdat and thunks (2026-12-22)
+
+- **Class-name mangling for vtable/RTTI**: `A` -> `A@@`, `N::A` -> `A@N@@`,
+  `D<int>` -> `?$D@H@@`, nested `?$H@U?$W@H@@@@`, `N::D<int>` ->
+  `?$D@H@N@@`.  Type codes cover pointers (`PEAH`, `PEBH`, `PEAPEBH`,
+  `PEAPEAUA@@`, `PEAPEBUA@@`), bare `void` template arg (`X`), the scalar
+  fixed-width types, `long double` (`O`), `long` (`J`/`K`), `long long`
+  (`_J`/`_K`), `short` (`F`/`G`), `char` (`D`/`E`), `bool` (`_N`), `float`
+  (`M`), `double` (`N`), enums (`W4<cm>@@`), structs/specializations (`U<cm>`)
+  and the `H` fallback.  **Function mangling stays the existing MSVC mangler**;
+  only vtable/RTTI class names use the full specialization rules.
+- **Vtable layout**: one group per vtable root/base subobject.  A primary group
+  gets `??_7<cm>6B@` (or `??_7<cm>6B<rootcm>@` for a base-rooted group), backed
+  by a private unnamed constant `{ [K x ptr] }` in `comdat($"vt")`; the symbol
+  is an `unnamed_addr alias ptr, getelementptr inbounds` at element 1, so the
+  object vptr points after the Complete/Object locator.  The COL lives in
+  `comdat(any)` as `{ i32 1, i32 g.off, i32 0, i32 RVA TD, i32 RVA CHD,
+  i32 RVA COL }`; RVAs use `trunc (i64 sub nuw nsw (i64 ptrtoint ..., i64
+  ptrtoint @__ImageBase ...)) to i32`.  External declarations are
+  `@"??_7type_info@@6B@" = external constant ptr` and `@__ImageBase = external
+  dso_local constant i8`.  Multiple inheritance emits a separate group for
+  each polymorphic base, each with its own vptr/offset-to-top.
+- **RTTI descriptors**: TypeDescriptor `??_R0?AU<cm>@8` with payload
+  `".?AU<cm>\00"` in `[4+len(cm)+1 x i8]`; ClassHierarchyDescriptor
+  `??_R3<cm>8` (`attrs=1` when there is more than one base or a base itself
+  has `attrs=1`, `totalClasses = 1 + sum`); BaseClassArray `??_R2<cm>8`
+  (`[total+1 x i32]`, DFS self then bases in declaration order);
+  BaseClassDescriptor `??_R1<offcode>?0A@EA@<cm>8` (`offcode`: 0 -> `A@`,
+  1..10 -> digit `'0'+(off-1)`, >=11 -> MSB-first hex digits mapped to
+  `'A'+d` then `@`) with `{ RVA TD, total-1, off, -1, 0, 64, RVA CHD }` in
+  `comdat(any)`.  Descriptors are deduplicated by `(si, off)` and collected
+  for every reachable polymorphic root and its bases.
+- **Thunks and virtual dispatch**: `lower_virtual_call` finds the static
+  receiver struct, builds its vtable group, selects the slot by dispatch key
+  via `vt_find_expr_slot` (first group with a matching key), and calls the
+  slot's `MFunction` indirectly after loading the vptr/fpa/fnp.  Receiver and
+  argument adjustments use the existing base ref/ptr adjust path.  A
+  non-zero `recv_off - g.off` emits a deduplicated `internal` wrapper
+  `__vyn_thunk_<id>(params)` that does `getelementptr i8, ptr %arg0, i64
+  <adjust>` then tail-calls the implementation; thunks are keyed by
+  `(fi, adjust)`.
+- **Output order**: RTTI typedefs, comdat declarations, external symbols,
+  backing vtables + COLs, TD/CHD/R2 per reachable struct, BCD descriptors,
+  symbol aliases, then thunks.  `emit_vtables` returns immediately when the
+  unit has no polymorphic struct, so non-polymorphic output is unchanged.
+- **Unsafe narrowing**: the outer `unsafe` wrappers around the vtable/RTTI
+  builder and emitter were removed; only reads of raw MIR/vtable records and
+  pointer casts sit in small `unsafe` blocks.  `mb_finish()` returns `int64`
+  and pointer-returning helpers cast inside tiny `unsafe` blocks;
+  `vt_find_expr_slot` returns `int64` to avoid a lifetime false positive on a
+  returned `const char*` from a name helper.
+- **Golden**: 18 polymorphic fixtures re-blessed with reason `expected:O6a`
+  (15 codegen fixtures: 235, 236, 237, 238, 239, 240, 254, 255, 256, 257,
+  260, 261, 262, 268, 273; plus `07_sizeof_struct_virtual`,
+  `15_sizeof_struct_virtual_base`, `13_virtual`).  Link output improves:
+  `236_inherit_pure_virtual` now links and runs (2 records added), and `239`
+  adds `C::fb` in its run output.  Full golden: **1 190 fixtures / 14 076
+  checks / 0 failures**.
+- **Verification**: ABI gate `o6a_abi: PASS lines=45 mismatches=0
+  target=x86_64-pc-windows-msvc`; bootstrap stage1==stage2 SHA
+  `F884DC80...` (27 324 416 B); `check_repro.ps1` REPRO PASS (91 artifacts:
+  46 object, 42 `.vym`, 3 executable); `o0_audit.ps1 -Check` OK: `unsafe`
+  blocks **1 920** (std 76 / selfhost 1 844), reasoned **128/1 920**, coverage
+  **56.64 %** (`logical=43831`, `unsafe_lines=19004`, `unverified_lines=1017`),
+  R-false-accept **6/12 = 50.0 %**.
+
+### Commits (vtable/RTTI implementation)
+
+- `f0b4b78` `emitter.vyn` - MSVC vtable/RTTI/comdat/thunk emitter, virtual
+  dispatch lowering and unsafe narrowing.
+- `01a4b56` golden - 18 polymorphic fixtures re-blessed (`expected:O6a`).
+- `fa2dd7a` `o0_audit.ps1` - O6a rebaseline for the vtable emitter (`unsafe`
+  1 920, coverage 56.64 %).
+
 ### Still open in O6a
 
-- MSVC vtable: `??_7...@@6B@` symbol, COL + object locator, vptr pointing at
-  element 1, per-base vtable for multiple inheritance, virtual-call slot +
-  `this` thunk, `noexcept`, `#pragma pack`, template-specialization mangling.
-- C++ interop acceptance (a `.cpp` calling the Vyn `std::vector`-like type
-  without a wrapper on Win64) and the 8-`std/`-type layout review.
+- `noexcept` (keyword already lexed, no parser/AST/HIR/mangle handling) and
+  `#pragma pack` (preprocessor only accepts `#pragma vyn cnumber`; no layout
+  effect yet).
+- Template-specialization mangling inside function signatures:
+  `emit_mangle_type` still falls back to `H` for struct/spec parameters; the
+  full class-name rules currently cover vtable/RTTI names only.
+- C++ interop acceptance: a `.cpp` compiled by MSVC calling the Vyn
+  `std::vector`-like type without a wrapper on Win64.  Current free-function
+  mangling (`?push@vector_int32_t_@@...`) still differs from real C++ member
+  function mangling and needs a decision on the acceptance shape.
+- 8-`std/`-type layout review (awaiting Iris's mapping decision; otherwise
+  keep a separate layout and rename).
+- Smaller ABI gaps: destructor scalar-deleting mangling (`??_E...WBA...`),
+  `volatile`/top-level pointer `const` in `AType`, downcast base->derived
+  adjustment in `vt_adjust_ptr`, and `?AU`/`?AV` plus specialization
+  constructor-name handling.

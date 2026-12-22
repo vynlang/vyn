@@ -18289,7 +18289,7 @@ function h36_impl::f
 
 @@ selfhost/corpus/parser/module/02_module_only.vyn 0 0
 @@ selfhost/corpus/parser/module/03_export_module.vyn 220 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_iface.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface.vym'
 function h36_iface::add
   return int32_t(int32_t a, int32_t b)
   block 0
@@ -18368,7 +18368,7 @@ function h36_mixed::f
       int 1
 
 @@ selfhost/corpus/parser/module/16_export_module_import.vyn 164 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_iface2.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface2.vym'
 function h36_iface2::f
   return int32_t(int32_t x)
   block 0
@@ -20823,7 +20823,7 @@ function Arr<7>::get
 selfhost/corpus/hir/template/e_nontype_type_arg.vyn:3:27: error: template argument for non-type parameter 'N' must be a constant
 selfhost/corpus/hir/template/e_nontype_type_arg.vyn:3:27: error: failed to instantiate template 'fixed'
 @@ selfhost/corpus/parser/module/17_export_long_long.vyn 282 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_iface3.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface3.vym'
 function Wide::get
   return long long(Wide& this)
   block 0
@@ -23876,7 +23876,7 @@ function method_accessor
 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 94 1
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable
 @@ selfhost/corpus/parser/module/18_export_extern_c.vyn 218 0
-vyn: module interface written to 'selfhost/corpus/parser/module\o5d2_extern.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/o5d2_extern.vym'
 function vyn_main [extern "C"]
   return int32_t()
 
@@ -24700,7 +24700,7 @@ function Counter::take<int32_t> [noexcept]
         this
 
 @@ selfhost/corpus/parser/module/19_export_noexcept.vyn 767 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_noexcept.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_noexcept.vym'
 function NBox::NBox [noexcept]
   return void(NBox& this)
   block 0

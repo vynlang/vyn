@@ -24600,7 +24600,7 @@ ret i32 1
 @@ selfhost/corpus/parser/module/02_module_only.vyn 25 0
 ; LLVM IR emitted by vyn
 @@ selfhost/corpus/parser/module/03_export_module.vyn 378 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_iface.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface.vym'
 ; LLVM IR emitted by vyn
 define i32 @"?add@h36_iface@@YHHH@Z"(i32 %arg0, i32 %arg1) {
 %a.0 = alloca i32
@@ -24706,7 +24706,7 @@ ret i32 1
 }
 
 @@ selfhost/corpus/parser/module/16_export_module_import.vyn 262 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_iface2.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface2.vym'
 ; LLVM IR emitted by vyn
 define i32 @"?f@h36_iface2@@YHH@Z"(i32 %arg0) {
 %x.0 = alloca i32
@@ -27845,7 +27845,7 @@ ret i32 7
 selfhost/corpus/hir/template/e_nontype_type_arg.vyn:3:27: error: template argument for non-type parameter 'N' must be a constant
 selfhost/corpus/hir/template/e_nontype_type_arg.vyn:3:27: error: failed to instantiate template 'fixed'
 @@ selfhost/corpus/parser/module/17_export_long_long.vyn 554 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_iface3.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface3.vym'
 ; LLVM IR emitted by vyn
 %struct.Wide = type { i64 }
 
@@ -31661,7 +31661,7 @@ ret void
 @@ selfhost/corpus/mir/lifetime/o5_const_shared.vyn 94 1
 selfhost/corpus/mir/lifetime/o5_const_shared.vyn:36:5: error: cannot assign to const variable
 @@ selfhost/corpus/parser/module/18_export_extern_c.vyn 218 0
-vyn: module interface written to 'selfhost/corpus/parser/module\o5d2_extern.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/o5d2_extern.vym'
 ; LLVM IR emitted by vyn
 declare i32 @vyn_main()
 define i32 @main() {
@@ -32590,7 +32590,7 @@ define i32 @main() {
 }
 
 @@ selfhost/corpus/parser/module/19_export_noexcept.vyn 1347 0
-vyn: module interface written to 'selfhost/corpus/parser/module\h36_noexcept.vym'
+vyn: module interface written to 'selfhost/corpus/parser/module/h36_noexcept.vym'
 ; LLVM IR emitted by vyn
 %struct.NBox = type { i32 }
 

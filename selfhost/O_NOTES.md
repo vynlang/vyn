@@ -1266,9 +1266,53 @@ Kết quả: ABI gate **PASS lines=87 mismatches=0**; golden **1 192 fixture /
 `7922d28` (hir_builder), `85499a2` (mir), `d73acd4` (mir_builder), `7c80636`
 (emitter), `05e094f` (fixture + golden).
 
+### Implementation: `noexcept` propagation (2026-12-22)
+
+- **Parser/AST**: `noexcept` is accepted after `)` on C-style free functions,
+  declarations and templates, after the return type/lifetime and before
+  attributes on the `fn` trailing-return form, mixed with `const`/`override`
+  on methods/operators/member templates (`parse_method_tail`), and on
+  constructors/destructors before the init-list/body/`=`/`;`.  `noexcept(true)`
+  and other parenthesized non-false expressions set the flag;
+  `noexcept(false)` clears it (`parse_noexcept_spec`).  The flag lives on
+  `AFunction.is_noexcept`; the pool record is 272 B.
+- **HIR/MIR**: `HFunction.is_noexcept` (176 -> 184 B) and
+  `MFunction.is_noexcept` (168 -> 176 B) carry the flag through
+  `hir_builder`/`mir_builder`; `selfedgeprobe` updates the MIR allocation.
+  Dumps print a marker only when true: AST appends ` noexcept` after `)`;
+  HIR/MIR append ` [noexcept]` after `function <name>` (and optional
+  `[extern "C"]`).
+- **Module interface**: `ModFunc` is 112 -> 120 B and `ModMethod` 128 -> 136 B.
+  The writer appends `#n` to the name token only when the flag is set, after
+  `#c` for const methods (`NBox::get#c#n`); the reader strips `#n` before
+  `#c`/access markers, and records without the flag keep their exact bytes.
+  Pipeline merge and extern-C/template splicing copy the flag.
+- **ABI/mangling**: `clang++ -target x86_64-pc-windows-msvc` emits the same
+  direct function symbols with or without `noexcept` (free, member, ctor,
+  dtor, template), and Vyn has no function-pointer types, so the emitter and
+  mangling are unchanged; existing symbols stay byte-identical.
+- **Fixtures/golden**: new `selfhost/corpus/codegen/277_noexcept.vyn` covers
+  C-style and trailing-return `noexcept`, `noexcept(true)`/`noexcept(false)`,
+  an instantiated free template, ctor/init-list/dtor/const methods, a
+  declaration-only member template and virtual/override; link/run exit 0 and
+  LLVM symbols confirm no `noexcept` suffix.  New
+  `selfhost/corpus/parser/module/19_export_noexcept.vyn` pins `#n`/`#c#n` in
+  the `.vym` object hash.  Golden update added only 23 records and 2 TSV
+  lines (`expected:O6a`), no re-bless; full golden **1 194 fixtures / 14 129
+  checks / 0 failures**.
+- **Verification**: ABI gate **PASS lines=87 mismatches=0
+  target=x86_64-pc-windows-msvc**; bootstrap stage1==stage2 SHA
+  `9D140D327F6D29845A87E2586C00BF6B3D580D620DE3F91516A526588CA30C71`
+  (27 351 552 B); `check_repro.ps1` **REPRO PASS** (91 artifacts); `o0_audit.ps1
+  -Check` OK: `unsafe` **1 944** (std 76 / selfhost 1 868), reasoned
+  **128/1 944**, coverage **56.75 %** (`logical=44447`, `unsafe_lines=19224`,
+  `unverified_lines=1017`), R-false-accept **6/12 = 50.0 %**.
+- **Known limitation**: member-template call syntax (e.g.
+  `c.take<int32>(1)`) is not supported by this HIR subset; the member template
+  is declaration/export-only.  Exception tables are still out of scope.
+
 ### Still open in O6a
 
-- `noexcept` (keyword already lexed, no parser/AST/HIR/mangle handling).
 - C++ interop acceptance: a `.cpp` compiled by MSVC calling the Vyn
   `std::vector`-like type without a wrapper on Win64.  Current free-function
   mangling (`?push@vector_int32_t_@@...`) still differs from real C++ member

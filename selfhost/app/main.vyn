@@ -107,6 +107,8 @@ struct Driver {
     int64 audit_;
     // O4: mirrors `--audit-provenance`; display-only, passed to Cg.
     int64 prov_;
+    // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
+    int64 platform_;
 
     // --- small path helpers ------------------------------------------------
 
@@ -315,6 +317,7 @@ struct Driver {
     int64 emit_ir(MUnit mu, char* fname) {
         Emitter em;
         em.setup(mu);
+        em.set_platform(this.platform_);
         em.set_audit(this.audit_, fname);
         int64 erc = em.emit();
         if (erc != 0) {
@@ -438,7 +441,8 @@ struct Driver {
                 } else {
                     int64 len = this.slen(ir);
                     ObjEmit oe;
-                    int rc = oe.emit_text(ir, (unsigned long long) len, obj_path);
+                    int rc = oe.emit_text_for(ir, (unsigned long long) len, obj_path,
+                                              this.platform_);
                     if (rc != 0) {
                         result = this.report_emit_failure(fname, oe);
                     } else {
@@ -579,6 +583,7 @@ struct Driver {
     int64 run_inner(char* argv0) {
         this.audit_ = 0;
         this.prov_ = 0;
+        this.platform_ = 0;
         unsafe {
             int* argc_p = __p___argc();
             char** argv = *__p___argv();
@@ -595,6 +600,7 @@ struct Driver {
             if (rc >= 0) {
                 return (int64) rc;  // help (0) or a CLI diagnostic (2)
             }
+            this.platform_ = (int64) this.args_.platform;
 
             // H7.2: append the auto `lib/` include path (main.cpp:1547-1565).
             Imports im;
@@ -632,6 +638,7 @@ struct Driver {
             cg.set_audit(this.audit_);
             cg.set_audit_mir_after_hir_error(this.args_.audit_mir_after_hir_error);
             cg.set_provenance(this.prov_);
+            cg.set_platform(this.platform_);
 
             // main.cpp:838-846: the lexer runs first; its diagnostics abort.
             if (cg.lex_stage(path, content, len) != 0) {
@@ -737,6 +744,7 @@ struct Driver {
                 char* owned = (char*)0;
                 if (obj_path == (char*)0 || obj_path[0] == 0) {
                     owned = this.with_ext(path, ".obj");
+                    if (this.platform_ == 1) { owned = this.with_ext(path, ".o"); }
                     obj_path = owned;
                 }
                 int64 r = this.emit_object(mu, fname, obj_path);
@@ -752,11 +760,19 @@ struct Driver {
                     char* owned = (char*)0;
                     if (obj_path == (char*)0 || obj_path[0] == 0) {
                         owned = this.with_ext(path, ".obj");
+                        if (this.platform_ == 1) { owned = this.with_ext(path, ".o"); }
                         obj_path = owned;
                     }
                     int64 r = this.emit_object(mu, fname, obj_path);
                         cg.release();
                         return r;
+                }
+                // O6b-M1: the Linux runtime and linker flags arrive in M2;
+                // fail clearly instead of invoking the Windows linker.
+                if (this.platform_ == 1) {
+                    io::eprintln("vyn: error: linking for platform 'linux-x64' is not supported yet (O6b-M1; use --llvm or -c)");
+                    cg.release();
+                    return 1;
                 }
                 // 8.2: compile and link to a native executable.
                 char* exe_path = this.args_.out_path;

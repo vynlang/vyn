@@ -18,8 +18,8 @@
 > models in the DeepSeek family.** The compiler, runtime, standard library,
 > tooling and tests were all produced this way; no part of the codebase was
 > written by hand. Judge the project by what it does: the bootstrap chain
-> reproduces byte-identical objects, the golden suite pins 1167 fixtures
-> across 10 modes, and every known compiler bug is written down in
+> reproduces byte-identical objects, the golden suite pins 1 195 fixtures
+> across 10 modes (14 143 checks), and every known compiler bug is written down in
 > [`selfhost/ORACLE_BUGS.md`](selfhost/ORACLE_BUGS.md) as either fixed
 > (`fixed`) or deliberately kept (`accepted`) rather than quietly forgotten.
 > Concrete findings are welcome and worth more than a verdict on the
@@ -43,16 +43,18 @@ If C3 is a modern C, Vyn is a modern C++.
 - **Memory safety on a C++ foundation.** Vyn applies Rust-style ownership,
   borrowing and lifetime checking to C++ semantics — no garbage collector and no
   runtime overhead.
-- **Zero-FFI C++ interoperability (being redesigned).** Unlike Rust or Zig, the
-  goal is for Vyn to share the native C++ ABI (Itanium on Unix-like systems, MSVC
-  on Windows), so Vyn and C++ code call each other directly, without bindings or
-  glue layers. **This is not true of 0.7.** Today neither ABI is matched: symbols
-  are mangled MSVC-style while vtables use Itanium-shaped names, vtables carry no
-  RTTI slots, and there are no `this`-adjusting thunks — so passing polymorphic
-  classes across the boundary does not work yet. The gap is deliberate and
-  tracked in [`spec/deferred.md` §2.3](spec/deferred.md); the mapping is being
-  redesigned in the **[Iris](https://github.com/vynlang/Iris)** project, whose
-  ABI map must land before the ABI itself is reopened.
+- **Zero-FFI C++ interoperability (in progress).** Unlike Rust or Zig, the
+  goal is for Vyn to share the native C++ ABI (Itanium on Unix-like systems,
+  MSVC on Windows), so Vyn and C++ code call each other directly, without
+  bindings or glue layers. On Windows/MSVC, the gated ABI surface is now
+  **100/100 checks (100%)** across the layout/vtable reference gate (87/87) and
+  the C ABI + layout + vtable interop gate (13/13); see
+  [ABI compatibility status](#abi-compatibility-status). This is not yet full
+  MSVC C++ ABI coverage: direct C++ member/free symbol mangling and the 24-byte
+  `std::vector` layout are deferred, and 8 `std/` types wait on Iris. Linux
+  Itanium/LP64 is **0%** (O6b not started). The mapping and gaps are tracked in
+  [`spec/deferred.md` §2.3](spec/deferred.md) and
+  **[Iris](https://github.com/vynlang/Iris)**.
 - **A familiar language.** Declarations, expressions, operators and much of the
   standard vocabulary come straight from C++, so existing C++ developers are
   productive on day one.
@@ -100,14 +102,44 @@ Olympia does not start on its own. The order is:
    pin an ABI, and it does not add RTTI.
 2. **`O0`–`O5`** — the Olympia campaigns, run against that map, with every
    `std/` layout change logged for Iris to read back.
-3. **`O6` (Demeter)** — native ABI compatibility. Stays **blocked** until three
-   decisions are made (data model: LP64 or LLP64, ABI: Itanium or MSVC,
-   `max_align_t`: 16 or 8). The ABI itself belongs to 7.x, not to Olympia.
+3. **`O5.5` (Hecate)** — the bridge for Linux: platform-keyed golden
+   (`selfhost/golden/win64/`), path normalisation in diagnostics, and the Bash
+   Linux harness (`selfhost/build.sh`, `selfhost/check_golden.sh`). No codegen
+   changes; Linux end-to-end still needs a Linux seed and `golden/linux/`.
+4. **`O6a` (Demeter)** — Win64 **MSVC / LLP64** ABI: layout, vtable/RTTI,
+   `#pragma pack`, `noexcept` and member-template calls are in; ABI gate
+   **87/87 (100%)**, interop gate **13/13 (100%)** in scope C ABI + layout +
+   vtable.
+5. **`O6b` (Persephone)** — Linux **Itanium / LP64** ABI: the next ABI
+   campaign; **0%** has landed so far.
 
 **No new language feature lands before Iris is finished.** That is a law of the
 campaign, not a schedule slip: doing it the other way around means Olympia
 shapes `std/` layout unconsciously, and Iris is left describing whatever
 drifted.
+
+---
+
+## ABI compatibility status
+
+ABI work is measured by reference gates, not by a percentage claim. Current
+measured values on Windows (stage 1 built from `selfhost/`):
+
+| Scope | Gate | Measured compatibility |
+|---|---|---|
+| Win64 MSVC layout: `sizeof`, `alignof`, field/base offsets, `vptr` placement, vtable shape | `selfhost/o6a_abi.ps1` — 87 checks vs. `clang++ -target x86_64-pc-windows-msvc -std=c++17` | **87 / 87 = 100%** |
+| C++ interop at the C ABI boundary + matching MSVC layout + vtable virtual dispatch | `selfhost/o6a_interop.ps1` — 13 checks; C++ compiled for `x86_64-pc-windows-msvc` and linked with Vyn objects | **13 / 13 = 100%** |
+| Full MSVC C++ ABI: direct free/member symbol mangling, `std::vector` 24-byte layout, all 8 `std/` ABI types | no gate yet — explicitly deferred after the O6a scope lock | **not yet matched** |
+| Linux Itanium / LP64 ABI | O6b not started | **0%** |
+
+So the gated Windows/MSVC ABI surface is **100/100 checks (100%)** across the two
+gates. This is **not** a claim that the whole MSVC C++ ABI is finished: Vyn's
+function mangling still uses its frozen MSVC subset (not full C++ `?name@@...`
+with access/calling-convention codes), direct C++ member/free name binding and
+source-level `std::vector` compatibility are deferred, and 8 `std/` layouts wait
+on Iris. Linux is a separate campaign (O6b): the platform-keyed golden and the
+Bash harness are ready, but no Itanium/LP64 layouts, vtable or mangling have
+landed yet.
 
 ---
 
@@ -191,12 +223,16 @@ Vyn is actively establishing its independent language specifications and foundat
 
 - **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); 0.6.0
   stamped, 0.7.0 paused at `I1d`.
-- **Campaign in progress:** [Olympia](OLYMPIA_PLAN.md) — `O0`–`O5`, waiting on
-  Iris, no new features until it closes.
+- **Campaign in progress:** [Olympia](OLYMPIA_PLAN.md) — `O0`–`O5` done,
+  `O5.5` Hecate (platform-keyed golden + Linux harness) in place, `O6a` Demeter
+  (Win64 MSVC ABI) in progress with **87/87** layout and **13/13** interop
+  checks; `O6b` (Linux Itanium/LP64) next; no new features until it closes.
 - **ABI Redesign:** [vynlang/Iris](https://github.com/vynlang/Iris) — the Vyn ↔ C++
-  ABI map. Vyn does not currently match any native C++ ABI; Iris is where that
-  mapping is being redesigned, and it must be settled before the ABI can be
-  reopened (see [`spec/deferred.md` §2.3](spec/deferred.md)).
+  ABI map. On Windows/MSVC the gated layout + vtable + C ABI surface is
+  **100%** (100/100 checks); full C++ symbol mangling, the 24-byte
+  `std::vector` layout and Linux Itanium/LP64 are not there yet. See
+  [ABI compatibility status](#abi-compatibility-status) and
+  [`spec/deferred.md` §2.3](spec/deferred.md).
 - **Official Documentation:** Explore language fundamentals, syntax, and memory safety rules in [`docs/`](docs/).
 - **Legacy Archive:** Historical documentation and previous C++-subset specifications are archived at [TheIvyProject/ivy (archive-2026-4-9)](https://github.com/TheIvyProject/ivy/tree/archive-2026-4-9).
 

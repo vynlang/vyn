@@ -533,6 +533,14 @@ export struct ObjEmit {
     int64 code_;
 
     int emit_text(const char* ir, unsigned long long len, const char* out_path) {
+        return this.emit_text_for(ir, len, out_path, 0);
+    }
+
+    // O6b-M1: target-selectable object emission (0 = host/win64,
+    // 1 = linux-x64 ELF).  Only the target triple changes; the TargetMachine
+    // data layout is taken from LLVM for that triple.
+    int emit_text_for(const char* ir, unsigned long long len,
+                      const char* out_path, int64 platform) {
         unsafe {
             this.err_ = "";
             this.code_ = 0;
@@ -569,8 +577,13 @@ export struct ObjEmit {
                 return 3;
             }
 
-            // 4) Host triple; 5) target lookup; 6) TargetMachine.
-            char* triple = api.default_target_triple();
+            // 4) Host or selected triple; 5) target lookup; 6) TargetMachine.
+            char* dtriple = (char*) 0;
+            const char* triple = "x86_64-unknown-linux-gnu";
+            if (platform != 1) {
+                dtriple = api.default_target_triple();
+                triple = dtriple;
+            }
             api.set_target(m, triple);
             api.set_data_layout(m, "");
 
@@ -583,7 +596,7 @@ export struct ObjEmit {
                 } else {
                     this.err_ = "LLVM target lookup failed";
                 }
-                api.message_dispose(triple);
+                if (dtriple != (char*) 0) { api.message_dispose(dtriple); }
                 api.module_dispose(m);
                 api.context_dispose(ctx);
                 this.code_ = 4;
@@ -593,13 +606,13 @@ export struct ObjEmit {
             void* tm = api.create_target_machine(target, triple, "", "", 2, 0, 0);
             if (tm == (void*) 0) {
                 this.err_ = "LLVM TargetMachine creation failed";
-                api.message_dispose(triple);
+                if (dtriple != (char*) 0) { api.message_dispose(dtriple); }
                 api.module_dispose(m);
                 api.context_dispose(ctx);
                 this.code_ = 5;
                 return 5;
             }
-            api.message_dispose(triple);
+            if (dtriple != (char*) 0) { api.message_dispose(dtriple); }
 
             void* td = api.create_target_data_layout(tm);
             api.set_module_data_layout(m, td);

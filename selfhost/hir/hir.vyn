@@ -161,6 +161,8 @@ export struct HFunction {
     // I1d-10: the access label of the declaration, copied from `AFunction`.
     int64 is_private;
     int64 is_protected;
+    // O6a: trailing `noexcept` specification of the declaration.
+    int64 is_noexcept;
 };
 
 // A whole HIR translation unit. Flat pools are owned by HirBuilder.
@@ -616,6 +618,9 @@ export struct HirDumper {
         io::print("function {}", f.name);
         if (f.is_extern_c != 0) {
             io::print(" [extern \"C\"]");
+        }
+        if (f.is_noexcept != 0) {
+            io::print(" [noexcept]");
         }
         io::println("");
         io::print("  return ");

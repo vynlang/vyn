@@ -47,7 +47,7 @@ export struct AParamList {
 };
 
 // sizeof fields: pointers are 8 bytes on the target. Pools use fixed record
-// sizes (AAttr 40, AParam 128, AFunction 264, AExpr 168, AStruct 120,
+// sizes (AAttr 40, AParam 128, AFunction 272, AExpr 168, AStruct 120,
 // ATemplateParam 96, AConcept 48, AType 48, ALifetime 8, ALegacyLifetime 40)
 // and live in the parser arena.
 export struct Parser {
@@ -256,6 +256,8 @@ export struct Parser {
     // push_method_record) and its per-method flag, parallel to mpool_.
     int64 method_const_;
     int64* mconst_;
+    // O6a: scratch `noexcept` flag consumed by push_method_record.
+    int64 method_noexcept_;
 
     // H6.2aa: saved state of the main unit while an imported module source is
     // parsed into the same pools (`begin_module_source` / `end_module_source`).
@@ -382,8 +384,9 @@ export struct Parser {
         this.cv_ = 0;
         this.pure_virtual_ = 0;
         this.method_const_ = 0;
+        this.method_noexcept_ = 0;
         unsafe {
-        this.fpool_ = (AFunction*) this.arena_.alloc_bytes(this.fn_cap_ * 264);
+        this.fpool_ = (AFunction*) this.arena_.alloc_bytes(this.fn_cap_ * 272);
         this.apool_ = (AAttr*) this.arena_.alloc_bytes(this.ap_cap_ * 40);
         this.ppool_ = (AParam*) this.arena_.alloc_bytes(this.pp_cap_ * 128);
         this.sbuf_ = (char*) this.arena_.alloc_bytes(this.sb_cap_);
@@ -410,7 +413,7 @@ export struct Parser {
         this.tpnames_ = (int64*) this.arena_.alloc_bytes(this.tp_cap_ * 8);
         this.stpool_ = (AStruct*) this.arena_.alloc_bytes(this.st_cap_ * 120);
         this.fldpool_ = (AField*) this.arena_.alloc_bytes(this.fld_cap_ * 88);
-        this.mpool_ = (AFunction*) this.arena_.alloc_bytes(this.m_cap_ * 264);
+        this.mpool_ = (AFunction*) this.arena_.alloc_bytes(this.m_cap_ * 272);
         this.enpool_ = (AEnum*) this.arena_.alloc_bytes(this.en_cap_ * 96);
         this.enupool_ = (AEnumerator*) this.arena_.alloc_bytes(this.enu_cap_ * 32);
         this.alpool_ = (AAlias*) this.arena_.alloc_bytes(this.al_cap_ * 56);
@@ -2138,7 +2141,7 @@ export struct Parser {
         int64 d = 0;
         // O5: recover the method index from a pool pointer by pointer arithmetic.
         unsafe { d = reinterpret_cast<int64>(base) - reinterpret_cast<int64>(this.mpool_); }
-        int64 k = d / 264 + i;
+        int64 k = d / 272 + i;
         if (k < 0 || k >= this.m_cap_) { return 0; }
         // O5: read the const-method side-table entry.
         unsafe { return this.mconst_[k]; }
@@ -4215,7 +4218,7 @@ export struct Parser {
 
     void build_function(AFunction f, int64 a_start, int64 a_end, AType ret, const char* name,
                         AParamList pl, int64 is_extern_c, int64 is_constexpr, int64 is_consteval,
-                        int64 line, int64 col,
+                        int64 is_noexcept, int64 line, int64 col,
                         ATemplateParamList tpl, ALifetimeList declared, ALifetimeList ret_lts,
                         ALegacyLifetimeList legacy) {
         unsafe {
@@ -4234,6 +4237,7 @@ export struct Parser {
         f.col = col;
         f.is_constexpr = is_constexpr;
         f.is_consteval = is_consteval;
+        f.is_noexcept = is_noexcept;
         f.is_virtual = 0;
         f.tpl_params = tpl.items;
         f.tpl_n = tpl.n;
@@ -4301,9 +4305,10 @@ export struct Parser {
             this.expect("(", this.fn_name_msg(name));
             AParamList pl = this.parse_params();
             this.expect(")", "expected ')' to close parameter list");
+            int64 is_noexcept = this.parse_noexcept_spec();
             AFunction f;
             this.build_function(f, a_start, a_end, ret, name, pl, is_extern_c, ce, cv,
-                                dline, dcol, tpl, declared, ret_lts, legacy);
+                                is_noexcept, dline, dcol, tpl, declared, ret_lts, legacy);
         }
     }
 
@@ -4343,6 +4348,7 @@ export struct Parser {
                 Token lt = this.next();
                 ret_lts = this.one_lt(this.intern_lifetime(lt));
             }
+            int64 is_noexcept = this.parse_noexcept_spec();
             AAttrList mid = this.parse_attrs();
             // The function's attribute list is the caller's attributes
             // followed by the ones that follow the return type.  The
@@ -4360,7 +4366,7 @@ export struct Parser {
             ALegacyLifetimeList legacy = this.collect_legacy_lts(all);
             AFunction f;
             this.build_function(f, a_start, a_end, ret, name, pl, is_extern_c, ce, cv,
-                                dline, dcol, tpl, declared, ret_lts, legacy);
+                                is_noexcept, dline, dcol, tpl, declared, ret_lts, legacy);
         }
     }
 
@@ -4443,17 +4449,52 @@ export struct Parser {
         }
     }
 
+    // O6a: trailing `noexcept` specification.  Bare `noexcept` and
+    // `noexcept(true)` mark the declaration; a literal `noexcept(false)` keeps
+    // the flag clear.  Any other parenthesized expression is parsed and treated
+    // as true.
+    int64 parse_noexcept_spec() {
+        if (!this.kw("noexcept")) {
+            return 0;
+        }
+        this.next();
+        int64 v = 1;
+        if (this.at("(")) {
+            this.next();
+            if (this.kw("false")) {
+                this.next();
+                v = 0;
+            } else if (this.kw("true")) {
+                this.next();
+            } else {
+                this.parse_expr();
+            }
+            this.expect(")", "expected ')' after noexcept specification");
+        }
+        return v;
+    }
+
     int64 parse_method_tail() {
         this.pure_virtual_ = 0;
         this.is_override_ = 0;
         this.method_const_ = 0;
-        if (this.kw("const")) {
-            this.method_const_ = 1;
-            this.next();
-        }
-        if (this.kw("override")) {
-            this.is_override_ = 1;
-            this.next();
+        this.method_noexcept_ = 0;
+        while (true) {
+            if (this.kw("const")) {
+                this.method_const_ = 1;
+                this.next();
+                continue;
+            }
+            if (this.kw("override")) {
+                this.is_override_ = 1;
+                this.next();
+                continue;
+            }
+            if (this.kw("noexcept")) {
+                this.method_noexcept_ = this.parse_noexcept_spec();
+                continue;
+            }
+            break;
         }
         if (this.at("{")) {
             return this.parse_compound();
@@ -4503,9 +4544,11 @@ export struct Parser {
         m.is_pure_virtual = is_pure;
         m.is_private = access == 1 ? 1 : 0;
         m.is_protected = access == 2 ? 1 : 0;
+        m.is_noexcept = this.method_noexcept_;
         int64 mi = this.push_method(m);
         this.set_method_const(mi, this.method_const_);
         this.method_const_ = 0;
+        this.method_noexcept_ = 0;
     }
 
     void parse_struct_members(const char* bare, int64 is_class) {
@@ -4551,6 +4594,7 @@ export struct Parser {
                     this.next();
                     AParamList pl = this.parse_params();
                     this.expect(")", "expected ')' to close constructor parameter list");
+                    int64 ctor_noexcept = this.parse_noexcept_spec();
                     int64 mi_start = this.mi_n_;
                     int64 mi_cnt = 0;
                     if (this.at(":")) {
@@ -4566,6 +4610,7 @@ export struct Parser {
                         this.expect(";", "expected '{' for constructor body or ';' for a declaration");
                     }
                     const char* qn = this.intern_join3(bare, "::", bare);
+                    this.method_noexcept_ = ctor_noexcept;
                     this.push_method_record(qn, ret, pl, body, is_virtual, 0, 0,
                                             access, mstart.line, mstart.col);
                     unsafe {
@@ -4584,6 +4629,7 @@ export struct Parser {
                     this.next();
                     AParamList pl = this.parse_params();
                     this.expect(")", "expected ')' to close destructor parameter list");
+                    int64 dtor_noexcept = this.parse_noexcept_spec();
                     AType ret = this.empty_type();
                     ret.base = "void";
                     int64 body = -1;
@@ -4599,6 +4645,7 @@ export struct Parser {
                         this.expect(";", "expected '{' for destructor body or ';' for a declaration");
                     }
                     const char* qn = this.intern_join3(bare, "::~", bare);
+                    this.method_noexcept_ = dtor_noexcept;
                     this.push_method_record(qn, ret, pl, body, is_virtual, is_pure_dtor, 0,
                                             access, mstart.line, mstart.col);
                     continue;

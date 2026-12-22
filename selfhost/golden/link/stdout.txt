@@ -227,7 +227,7 @@ base only
 22
 @@ selfhost/corpus/codegen/239_inherit_multiple.vyn 14 0
 C::fa
-C::fa
+C::fb
 @@ selfhost/corpus/codegen/24_array_var_index.vyn 0 7
 @@ selfhost/corpus/codegen/240_inherit_base_method.vyn 11 0
 shared 11
@@ -518,3 +518,5 @@ guard 9
 @@ selfhost/corpus/codegen/o4_expected_api.vyn 5 0
 5 9
 @@ selfhost/corpus/codegen/o4_expected_discard.vyn 0 0
+@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 4 0
+25

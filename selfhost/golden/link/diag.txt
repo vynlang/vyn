@@ -322,11 +322,8 @@ vyn: '<OUT>\app.exe' generated
 vyn: '<OUT>\app.exe' generated
 @@ selfhost/corpus/codegen/235_inherit_virtual_dtor.vyn 31 0
 vyn: '<OUT>\app.exe' generated
-@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 402 1
-app__tmp.obj : error LNK2001: unresolved external symbol "?area@Shape@@YHAAV@Z" (?area@Shape@@YHAAV@Z)
-<OUT>\app.exe : fatal error LNK1120: 1 unresolved externals
-clang++: error: linker command failed with exit code 1120 (use -v to see invocation)
-selfhost/corpus/codegen/236_inherit_pure_virtual.vyn:0:0: error: linker failed (exit code 1120): "<CLANG>" "<OUT>\app__tmp.obj" -o "<OUT>\app.exe" "<RT>"
+@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 31 0
+vyn: '<OUT>\app.exe' generated
 @@ selfhost/corpus/codegen/237_inherit_extra_slot.vyn 31 0
 vyn: '<OUT>\app.exe' generated
 @@ selfhost/corpus/codegen/238_inherit_virtual_args.vyn 31 0

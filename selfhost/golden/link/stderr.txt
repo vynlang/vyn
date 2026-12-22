@@ -308,3 +308,4 @@ ef
 @@ selfhost/corpus/codegen/273_detail_vtable.vyn 0 0
 @@ selfhost/corpus/codegen/o4_expected_api.vyn 0 0
 @@ selfhost/corpus/codegen/o4_expected_discard.vyn 0 0
+@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 0 0

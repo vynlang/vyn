@@ -47,7 +47,7 @@ export struct AParamList {
 };
 
 // sizeof fields: pointers are 8 bytes on the target. Pools use fixed record
-// sizes (AAttr 40, AParam 128, AFunction 264, AExpr 168, AStruct 112,
+// sizes (AAttr 40, AParam 128, AFunction 264, AExpr 168, AStruct 120,
 // ATemplateParam 96, AConcept 48, AType 48, ALifetime 8, ALegacyLifetime 40)
 // and live in the parser arena.
 export struct Parser {
@@ -59,6 +59,9 @@ export struct Parser {
     int64 pos_;
     int64 failed_;
     int64 cnumber_;
+    // O6a: current `#pragma pack` value (0 = default), updated by the
+    // preprocessor's `pragma_pack_<n>` marker tokens.
+    int64 pack_;
     // H6.2n: the oracle's `inUnsafe_`, set while parsing an `unsafe { ... }`
     // body so `new`/`delete` are accepted there only.
     int64 in_unsafe_;
@@ -264,6 +267,7 @@ export struct Parser {
     int64 sv_pos_;
     int64 sv_failed_;
     int64 sv_cnumber_;
+    int64 sv_pack_;
     int64 sv_in_unsafe_;
     char* sv_src_;
     const char* sv_module_name_;
@@ -301,6 +305,7 @@ export struct Parser {
         this.gt_split_ = 0;
         this.failed_ = 0;
         this.cnumber_ = 0;
+        this.pack_ = 0;
         this.in_unsafe_ = 0;
         this.src_ = arena;
         // H6.2aa: the pools are sized for the main translation unit plus a
@@ -403,7 +408,7 @@ export struct Parser {
         this.mi_n_ = 0;
         this.tnames_ = (int64*) this.arena_.alloc_bytes(this.tn_cap_ * 8);
         this.tpnames_ = (int64*) this.arena_.alloc_bytes(this.tp_cap_ * 8);
-        this.stpool_ = (AStruct*) this.arena_.alloc_bytes(this.st_cap_ * 112);
+        this.stpool_ = (AStruct*) this.arena_.alloc_bytes(this.st_cap_ * 120);
         this.fldpool_ = (AField*) this.arena_.alloc_bytes(this.fld_cap_ * 88);
         this.mpool_ = (AFunction*) this.arena_.alloc_bytes(this.m_cap_ * 264);
         this.enpool_ = (AEnum*) this.arena_.alloc_bytes(this.en_cap_ * 96);
@@ -483,6 +488,18 @@ export struct Parser {
             return t.kind[i] == 0;
         }
         return false;
+    }
+
+    // O6a: decode the preprocessor's synthetic `pragma_pack_<n>` marker.
+    // Returns the effective packing (0 = default) or -1 for a normal token.
+    int64 pragma_pack_value(Token t) {
+        if (this.kind_eq(t, "pragma_pack_0")) { return 0; }
+        if (this.kind_eq(t, "pragma_pack_1")) { return 1; }
+        if (this.kind_eq(t, "pragma_pack_2")) { return 2; }
+        if (this.kind_eq(t, "pragma_pack_4")) { return 4; }
+        if (this.kind_eq(t, "pragma_pack_8")) { return 8; }
+        if (this.kind_eq(t, "pragma_pack_16")) { return 16; }
+        return -1;
     }
 
     bool lexeme_eq(int64 off, int64 len, const char* lit) {
@@ -3500,6 +3517,17 @@ export struct Parser {
 
     int64 parse_statement() {
         Token start = this.peek(0);
+        // O6a: `#pragma pack` inside a function body updates the packing for
+        // later declarations and leaves no executable statement behind.
+        int64 pkm = this.pragma_pack_value(start);
+        if (pkm >= 0) {
+            this.pack_ = pkm;
+            this.next();
+            AStmt spm = this.fresh_stmt(14);
+            spm.line = start.line;
+            spm.col = start.col;
+            return this.push_stmt(spm);
+        }
         if (this.dropped_decl_keyword()) {
             AStmt sd = this.fresh_stmt(14);
             sd.line = start.line;
@@ -4487,6 +4515,15 @@ export struct Parser {
         }
         unsafe {
             while (!this.at("}") && !this.at("eof")) {
+                // O6a: a `#pragma pack` inside the class body does not affect
+                // this class's layout, but it does change the pack for later
+                // declarations (clang behaviour).
+                int64 pk = this.pragma_pack_value(this.peek(0));
+                if (pk >= 0) {
+                    this.pack_ = pk;
+                    this.next();
+                    continue;
+                }
                 if (this.kw("public") || this.kw("private") || this.kw("protected")) {
                     int64 acc = 0;
                     if (this.kw("private")) {
@@ -4668,6 +4705,7 @@ export struct Parser {
 
     void parse_struct(ATemplateParamList tpl) {
       unsafe {
+        int64 decl_pack = this.pack_;
         Token sstart = this.peek(0);
         int64 is_class = this.kw("class") ? 1 : 0;
         this.next();
@@ -4741,6 +4779,7 @@ export struct Parser {
         sd.tpl_n = tpl.n;
         sd.spec_args = specArgs;
         sd.spec_n = specN;
+        sd.pack = decl_pack;
         this.push_struct(sd);
       }
     }
@@ -4775,6 +4814,13 @@ export struct Parser {
         this.expect("{", "expected '{' to start enum body");
         int64 enustart = this.enu_n_;
         while (!this.at("}") && !this.at("eof")) {
+            // O6a: `#pragma pack` inside the enum body.
+            int64 epk = this.pragma_pack_value(this.peek(0));
+            if (epk >= 0) {
+                this.pack_ = epk;
+                this.next();
+                continue;
+            }
             if (!this.at("identifier")) {
                 this.error_at(this.peek(0), "expected enumerator name");
                 this.synchronize();
@@ -5262,6 +5308,7 @@ export struct Parser {
         this.sv_pos_ = this.pos_;
         this.sv_failed_ = this.failed_;
         this.sv_cnumber_ = this.cnumber_;
+        this.sv_pack_ = this.pack_;
         this.sv_in_unsafe_ = this.in_unsafe_;
         this.sv_src_ = this.src_;
         this.sv_module_name_ = this.module_name_;
@@ -5289,6 +5336,7 @@ export struct Parser {
         this.gt_split_ = 0;
         this.src_ = arena;
         this.failed_ = 0;
+        this.pack_ = 0;
         this.in_unsafe_ = 0;
         this.module_name_ = "";
         this.is_module_export_ = 0;
@@ -5302,6 +5350,7 @@ export struct Parser {
         this.pos_ = this.sv_pos_;
         this.failed_ = this.sv_failed_;
         this.cnumber_ = this.sv_cnumber_;
+        this.pack_ = this.sv_pack_;
         this.in_unsafe_ = this.sv_in_unsafe_;
         this.src_ = this.sv_src_;
         this.module_name_ = this.sv_module_name_;
@@ -5493,6 +5542,13 @@ export struct Parser {
 
     void parse_top() {
         while (!this.at("eof")) {
+            // O6a: `#pragma pack` marker emitted by the preprocessor.
+            int64 pk = this.pragma_pack_value(this.peek(0));
+            if (pk >= 0) {
+                this.pack_ = pk;
+                this.next();
+                continue;
+            }
             if (this.dropped_decl_keyword()) {
                 continue;
             }

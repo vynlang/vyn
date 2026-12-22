@@ -1311,12 +1311,66 @@ Kết quả: ABI gate **PASS lines=87 mismatches=0**; golden **1 192 fixture /
   `c.take<int32>(1)`) is not supported by this HIR subset; the member template
   is declaration/export-only.  Exception tables are still out of scope.
 
+### C++ interop acceptance shape (2026-12-22)
+
+The original O6a wording ("a `.cpp` compiled by MSVC calls Vyn's
+`std::vector`-like type without a wrapper") was narrowed rather than silently
+relaxed.  Measured by compiling probes with
+`clang++ -target x86_64-pc-windows-msvc -std=c++17` and listing symbols with
+`llvm-nm`:
+
+- Real clang/MSVC C++ symbols: `?free_add@@YAHHH@Z` (includes the
+  calling-convention `A`), `?get@Counter@@QEBAHXZ` (const member),
+  `?set@Counter@@QEAAXH@Z`, `??0Counter@@QEAA@XZ` / `??1Counter@@QEAA@XZ`,
+  `?call_members@@YAHPEAUCounter@@@Z` (`PEAU` = pointer to struct).
+- Current Vyn symbols (frozen MSVC subset mangling): free
+  `?free_add@o6a_interop_probe@@YHHH@Z` (module-qualified, no `A`); members
+  `?get@Counter@@YHABV@Z`, `?set@Counter@@YXAAVH@Z`, `?twice@Counter@@YHABVH@Z`
+  (free-style signature with explicit `this`); ctor/dtor
+  `?0Counter@@AEXAAV@Z` / `?1Counter@@AEXAAV@Z` (single `?`, `AEX` instead of
+  `??0...QEAA...`); specializations `?push@vector_int32_t_@@YXAAVH@Z`, etc.
+- Vtable shape **matches** clang MSVC: a `{ [K x ptr] }` backing array with
+  `[COL, fn...]`, `??_7...@@6B@` alias to GEP +1, and the
+  `??_R4`/`??_R0`/`??_R3`/`??_R2`/`??_R1` comdat records with RVA via
+  `@__ImageBase`.  Only the method symbol names in the slots differ.
+- Layout: Vyn `vector<int32>` is 32 B (`int32* data_; uint64 len_; uint64
+  cap_; Arena { uint64 head_; }`); `std::vector` is the 24 B triple-pointer
+  layout.  `std/` layout waits on Iris's mapping decision and is not changed.
+
+Settled acceptance shape (recorded in `OLYMPIA_PLAN.md` §O6a and
+`spec/deferred.md` §2.3):
+
+1. A `.cpp` compiled for `x86_64-pc-windows-msvc` directly calls Vyn's
+   `extern "C"` exports — no hand-written C shim.
+2. The C++ mirror declares Vyn's `vector<int32>` layout (32 B, offsets
+   0/8/16/24) and reads the fields Vyn wrote; a returned arena head proves the
+   pushed buffer came from Vyn's arena.
+3. C++ dispatches virtual methods through the MSVC vtable Vyn emitted, for
+   both the base implementation and a derived override, without naming Vyn's
+   mangled method symbol in the C++ object.
+
+Gate: `selfhost/o6a_interop.ps1` compiles
+`selfhost/abi/o6a_interop_vyn.vyn` with the driver, compiles
+`selfhost/abi/o6a_interop_cpp.cpp` with clang++ (MSVC target), links both with
+`alloc.obj`/`arena.obj`/`vector.obj` from `-VymDir` and `rt.obj`, runs the exe,
+and compares stdout with `selfhost/abi/o6a_interop_expected.txt`.
+Result: **PASS lines=13 mismatches=0 target=x86_64-pc-windows-msvc
+scope=c-abi+layout+vtable** (exit 0).  No compiler source, golden, or audit
+changes were needed for this task.
+
+Explicitly deferred (out of O6a acceptance): direct C++ member/free-name
+binding without the `extern "C"` boundary and source-level `std::vector`
+compatibility.  Reconciling them means changing the frozen mangling (and/or
+`std/` layout, pending Iris) plus a deliberate fixture-by-fixture golden
+re-bless; this was rejected for O6a, not silently dropped.
+
 ### Still open in O6a
 
-- C++ interop acceptance: a `.cpp` compiled by MSVC calling the Vyn
-  `std::vector`-like type without a wrapper on Win64.  Current free-function
-  mangling (`?push@vector_int32_t_@@...`) still differs from real C++ member
-  function mangling and needs a decision on the acceptance shape.
+- Deferred, not part of O6a acceptance: direct C++ member/free-name mangling
+  binding (no shim) and `std::vector`'s 24-byte layout.  Unblock requires the
+  Iris `std/` layout lock plus a deliberate mangling decision and selective
+  golden re-bless; O6a's accepted shape is the C ABI + layout + vtable gate
+  above.
 - 8-`std/`-type layout review (awaiting Iris's mapping decision; otherwise
   keep a separate layout and rename).
 - Smaller ABI gaps: destructor scalar-deleting mangling (`??_E...WBA...`),

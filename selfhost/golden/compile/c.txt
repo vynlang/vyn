@@ -2724,3 +2724,5 @@ vyn: '<OUT>\out.obj' generated
 @@ selfhost/corpus/parser/module/19_export_noexcept.vyn 80 0
 vyn: module interface written to '<OUT>\out.vym'
 vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/codegen/278_member_template_call.vyn 31 0
+vyn: '<OUT>\out.obj' generated

@@ -19970,7 +19970,7 @@ function
         return
           int 27    return
       int 0
-@@ selfhost/corpus/codegen/277_noexcept.vyn 2284 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 2446 0
 function 
   return int32_t free_add(int32_t a, int32_t b) noexcept
   block
@@ -20058,7 +20058,14 @@ function
           ident c        int 11      then
       block
         return
-          int 8    decl Derived d
+          int 8    if
+      binary !=
+        call
+          member . take
+            ident c          int 1        int 11      then
+      block
+        return
+          int 10    decl Derived d
     expr
       assign =
         member . v
@@ -20089,3 +20096,89 @@ function
     return
       binary -
         ident x        int 1
+@@ selfhost/corpus/codegen/278_member_template_call.vyn 2009 0
+function 
+  return int32_t main()
+  block
+    decl Base b
+    expr
+      assign =
+        member . v
+          ident b        int 7    decl int32_t a =
+      call
+        member . id
+          ident b        int 5    decl int32_t c =
+      call
+        member . id
+          ident b        int 6    decl int64_t d =
+      call
+        member . id
+          ident b        int 8    decl const Base cb =
+      ident b    decl int32_t e =
+      call
+        member . id
+          ident cb        int 9    decl Base br =
+      ident b    decl int32_t f =
+      call
+        member . take
+          ident br        int 1    decl Derived der
+    expr
+      assign =
+        member . v
+          ident der        int 3    expr
+      assign =
+        member . w
+          ident der        int 4    decl int32_t g =
+      call
+        member . take
+          ident der        int 1    if
+      binary !=
+        ident a        int 12      then
+      block
+        return
+          int 1    if
+      binary !=
+        ident c        int 13      then
+      block
+        return
+          int 2    if
+      binary !=
+        ident d        int 15      then
+      block
+        return
+          int 3    if
+      binary !=
+        ident e        int 16      then
+      block
+        return
+          int 4    if
+      binary !=
+        ident f        int 7      then
+      block
+        return
+          int 5    if
+      binary !=
+        ident g        int 3      then
+      block
+        return
+          int 6    decl Counter k =
+      call
+        ident Counter        int 10    decl const Counter ck =
+      ident k    decl int32_t h =
+      call
+        member . add
+          ident ck        int 1    decl int32_t i =
+      call
+        member . add
+          ident ck        int 2    if
+      binary !=
+        ident h        int 11      then
+      block
+        return
+          int 7    if
+      binary !=
+        ident i        int 12      then
+      block
+        return
+          int 8    return
+      int 0

@@ -25324,7 +25324,7 @@ function main
     return
       int 0
 
-@@ selfhost/corpus/codegen/277_noexcept.vyn 4383 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 4846 0
 function Counter::Counter [noexcept]
   return void(Counter& this)
   block
@@ -25518,6 +25518,21 @@ function main
               ident c
           return
             ident __ret
+    if
+      binary '!=' : bool
+        call 'Counter::take<int32_t>' : int32_t
+          ident c
+          int 1
+        int 11
+      block
+        block
+          decl int32_t __ret =
+            int 10
+          expr
+            call 'Counter::~Counter' : void
+              ident c
+          return
+            ident __ret
     decl Derived d
     expr
       assign '=' : int32_t
@@ -25559,6 +25574,13 @@ function tpl_id<int32_t> [noexcept]
   block
     return
       ident x
+
+function Counter::take<int32_t> [noexcept]
+  return int32_t(Counter& this, int32_t x)
+  block
+    return
+      member . v
+        this
 
 @@ selfhost/corpus/parser/module/19_export_noexcept.vyn 797 0
 vyn: module interface written to 'selfhost/corpus/parser/module\h36_noexcept.vym'
@@ -25602,4 +25624,184 @@ function h36_noexcept::nfn [noexcept]
       binary '-' : int32_t
         ident x
         int 1
+
+@@ selfhost/corpus/codegen/278_member_template_call.vyn 3260 0
+function Base::Base
+  return void(Base& this)
+  block
+    expr
+      assign '=' : int32_t
+        member . v
+          this
+        int 0
+
+function Counter::Counter
+  return void(Counter& this, int32_t x)
+  block
+    expr
+      assign '=' : int32_t
+        member . v
+          this
+        ident x
+
+function main
+  return int32_t()
+  block
+    block
+      decl Base b
+      expr
+        call 'Base::Base' : void
+          ident b
+    expr
+      assign '=' : int32_t
+        member . v
+          ident b
+        int 7
+    decl int32_t a =
+      call 'Base::id<int32_t>' : int32_t
+        ident b
+        int 5
+    decl int32_t c =
+      call 'Base::id<int32_t>' : int32_t
+        ident b
+        int 6
+    decl int64_t d =
+      call 'Base::id<int64_t>' : int64_t
+        ident b
+        int 8
+    decl const Base& cb =
+      ident b
+    decl int32_t e =
+      call 'Base::id<int32_t>' : int32_t
+        ident cb
+        int 9
+    decl Base& br =
+      ident b
+    decl int32_t f =
+      call 'Base::take<int32_t>' : int32_t
+        ident br
+        int 1
+    decl Derived der
+    expr
+      assign '=' : int32_t
+        member . v
+          ident der
+        int 3
+    expr
+      assign '=' : int32_t
+        member . w
+          ident der
+        int 4
+    decl int32_t g =
+      call 'Base::take<int32_t>' : int32_t
+        ident der
+        int 1
+    if
+      binary '!=' : bool
+        ident a
+        int 12
+      block
+        return
+          int 1
+    if
+      binary '!=' : bool
+        ident c
+        int 13
+      block
+        return
+          int 2
+    if
+      binary '!=' : bool
+        ident d
+        int 15
+      block
+        return
+          int 3
+    if
+      binary '!=' : bool
+        ident e
+        int 16
+      block
+        return
+          int 4
+    if
+      binary '!=' : bool
+        ident f
+        int 7
+      block
+        return
+          int 5
+    if
+      binary '!=' : bool
+        ident g
+        int 3
+      block
+        return
+          int 6
+    block
+      decl Counter k
+      expr
+        call 'Counter::Counter' : void
+          ident k
+          int 10
+    decl const Counter& ck =
+      ident k
+    decl int32_t h =
+      call 'Counter::add<int32_t>' : int32_t
+        ident ck
+        int 1
+    decl int32_t i =
+      call 'Counter::add<int32_t>' : int32_t
+        ident ck
+        int 2
+    if
+      binary '!=' : bool
+        ident h
+        int 11
+      block
+        return
+          int 7
+    if
+      binary '!=' : bool
+        ident i
+        int 12
+      block
+        return
+          int 8
+    return
+      int 0
+
+function Base::id<int32_t> [noexcept]
+  return int32_t(const Base& this, int32_t x)
+  block
+    return
+      binary '+' : int32_t
+        ident x
+        member . v
+          this
+
+function Base::id<int64_t> [noexcept]
+  return int64_t(const Base& this, int64_t x)
+  block
+    return
+      binary '+' : int64_t
+        ident x
+        member . v
+          this
+
+function Base::take<int32_t> [noexcept]
+  return int32_t(Base& this, int32_t x)
+  block
+    return
+      member . v
+        this
+
+function Counter::add<int32_t> [noexcept]
+  return int32_t(const Counter& this, int32_t x)
+  block
+    return
+      binary '+' : const int32_t
+        member . v
+          this
+        ident x
 

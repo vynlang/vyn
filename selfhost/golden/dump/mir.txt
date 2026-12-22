@@ -24443,7 +24443,7 @@ function main
     ret
       int 27
 
-@@ selfhost/corpus/codegen/277_noexcept.vyn 3949 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 4334 0
 function Counter::Counter [noexcept]
   return void(Counter& this)
   block 0
@@ -24630,6 +24630,21 @@ function main
     ret
       ident __ret
   block 15
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident c
+          int 1
+        int 11
+  block 16
+    alloca int32_t __ret
+      int 8
+    eval
+      call : void
+        ident c
+    ret
+      ident __ret
+  block 17
     alloca Derived d
     store
       member .v : int32_t
@@ -24646,15 +24661,15 @@ function main
         virtual_call 'value' slot=0 : int32_t [lt: unknown]
           ident b
         int 7
-  block 16
+  block 18
     alloca int32_t __ret
-      int 8
+      int 10
     eval
       call : void
         ident c
     ret
       ident __ret
-  block 17
+  block 19
     alloca int32_t __ret
       int 0
     eval
@@ -24662,7 +24677,7 @@ function main
         ident c
     ret
       ident __ret
-  block 18
+  block 20
     alloca int32_t __ret
       int 9
     eval
@@ -24676,6 +24691,13 @@ function tpl_id<int32_t> [noexcept]
   block 0
     ret
       ident x
+
+function Counter::take<int32_t> [noexcept]
+  return int32_t(Counter& this, int32_t x)
+  block 0
+    ret
+      member .v : int32_t
+        this
 
 @@ selfhost/corpus/parser/module/19_export_noexcept.vyn 767 0
 vyn: module interface written to 'selfhost/corpus/parser/module\h36_noexcept.vym'
@@ -24717,4 +24739,185 @@ function h36_noexcept::nfn [noexcept]
       binary '-' : int32_t
         ident x
         int 1
+
+@@ selfhost/corpus/codegen/278_member_template_call.vyn 3009 0
+function Base::Base
+  return void(Base& this)
+  block 0
+    store
+      member .v : int32_t
+        this
+      int 0
+
+function Counter::Counter
+  return void(Counter& this, int32_t x)
+  block 0
+    store
+      member .v : int32_t
+        this
+      ident x
+
+function main
+  return int32_t()
+  block 0
+    alloca Base b
+    eval
+      call : void
+        ident b
+    store
+      member .v : int32_t
+        ident b
+      int 7
+    alloca int32_t a
+      call : int32_t
+        ident b
+        int 5
+    alloca int32_t c
+      call : int32_t
+        ident b
+        int 6
+    alloca int64_t d
+      call : int64_t
+        ident b
+        int 8
+    alloca const Base& cb
+      ident b
+    alloca int32_t e
+      call : int32_t
+        ident cb
+        int 9
+    alloca Base& br
+      ident b
+    alloca int32_t f
+      call : int32_t
+        ident br
+        int 1
+    alloca Derived der
+    store
+      member .v : int32_t
+        ident der
+      int 3
+    store
+      member .w : int32_t
+        ident der
+      int 4
+    alloca int32_t g
+      call : int32_t
+        ident der
+        int 1
+    condbranch
+      binary '!=' : bool
+        ident a
+        int 12
+  block 1
+    condbranch
+      binary '!=' : bool
+        ident c
+        int 13
+  block 2
+    ret
+      int 1
+  block 3
+    condbranch
+      binary '!=' : bool
+        ident d
+        int 15
+  block 4
+    ret
+      int 2
+  block 5
+    condbranch
+      binary '!=' : bool
+        ident e
+        int 16
+  block 6
+    ret
+      int 3
+  block 7
+    condbranch
+      binary '!=' : bool
+        ident f
+        int 7
+  block 8
+    ret
+      int 4
+  block 9
+    condbranch
+      binary '!=' : bool
+        ident g
+        int 3
+  block 10
+    ret
+      int 5
+  block 11
+    alloca Counter k
+    eval
+      call : void
+        ident k
+        int 10
+    alloca const Counter& ck
+      ident k
+    alloca int32_t h
+      call : int32_t
+        ident ck
+        int 1
+    alloca int32_t i
+      call : int32_t
+        ident ck
+        int 2
+    condbranch
+      binary '!=' : bool
+        ident h
+        int 11
+  block 12
+    ret
+      int 6
+  block 13
+    condbranch
+      binary '!=' : bool
+        ident i
+        int 12
+  block 14
+    ret
+      int 7
+  block 15
+    ret
+      int 0
+  block 16
+    ret
+      int 8
+
+function Base::id<int32_t> [noexcept]
+  return int32_t(const Base& this, int32_t x)
+  block 0
+    ret
+      binary '+' : int32_t
+        ident x
+        member .v : const int32_t
+          this
+
+function Base::id<int64_t> [noexcept]
+  return int64_t(const Base& this, int64_t x)
+  block 0
+    ret
+      binary '+' : int64_t
+        ident x
+        member .v : const int32_t
+          this
+
+function Base::take<int32_t> [noexcept]
+  return int32_t(Base& this, int32_t x)
+  block 0
+    ret
+      member .v : int32_t
+        this
+
+function Counter::add<int32_t> [noexcept]
+  return int32_t(const Counter& this, int32_t x)
+  block 0
+    ret
+      binary '+' : const int32_t
+        member .v : const int32_t
+          this
+        ident x
 

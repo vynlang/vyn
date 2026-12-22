@@ -32266,7 +32266,7 @@ define i32 @main() {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/277_noexcept.vyn 10597 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 11224 0
 ; LLVM IR emitted by vyn
 %struct.Counter = type { i32 }
 %struct.Base = type { ptr, i32 }
@@ -32457,11 +32457,12 @@ define i32 @vyn_main() {
 %c.0 = alloca %struct.Counter
 %__ret.1 = alloca i32
 %__ret.2 = alloca i32
-%d.3 = alloca %struct.Derived
-%b.4 = alloca ptr
-%__ret.5 = alloca i32
+%__ret.3 = alloca i32
+%d.4 = alloca %struct.Derived
+%b.5 = alloca ptr
 %__ret.6 = alloca i32
 %__ret.7 = alloca i32
+%__ret.8 = alloca i32
 br label %bb0
 bb0:
 %tmp.0 = call i32 @"?free_add@@YHHH@Z"(i32 2, i32 3)
@@ -32520,35 +32521,44 @@ call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
 %tmp.18 = load i32, ptr %__ret.2
 ret i32 %tmp.18
 bb15:
-store %struct.Derived zeroinitializer, ptr %d.3
-store ptr @"??_7Derived@@6B@", ptr %d.3
-%tmp.19 = getelementptr %struct.Derived, ptr %d.3, i32 0, i32 0, i32 1
-store i32 3, ptr %tmp.19
-%tmp.20 = getelementptr %struct.Derived, ptr %d.3, i32 0, i32 1
-store i32 4, ptr %tmp.20
-store ptr %d.3, ptr %b.4
-%tmp.21 = load ptr, ptr %b.4
-%tmp.22 = load ptr, ptr %tmp.21
-%tmp.23 = getelementptr ptr, ptr %tmp.22, i32 0
-%tmp.24 = load ptr, ptr %tmp.23
-%tmp.25 = call i32 %tmp.24(ptr %tmp.21)
-%tmp.26 = icmp ne i32 %tmp.25, 7
-br i1 %tmp.26, label %bb18, label %bb17
+%tmp.19 = call i32 @"?take_int32_t_@Counter@@YHAAVH@Z"(ptr %c.0, i32 1)
+%tmp.20 = icmp ne i32 %tmp.19, 11
+br i1 %tmp.20, label %bb18, label %bb17
 bb16:
-store i32 8, ptr %__ret.5
+store i32 8, ptr %__ret.3
 call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
-%tmp.27 = load i32, ptr %__ret.5
-ret i32 %tmp.27
+%tmp.21 = load i32, ptr %__ret.3
+ret i32 %tmp.21
 bb17:
-store i32 0, ptr %__ret.6
-call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
-%tmp.28 = load i32, ptr %__ret.6
-ret i32 %tmp.28
+store %struct.Derived zeroinitializer, ptr %d.4
+store ptr @"??_7Derived@@6B@", ptr %d.4
+%tmp.22 = getelementptr %struct.Derived, ptr %d.4, i32 0, i32 0, i32 1
+store i32 3, ptr %tmp.22
+%tmp.23 = getelementptr %struct.Derived, ptr %d.4, i32 0, i32 1
+store i32 4, ptr %tmp.23
+store ptr %d.4, ptr %b.5
+%tmp.24 = load ptr, ptr %b.5
+%tmp.25 = load ptr, ptr %tmp.24
+%tmp.26 = getelementptr ptr, ptr %tmp.25, i32 0
+%tmp.27 = load ptr, ptr %tmp.26
+%tmp.28 = call i32 %tmp.27(ptr %tmp.24)
+%tmp.29 = icmp ne i32 %tmp.28, 7
+br i1 %tmp.29, label %bb20, label %bb19
 bb18:
-store i32 9, ptr %__ret.7
+store i32 10, ptr %__ret.6
 call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
-%tmp.29 = load i32, ptr %__ret.7
-ret i32 %tmp.29
+%tmp.30 = load i32, ptr %__ret.6
+ret i32 %tmp.30
+bb19:
+store i32 0, ptr %__ret.7
+call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
+%tmp.31 = load i32, ptr %__ret.7
+ret i32 %tmp.31
+bb20:
+store i32 9, ptr %__ret.8
+call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
+%tmp.32 = load i32, ptr %__ret.8
+ret i32 %tmp.32
 }
 
 define i32 @"?tpl_id_int32_t_@@YHH@Z"(i32 %arg0) {
@@ -32558,6 +32568,19 @@ br label %bb0
 bb0:
 %tmp.0 = load i32, ptr %x.0
 ret i32 %tmp.0
+}
+
+define i32 @"?take_int32_t_@Counter@@YHAAVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+ret i32 %tmp.2
 }
 
 ; C1: C entry point — calls vyn_main()
@@ -32625,5 +32648,205 @@ bb0:
 %tmp.0 = load i32, ptr %x.0
 %tmp.1 = sub i32 %tmp.0, 1
 ret i32 %tmp.1
+}
+
+@@ selfhost/corpus/codegen/278_member_template_call.vyn 5205 0
+; LLVM IR emitted by vyn
+%struct.Base = type { i32 }
+%struct.Derived = type { %struct.Base, i32 }
+%struct.Counter = type { i32 }
+
+define void @"?0Base@@AEXAAV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Base, ptr %tmp.0, i32 0, i32 0
+store i32 0, ptr %tmp.1
+ret void
+}
+
+define void @"?0Counter@@AEXAAVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %x.1
+store i32 %tmp.2, ptr %tmp.1
+ret void
+}
+
+define i32 @vyn_main() {
+%b.0 = alloca %struct.Base
+%a.1 = alloca i32
+%c.2 = alloca i32
+%d.3 = alloca i64
+%cb.4 = alloca ptr
+%e.5 = alloca i32
+%br.6 = alloca ptr
+%f.7 = alloca i32
+%der.8 = alloca %struct.Derived
+%g.9 = alloca i32
+%k.10 = alloca %struct.Counter
+%ck.11 = alloca ptr
+%h.12 = alloca i32
+%i.13 = alloca i32
+br label %bb0
+bb0:
+store %struct.Base zeroinitializer, ptr %b.0
+call void @"?0Base@@AEXAAV@Z"(ptr %b.0)
+%tmp.0 = getelementptr %struct.Base, ptr %b.0, i32 0, i32 0
+store i32 7, ptr %tmp.0
+%tmp.1 = call i32 @"?id_int32_t_@Base@@YHABVH@Z"(ptr %b.0, i32 5)
+store i32 %tmp.1, ptr %a.1
+%tmp.2 = call i32 @"?id_int32_t_@Base@@YHABVH@Z"(ptr %b.0, i32 6)
+store i32 %tmp.2, ptr %c.2
+%tmp.3 = sext i32 8 to i64
+%tmp.4 = call i64 @"?id_int64_t_@Base@@Y_JABV_J@Z"(ptr %b.0, i64 %tmp.3)
+store i64 %tmp.4, ptr %d.3
+store ptr %b.0, ptr %cb.4
+%tmp.5 = load ptr, ptr %cb.4
+%tmp.6 = call i32 @"?id_int32_t_@Base@@YHABVH@Z"(ptr %tmp.5, i32 9)
+store i32 %tmp.6, ptr %e.5
+store ptr %b.0, ptr %br.6
+%tmp.7 = load ptr, ptr %br.6
+%tmp.8 = call i32 @"?take_int32_t_@Base@@YHAAVH@Z"(ptr %tmp.7, i32 1)
+store i32 %tmp.8, ptr %f.7
+store %struct.Derived zeroinitializer, ptr %der.8
+%tmp.9 = getelementptr %struct.Derived, ptr %der.8, i32 0, i32 0, i32 0
+store i32 3, ptr %tmp.9
+%tmp.10 = getelementptr %struct.Derived, ptr %der.8, i32 0, i32 1
+store i32 4, ptr %tmp.10
+%tmp.11 = call i32 @"?take_int32_t_@Base@@YHAAVH@Z"(ptr %der.8, i32 1)
+store i32 %tmp.11, ptr %g.9
+%tmp.12 = load i32, ptr %a.1
+%tmp.13 = icmp ne i32 %tmp.12, 12
+br i1 %tmp.13, label %bb2, label %bb1
+bb1:
+%tmp.14 = load i32, ptr %c.2
+%tmp.15 = icmp ne i32 %tmp.14, 13
+br i1 %tmp.15, label %bb4, label %bb3
+bb2:
+ret i32 1
+bb3:
+%tmp.16 = load i64, ptr %d.3
+%tmp.17 = sext i32 15 to i64
+%tmp.18 = icmp ne i64 %tmp.16, %tmp.17
+br i1 %tmp.18, label %bb6, label %bb5
+bb4:
+ret i32 2
+bb5:
+%tmp.19 = load i32, ptr %e.5
+%tmp.20 = icmp ne i32 %tmp.19, 16
+br i1 %tmp.20, label %bb8, label %bb7
+bb6:
+ret i32 3
+bb7:
+%tmp.21 = load i32, ptr %f.7
+%tmp.22 = icmp ne i32 %tmp.21, 7
+br i1 %tmp.22, label %bb10, label %bb9
+bb8:
+ret i32 4
+bb9:
+%tmp.23 = load i32, ptr %g.9
+%tmp.24 = icmp ne i32 %tmp.23, 3
+br i1 %tmp.24, label %bb12, label %bb11
+bb10:
+ret i32 5
+bb11:
+store %struct.Counter zeroinitializer, ptr %k.10
+call void @"?0Counter@@AEXAAVH@Z"(ptr %k.10, i32 10)
+store ptr %k.10, ptr %ck.11
+%tmp.25 = load ptr, ptr %ck.11
+%tmp.26 = call i32 @"?add_int32_t_@Counter@@YHABVH@Z"(ptr %tmp.25, i32 1)
+store i32 %tmp.26, ptr %h.12
+%tmp.27 = load ptr, ptr %ck.11
+%tmp.28 = call i32 @"?add_int32_t_@Counter@@YHABVH@Z"(ptr %tmp.27, i32 2)
+store i32 %tmp.28, ptr %i.13
+%tmp.29 = load i32, ptr %h.12
+%tmp.30 = icmp ne i32 %tmp.29, 11
+br i1 %tmp.30, label %bb14, label %bb13
+bb12:
+ret i32 6
+bb13:
+%tmp.31 = load i32, ptr %i.13
+%tmp.32 = icmp ne i32 %tmp.31, 12
+br i1 %tmp.32, label %bb16, label %bb15
+bb14:
+ret i32 7
+bb15:
+ret i32 0
+bb16:
+ret i32 8
+}
+
+define i32 @"?id_int32_t_@Base@@YHABVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %x.1
+%tmp.1 = load ptr, ptr %this.0
+%tmp.2 = getelementptr %struct.Base, ptr %tmp.1, i32 0, i32 0
+%tmp.3 = load i32, ptr %tmp.2
+%tmp.4 = add i32 %tmp.0, %tmp.3
+ret i32 %tmp.4
+}
+
+define i64 @"?id_int64_t_@Base@@Y_JABV_J@Z"(ptr %arg0, i64 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i64
+store i64 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load i64, ptr %x.1
+%tmp.1 = load ptr, ptr %this.0
+%tmp.2 = getelementptr %struct.Base, ptr %tmp.1, i32 0, i32 0
+%tmp.3 = load i32, ptr %tmp.2
+%tmp.4 = sext i32 %tmp.3 to i64
+%tmp.5 = add i64 %tmp.0, %tmp.4
+ret i64 %tmp.5
+}
+
+define i32 @"?take_int32_t_@Base@@YHAAVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Base, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+ret i32 %tmp.2
+}
+
+define i32 @"?add_int32_t_@Counter@@YHABVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+%tmp.3 = load i32, ptr %x.1
+%tmp.4 = add i32 %tmp.2, %tmp.3
+ret i32 %tmp.4
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
 }
 

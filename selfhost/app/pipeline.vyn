@@ -436,6 +436,7 @@ export struct Cg {
                     s.tpl_n = this.pa.tpl_count() - tstart;
                     s.line = 0;
                     s.col = 0;
+                    s.pack = ms.pack;
                     this.pa.push_struct(s);
                     this.pa.mark_struct_exported(this.pa.struct_count() - 1);
                 }

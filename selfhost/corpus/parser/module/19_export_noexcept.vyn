@@ -1,0 +1,17 @@
+// O6a: module interface marker `#n` for `noexcept` free functions and methods,
+// ordered after `#c` on const methods (`name#c#n`).  Records without the marker
+// keep their exact bytes; `#n` is appended only when noexcept is set.
+#pragma vyn cnumber
+export module h36_noexcept;
+
+export int32 nfree(int32 x) noexcept { return x + 1; }
+export fn nfn(int32 x) -> int32 noexcept { return x - 1; }
+
+export struct NBox {
+    int32 v;
+    NBox() noexcept { this.v = 0; }
+    int32 get() const noexcept { return this.v; }
+    void set(int32 x) noexcept { this.v = x; }
+    template <typename U>
+    int32 take(U x) noexcept { return this.v; }
+};

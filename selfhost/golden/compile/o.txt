@@ -1249,3 +1249,5 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 0 0
 @@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 0 0
 @@ selfhost/corpus/codegen/276_pragma_pack.vyn 0 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 0 0
+@@ selfhost/corpus/parser/module/19_export_noexcept.vyn 0 0

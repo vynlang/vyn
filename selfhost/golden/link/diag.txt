@@ -640,3 +640,5 @@ vyn: '<OUT>\app.exe' generated
 vyn: '<OUT>\app.exe' generated
 @@ selfhost/corpus/codegen/276_pragma_pack.vyn 31 0
 vyn: '<OUT>\app.exe' generated
+@@ selfhost/corpus/codegen/277_noexcept.vyn 31 0
+vyn: '<OUT>\app.exe' generated

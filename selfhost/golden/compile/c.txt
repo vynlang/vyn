@@ -2719,3 +2719,8 @@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign
 vyn: '<OUT>\out.obj' generated
 @@ selfhost/corpus/codegen/276_pragma_pack.vyn 31 0
 vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/codegen/277_noexcept.vyn 31 0
+vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/parser/module/19_export_noexcept.vyn 80 0
+vyn: module interface written to '<OUT>\out.vym'
+vyn: '<OUT>\out.obj' generated

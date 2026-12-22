@@ -32266,3 +32266,364 @@ define i32 @main() {
   ret i32 %r
 }
 
+@@ selfhost/corpus/codegen/277_noexcept.vyn 10597 0
+; LLVM IR emitted by vyn
+%struct.Counter = type { i32 }
+%struct.Base = type { ptr, i32 }
+%struct.Derived = type { %struct.Base, i32 }
+
+%rtti.CompleteObjectLocator = type { i32, i32, i32, i32, i32, i32 }
+%rtti.TypeDescriptor10 = type { ptr, ptr, [11 x i8] }
+%rtti.TypeDescriptor13 = type { ptr, ptr, [14 x i8] }
+%rtti.ClassHierarchyDescriptor = type { i32, i32, i32, i32 }
+%rtti.BaseClassDescriptor = type { i32, i32, i32, i32, i32, i32, i32 }
+
+$"??_7Base@@6B@" = comdat largest
+$"??_R4Base@@6B@" = comdat any
+$"??_7Derived@@6B@" = comdat largest
+$"??_R4Derived@@6B@" = comdat any
+$"??_R0?AUBase@@@8" = comdat any
+$"??_R3Base@@8" = comdat any
+$"??_R2Base@@8" = comdat any
+$"??_R0?AUDerived@@@8" = comdat any
+$"??_R3Derived@@8" = comdat any
+$"??_R2Derived@@8" = comdat any
+$"??_R1A@?0A@EA@Base@@8" = comdat any
+$"??_R1A@?0A@EA@Derived@@8" = comdat any
+
+@"??_7type_info@@6B@" = external constant ptr
+@__ImageBase = external dso_local constant i8
+
+@0 = private unnamed_addr constant { [2 x ptr] } { [2 x ptr] [ptr @"??_R4Base@@6B@", ptr @"?value@Base@@YHABV@Z"] }, comdat($"??_7Base@@6B@")
+@"??_R4Base@@6B@" = linkonce_odr constant %rtti.CompleteObjectLocator { i32 1, i32 0, i32 0, i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R0?AUBase@@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R3Base@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R4Base@@6B@" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32) }, comdat
+@1 = private unnamed_addr constant { [2 x ptr] } { [2 x ptr] [ptr @"??_R4Derived@@6B@", ptr @"?value@Derived@@YHABV@Z"] }, comdat($"??_7Derived@@6B@")
+@"??_R4Derived@@6B@" = linkonce_odr constant %rtti.CompleteObjectLocator { i32 1, i32 0, i32 0, i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R0?AUDerived@@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R3Derived@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R4Derived@@6B@" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32) }, comdat
+
+@"??_R0?AUBase@@@8" = linkonce_odr global %rtti.TypeDescriptor10 { ptr @"??_7type_info@@6B@", ptr null, [11 x i8] c".?AUBase@@\00" }, comdat
+@"??_R3Base@@8" = linkonce_odr constant %rtti.ClassHierarchyDescriptor { i32 0, i32 0, i32 1, i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R2Base@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32) }, comdat
+@"??_R2Base@@8" = linkonce_odr constant [2 x i32] [i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R1A@?0A@EA@Base@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 0], comdat
+@"??_R0?AUDerived@@@8" = linkonce_odr global %rtti.TypeDescriptor13 { ptr @"??_7type_info@@6B@", ptr null, [14 x i8] c".?AUDerived@@\00" }, comdat
+@"??_R3Derived@@8" = linkonce_odr constant %rtti.ClassHierarchyDescriptor { i32 0, i32 0, i32 2, i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R2Derived@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32) }, comdat
+@"??_R2Derived@@8" = linkonce_odr constant [3 x i32] [i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R1A@?0A@EA@Derived@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R1A@?0A@EA@Base@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 0], comdat
+@"??_R1A@?0A@EA@Base@@8" = linkonce_odr constant %rtti.BaseClassDescriptor { i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R0?AUBase@@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 0, i32 0, i32 -1, i32 0, i32 64, i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R3Base@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32) }, comdat
+@"??_R1A@?0A@EA@Derived@@8" = linkonce_odr constant %rtti.BaseClassDescriptor { i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R0?AUDerived@@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32), i32 1, i32 0, i32 -1, i32 0, i32 64, i32 trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @"??_R3Derived@@8" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32) }, comdat
+
+@"??_7Base@@6B@" = unnamed_addr alias ptr, getelementptr inbounds ({ [2 x ptr] }, ptr @0, i32 0, i32 0, i32 1)
+@"??_7Derived@@6B@" = unnamed_addr alias ptr, getelementptr inbounds ({ [2 x ptr] }, ptr @1, i32 0, i32 0, i32 1)
+
+define void @"?0Counter@@AEXAAV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+store i32 0, ptr %tmp.1
+ret void
+}
+
+define void @"?0Counter@@AEXAAVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %x.1
+store i32 %tmp.2, ptr %tmp.1
+ret void
+}
+
+define void @"?1Counter@@AEXAAV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+ret void
+}
+
+define i32 @"?get@Counter@@YHABV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+ret i32 %tmp.2
+}
+
+define void @"?set@Counter@@YXAAVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %x.1
+store i32 %tmp.2, ptr %tmp.1
+ret void
+}
+
+define i32 @"?twice@Counter@@YHABV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Counter, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+%tmp.3 = mul i32 %tmp.2, 2
+ret i32 %tmp.3
+}
+
+define i32 @"?value@Base@@YHABV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Base, ptr %tmp.0, i32 0, i32 1
+%tmp.2 = load i32, ptr %tmp.1
+ret i32 %tmp.2
+}
+
+define i32 @"?value@Derived@@YHABV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Derived, ptr %tmp.0, i32 0, i32 0, i32 1
+%tmp.2 = load i32, ptr %tmp.1
+%tmp.3 = load ptr, ptr %this.0
+%tmp.4 = getelementptr %struct.Derived, ptr %tmp.3, i32 0, i32 1
+%tmp.5 = load i32, ptr %tmp.4
+%tmp.6 = add i32 %tmp.2, %tmp.5
+ret i32 %tmp.6
+}
+
+define i32 @"?free_add@@YHHH@Z"(i32 %arg0, i32 %arg1) {
+%a.0 = alloca i32
+store i32 %arg0, ptr %a.0
+%b.1 = alloca i32
+store i32 %arg1, ptr %b.1
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %a.0
+%tmp.1 = load i32, ptr %b.1
+%tmp.2 = add i32 %tmp.0, %tmp.1
+ret i32 %tmp.2
+}
+
+define i32 @"?trailing_mul@@YHHH@Z"(i32 %arg0, i32 %arg1) {
+%a.0 = alloca i32
+store i32 %arg0, ptr %a.0
+%b.1 = alloca i32
+store i32 %arg1, ptr %b.1
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %a.0
+%tmp.1 = load i32, ptr %b.1
+%tmp.2 = mul i32 %tmp.0, %tmp.1
+ret i32 %tmp.2
+}
+
+define i32 @"?trailing_plain@@YHH@Z"(i32 %arg0) {
+%x.0 = alloca i32
+store i32 %arg0, ptr %x.0
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %x.0
+%tmp.1 = add i32 %tmp.0, 1
+ret i32 %tmp.1
+}
+
+define i32 @"?cleared@@YHH@Z"(i32 %arg0) {
+%x.0 = alloca i32
+store i32 %arg0, ptr %x.0
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %x.0
+%tmp.1 = add i32 %tmp.0, 2
+ret i32 %tmp.1
+}
+
+define i32 @vyn_main() {
+%c.0 = alloca %struct.Counter
+%__ret.1 = alloca i32
+%__ret.2 = alloca i32
+%d.3 = alloca %struct.Derived
+%b.4 = alloca ptr
+%__ret.5 = alloca i32
+%__ret.6 = alloca i32
+%__ret.7 = alloca i32
+br label %bb0
+bb0:
+%tmp.0 = call i32 @"?free_add@@YHHH@Z"(i32 2, i32 3)
+%tmp.1 = icmp ne i32 %tmp.0, 5
+br i1 %tmp.1, label %bb2, label %bb1
+bb1:
+%tmp.2 = call i32 @"?trailing_mul@@YHHH@Z"(i32 3, i32 4)
+%tmp.3 = icmp ne i32 %tmp.2, 12
+br i1 %tmp.3, label %bb4, label %bb3
+bb2:
+ret i32 1
+bb3:
+%tmp.4 = call i32 @"?trailing_plain@@YHH@Z"(i32 5)
+%tmp.5 = icmp ne i32 %tmp.4, 6
+br i1 %tmp.5, label %bb6, label %bb5
+bb4:
+ret i32 2
+bb5:
+%tmp.6 = call i32 @"?cleared@@YHH@Z"(i32 5)
+%tmp.7 = icmp ne i32 %tmp.6, 7
+br i1 %tmp.7, label %bb8, label %bb7
+bb6:
+ret i32 3
+bb7:
+%tmp.8 = call i32 @"?tpl_id_int32_t_@@YHH@Z"(i32 9)
+%tmp.9 = icmp ne i32 %tmp.8, 9
+br i1 %tmp.9, label %bb10, label %bb9
+bb8:
+ret i32 4
+bb9:
+store %struct.Counter zeroinitializer, ptr %c.0
+call void @"?0Counter@@AEXAAVH@Z"(ptr %c.0, i32 10)
+call void @"?set@Counter@@YXAAVH@Z"(ptr %c.0, i32 11)
+%tmp.10 = call i32 @"?get@Counter@@YHABV@Z"(ptr %c.0)
+%tmp.11 = icmp ne i32 %tmp.10, 11
+br i1 %tmp.11, label %bb12, label %bb11
+bb10:
+ret i32 5
+bb11:
+%tmp.12 = call i32 @"?twice@Counter@@YHABV@Z"(ptr %c.0)
+%tmp.13 = icmp ne i32 %tmp.12, 22
+br i1 %tmp.13, label %bb14, label %bb13
+bb12:
+store i32 6, ptr %__ret.1
+call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
+%tmp.14 = load i32, ptr %__ret.1
+ret i32 %tmp.14
+bb13:
+%tmp.15 = getelementptr %struct.Counter, ptr %c.0, i32 0, i32 0
+%tmp.16 = load i32, ptr %tmp.15
+%tmp.17 = icmp ne i32 %tmp.16, 11
+br i1 %tmp.17, label %bb16, label %bb15
+bb14:
+store i32 7, ptr %__ret.2
+call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
+%tmp.18 = load i32, ptr %__ret.2
+ret i32 %tmp.18
+bb15:
+store %struct.Derived zeroinitializer, ptr %d.3
+store ptr @"??_7Derived@@6B@", ptr %d.3
+%tmp.19 = getelementptr %struct.Derived, ptr %d.3, i32 0, i32 0, i32 1
+store i32 3, ptr %tmp.19
+%tmp.20 = getelementptr %struct.Derived, ptr %d.3, i32 0, i32 1
+store i32 4, ptr %tmp.20
+store ptr %d.3, ptr %b.4
+%tmp.21 = load ptr, ptr %b.4
+%tmp.22 = load ptr, ptr %tmp.21
+%tmp.23 = getelementptr ptr, ptr %tmp.22, i32 0
+%tmp.24 = load ptr, ptr %tmp.23
+%tmp.25 = call i32 %tmp.24(ptr %tmp.21)
+%tmp.26 = icmp ne i32 %tmp.25, 7
+br i1 %tmp.26, label %bb18, label %bb17
+bb16:
+store i32 8, ptr %__ret.5
+call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
+%tmp.27 = load i32, ptr %__ret.5
+ret i32 %tmp.27
+bb17:
+store i32 0, ptr %__ret.6
+call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
+%tmp.28 = load i32, ptr %__ret.6
+ret i32 %tmp.28
+bb18:
+store i32 9, ptr %__ret.7
+call void @"?1Counter@@AEXAAV@Z"(ptr %c.0)
+%tmp.29 = load i32, ptr %__ret.7
+ret i32 %tmp.29
+}
+
+define i32 @"?tpl_id_int32_t_@@YHH@Z"(i32 %arg0) {
+%x.0 = alloca i32
+store i32 %arg0, ptr %x.0
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %x.0
+ret i32 %tmp.0
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+
+@@ selfhost/corpus/parser/module/19_export_noexcept.vyn 1347 0
+vyn: module interface written to 'selfhost/corpus/parser/module\h36_noexcept.vym'
+; LLVM IR emitted by vyn
+%struct.NBox = type { i32 }
+
+define void @"?0NBox@@AEXAAV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.NBox, ptr %tmp.0, i32 0, i32 0
+store i32 0, ptr %tmp.1
+ret void
+}
+
+define i32 @"?get@NBox@@YHABV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.NBox, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+ret i32 %tmp.2
+}
+
+define void @"?set@NBox@@YXAAVH@Z"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%x.1 = alloca i32
+store i32 %arg1, ptr %x.1
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.NBox, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %x.1
+store i32 %tmp.2, ptr %tmp.1
+ret void
+}
+
+define i32 @"?nfree@h36_noexcept@@YHH@Z"(i32 %arg0) {
+%x.0 = alloca i32
+store i32 %arg0, ptr %x.0
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %x.0
+%tmp.1 = add i32 %tmp.0, 1
+ret i32 %tmp.1
+}
+
+define i32 @"?nfn@h36_noexcept@@YHH@Z"(i32 %arg0) {
+%x.0 = alloca i32
+store i32 %arg0, ptr %x.0
+br label %bb0
+bb0:
+%tmp.0 = load i32, ptr %x.0
+%tmp.1 = sub i32 %tmp.0, 1
+ret i32 %tmp.1
+}
+

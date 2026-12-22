@@ -19970,3 +19970,122 @@ function
         return
           int 27    return
       int 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 2284 0
+function 
+  return int32_t free_add(int32_t a, int32_t b) noexcept
+  block
+    return
+      binary +
+        ident a        ident b
+function 
+  return int32_t trailing_mul(int32_t a, int32_t b) noexcept
+  block
+    return
+      binary *
+        ident a        ident b
+function 
+  return int32_t trailing_plain(int32_t x) noexcept
+  block
+    return
+      binary +
+        ident x        int 1
+function 
+  return int32_t cleared(int32_t x)
+  block
+    return
+      binary +
+        ident x        int 2
+function 
+  return T tpl_id(T x) noexcept
+  block
+    return
+      ident x
+function 
+  return int32_t main()
+  block
+    if
+      binary !=
+        call
+          ident free_add          int 2          int 3        int 5      then
+      block
+        return
+          int 1    if
+      binary !=
+        call
+          ident trailing_mul          int 3          int 4        int 12      then
+      block
+        return
+          int 2    if
+      binary !=
+        call
+          ident trailing_plain          int 5        int 6      then
+      block
+        return
+          int 3    if
+      binary !=
+        call
+          ident cleared          int 5        int 7      then
+      block
+        return
+          int 4    if
+      binary !=
+        call
+          ident tpl_id          int 9        int 9      then
+      block
+        return
+          int 5    decl Counter c =
+      call
+        ident Counter        int 10    expr
+      call
+        member . set
+          ident c        int 11    if
+      binary !=
+        call
+          member . get
+            ident c        int 11      then
+      block
+        return
+          int 6    if
+      binary !=
+        call
+          member . twice
+            ident c        int 22      then
+      block
+        return
+          int 7    if
+      binary !=
+        member . v
+          ident c        int 11      then
+      block
+        return
+          int 8    decl Derived d
+    expr
+      assign =
+        member . v
+          ident d        int 3    expr
+      assign =
+        member . w
+          ident d        int 4    decl Base b =
+      ident d    if
+      binary !=
+        call
+          member . value
+            ident b        int 7      then
+      block
+        return
+          int 9    return
+      int 0
+@@ selfhost/corpus/parser/module/19_export_noexcept.vyn 312 0
+vyn: module interface written to 'selfhost/corpus/parser/module\h36_noexcept.vym'
+function 
+  return int32_t nfree(int32_t x) noexcept
+  block
+    return
+      binary +
+        ident x        int 1
+function 
+  return int32_t nfn(int32_t x) noexcept
+  block
+    return
+      binary -
+        ident x        int 1

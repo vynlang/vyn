@@ -1,0 +1,59 @@
+// O6a: `noexcept` is carried through AST/HIR/MIR (`[noexcept]` dump markers)
+// but does not change the MSVC function symbol (direct functions have no
+// noexcept suffix in the MSVC ABI).  `noexcept(false)` clears the flag,
+// `noexcept(true)` and a parenthesized non-false expression set it, and the
+// keyword is accepted on C-style and trailing-return functions, templates,
+// constructors/destructors, const/override methods and member templates.
+// The member template is declaration-only here: member-template calls are not
+// supported by this HIR subset yet.
+#pragma vyn cnumber
+
+int32 free_add(int32 a, int32 b) noexcept { return a + b; }
+
+fn trailing_mul(int32 a, int32 b) -> int32 noexcept { return a * b; }
+fn trailing_plain(int32 x) -> int32 noexcept(true) { return x + 1; }
+int32 cleared(int32 x) noexcept(false) { return x + 2; }
+
+template <typename T>
+T tpl_id(T x) noexcept { return x; }
+
+struct Counter {
+    int32 v;
+    Counter() noexcept { this.v = 0; }
+    Counter(int32 x) noexcept : v(x) { }
+    ~Counter() noexcept { }
+    int32 get() const noexcept { return this.v; }
+    void set(int32 x) noexcept { this.v = x; }
+    int32 twice() const noexcept { return this.v * 2; }
+    template <typename U>
+    int32 take(U x) noexcept { return this.v; }
+};
+
+struct Base {
+    int32 v;
+    virtual int32 value() const noexcept { return this.v; }
+};
+
+struct Derived : public Base {
+    int32 w;
+    int32 value() const noexcept override { return this.v + this.w; }
+};
+
+int32 main() {
+    if (free_add(2, 3) != 5) { return 1; }
+    if (trailing_mul(3, 4) != 12) { return 2; }
+    if (trailing_plain(5) != 6) { return 3; }
+    if (cleared(5) != 7) { return 4; }
+    if (tpl_id(9) != 9) { return 5; }
+    Counter c(10);
+    c.set(11);
+    if (c.get() != 11) { return 6; }
+    if (c.twice() != 22) { return 7; }
+    if (c.v != 11) { return 8; }
+    Derived d;
+    d.v = 3;
+    d.w = 4;
+    Base& b = d;
+    if (b.value() != 7) { return 9; }
+    return 0;
+}

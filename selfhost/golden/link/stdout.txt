@@ -522,3 +522,4 @@ guard 9
 25
 @@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 0 0
 @@ selfhost/corpus/codegen/276_pragma_pack.vyn 0 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 0 0

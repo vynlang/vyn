@@ -24443,3 +24443,278 @@ function main
     ret
       int 27
 
+@@ selfhost/corpus/codegen/277_noexcept.vyn 3949 0
+function Counter::Counter [noexcept]
+  return void(Counter& this)
+  block 0
+    store
+      member .v : int32_t
+        this
+      int 0
+
+function Counter::Counter [noexcept]
+  return void(Counter& this, int32_t x)
+  block 0
+    store
+      member .v : int32_t
+        this
+      ident x
+
+function Counter::~Counter [noexcept]
+  return void(Counter& this)
+  block 0
+
+function Counter::get [noexcept]
+  return int32_t(const Counter& this)
+  block 0
+    ret
+      member .v : const int32_t
+        this
+
+function Counter::set [noexcept]
+  return void(Counter& this, int32_t x)
+  block 0
+    store
+      member .v : int32_t
+        this
+      ident x
+
+function Counter::twice [noexcept]
+  return int32_t(const Counter& this)
+  block 0
+    ret
+      binary '*' : const int32_t
+        member .v : const int32_t
+          this
+        int 2
+
+function Base::value [noexcept]
+  return int32_t(const Base& this)
+  block 0
+    ret
+      member .v : const int32_t
+        this
+
+function Derived::value [noexcept]
+  return int32_t(const Derived& this)
+  block 0
+    ret
+      binary '+' : const int32_t
+        member .v : const int32_t
+          this
+        member .w : const int32_t
+          this
+
+function free_add [noexcept]
+  return int32_t(int32_t a, int32_t b)
+  block 0
+    ret
+      binary '+' : int32_t
+        ident a
+        ident b
+
+function trailing_mul [noexcept]
+  return int32_t(int32_t a, int32_t b)
+  block 0
+    ret
+      binary '*' : int32_t
+        ident a
+        ident b
+
+function trailing_plain [noexcept]
+  return int32_t(int32_t x)
+  block 0
+    ret
+      binary '+' : int32_t
+        ident x
+        int 1
+
+function cleared
+  return int32_t(int32_t x)
+  block 0
+    ret
+      binary '+' : int32_t
+        ident x
+        int 2
+
+function main
+  return int32_t()
+  block 0
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          int 2
+          int 3
+        int 5
+  block 1
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          int 3
+          int 4
+        int 12
+  block 2
+    ret
+      int 1
+  block 3
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          int 5
+        int 6
+  block 4
+    ret
+      int 2
+  block 5
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          int 5
+        int 7
+  block 6
+    ret
+      int 3
+  block 7
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          int 9
+        int 9
+  block 8
+    ret
+      int 4
+  block 9
+    alloca Counter c
+    eval
+      call : void
+        ident c
+        int 10
+    eval
+      call : void
+        ident c
+        int 11
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident c
+        int 11
+  block 10
+    ret
+      int 5
+  block 11
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident c
+        int 22
+  block 12
+    alloca int32_t __ret
+      int 6
+    eval
+      call : void
+        ident c
+    ret
+      ident __ret
+  block 13
+    condbranch
+      binary '!=' : bool
+        member .v : int32_t
+          ident c
+        int 11
+  block 14
+    alloca int32_t __ret
+      int 7
+    eval
+      call : void
+        ident c
+    ret
+      ident __ret
+  block 15
+    alloca Derived d
+    store
+      member .v : int32_t
+        ident d
+      int 3
+    store
+      member .w : int32_t
+        ident d
+      int 4
+    alloca Base& b
+      ident d
+    condbranch
+      binary '!=' : bool
+        virtual_call 'value' slot=0 : int32_t [lt: unknown]
+          ident b
+        int 7
+  block 16
+    alloca int32_t __ret
+      int 8
+    eval
+      call : void
+        ident c
+    ret
+      ident __ret
+  block 17
+    alloca int32_t __ret
+      int 0
+    eval
+      call : void
+        ident c
+    ret
+      ident __ret
+  block 18
+    alloca int32_t __ret
+      int 9
+    eval
+      call : void
+        ident c
+    ret
+      ident __ret
+
+function tpl_id<int32_t> [noexcept]
+  return int32_t(int32_t x)
+  block 0
+    ret
+      ident x
+
+@@ selfhost/corpus/parser/module/19_export_noexcept.vyn 767 0
+vyn: module interface written to 'selfhost/corpus/parser/module\h36_noexcept.vym'
+function NBox::NBox [noexcept]
+  return void(NBox& this)
+  block 0
+    store
+      member .v : int32_t
+        this
+      int 0
+
+function NBox::get [noexcept]
+  return int32_t(const NBox& this)
+  block 0
+    ret
+      member .v : const int32_t
+        this
+
+function NBox::set [noexcept]
+  return void(NBox& this, int32_t x)
+  block 0
+    store
+      member .v : int32_t
+        this
+      ident x
+
+function h36_noexcept::nfree [noexcept]
+  return int32_t(int32_t x)
+  block 0
+    ret
+      binary '+' : int32_t
+        ident x
+        int 1
+
+function h36_noexcept::nfn [noexcept]
+  return int32_t(int32_t x)
+  block 0
+    ret
+      binary '-' : int32_t
+        ident x
+        int 1
+

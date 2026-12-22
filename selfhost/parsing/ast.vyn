@@ -247,6 +247,9 @@ export struct AStruct {
     // for every ordinary struct and for a template definition.
     AType* spec_args;
     int64 spec_n;
+    // O6a: effective `#pragma pack` value at the struct declaration (0 when
+    // the default packing is active).
+    int64 pack;
 };
 
 // An enum definition. `enumerators` points into a contiguous run of the

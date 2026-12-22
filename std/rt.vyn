@@ -40,10 +40,14 @@
 import c <stdlib.h>;
 import c <string.h>;
 import c <stdio.h>;
+#ifdef __vyn_linux__
+import c <unistd.h>;
+#else
 import c <io.h>;
+#endif
 import c <math.h>;
 
-// ── UCRT imports ────────────────────────────────────────────────────
+// ── UCRT / libc imports ─────────────────────────────────────────────
 
 extern "C" void*  malloc(uint64 n);
 extern "C" void   free(void* p);
@@ -52,10 +56,18 @@ extern "C" int32  puts(const char* s);
 
 extern "C" uint64 strlen(const char* s);
 
+#ifdef __vyn_linux__
+extern "C" int64  write(int32 fd, const void* buf, uint64 n);
+extern "C" char*  gcvt(double value, int32 ndigit, char* buffer);
+extern "C" void*  memmove(void* dst, const void* src, uint64 n);
+extern "C" char*  strchr(const char* s, int32 c);
+extern "C" int32  getchar();
+#else
 extern "C" int32  _write(int32 fd, const void* buf, int32 n);
 extern "C" char*  _gcvt(double value, int32 ndigit, char* buffer);
 
 extern "C" void*  __acrt_iob_func(int32 index);
+#endif
 
 extern "C" void*  fopen(const char* path, const char* mode);
 extern "C" int32  fclose(void* fp);
@@ -114,20 +126,32 @@ extern "C" void __vyn_write_str(int32 fd, uint64 s) {
     unsafe {
         const char* p = (char*)s;
         uint64 len = strlen(p);
+#ifdef __vyn_linux__
+        write(fd, p, len);
+#else
         _write(fd, (void*)p, (int32)len);
+#endif
     }
 }
 
 extern "C" void __vyn_write_char(int32 fd, char ch) {
     unsafe {
+#ifdef __vyn_linux__
+        write(fd, (void*)&ch, 1);
+#else
         _write(fd, (void*)&ch, 1);
+#endif
     }
 }
 
 extern "C" void __vyn_write_newline(int32 fd) {
     unsafe {
         char nl = 10;
+#ifdef __vyn_linux__
+        write(fd, (void*)&nl, 1);
+#else
         _write(fd, (void*)&nl, 1);
+#endif
     }
 }
 
@@ -181,6 +205,35 @@ extern "C" uint64 __vyn_fmt_float(double v) {
         if (buf == (char*)0) {
             return 0;
         }
+#ifdef __vyn_linux__
+        // glibc `gcvt(v, 15)` matches the digits of UCRT `_gcvt`, but omits
+        // `.0` on integral values and pads exponents to two digits.  Normalise
+        // to the Win64 spelling (`2.0`, `1.0e+020`) so outputs are identical.
+        gcvt(v, 15, buf);
+        char* dot = (char*)strchr(buf, 46);
+        char* exp = (char*)strchr(buf, 101);
+        if (exp == (char*)0) { exp = (char*)strchr(buf, 69); }
+        uint64 n = strlen(buf);
+        if (dot == (char*)0) {
+            char* at = (exp != (char*)0) ? exp : (buf + n);
+            memmove((void*)(at + 2), (void*)at, n + 1 - (uint64)(at - buf));
+            at[0] = 46;
+            at[1] = 48;
+            n = n + 2;
+            if (exp != (char*)0) { exp = exp + 2; }
+        }
+        if (exp != (char*)0) {
+            char* p = exp + 1;
+            if (p[0] == 43 || p[0] == 45) { p = p + 1; }
+            uint64 digits = (uint64)((buf + n) - p);
+            if (digits < 3) {
+                uint64 need = 3 - digits;
+                memmove((void*)(p + need), (void*)p, digits + 1);
+                uint64 z = 0;
+                while (z < need) { p[z] = 48; z = z + 1; }
+            }
+        }
+#else
         // Non-variadic, so it avoids the Windows x64 varargs double ABI
         // issue that `snprintf("%g", dbl)` has under LLJIT.  15
         // significant digits is enough for IEEE-754 double.
@@ -208,11 +261,11 @@ extern "C" uint64 __vyn_fmt_float(double v) {
                 buf[dot] = 48;           // '0'
             }
         }
+#endif
         return (uint64)buf;
     }
     return 0;
 }
-
 extern "C" uint64 __vyn_fmt_bool(bool b) {
     if (b) {
         unsafe {
@@ -358,6 +411,38 @@ extern "C" uint64 __vyn_strdup(uint64 s) {
 
 extern "C" uint64 __vyn_read_line() {
     unsafe {
+#ifdef __vyn_linux__
+        char* result = (char*)malloc(1);
+        if (result == (char*)0) {
+            return 0;
+        }
+        result[0] = 0;
+        uint64 len = 0;
+        while (1 != 0) {
+            int32 c = getchar();
+            if (c < 0) {
+                if (len == 0) {
+                    free((void*)result);
+                    return 0;
+                }
+                return (uint64)result;
+            }
+            if (c == 10) {
+                return (uint64)result;
+            }
+            char* nb = (char*)malloc(len + 2);
+            if (nb == (char*)0) {
+                free((void*)result);
+                return 0;
+            }
+            __vyn_memcpy((uint64)nb, (uint64)result, len);
+            nb[len] = (char)c;
+            nb[len + 1] = 0;
+            free((void*)result);
+            result = nb;
+            len = len + 1;
+        }
+#else
         // The C bootstrap used a 1024-byte stack array.  The subset does
         // not let an array decay to a pointer at a call site, so the
         // chunk buffer is heap-allocated and freed on every exit path.
@@ -405,6 +490,7 @@ extern "C" uint64 __vyn_read_line() {
             }
             // No newline: the line was longer than the chunk buffer.
         }
+#endif
     }
     return 0;
 }

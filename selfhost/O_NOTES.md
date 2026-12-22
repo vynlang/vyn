@@ -1294,7 +1294,8 @@ Kết quả: ABI gate **PASS lines=87 mismatches=0**; golden **1 192 fixture /
 - **Fixtures/golden**: new `selfhost/corpus/codegen/277_noexcept.vyn` covers
   C-style and trailing-return `noexcept`, `noexcept(true)`/`noexcept(false)`,
   an instantiated free template, ctor/init-list/dtor/const methods, a
-  declaration-only member template and virtual/override; link/run exit 0 and
+  member template (call support added in the next section) and
+  virtual/override; link/run exit 0 and
   LLVM symbols confirm no `noexcept` suffix.  New
   `selfhost/corpus/parser/module/19_export_noexcept.vyn` pins `#n`/`#c#n` in
   the `.vym` object hash.  Golden update added only 23 records and 2 TSV
@@ -1307,9 +1308,49 @@ Kết quả: ABI gate **PASS lines=87 mismatches=0**; golden **1 192 fixture /
   -Check` OK: `unsafe` **1 944** (std 76 / selfhost 1 868), reasoned
   **128/1 944**, coverage **56.75 %** (`logical=44447`, `unsafe_lines=19224`,
   `unverified_lines=1017`), R-false-accept **6/12 = 50.0 %**.
-- **Known limitation**: member-template call syntax (e.g.
-  `c.take<int32>(1)`) is not supported by this HIR subset; the member template
-  is declaration/export-only.  Exception tables are still out of scope.
+- **Known limitation**: exception tables are still out of scope.
+
+### Implementation: member-function template calls (2026-12-22)
+
+- **HIR**: the method branch of `build_call` handles both explicit
+  member-template calls (`obj.method<T>(args)`) and deduced ones
+  (`obj.method(args)`) when no ordinary method matches.
+  `find_member_template_owner` searches the receiver's struct and then its
+  bases (a derived declaration hides base templates), preferring an exact
+  template-parameter/arity match, and records the declaring struct and
+  constness via `method_const_at`.  `instantiate_fn_template` (shared with
+  free templates) prepends the implicit `this` parameter (`Owner&`, const when
+  the template is const), keeps pack offsets after `this`, forces non-extern
+  linkage and copies `is_private`/`is_protected`.  Explicit calls instantiate
+  with the explicit template arguments; deduced calls run
+  `deduce_template_args` with the receiver skipped.  Both resolve the
+  specialization through `resolve_overload`, so the existing const-receiver
+  rule rejects a non-const template on a `const` object (`no matching overload
+  for argument types`).  Diagnostics for a non-template name, excess template
+  arguments, failed instantiation and failed deduction are unchanged.
+- **Symbols**: specializations keep the existing MSVC-subset mangling, e.g.
+  `Counter::take<int32_t>` emits `?take_int32_t_@Counter@@YHAAVH@Z` for a
+  non-const `this`; const `this`, `noexcept` and inheritance (`der.take(1)`
+  resolves `Base::take<int32_t>`) work as for ordinary methods.
+- **Fixtures/golden**: `277_noexcept.vyn` now calls `c.take<int32>(1)` and the
+  new `selfhost/corpus/codegen/278_member_template_call.vyn` covers explicit
+  and deduced calls, distinct `int32`/`int64` specializations, const and
+  const-reference receivers, `noexcept`, inheritance and multiple mangled
+  symbols.  Golden update (`expected:O6a`) added 13 records and changed 8
+  records over these 2 fixtures (plus 2 TSV lines) and added `278` to
+  `corpus.txt`; no re-bless; full golden **1 195 fixtures / 14 143 checks /
+  0 failures**.
+- **Verification**: ABI gate **PASS lines=87 mismatches=0**; interop gate
+  **PASS lines=13 mismatches=0 target=x86_64-pc-windows-msvc
+  scope=c-abi+layout+vtable**; bootstrap stage1==stage2 SHA
+  `C0D280ED9927B417D6303153E629D23337806D98824C2CAF63A3F1CA350A5A28`
+  (27 374 592 B); `check_repro.ps1` **REPRO PASS** (91 artifacts);
+  `o0_audit.ps1 -Check` OK: `unsafe` **1 951** (std 76 / selfhost 1 875),
+  reasoned **128/1 951**, coverage **56.79 %** (`logical=44630`,
+  `unsafe_lines=19286`, `unverified_lines=1017`), R-false-accept
+  **6/12 = 50.0 %**.  Commits: `3ee4eb4` (HIR), `a7f8450` (parser comment),
+  `e3db6e8` (277 fixture), `597729d` (278 fixture), `32415fd` (golden).
+- **Known limitation**: exception tables remain out of scope.
 
 ### C++ interop acceptance shape (2026-12-22)
 

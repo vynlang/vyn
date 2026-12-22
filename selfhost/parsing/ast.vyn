@@ -202,6 +202,8 @@ export struct AFunction {
     // `AField` carries for fields.
     int64 is_private;
     int64 is_protected;
+    // O6a: trailing `noexcept` specification of the declaration.
+    int64 is_noexcept;
 };
 
 // A struct/class field declaration.
@@ -904,7 +906,11 @@ export struct AstDumper {
             }
             j = j + 1;
         }
-        io::println(")");
+        io::print(")");
+        if (f.is_noexcept != 0) {
+            io::print(" noexcept");
+        }
+        io::println("");
         // H10.10 (H20): the native `lifetime<$a, $b>` declaration and the
         // native return lifetime (`-> T $b`).  The legacy lt_def/lt_ret
         // attributes are already printed on the `function` line above.

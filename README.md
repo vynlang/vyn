@@ -26,6 +26,10 @@
 > toolchain that produced the code. If you do not agree with this way of
 > working, note that [Goose](https://github.com/aardappel/goose) is built the
 > same way.
+>
+> We believe one person working 60+ hours a week with an agent can do better
+> than a seasoned team. For a very closely aligned perspective, watch
+> [this video by Theo (T3.gg)](https://youtu.be/4I3xRJ5xwtA).
 
 Vyn is a modern systems programming language built on the syntax, features, ABI
 and libraries of C++. It is a successor to C++ in the spirit of Carbon: it keeps

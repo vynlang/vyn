@@ -1,0 +1,100 @@
+// O6a (Demeter): C++ interop fixture — Vyn side.
+//
+// The C++ mirror `selfhost/abi/o6a_interop_cpp.cpp` is compiled with
+// `clang++ -target x86_64-pc-windows-msvc`; `selfhost/o6a_interop.ps1`
+// compiles this fixture to an object, links both objects with the std module
+// objects and the runtime, and runs the result on Win64.
+//
+// Acceptance shape (O6a, explicitly scoped):
+//   * C++ calls Vyn's `extern "C"` symbols directly (no hand-written C shim).
+//   * The C++ mirror declares Vyn's `vector<int32>` layout (32 bytes:
+//     data_/len_/cap_/arena_.head_) and reads the fields Vyn wrote.
+//   * C++ dispatches a virtual method through the MSVC vtable Vyn emitted
+//     (base and derived override), without mentioning Vyn's mangled method
+//     symbol in the C++ object.
+//
+// Direct C++ member/function mangling (e.g. `?push@vector_int32_t_@@...` vs
+// MSVC `?push@...@@QEAA...`, and the missing calling-convention `A` on free
+// functions) is intentionally out of this fixture; see `selfhost/O_NOTES.md`
+// and `OLYMPIA_PLAN.md` §O6a for the measured gap and why it is deferred.
+#pragma vyn cnumber
+export module o6a_interop;
+
+import vector;
+
+// Two virtual slots so the C++ mirror also pins vtable slot order.
+export struct VShape {
+    int32 x;
+
+    VShape() { this.x = 0; }
+
+    virtual int32 value() { return this.x + 1; }
+    virtual int32 extra() { return this.x + 2; }
+};
+
+export struct VSquare : public VShape {
+    int32 side;
+
+    VSquare() { this.side = 0; }
+
+    int32 value() override { return this.side * this.side; }
+};
+
+export extern "C" uint64 vshape_make(int32 x) {
+    unsafe {
+        VShape* s = new VShape();
+        s->x = x;
+        return (uint64) s;
+    }
+}
+
+export extern "C" uint64 vsquare_make(int32 side) {
+    unsafe {
+        VSquare* s = new VSquare();
+        s->x = side;
+        s->side = side;
+        return (uint64) s;
+    }
+}
+
+export extern "C" uint64 vec_sizeof() {
+    unsafe {
+        return (uint64) sizeof(vector<int32>);
+    }
+}
+
+export extern "C" uint64 vec_make() {
+    unsafe {
+        vector<int32>* v = new vector<int32>();
+        return (uint64) v;
+    }
+}
+
+export extern "C" void vec_push(uint64 addr, int32 x) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        v->push(x);
+    }
+}
+
+export extern "C" uint64 vec_len(uint64 addr) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        return v->len();
+    }
+}
+
+export extern "C" int32 vec_get(uint64 addr, uint64 i) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        int32* d = v->data_;
+        return d[i];
+    }
+}
+
+export extern "C" void vec_drop(uint64 addr) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        delete v;
+    }
+}

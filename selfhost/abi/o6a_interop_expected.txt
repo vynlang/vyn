@@ -1,0 +1,13 @@
+sizeof=32
+len=3
+cap_at_least_3=1
+data=10,20,30
+sum=60
+arena_nonzero=1
+get1=20
+vshape_x=41
+vshape_value=42
+vshape_extra=43
+vsquare_value=49
+vsquare_extra=9
+interop: PASS

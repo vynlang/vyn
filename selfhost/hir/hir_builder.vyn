@@ -511,7 +511,7 @@ export struct HirBuilder {
                 sfi = sfi + 1;
             }
             this.u.struct_cap = nstructs + 256;
-            this.u.structs = (HStruct*) this.arena_.alloc_bytes(this.u.struct_cap * 64);
+            this.u.structs = (HStruct*) this.arena_.alloc_bytes(this.u.struct_cap * 72);
             this.u.struct_n = 0;
             this.u.fld_cap = total_fields + 256;
             this.u.fields = (HField*) this.arena_.alloc_bytes(this.u.fld_cap * 56);
@@ -665,7 +665,7 @@ export struct HirBuilder {
 
             this.spc_cap_ = ntoks + 16;
             this.spc_name_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
-            this.spc_rec_ = (AStruct*) this.arena_.alloc_bytes(this.spc_cap_ * 112);
+            this.spc_rec_ = (AStruct*) this.arena_.alloc_bytes(this.spc_cap_ * 120);
             this.spc_size_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
             this.spc_align_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
             this.spc_poly_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
@@ -1919,6 +1919,14 @@ export struct HirBuilder {
     // list the emitter prints as `%struct.Name`, so `sizeof` and the
     // `getelementptr` stride stay one number. Every field is aligned to its
     // natural alignment and the size is rounded up to the struct's.
+    // O6a: `#pragma pack`: effective alignment is min(natural, pack).
+    int64 cap_align(int64 a, int64 pack) {
+        if (pack > 0 && a > pack) {
+            return pack;
+        }
+        return a;
+    }
+
     void layout_struct(int64 si) {
         AStruct sd = this.get_struct(si);
         // I1d-6: `add_flat_fields` lays fields out into the one shared
@@ -1958,7 +1966,7 @@ export struct HirBuilder {
         this.flat_align_ = 1;
         if (poly != 0 && pk < 0) {
             this.flat_off_ = 8;
-            this.flat_align_ = 8;
+            this.flat_align_ = this.cap_align(8, sd.pack);
         }
         int64 pos = 0;
         while (pos < sd.nbases) {
@@ -1968,7 +1976,7 @@ export struct HirBuilder {
             }
             int64 bi = this.base_gindex(sd, bk);
             if (bi >= 0) {
-                int64 ba = this.struct_align(bi);
+                int64 ba = this.cap_align(this.struct_align(bi), sd.pack);
                 int64 bsz = this.struct_size(bi);
                 if (ba < 1) {
                     ba = 1;
@@ -1991,7 +1999,7 @@ export struct HirBuilder {
             AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
                 f.line, f.col);
             int64 fsz = this.type_size(ft);
-            int64 fal = this.type_align(ft);
+            int64 fal = this.cap_align(this.type_align(ft), sd.pack);
             this.flat_off_ = this.align_up(this.flat_off_, fal);
             this.flat_off_ = this.flat_off_ + fsz;
             if (fal > this.flat_align_) {
@@ -2436,6 +2444,7 @@ export struct HirBuilder {
             empty.tpl_n = 0;
             unsafe { empty.spec_args = (AType*)0; }
             empty.spec_n = 0;
+            empty.pack = 0;
             return empty;
         }
         if (gidx < n) {
@@ -2462,6 +2471,7 @@ export struct HirBuilder {
         empty.tpl_n = 0;
         unsafe { empty.spec_args = (AType*)0; }
         empty.spec_n = 0;
+        empty.pack = 0;
         return empty;
     }
 
@@ -4394,6 +4404,7 @@ export struct HirBuilder {
                     this.u.structs[hsi].is_poly = this.struct_poly(i);
                     this.u.structs[hsi].nbases = 0;
                     this.u.structs[hsi].bstart = this.u.bn_n;
+                    this.u.structs[hsi].pack = sd.pack;
                 }
                 // H6.2y: export the base-class names (source order) so the
                 // MIR can flatten the inherited fields and rebuild the vtable.
@@ -9999,7 +10010,7 @@ export struct HirBuilder {
         this.flat_align_ = 1;
         if (poly != 0 && pk < 0) {
             this.flat_off_ = 8;
-            this.flat_align_ = 8;
+            this.flat_align_ = this.cap_align(8, tpl.pack);
         }
         int64 pos = 0;
         while (pos < sd.nbases) {
@@ -10009,7 +10020,7 @@ export struct HirBuilder {
             }
             int64 bi = this.base_gindex(sd, lk);
             if (bi >= 0) {
-                int64 ba = this.struct_align(bi);
+                int64 ba = this.cap_align(this.struct_align(bi), tpl.pack);
                 int64 bsz = this.struct_size(bi);
                 if (ba < 1) {
                     ba = 1;
@@ -10032,7 +10043,7 @@ export struct HirBuilder {
             AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
                 f.line, f.col);
             int64 fsz = this.type_size(ft);
-            int64 fal = this.type_align(ft);
+            int64 fal = this.cap_align(this.type_align(ft), tpl.pack);
             this.flat_off_ = this.align_up(this.flat_off_, fal);
             this.flat_off_ = this.flat_off_ + fsz;
             if (fal > this.flat_align_) {
@@ -10397,6 +10408,7 @@ export struct HirBuilder {
         rec.tpl_n = 0;
         rec.spec_args = (AType*)0;
         rec.spec_n = 0;
+        rec.pack = tpl.pack;
         AField* flds = (AField*)0;
         if (nf > 0) {
             flds = (AField*) this.arena_.alloc_bytes(nf * 88);
@@ -10439,6 +10451,7 @@ export struct HirBuilder {
                 this.u.structs[hsi].is_poly = this.struct_poly(gidx);
                 this.u.structs[hsi].nbases = 0;
                 this.u.structs[hsi].bstart = this.u.bn_n;
+                this.u.structs[hsi].pack = rec.pack;
             }
             // H10.13 (T4): export the (substituted) base-class names too.
             int64 ebk = 0;

@@ -1,0 +1,88 @@
+// O6b-M1 (Persephone): linux-x64 LP64 layout fixture.
+//
+// The `t_*` functions fold `sizeof`/`alignof` to constants; the C++ reference
+// `o6b_linux_ref.cpp` (compiled with `clang++ -target
+// x86_64-unknown-linux-gnu`) emits the same functions for comparison.  The
+// `t_touch` locals force the struct definitions into the IR so the gate can
+// compare their (normalized) field layouts too.
+//
+// Scope is M1: LP64 primitives, non-inherited/non-polymorphic aggregates and
+// `#pragma pack`.  Vyn's `max_align_t` is 16/16 (`i128`); the C++ reference
+// spells it `__int128` because glibc's `max_align_t` differs.
+#pragma vyn cnumber
+
+struct S1 { char a; long b; int c; void* p; };
+struct S2 { char a; long long b; int c; void* p; };
+struct S3 { char a; int b; char c; };
+struct Inner { char x; long y; };
+struct Outer { char a; Inner in; char b; };
+
+#pragma pack(1)
+struct Pk1 { char a; int b; long long c; };
+#pragma pack(2)
+struct Pk2 { char a; int b; long long c; };
+#pragma pack(4)
+struct Pk4 { char a; long long b; char c; };
+#pragma pack()
+struct PkDef { char a; long long b; };
+struct WrapPk1 { char z; Pk1 p; };
+struct Al { char a; max_align_t b; char c; };
+
+extern "C" int64 t_prim_char_size() { return sizeof(char); }
+extern "C" int64 t_prim_char_align() { return alignof(char); }
+extern "C" int64 t_prim_short_size() { return sizeof(short); }
+extern "C" int64 t_prim_short_align() { return alignof(short); }
+extern "C" int64 t_prim_int_size() { return sizeof(int); }
+extern "C" int64 t_prim_int_align() { return alignof(int); }
+extern "C" int64 t_prim_long_size() { return sizeof(long); }
+extern "C" int64 t_prim_long_align() { return alignof(long); }
+extern "C" int64 t_prim_llong_size() { return sizeof(long long); }
+extern "C" int64 t_prim_llong_align() { return alignof(long long); }
+extern "C" int64 t_prim_float_size() { return sizeof(float); }
+extern "C" int64 t_prim_float_align() { return alignof(float); }
+extern "C" int64 t_prim_double_size() { return sizeof(double); }
+extern "C" int64 t_prim_double_align() { return alignof(double); }
+extern "C" int64 t_prim_ptr_size() { return sizeof(void*); }
+extern "C" int64 t_prim_ptr_align() { return alignof(void*); }
+extern "C" int64 t_prim_max_size() { return sizeof(max_align_t); }
+extern "C" int64 t_prim_max_align() { return alignof(max_align_t); }
+
+extern "C" int64 t_s1_size() { return sizeof(S1); }
+extern "C" int64 t_s1_align() { return alignof(S1); }
+extern "C" int64 t_s2_size() { return sizeof(S2); }
+extern "C" int64 t_s2_align() { return alignof(S2); }
+extern "C" int64 t_s3_size() { return sizeof(S3); }
+extern "C" int64 t_s3_align() { return alignof(S3); }
+extern "C" int64 t_inner_size() { return sizeof(Inner); }
+extern "C" int64 t_inner_align() { return alignof(Inner); }
+extern "C" int64 t_outer_size() { return sizeof(Outer); }
+extern "C" int64 t_outer_align() { return alignof(Outer); }
+extern "C" int64 t_pk1_size() { return sizeof(Pk1); }
+extern "C" int64 t_pk1_align() { return alignof(Pk1); }
+extern "C" int64 t_pk2_size() { return sizeof(Pk2); }
+extern "C" int64 t_pk2_align() { return alignof(Pk2); }
+extern "C" int64 t_pk4_size() { return sizeof(Pk4); }
+extern "C" int64 t_pk4_align() { return alignof(Pk4); }
+extern "C" int64 t_pkdef_size() { return sizeof(PkDef); }
+extern "C" int64 t_pkdef_align() { return alignof(PkDef); }
+extern "C" int64 t_wrap_size() { return sizeof(WrapPk1); }
+extern "C" int64 t_wrap_align() { return alignof(WrapPk1); }
+extern "C" int64 t_al_size() { return sizeof(Al); }
+extern "C" int64 t_al_align() { return alignof(Al); }
+
+extern "C" long t_id_long(long x) { return x; }
+
+extern "C" int32 t_touch() {
+    S1 s1 = {};
+    S2 s2 = {};
+    S3 s3 = {};
+    Inner inner = {};
+    Outer outer = {};
+    Pk1 pk1 = {};
+    Pk2 pk2 = {};
+    Pk4 pk4 = {};
+    PkDef pkd = {};
+    WrapPk1 wrap = {};
+    Al al = {};
+    return 0;
+}

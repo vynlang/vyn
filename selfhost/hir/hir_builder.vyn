@@ -261,6 +261,11 @@ export struct HirBuilder {
     int64 inst_n_;
     int64 inst_cap_;
 
+    // O6a: the member-function template selected by the current method call.
+    const char* mtpl_owner_;
+    AFunction mtpl_fn_;
+    int64 mtpl_const_;
+
     // The template-parameter mapping of the specialization that is being
     // built: the parameter name and the concrete type it maps to.
     int64* map_name_;
@@ -623,6 +628,10 @@ export struct HirBuilder {
             this.inst_name_ = (int64*) this.arena_.alloc_bytes(this.inst_cap_ * 8);
             this.inst_idx_ = (int64*) this.arena_.alloc_bytes(this.inst_cap_ * 8);
             this.inst_n_ = 0;
+
+            // O6a: no member-function template selected yet.
+            this.mtpl_owner_ = "";
+            this.mtpl_const_ = 0;
 
             this.map_cap_ = ntoks + 16;
             this.map_name_ = (int64*) this.arena_.alloc_bytes(this.map_cap_ * 8);
@@ -4454,8 +4463,9 @@ export struct HirBuilder {
                 }
                 int64 mconst = this.pa.method_const_at(sd.methods, j);
                 // H10.11 (P3): a member function template is kept in the AST
-                // but is not built as an ordinary method.  Instantiating it is
-                // deferred to the member-template pass (T6/T7).
+                // and is not built as an ordinary method; O6a instantiates it
+                // on demand at a member-template call (`obj.f<T>(...)` or a
+                // deduced `obj.f(...)`).
                 if (mf.tpl_n > 0) {
                     j = j + 1;
                     continue;
@@ -6552,7 +6562,107 @@ export struct HirBuilder {
             if (arrow_bad == 0 && si >= 0) {
                 // Resolve the method once the argument list is complete: the
                 // receiver is passed as the implicit `this` argument.
-                int64 fi = this.resolve_overload(this.tmp_, e.astart, e.an, a.line, a.col);
+                AStruct sd = this.get_struct(si);
+                int64 fi = -1;
+                if (a.tpl_n > 0) {
+                    // O6a: `obj.method<T>(args)` is a member-function template
+                    // call.  There is no ordinary method under that name yet;
+                    // instantiate the selected member template and resolve the
+                    // concrete specialization (which also enforces the lone
+                    // const-receiver rule).
+                    int64 explicitFail = 0;
+                    if (!this.find_member_template_owner(sd, ca.sval, a.tpl_n, a.an)) {
+                        this.err_not_a_template(a.line, a.col, ca.sval);
+                        explicitFail = 1;
+                    } else {
+                        AFunction mt = this.mtpl_fn_;
+                        int64 mtc = this.mtpl_const_;
+                        if (this.fn_variadic_index(mt) < 0 && a.tpl_n > mt.tpl_n) {
+                            this.err_too_many_tpl_args(a.line, a.col, ca.sval);
+                            explicitFail = 1;
+                        } else {
+                            unsafe {
+                                const char* mto = this.mtpl_owner_;
+                                AType* targs = this.alloc_types(a.tpl_n);
+                                int64 k = 0;
+                                while (k < a.tpl_n && targs != (AType*)0) {
+                                    AType ta = a.tpl_args[k];
+                                    targs[k] = this.substitute_type(ta, this.gmap_base_);
+                                    k = k + 1;
+                                }
+                                fi = this.instantiate_fn_template(mt, mto, mtc,
+                                                                  targs, a.tpl_n,
+                                                                  a.line, a.col);
+                            }
+                            if (fi < 0) {
+                                this.err_failed_instantiate(a.line, a.col, ca.sval);
+                                explicitFail = 1;
+                            } else {
+                                HFunction thf;
+                                unsafe {
+                                    thf = this.u.fns[fi];
+                                }
+                                fi = this.resolve_overload(thf.name, e.astart, e.an,
+                                                           a.line, a.col);
+                            }
+                        }
+                    }
+                    if (explicitFail != 0) {
+                        e.sval = ca.sval;
+                        e.type = this.ty_dummy();
+                        return this.push_expr(e);
+                    }
+                } else {
+                    fi = this.resolve_overload(this.tmp_, e.astart, e.an, a.line, a.col);
+                    if (fi < 0 && this.count_fns(this.tmp_) == 0) {
+                        if (this.find_member_template_owner(sd, ca.sval, -1, a.an)) {
+                            // O6a: implicit call `obj.method(args)`: deduce the
+                            // member template's arguments from the user
+                            // arguments (the receiver at e.astart is skipped).
+                            AFunction mt = this.mtpl_fn_;
+                            int64 mtc = this.mtpl_const_;
+                            int64 cap = mt.tpl_n + a.an + 4;
+                            int64 dedN = -1;
+                            int64 tfi = -1;
+                            unsafe {
+                                const char* mto = this.mtpl_owner_;
+                                AType* ded = this.alloc_types(cap);
+                                if (ded != (AType*)0) {
+                                    int64 savedG = this.gmap_base_;
+                                    this.gmap_base_ = -1;
+                                    dedN = this.deduce_template_args(mt, e.astart + 1,
+                                                                     a.an, ded, cap);
+                                    this.gmap_base_ = savedG;
+                                }
+                                if (dedN >= 0) {
+                                    tfi = this.instantiate_fn_template(mt, mto, mtc,
+                                                                       ded, dedN,
+                                                                       a.line, a.col);
+                                }
+                            }
+                            if (dedN < 0) {
+                                this.err_cannot_deduce(a.line, a.col, ca.sval);
+                                e.sval = ca.sval;
+                                e.type = this.ty_dummy();
+                                return this.push_expr(e);
+                            }
+                            if (tfi < 0) {
+                                this.err_failed_to_deduce(a.line, a.col, ca.sval);
+                                e.sval = ca.sval;
+                                e.type = this.ty_dummy();
+                                return this.push_expr(e);
+                            }
+                            HFunction thf;
+                            unsafe {
+                                thf = this.u.fns[tfi];
+                            }
+                            fi = this.resolve_overload(thf.name, e.astart, e.an,
+                                                       a.line, a.col);
+                        } else {
+                            this.err_no_method(a.line, a.col, sd.name, ca.sval);
+                        }
+                    }
+                }
                 if (fi >= 0) {
                     mfn = fi;
                     HFunction hf;
@@ -6577,9 +6687,6 @@ export struct HirBuilder {
                             e.msval = ca.sval;
                         }
                     }
-                } else if (this.count_fns(this.tmp_) == 0) {
-                    AStruct sd = this.get_struct(si);
-                    this.err_no_method(a.line, a.col, sd.name, ca.sval);
                 }
             }
             if (mfn >= 0) {
@@ -6986,7 +7093,7 @@ export struct HirBuilder {
                         // outer mapping for the duration of the deduction.
                         int64 savedG = this.gmap_base_;
                         this.gmap_base_ = -1;
-                        dedN = this.deduce_template_args(tplIdx, e.astart, e.an,
+                        dedN = this.deduce_template_args(tpl, e.astart, e.an,
                                                          ded, cap);
                         this.gmap_base_ = savedG;
                     }
@@ -7403,6 +7510,84 @@ export struct HirBuilder {
             if (bi >= 0) {
                 AStruct bs = this.get_struct(bi);
                 if (this.find_method_owner(bs, name)) {
+                    return true;
+                }
+            }
+            k = k + 1;
+        }
+        return false;
+    }
+
+    // O6a: find the member-function template `name` in `sd` or its bases.
+    // `explicitN` is the number of explicit template arguments, or -1 for
+    // deduction; `callN` is the number of user arguments (the receiver is
+    // not included).  The selected template is left in `mtpl_owner_`,
+    // `mtpl_fn_` and `mtpl_const_`.
+    bool find_member_template_owner(AStruct sd, const char* name,
+                                    int64 explicitN, int64 callN) {
+        // 1. A template whose parameter list and arity both accept the call.
+        int64 j = 0;
+        while (j < sd.nmethods) {
+            AFunction mf;
+            unsafe {
+                mf = sd.methods[j];
+            }
+            if (mf.tpl_n > 0 && this.bare_method_eq(mf.name, name)) {
+                bool exok = true;
+                if (explicitN >= 0) {
+                    exok = this.template_explicit_ok(mf, explicitN);
+                }
+                if (exok && this.template_call_ok(mf, callN)) {
+                    this.mtpl_owner_ = sd.name;
+                    this.mtpl_fn_ = mf;
+                    this.mtpl_const_ = this.pa.method_const_at(sd.methods, j);
+                    return true;
+                }
+            }
+            j = j + 1;
+        }
+        // 2. Explicit arguments accepted by the template list, even when the
+        //    call arity is wrong (checkCall reports the arity later).
+        if (explicitN >= 0) {
+            j = 0;
+            while (j < sd.nmethods) {
+                AFunction mf;
+                unsafe {
+                    mf = sd.methods[j];
+                }
+                if (mf.tpl_n > 0 && this.bare_method_eq(mf.name, name) &&
+                    this.template_explicit_ok(mf, explicitN)) {
+                    this.mtpl_owner_ = sd.name;
+                    this.mtpl_fn_ = mf;
+                    this.mtpl_const_ = this.pa.method_const_at(sd.methods, j);
+                    return true;
+                }
+                j = j + 1;
+            }
+        }
+        // 3. Any member template with that name in this struct.  A derived
+        //    declaration hides the templates of the bases.
+        j = 0;
+        while (j < sd.nmethods) {
+            AFunction mf;
+            unsafe {
+                mf = sd.methods[j];
+            }
+            if (mf.tpl_n > 0 && this.bare_method_eq(mf.name, name)) {
+                this.mtpl_owner_ = sd.name;
+                this.mtpl_fn_ = mf;
+                this.mtpl_const_ = this.pa.method_const_at(sd.methods, j);
+                return true;
+            }
+            j = j + 1;
+        }
+        int64 k = 0;
+        while (k < sd.nbases) {
+            this.load_base(sd, k);
+            int64 bi = this.find_struct(this.base_name_);
+            if (bi >= 0) {
+                AStruct bs = this.get_struct(bi);
+                if (this.find_member_template_owner(bs, name, explicitN, callN)) {
                     return true;
                 }
             }
@@ -9461,10 +9646,9 @@ export struct HirBuilder {
     // parameter type is exactly a type parameter"; the argument type is
     // taken as it is, so an integer literal deduces `int` (not `int32_t`).
     // Returns the number of deduced arguments, or -1 on failure.
-    int64 deduce_template_args(int64 tplAstIdx, int64 argstart, int64 argcount,
+    int64 deduce_template_args(AFunction tpl, int64 argstart, int64 argcount,
                               AType* out, int64 outcap) {
         unsafe {
-        AFunction tpl = this.pa.get_fn(tplAstIdx);
         int64 base = this.map_n_;
         // The type parameters: a non-type parameter is never deduced.
         int64 ntp = 0;
@@ -9678,8 +9862,17 @@ export struct HirBuilder {
     // unsubstituted).  Returns the HIR function index.
     int64 instantiate_template(int64 tplAstIdx, AType* args, int64 n,
                               int64 line, int64 col) {
-        unsafe {
         AFunction tpl = this.pa.get_fn(tplAstIdx);
+        return this.instantiate_fn_template(tpl, "", 0, args, n, line, col);
+    }
+
+    // O6a: build a specialization of a free function template or a member
+    // function template.  A non-empty `ownerName` adds the implicit `this`
+    // parameter (const when `isConst` is set) before the declared parameters.
+    int64 instantiate_fn_template(AFunction tpl, const char* ownerName,
+                                  int64 isConst, AType* args, int64 n,
+                                  int64 line, int64 col) {
+        unsafe {
         // The variadic pack, if any.
         int64 variadicIdx = -1;
         int64 i = 0;
@@ -9780,11 +9973,27 @@ export struct HirBuilder {
         // specialization, otherwise every call mismatches the argument.
         AType ret = this.resolve_template_struct_type(
             this.substitute_type(tpl.ret, mbase), line, col);
-        int64 idx = this.add_function(mangled, ret, tpl.is_extern_c, tpl.is_constexpr,
+        int64 isExt = tpl.is_extern_c;
+        if (this.slen(ownerName) > 0) {
+            isExt = 0;
+        }
+        int64 idx = this.add_function(mangled, ret, isExt, tpl.is_constexpr,
                                      tpl.is_consteval, tpl.is_noexcept);
         int64 j = 0;
         int64 pushed = 0;
         int64 firstElem = -1;
+        // O6a: a member template receives the implicit `this` first, like
+        // build_method_signature.  The receiver counts for pack offsets.
+        if (this.slen(ownerName) > 0) {
+            AType tt = this.ty_empty();
+            tt.base = ownerName;
+            tt.is_ref = 1;
+            if (isConst != 0) {
+                tt.is_const = 1;
+            }
+            this.push_param(tt, "this", tpl.line, tpl.col);
+            pushed = 1;
+        }
         while (j < tpl.nparams) {
             AParam p = this.get_param(tpl, j);
             bool isPack = false;
@@ -9822,6 +10031,12 @@ export struct HirBuilder {
         }
         this.finish_function(idx);
         this.add_instantiated(mangled, idx);
+        // O6a: access labels travel with a member-template specialization so
+        // a call site can check private/protected access.
+        if (this.slen(ownerName) > 0 && idx < this.u.fn_n) {
+            this.u.fns[idx].is_private = tpl.is_private;
+            this.u.fns[idx].is_protected = tpl.is_protected;
+        }
         // The mapping is active while the body is built, exactly like the
         // struct-template path below.
         int64 savedG = this.gmap_base_;

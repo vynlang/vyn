@@ -1,7 +1,10 @@
 # Stage 0 — the bootstrap seed
 
 `vyn-stage0.exe` is a compiler built **by Vyn**, used by `selfhost/build.ps1`
-to rebuild the compiler without the C++ oracle (`build\Release\vyn.exe`).
+on Windows to rebuild the compiler without the C++ oracle
+(`build\Release\vyn.exe`).  Linux uses the separate Bash harness
+`selfhost/build.sh` and expects its own seed at
+`selfhost/bootstrap/linux/vyn-stage0` (see below).
 
 It is checked in so a fresh checkout can bootstrap with only LLVM + the MSVC
 CRT/SDK installed.  The file is a fixed seed: it does not need to change when
@@ -23,6 +26,51 @@ on: a seed cannot embed the hash of the commit that adds it.
 
 `selfhost/build.ps1` verifies the hash before using the seed
 (`-SkipHashCheck` bypasses it).  `vyn-stage0.sha256` is in `sha256sum` format.
+
+## Linux (O5.5 Hecate)
+
+`selfhost/build.sh` is the Bash port of `selfhost/build.ps1`.  It is Linux
+only and runs the same chain (stage 0 seed -> stage 1 -> stage 2, F2
+byte-equality, optional `--self-link` and `--golden`), writing everything
+outside the repository under `--temp-root`.
+
+The Linux seed is **not checked in yet**: the checked-in `vyn-stage0.exe` is a
+Windows PE binary and is not accepted.  `selfhost/build.sh` expects
+`selfhost/bootstrap/linux/vyn-stage0` with the pinned digest in
+`selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum` format).  Until that
+seed exists the harness fails immediately with an explicit message naming the
+missing path; this is intentional so a Linux run can never silently use the
+Windows seed.
+
+Linux differences from the PowerShell harness:
+
+- objects are `.o`, the runtime is `rt.o`, executables have no extension, and
+  the PE-only `-Wl,/Brepro` flag is not passed;
+- LLVM is discovered from `--llvm-root`, `$LLVM_ROOT`, the `clang++` symlink
+  target, `llvm-config` / `llvm-config-<version>` on `PATH`, or
+  `/usr/lib/llvm-*`; `LLVM_ROOT` and `VYN_LINKER` are exported for the
+  driver;
+- `--golden` builds the std interfaces with stage 1 and runs
+  `selfhost/check_golden.sh` (the Bash port of `check_golden.ps1`) against
+  `selfhost/golden/linux/`.  That tree does not exist yet; the checker fails
+  clearly when the host platform tree or its `platform=linux` manifest is
+  missing.  `check_golden.sh` uses `python3` (stdlib only) to decode the
+  length-prefixed golden records; the harness itself is Bash + coreutils +
+  `timeout`.
+
+Example (Linux, from the repository root):
+
+```bash
+selfhost/build.sh --temp-root /tmp/h95 --self-link
+selfhost/build.sh --golden
+selfhost/check_golden.sh --driver <stage1>/vyn_selfhost --runtime <run>/rt.o \
+    --vym-dir <run>/std-vym --temp-root /tmp/h93check
+```
+
+To regenerate the Linux seed once stage 1 builds on Linux, copy that binary to
+`selfhost/bootstrap/linux/vyn-stage0` and write its SHA-256 to
+`selfhost/bootstrap/linux/vyn-stage0.sha256`.  The checked-in `*.sh` scripts
+are pinned to LF by `.gitattributes`; the Linux seed path is pinned as binary.
 
 ## Regenerating the seed
 

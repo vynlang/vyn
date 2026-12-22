@@ -665,6 +665,7 @@ export struct Cg {
             Preprocessor spp;
             spp.setup(slx.tokens(), in_n, text, len, src_path,
                       (int64)__vyn_strlen(src_path), out_cap, 1024);
+            spp.set_platform(this.platform_);
             spp.run();
 
             int64 main_st = this.pa.struct_count();
@@ -774,7 +775,7 @@ export struct Cg {
             }
             ImportRec* r = this.im.head;
             while (r != (ImportRec*)0) {
-                if (this.seq(this.replace_ext(r->path, ".obj"), p)) { return; }
+                if (this.seq(this.replace_ext(r->path, this.obj_ext()), p)) { return; }
                 r = r->next;
             }
             if (this.n_depobj_ >= this.cap_depobj_) {
@@ -806,7 +807,7 @@ export struct Cg {
         unsafe {
             char* vym = this.im.resolve(name, dirs);
             if (vym == (char*)0) { return; }
-            char* obj = this.replace_ext(vym, ".obj");
+            char* obj = this.replace_ext(vym, this.obj_ext());
             if (this.im.exists(obj)) {
                 this.add_dep_obj(obj);
             }
@@ -823,6 +824,7 @@ export struct Cg {
             Preprocessor dpp;
             dpp.setup(dlx.tokens(), in_n, text, len, src,
                       (int64)__vyn_strlen(src), out_cap, 1024);
+            dpp.set_platform(this.platform_);
             dpp.run();
             Imports dep;
             dep.init();
@@ -913,6 +915,12 @@ export struct Cg {
         return false;
     }
 
+    // O6b-M2: module object extension for the selected target.
+    const char* obj_ext() {
+        if (this.platform_ == 1) { return ".o"; }
+        return ".obj";
+    }
+
     // `std::filesystem::path::replace_extension(ext)` on `p`: drop the final
     // extension when the file name has one, then append `ext`.
     char* replace_ext(const char* p, const char* ext) {
@@ -973,7 +981,7 @@ export struct Cg {
                 k = k + 1;
             }
             if (r == (ImportRec*)0) { return (char*)0; }
-            char* obj = this.replace_ext(r->path, ".obj");
+            char* obj = this.replace_ext(r->path, this.obj_ext());
             if (!this.im.exists(obj)) {
                 return (char*)0;
             }
@@ -1167,6 +1175,7 @@ export struct Cg {
             int64 out_cap = in_n * 8 + 256;
             this.pp_.setup(this.lx_.tokens(), in_n, this.content_, len, path,
                            this.slen(path), out_cap, 1024);
+            this.pp_.set_platform(this.platform_);
             this.pp_.run();
             if (this.pp_.has_line_file() != 0) {
                 fname = this.pp_.line_file();

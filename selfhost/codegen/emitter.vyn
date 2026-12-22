@@ -2527,9 +2527,37 @@ export struct Emitter {
             return;
         }
         // H6.2f: the oracle's msvcMangleType falls back to "H" (int) for a
-        // type it does not know, and a struct by value takes that path.
-        if (this.is_struct_type(t)) { this.ps("H"); return; }
+        // type it does not know, and a plain struct by value takes that path.
+        // O6a: a template specialization by value uses the MSVC class code `U`
+        // plus its full specialization class name (`U?$Box@H@@`).
+        if (this.is_struct_type(t)) {
+            if (this.vt_emit_spec_value(t.base) != 0) {
+                return;
+            }
+            this.ps("H");
+            return;
+        }
         this.fail(line, col, "type mangling is out of scope for H6.2b");
+    }
+
+    // O6a: emit `U<cm>` for a template specialization name (`Box<int32_t>`).
+    // Returns false for an ordinary struct name, which keeps the old `H`
+    // fallback until the whole struct-by-value mangling changes.
+    bool vt_emit_spec_value(const char* s) {
+        // O6a: scan the NUL-terminated specialization name for `<`.
+        unsafe {
+            int64 n = (int64) __vyn_strlen(s);
+            int64 i = 0;
+            while (i < n) {
+                if (s[i] == '<') {
+                    this.ps("U");
+                    this.vt_emit_class_range(s, 0, n);
+                    return true;
+                }
+                i = i + 1;
+            }
+        }
+        return false;
     }
 
     // --- H6.2s: qualified-name helpers for method mangling -----------------

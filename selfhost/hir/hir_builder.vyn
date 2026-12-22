@@ -174,6 +174,8 @@ export struct HirBuilder {
     // I2: `--audit-unsafe` state (see `set_audit`).
     int64 audit_;
     char* audit_file_;
+    // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
+    int64 platform_;
 
     // O4 (Hermes): provenance side-table (only `discard` in this milestone,
     // §7.6).  Collected on every build; `--audit-provenance` only controls
@@ -587,6 +589,7 @@ export struct HirBuilder {
             this.db_start_ = 0;
             this.audit_ = 0;
             this.audit_file_ = (char*) "";
+            this.platform_ = 0;
             this.prov_cap_ = ntoks + 64;
             this.prov_kind_ = (int64*) this.arena_.alloc_bytes(this.prov_cap_ * 8);
             this.prov_line_ = (int64*) this.arena_.alloc_bytes(this.prov_cap_ * 8);
@@ -1162,6 +1165,11 @@ export struct HirBuilder {
     // I2: `--audit-unsafe`.  `file` is the diagnostic name the pipeline
     // settled on; `main` is the entry point that reaches this builder (the
     // differential drivers never set the flag).
+    // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
+    void set_platform(int64 p) {
+        this.platform_ = p;
+    }
+
     void set_audit(int64 on, char* file) {
         this.audit_ = on;
         unsafe {
@@ -1656,12 +1664,18 @@ export struct HirBuilder {
             this.seq(t.base, "uptr_t")) {
             return 8;
         }
-        // O6a: MSVC/LLP64 on Win64. `max_align_t` is the widest scalar
-        // alignment `double` (8/8); `long` is 32-bit, unlike LP64.
+        // O6a/O6b-M1: LLP64 on Win64 (`long` 4, `max_align_t` 8) vs LP64 on
+        // linux-x64 (`long` 8, `max_align_t` 16).
         if (this.seq(t.base, "max_align_t")) {
+            if (this.platform_ == 1) {
+                return 16;
+            }
             return 8;
         }
         if (this.seq(t.base, "long")) {
+            if (this.platform_ == 1) {
+                return 8;
+            }
             return 4;
         }
         if (this.seq(t.base, "long long") ||

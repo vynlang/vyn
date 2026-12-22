@@ -507,8 +507,10 @@ if ($Golden) {
             Fail ("std/" + $name + ".vyn did not produce an .vym interface")
         }
     }
-    & powershell -NoProfile -File $check -Driver $stage1Exe `
-                 -Runtime $vynrt -VymDir $vymDir -TempRoot (Join-Path $runDir "golden")
+    # check_golden.ps1 uses PowerShell 7's `ForEach-Object -Parallel` for its
+    # worker pool, so spawn `pwsh`, not Windows PowerShell 5.1.
+    & pwsh -NoProfile -File $check -Driver $stage1Exe `
+           -Runtime $vynrt -VymDir $vymDir -TempRoot (Join-Path $runDir "golden")
     if ($LASTEXITCODE -ne 0) { Fail ("golden check failed (exit " + $LASTEXITCODE + ")") }
 }
 

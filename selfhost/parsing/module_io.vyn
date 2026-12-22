@@ -60,6 +60,8 @@ export struct ModFunc {
     int64 is_consteval;
     int64 is_operator;
     const char* op_symbol;
+    // O6a: `noexcept` marker carried by a trailing `#n` on the name token.
+    int64 is_noexcept;
 };
 
 export struct ModMethod {
@@ -77,6 +79,8 @@ export struct ModMethod {
     int64 is_protected;
     // O5-D3: trailing `const` of the method declaration (`#c` suffix).
     int64 is_const;
+    // O6a: trailing `noexcept` (`#n` suffix after `#c` when both are set).
+    int64 is_noexcept;
 };
 
 export struct ModStruct {
@@ -290,6 +294,10 @@ export struct VymBuf {
         unsafe {
         this.add("func ");
         this.add(f.name);
+        if (f.is_noexcept != 0) {
+            this.ch(35);
+            this.ch(110);
+        }
         this.ch(32);
         this.type(f.ret);
         this.ch(32);
@@ -322,6 +330,11 @@ export struct VymBuf {
         if (m.is_const != 0) {
             this.ch(35);
             this.ch(99);
+        }
+        // O6a: trailing `noexcept` marker, after `#c` when both are set.
+        if (m.is_noexcept != 0) {
+            this.ch(35);
+            this.ch(110);
         }
         this.ch(32);
         this.type(m.ret);
@@ -630,6 +643,20 @@ export struct ModuleUnit {
         return 0;
     }
 
+    // O6a: trailing `#n` marker on a function/method name token.
+    int64 strip_noexcept_marker(const char* raw) {
+        unsafe {
+            char* name = (char*) raw;
+            if (name == (char*) 0) { return 0; }
+            int64 n = this.cstr_len(name);
+            if (n < 2) { return 0; }
+            if (name[n - 2] != 35 || name[n - 1] != 110) { return 0; }
+            name[n - 2] = 0;
+            return 1;
+        }
+        return 0;
+    }
+
     // I1d-10: same trailing-`#p`/`#r` marker on a method-record token.
     int64 strip_method_access(const char* raw) {
         unsafe {
@@ -838,7 +865,7 @@ export struct ModuleUnit {
     // `sizeof` folds a *struct field* to 8 bytes (`sizeof(ModParam)` is 16,
     // not 56), so it cannot size these pools.  The numbers are the ABI
     // layout of the records above:
-    //   ModParam 56, ModFunc 112, ModMethod 128, ModStruct 88, ModEnum 80,
+    //   ModParam 56, ModFunc 120, ModMethod 136, ModStruct 88, ModEnum 80,
     //   ModUsing 56, ModConcept 32, AField 88, AType 48,
     //   ATemplateParam 96, AEnumerator 32.
     void alloc_pools(int64 cf, int64 cs, int64 ce, int64 cu, int64 cc,
@@ -864,7 +891,7 @@ export struct ModuleUnit {
         this.captstack = cts;
         unsafe {
             if (cf > 0) {
-                this.funcs = (ModFunc*) this.arena_.alloc_bytes(cf * 112);
+                this.funcs = (ModFunc*) this.arena_.alloc_bytes(cf * 120);
             } else {
                 this.funcs = (ModFunc*) 0;
             }
@@ -909,7 +936,7 @@ export struct ModuleUnit {
                 this.tpls = (ATemplateParam*) 0;
             }
             if (cm > 0) {
-                this.methods = (ModMethod*) this.arena_.alloc_bytes(cm * 128);
+                this.methods = (ModMethod*) this.arena_.alloc_bytes(cm * 136);
             } else {
                 this.methods = (ModMethod*) 0;
             }
@@ -1182,6 +1209,7 @@ export struct ModuleUnit {
                 // A free operator cannot be represented by the selfhost AST.
                 mf.is_operator = 0;
                 mf.op_symbol = "";
+                mf.is_noexcept = f.is_noexcept;
                 this.push_func(mf);
                 }
             }
@@ -1259,6 +1287,8 @@ export struct ModuleUnit {
                         mm.is_protected = am.is_protected;
                         // O5-D3: the trailing `const` travels with the record.
                         mm.is_const = pa.method_const_at(s.methods, j);
+                        // O6a: trailing `noexcept` travels with the record.
+                        mm.is_noexcept = am.is_noexcept;
                         if (this.method_flag == 1) {
                             mm.is_ctor = 1;
                         } else if (this.method_flag == 2) {
@@ -1545,9 +1575,13 @@ export struct ModuleUnit {
         char* rets = this.cur.tok();
         char* pc = this.cur.tok();
         if (name == (char*) 0 || rets == (char*) 0 || pc == (char*) 0) { return; }
+        ModFunc f;
+        f.is_noexcept = 0;
+        if (this.strip_noexcept_marker(name) != 0) {
+            f.is_noexcept = 1;
+        }
         this.unesc(name);
         this.unesc(rets);
-        ModFunc f;
         f.name = name;
         f.ret = this.deser_type(rets);
         int64 pcount = this.to_long(pc);
@@ -1595,6 +1629,7 @@ export struct ModuleUnit {
         m.is_private = 0;
         m.is_protected = 0;
         m.is_const = 0;
+        m.is_noexcept = 0;
         if (this.cur.more_on_line() == 2) {
             int64 racc = this.strip_method_access(name);
             if (racc == 1) {
@@ -1602,6 +1637,9 @@ export struct ModuleUnit {
             } else if (racc == 2) {
                 m.is_protected = 1;
             }
+        }
+        if (this.strip_noexcept_marker(name) != 0) {
+            m.is_noexcept = 1;
         }
         if (this.strip_method_const(name) != 0) {
             m.is_const = 1;

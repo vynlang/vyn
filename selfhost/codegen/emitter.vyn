@@ -170,6 +170,8 @@ export struct Emitter {
     // I2: `--audit-unsafe` (see `set_audit`).
     int64 audit_;
     char* audit_file_;
+    // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
+    int64 platform_;
     const char* err_;
     int64 err_line_;
     int64 err_col_;
@@ -357,6 +359,7 @@ export struct Emitter {
         this.alloca_ = 0;
         this.cur_in_unsafe_ = 0;
         this.audit_ = 0;
+        this.platform_ = 0;
         unsafe {
             this.audit_file_ = (char*) "";
         }
@@ -1158,6 +1161,11 @@ export struct Emitter {
     // `%tmp.N` numbering and is reproduced here on purpose.
     // I2: `--audit-unsafe`.  `file` is the diagnostic name the pipeline
     // settled on; `main` is the entry point that reaches codegen.
+    // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
+    void set_platform(int64 p) {
+        this.platform_ = p;
+    }
+
     void set_audit(int64 on, char* file) {
         this.audit_ = on;
         unsafe {
@@ -1457,8 +1465,11 @@ export struct Emitter {
         if (this.streq(t.base, "char")) return "i8";
         if (this.streq(t.base, "short")) return "i16";
         if (this.streq(t.base, "int")) return "i32";
-        // O6a: MSVC/LLP64. `long` is 32-bit, `long long` keeps 64 bits.
-        if (this.streq(t.base, "long")) return "i32";
+        // O6a/O6b-M1: LLP64 `long` is 32-bit; LP64 `long` is 64-bit.
+        if (this.streq(t.base, "long")) {
+            if (this.platform_ == 1) return "i64";
+            return "i32";
+        }
         if (this.streq(t.base, "long long")) return "i64";
         if (this.streq(t.base, "float")) return "float";
         if (this.streq(t.base, "double") || this.streq(t.base, "long double")) return "double";
@@ -1485,8 +1496,12 @@ export struct Emitter {
         // constant, so it denotes `ptr` like `nullptr_t`.  Spelling it `i8`
         // made `auto a = nullptr` allocate an integer slot.
         if (this.streq(t.base, "nullptr")) return "ptr";
-        // O6a: MSVC `max_align_t` is 8/8 (`double` alignment), not 16.
-        if (this.streq(t.base, "max_align_t")) return "i64";
+        // O6a/O6b-M1: MSVC `max_align_t` is 8/8 (`double` alignment);
+        // linux-x64 LP64 uses 16/16 (`i128`, see spec/vyn07.md).
+        if (this.streq(t.base, "max_align_t")) {
+            if (this.platform_ == 1) return "i128";
+            return "i64";
+        }
         return "i8";
     }
 
@@ -1522,7 +1537,11 @@ export struct Emitter {
         if (this.streq(t.base, "bool") || this.streq(t.base, "char")) return 1;
         if (this.streq(t.base, "short")) return 2;
         if (this.streq(t.base, "int") || this.streq(t.base, "unsigned") ||
-            this.streq(t.base, "long") || this.streq(t.base, "float")) return 4;
+            this.streq(t.base, "float")) return 4;
+        if (this.streq(t.base, "long")) {
+            if (this.platform_ == 1) return 8;
+            return 4;
+        }
         if (this.streq(t.base, "long long")) return 8;
         if (this.streq(t.base, "int8_t") || this.streq(t.base, "uint8_t")) return 1;
         if (this.streq(t.base, "int16_t") || this.streq(t.base, "uint16_t")) return 2;
@@ -1539,8 +1558,11 @@ export struct Emitter {
         // hands out -- 16 bytes, which is what the HIR folds for
         // `sizeof(max_align_t)`. The printed type used to be `i8`, so the
         // layout said 1 byte per element while `sizeof` said 16.
-        // O6a: MSVC/LLP64 `max_align_t` is 8 bytes (LP64's 16 is O6b).
-        if (this.streq(t.base, "max_align_t")) return 8;
+        // O6a/O6b-M1: MSVC/LLP64 `max_align_t` is 8 bytes; LP64 is 16.
+        if (this.streq(t.base, "max_align_t")) {
+            if (this.platform_ == 1) return 16;
+            return 8;
+        }
         int64 en = this.find_enum(t.base);
         if (en >= 0) {
             AType ut;
@@ -2012,12 +2034,19 @@ export struct Emitter {
         if (this.streq(s, "i16") || this.streq(s, "short") ||
             this.streq(s, "int16_t") || this.streq(s, "uint16_t")) return 16;
         if (this.streq(s, "i32") || this.streq(s, "int") ||
-            this.streq(s, "long") ||
             this.streq(s, "int32_t") || this.streq(s, "uint32_t")) return 32;
+        if (this.streq(s, "long")) {
+            if (this.platform_ == 1) return 64;
+            return 32;
+        }
         if (this.streq(s, "i64") ||
             this.streq(s, "long long") || this.streq(s, "int64_t") ||
             this.streq(s, "uint64_t") || this.streq(s, "size_t") ||
-            this.streq(s, "ptrdiff_t") || this.streq(s, "max_align_t")) return 64;
+            this.streq(s, "ptrdiff_t")) return 64;
+        if (this.streq(s, "max_align_t")) {
+            if (this.platform_ == 1) return 128;
+            return 64;
+        }
         if (this.streq(s, "i128") || this.streq(s, "int128_t") ||
             this.streq(s, "uint128_t")) return 128;
         return -1;
@@ -8195,6 +8224,12 @@ export struct Emitter {
             }
             this.mark_used_structs(used);
             this.pl("; LLVM IR emitted by vyn");
+            // O6b-M1: linux-x64 modules carry the LLVM data layout/triple
+            // header; win64 keeps the existing byte-exact output.
+            if (this.platform_ == 1) {
+                this.pl("target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"");
+                this.pl("target triple = \"x86_64-unknown-linux-gnu\"");
+            }
             this.emit_struct_defs(used);
         }
         if (this.failed_ != 0) {

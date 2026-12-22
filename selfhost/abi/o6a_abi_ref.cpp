@@ -32,6 +32,39 @@ struct B {
 
 struct C : public A, public B { int c; };
 
+// O6a: `#pragma pack` layout cases.
+#pragma pack(1)
+struct Pk1 { char a; int b; long long c; };
+#pragma pack(2)
+struct Pk2 { char a; int b; long long c; };
+#pragma pack(4)
+struct Pk4 { char a; long long b; char c; };
+#pragma pack()
+struct PkDef { char a; long long b; };
+#pragma pack(push, 2)
+struct PkStack2 { char a; long long b; };
+#pragma pack(push, pk4, 4)
+struct PkStack4 { char a; long long b; };
+#pragma pack(pop, pk4)
+struct PkAfterId { char a; long long b; };
+#pragma pack(pop)
+struct PkAfterPop { char a; long long b; };
+#pragma pack(1)
+#pragma pack(pop)
+#pragma pack(3)
+struct PkStay1 { char a; long long b; };
+#pragma pack()
+struct WrapPk1 { char z; Pk1 p; };
+#pragma pack(1)
+struct PkV {
+    virtual int f() { return 3; }
+    int x;
+    char c;
+};
+#pragma pack(1)
+struct PkB : public A { char c; };
+#pragma pack()
+
 static std::size_t offset_of(const void* base, const void* field) {
     return static_cast<std::size_t>(static_cast<const char*>(field) -
                                    static_cast<const char*>(base));
@@ -116,6 +149,72 @@ int main() {
     std::printf("field C.b offset=%zu\n", offset_of(&c, &c.b));
     std::printf("field C.c offset=%zu\n", offset_of(&c, &c.c));
     print_vptrs<C>("C");
+
+    Pk1 pk1 = {};
+    std::printf("struct Pk1 sizeof=%zu align=%zu\n", sizeof(Pk1), alignof(Pk1));
+    std::printf("field Pk1.a offset=%zu\n", offset_of(&pk1, &pk1.a));
+    std::printf("field Pk1.b offset=%zu\n", offset_of(&pk1, &pk1.b));
+    std::printf("field Pk1.c offset=%zu\n", offset_of(&pk1, &pk1.c));
+
+    Pk2 pk2 = {};
+    std::printf("struct Pk2 sizeof=%zu align=%zu\n", sizeof(Pk2), alignof(Pk2));
+    std::printf("field Pk2.a offset=%zu\n", offset_of(&pk2, &pk2.a));
+    std::printf("field Pk2.b offset=%zu\n", offset_of(&pk2, &pk2.b));
+    std::printf("field Pk2.c offset=%zu\n", offset_of(&pk2, &pk2.c));
+
+    Pk4 pk4 = {};
+    std::printf("struct Pk4 sizeof=%zu align=%zu\n", sizeof(Pk4), alignof(Pk4));
+    std::printf("field Pk4.a offset=%zu\n", offset_of(&pk4, &pk4.a));
+    std::printf("field Pk4.b offset=%zu\n", offset_of(&pk4, &pk4.b));
+    std::printf("field Pk4.c offset=%zu\n", offset_of(&pk4, &pk4.c));
+
+    PkDef pkd = {};
+    std::printf("struct PkDef sizeof=%zu align=%zu\n", sizeof(PkDef), alignof(PkDef));
+    std::printf("field PkDef.a offset=%zu\n", offset_of(&pkd, &pkd.a));
+    std::printf("field PkDef.b offset=%zu\n", offset_of(&pkd, &pkd.b));
+
+    PkStack2 pks2 = {};
+    std::printf("struct PkStack2 sizeof=%zu align=%zu\n", sizeof(PkStack2), alignof(PkStack2));
+    std::printf("field PkStack2.a offset=%zu\n", offset_of(&pks2, &pks2.a));
+    std::printf("field PkStack2.b offset=%zu\n", offset_of(&pks2, &pks2.b));
+
+    PkStack4 pks4 = {};
+    std::printf("struct PkStack4 sizeof=%zu align=%zu\n", sizeof(PkStack4), alignof(PkStack4));
+    std::printf("field PkStack4.a offset=%zu\n", offset_of(&pks4, &pks4.a));
+    std::printf("field PkStack4.b offset=%zu\n", offset_of(&pks4, &pks4.b));
+
+    PkAfterId pkai = {};
+    std::printf("struct PkAfterId sizeof=%zu align=%zu\n", sizeof(PkAfterId), alignof(PkAfterId));
+    std::printf("field PkAfterId.a offset=%zu\n", offset_of(&pkai, &pkai.a));
+    std::printf("field PkAfterId.b offset=%zu\n", offset_of(&pkai, &pkai.b));
+
+    PkAfterPop pkap = {};
+    std::printf("struct PkAfterPop sizeof=%zu align=%zu\n", sizeof(PkAfterPop), alignof(PkAfterPop));
+    std::printf("field PkAfterPop.a offset=%zu\n", offset_of(&pkap, &pkap.a));
+    std::printf("field PkAfterPop.b offset=%zu\n", offset_of(&pkap, &pkap.b));
+
+    PkStay1 pks1 = {};
+    std::printf("struct PkStay1 sizeof=%zu align=%zu\n", sizeof(PkStay1), alignof(PkStay1));
+    std::printf("field PkStay1.a offset=%zu\n", offset_of(&pks1, &pks1.a));
+    std::printf("field PkStay1.b offset=%zu\n", offset_of(&pks1, &pks1.b));
+
+    WrapPk1 wpk = {};
+    std::printf("struct WrapPk1 sizeof=%zu align=%zu\n", sizeof(WrapPk1), alignof(WrapPk1));
+    std::printf("field WrapPk1.z offset=%zu\n", offset_of(&wpk, &wpk.z));
+    std::printf("field WrapPk1.p offset=%zu\n", offset_of(&wpk, &wpk.p));
+    std::printf("field WrapPk1.p.a offset=%zu\n", offset_of(&wpk, &wpk.p.a));
+    std::printf("field WrapPk1.p.b offset=%zu\n", offset_of(&wpk, &wpk.p.b));
+    std::printf("field WrapPk1.p.c offset=%zu\n", offset_of(&wpk, &wpk.p.c));
+
+    PkV pkv = {};
+    std::printf("struct PkV sizeof=%zu align=%zu\n", sizeof(PkV), alignof(PkV));
+    std::printf("field PkV.x offset=%zu\n", offset_of(&pkv, &pkv.x));
+    std::printf("field PkV.c offset=%zu\n", offset_of(&pkv, &pkv.c));
+
+    PkB pkb = {};
+    std::printf("struct PkB sizeof=%zu align=%zu\n", sizeof(PkB), alignof(PkB));
+    std::printf("field PkB.a offset=%zu\n", offset_of(&pkb, &pkb.a));
+    std::printf("field PkB.c offset=%zu\n", offset_of(&pkb, &pkb.c));
 
     return 0;
 }

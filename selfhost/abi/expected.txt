@@ -43,3 +43,45 @@ field C.c offset=32
 vptr C count=2
 vptr C.0 offset=0
 vptr C.1 offset=16
+struct Pk1 sizeof=13 align=1
+field Pk1.a offset=0
+field Pk1.b offset=1
+field Pk1.c offset=5
+struct Pk2 sizeof=14 align=2
+field Pk2.a offset=0
+field Pk2.b offset=2
+field Pk2.c offset=6
+struct Pk4 sizeof=16 align=4
+field Pk4.a offset=0
+field Pk4.b offset=4
+field Pk4.c offset=12
+struct PkDef sizeof=16 align=8
+field PkDef.a offset=0
+field PkDef.b offset=8
+struct PkStack2 sizeof=10 align=2
+field PkStack2.a offset=0
+field PkStack2.b offset=2
+struct PkStack4 sizeof=12 align=4
+field PkStack4.a offset=0
+field PkStack4.b offset=4
+struct PkAfterId sizeof=10 align=2
+field PkAfterId.a offset=0
+field PkAfterId.b offset=2
+struct PkAfterPop sizeof=16 align=8
+field PkAfterPop.a offset=0
+field PkAfterPop.b offset=8
+struct PkStay1 sizeof=9 align=1
+field PkStay1.a offset=0
+field PkStay1.b offset=1
+struct WrapPk1 sizeof=14 align=1
+field WrapPk1.z offset=0
+field WrapPk1.p offset=1
+field WrapPk1.p.a offset=1
+field WrapPk1.p.b offset=2
+field WrapPk1.p.c offset=6
+struct PkV sizeof=13 align=1
+field PkV.x offset=8
+field PkV.c offset=12
+struct PkB sizeof=17 align=1
+field PkB.a offset=8
+field PkB.c offset=16

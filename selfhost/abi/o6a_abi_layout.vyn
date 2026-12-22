@@ -37,6 +37,41 @@ struct B {
 
 struct C : public A, public B { int32 c; };
 
+// O6a: `#pragma pack` layout cases: absolute values, push/pop (with and
+// without identifiers), empty-stack pop, invalid values, nested propagation,
+// vptr and base-class packing.
+#pragma pack(1)
+struct Pk1 { char a; int b; long long c; };
+#pragma pack(2)
+struct Pk2 { char a; int b; long long c; };
+#pragma pack(4)
+struct Pk4 { char a; long long b; char c; };
+#pragma pack()
+struct PkDef { char a; long long b; };
+#pragma pack(push, 2)
+struct PkStack2 { char a; long long b; };
+#pragma pack(push, pk4, 4)
+struct PkStack4 { char a; long long b; };
+#pragma pack(pop, pk4)
+struct PkAfterId { char a; long long b; };
+#pragma pack(pop)
+struct PkAfterPop { char a; long long b; };
+#pragma pack(1)
+#pragma pack(pop)
+#pragma pack(3)
+struct PkStay1 { char a; long long b; };
+#pragma pack()
+struct WrapPk1 { char z; Pk1 p; };
+#pragma pack(1)
+struct PkV {
+    virtual int32 f() { return 3; }
+    int32 x;
+    char c;
+};
+#pragma pack(1)
+struct PkB : public A { char c; };
+#pragma pack()
+
 struct AbiProbe {
     // O6a: byte-scan helpers read/write raw object storage for the layout fixture.
     int64 find_byte(char* raw, int64 n, int64 marker) {
@@ -277,6 +312,208 @@ int32 main() {
     io::println("vptr C count={}", cvc);
     io::println("vptr C.0 offset={}", cv0);
     io::println("vptr C.1 offset={}", cv1);
+
+    // O6a: `#pragma pack` layout cases.
+    Pk1 pk1 = {};
+    int64 pk1a = -1;
+    int64 pk1b = -1;
+    int64 pk1c = -1;
+    unsafe {
+        char* raw = (char*)&pk1;
+        for (int64 i = 0; i < sizeof(Pk1); i = i + 1) { raw[i] = 0; }
+        pk1.a = 17;
+        pk1.b = 0x22222222;
+        pk1.c = 0x33333333;
+        pk1a = probe.find_byte(raw, sizeof(Pk1), 17);
+        pk1b = probe.find_byte(raw, sizeof(Pk1), 34);
+        pk1c = probe.find_byte(raw, sizeof(Pk1), 51);
+    }
+    io::println("struct Pk1 sizeof={} align={}", sizeof(Pk1), alignof(Pk1));
+    io::println("field Pk1.a offset={}", pk1a);
+    io::println("field Pk1.b offset={}", pk1b);
+    io::println("field Pk1.c offset={}", pk1c);
+
+    Pk2 pk2 = {};
+    int64 pk2a = -1;
+    int64 pk2b = -1;
+    int64 pk2c = -1;
+    unsafe {
+        char* raw = (char*)&pk2;
+        for (int64 i = 0; i < sizeof(Pk2); i = i + 1) { raw[i] = 0; }
+        pk2.a = 17;
+        pk2.b = 0x22222222;
+        pk2.c = 0x33333333;
+        pk2a = probe.find_byte(raw, sizeof(Pk2), 17);
+        pk2b = probe.find_byte(raw, sizeof(Pk2), 34);
+        pk2c = probe.find_byte(raw, sizeof(Pk2), 51);
+    }
+    io::println("struct Pk2 sizeof={} align={}", sizeof(Pk2), alignof(Pk2));
+    io::println("field Pk2.a offset={}", pk2a);
+    io::println("field Pk2.b offset={}", pk2b);
+    io::println("field Pk2.c offset={}", pk2c);
+
+    Pk4 pk4 = {};
+    int64 pk4a = -1;
+    int64 pk4b = -1;
+    int64 pk4c = -1;
+    unsafe {
+        char* raw = (char*)&pk4;
+        for (int64 i = 0; i < sizeof(Pk4); i = i + 1) { raw[i] = 0; }
+        pk4.a = 17;
+        pk4.b = 0x22222222;
+        pk4.c = 51;
+        pk4a = probe.find_byte(raw, sizeof(Pk4), 17);
+        pk4b = probe.find_byte(raw, sizeof(Pk4), 34);
+        pk4c = probe.find_byte(raw, sizeof(Pk4), 51);
+    }
+    io::println("struct Pk4 sizeof={} align={}", sizeof(Pk4), alignof(Pk4));
+    io::println("field Pk4.a offset={}", pk4a);
+    io::println("field Pk4.b offset={}", pk4b);
+    io::println("field Pk4.c offset={}", pk4c);
+
+    PkDef pkd = {};
+    int64 pkda = -1;
+    int64 pkdb = -1;
+    unsafe {
+        char* raw = (char*)&pkd;
+        for (int64 i = 0; i < sizeof(PkDef); i = i + 1) { raw[i] = 0; }
+        pkd.a = 17;
+        pkd.b = 0x22222222;
+        pkda = probe.find_byte(raw, sizeof(PkDef), 17);
+        pkdb = probe.find_byte(raw, sizeof(PkDef), 34);
+    }
+    io::println("struct PkDef sizeof={} align={}", sizeof(PkDef), alignof(PkDef));
+    io::println("field PkDef.a offset={}", pkda);
+    io::println("field PkDef.b offset={}", pkdb);
+
+    PkStack2 pks2 = {};
+    int64 pks2a = -1;
+    int64 pks2b = -1;
+    unsafe {
+        char* raw = (char*)&pks2;
+        for (int64 i = 0; i < sizeof(PkStack2); i = i + 1) { raw[i] = 0; }
+        pks2.a = 17;
+        pks2.b = 0x22222222;
+        pks2a = probe.find_byte(raw, sizeof(PkStack2), 17);
+        pks2b = probe.find_byte(raw, sizeof(PkStack2), 34);
+    }
+    io::println("struct PkStack2 sizeof={} align={}", sizeof(PkStack2), alignof(PkStack2));
+    io::println("field PkStack2.a offset={}", pks2a);
+    io::println("field PkStack2.b offset={}", pks2b);
+
+    PkStack4 pks4 = {};
+    int64 pks4a = -1;
+    int64 pks4b = -1;
+    unsafe {
+        char* raw = (char*)&pks4;
+        for (int64 i = 0; i < sizeof(PkStack4); i = i + 1) { raw[i] = 0; }
+        pks4.a = 17;
+        pks4.b = 0x22222222;
+        pks4a = probe.find_byte(raw, sizeof(PkStack4), 17);
+        pks4b = probe.find_byte(raw, sizeof(PkStack4), 34);
+    }
+    io::println("struct PkStack4 sizeof={} align={}", sizeof(PkStack4), alignof(PkStack4));
+    io::println("field PkStack4.a offset={}", pks4a);
+    io::println("field PkStack4.b offset={}", pks4b);
+
+    PkAfterId pkai = {};
+    int64 pkaia = -1;
+    int64 pkaib = -1;
+    unsafe {
+        char* raw = (char*)&pkai;
+        for (int64 i = 0; i < sizeof(PkAfterId); i = i + 1) { raw[i] = 0; }
+        pkai.a = 17;
+        pkai.b = 0x22222222;
+        pkaia = probe.find_byte(raw, sizeof(PkAfterId), 17);
+        pkaib = probe.find_byte(raw, sizeof(PkAfterId), 34);
+    }
+    io::println("struct PkAfterId sizeof={} align={}", sizeof(PkAfterId), alignof(PkAfterId));
+    io::println("field PkAfterId.a offset={}", pkaia);
+    io::println("field PkAfterId.b offset={}", pkaib);
+
+    PkAfterPop pkap = {};
+    int64 pkapa = -1;
+    int64 pkapb = -1;
+    unsafe {
+        char* raw = (char*)&pkap;
+        for (int64 i = 0; i < sizeof(PkAfterPop); i = i + 1) { raw[i] = 0; }
+        pkap.a = 17;
+        pkap.b = 0x22222222;
+        pkapa = probe.find_byte(raw, sizeof(PkAfterPop), 17);
+        pkapb = probe.find_byte(raw, sizeof(PkAfterPop), 34);
+    }
+    io::println("struct PkAfterPop sizeof={} align={}", sizeof(PkAfterPop), alignof(PkAfterPop));
+    io::println("field PkAfterPop.a offset={}", pkapa);
+    io::println("field PkAfterPop.b offset={}", pkapb);
+
+    PkStay1 pks1 = {};
+    int64 pks1a = -1;
+    int64 pks1b = -1;
+    unsafe {
+        char* raw = (char*)&pks1;
+        for (int64 i = 0; i < sizeof(PkStay1); i = i + 1) { raw[i] = 0; }
+        pks1.a = 17;
+        pks1.b = 0x22222222;
+        pks1a = probe.find_byte(raw, sizeof(PkStay1), 17);
+        pks1b = probe.find_byte(raw, sizeof(PkStay1), 34);
+    }
+    io::println("struct PkStay1 sizeof={} align={}", sizeof(PkStay1), alignof(PkStay1));
+    io::println("field PkStay1.a offset={}", pks1a);
+    io::println("field PkStay1.b offset={}", pks1b);
+
+    WrapPk1 wpk = {};
+    int64 wpkz = -1;
+    int64 wpkpa = -1;
+    int64 wpkpb = -1;
+    int64 wpkpc = -1;
+    unsafe {
+        char* raw = (char*)&wpk;
+        for (int64 i = 0; i < sizeof(WrapPk1); i = i + 1) { raw[i] = 0; }
+        wpk.z = 17;
+        wpk.p.a = 34;
+        wpk.p.b = 0x33333333;
+        wpk.p.c = 0x44444444;
+        wpkz = probe.find_byte(raw, sizeof(WrapPk1), 17);
+        wpkpa = probe.find_byte(raw, sizeof(WrapPk1), 34);
+        wpkpb = probe.find_byte(raw, sizeof(WrapPk1), 51);
+        wpkpc = probe.find_byte(raw, sizeof(WrapPk1), 68);
+    }
+    io::println("struct WrapPk1 sizeof={} align={}", sizeof(WrapPk1), alignof(WrapPk1));
+    io::println("field WrapPk1.z offset={}", wpkz);
+    io::println("field WrapPk1.p offset={}", wpkpa);
+    io::println("field WrapPk1.p.a offset={}", wpkpa);
+    io::println("field WrapPk1.p.b offset={}", wpkpb);
+    io::println("field WrapPk1.p.c offset={}", wpkpc);
+
+    PkV pkv = {};
+    int64 pkvx = -1;
+    int64 pkvc = -1;
+    unsafe {
+        char* raw = (char*)&pkv;
+        for (int64 i = 0; i < sizeof(PkV); i = i + 1) { raw[i] = 0; }
+        pkv.x = 0x22222222;
+        pkv.c = 17;
+        pkvx = probe.find_byte(raw, sizeof(PkV), 34);
+        pkvc = probe.find_byte(raw, sizeof(PkV), 17);
+    }
+    io::println("struct PkV sizeof={} align={}", sizeof(PkV), alignof(PkV));
+    io::println("field PkV.x offset={}", pkvx);
+    io::println("field PkV.c offset={}", pkvc);
+
+    PkB pkb = {};
+    int64 pkba = -1;
+    int64 pkbc = -1;
+    unsafe {
+        char* raw = (char*)&pkb;
+        for (int64 i = 0; i < sizeof(PkB); i = i + 1) { raw[i] = 0; }
+        pkb.a = 0x22222222;
+        pkb.c = 17;
+        pkba = probe.find_byte(raw, sizeof(PkB), 34);
+        pkbc = probe.find_byte(raw, sizeof(PkB), 17);
+    }
+    io::println("struct PkB sizeof={} align={}", sizeof(PkB), alignof(PkB));
+    io::println("field PkB.a offset={}", pkba);
+    io::println("field PkB.c offset={}", pkbc);
 
     return 0;
 }

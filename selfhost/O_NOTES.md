@@ -1232,11 +1232,43 @@ The gate must reach `PASS lines=45 mismatches=0` before O6a acceptance.
 - `O6a: Demeter - golden for specialization signature mangling` fixture 275 +
   10 selectively re-blessed fixtures (`expected:O6a`).
 
+**Đã làm (`#pragma pack`, 2026-12-22).** Preprocessor nhận `pack()`, `pack(n)`,
+`pack(push[, id][, n])`, `pack(pop[, id])`; giá trị hợp lệ 1/2/4/8/16, giá trị
+khác bị bỏ qua; nhóm điều kiện không hoạt động không đổi pack và không phát
+marker; `pop` rỗng hoặc sai id giữ nguyên pack; directive đang hoạt động phát
+token tổng hợp `pragma_pack_<n>` mang source range của `#pragma` gốc để `-o .i`
+giữ nguyên văn bản. Parser xử lý marker ở top level, thân struct, statement
+(kind 14 no-op) và enum body; directive trong class body đổi pack cho khai báo
+sau nhưng không đổi class đó (`decl_pack` chốt ở đầu `parse_struct`); pack được
+lưu/khôi phục qua module source. `pack` lan qua `AStruct` (120 B),
+`ModStruct` (88 B), `HStruct` (72 B), `MStruct` (88 B); `.vym` ghi marker
+`#p<n>` ở cuối chỉ khi khác mặc định, reader không có marker mặc định 0,
+specialization template copy `tpl.pack`. HIR chặn alignment bằng `cap_align(a,
+pack)`; emitter dùng `pack_cap`, `struct_explicit`, `struct_align`/
+`struct_size`/offset base đã chặn pack; struct explicit phát `type <{ ... }>`
+với pad `[N x i8]` chèn giữa/cuối và GEP ánh xạ logical index qua
+`phys_elem_index`. Round-trip `.vym` đã kiểm tay: pack=2 ghi `#p2`, struct
+mặc định không ghi marker, module import biên dịch/link/chạy exit 0 và
+`sizeof`/`alignof` đúng. Fixture `276_pragma_pack.vyn` cần thêm `#pragma vyn
+cnumber` (để `char` biên dịch) và kỳ vọng `PAfterPop` 12/4 vì chuỗi `push/pop`
+bắt đầu khi pack=4 nên `pop` cuối khôi phục 4 (clang xác nhận), rồi chạy thật
+exit 0; ABI gate mở rộng 87 dòng phủ pack 1/2/4, reset, push/pop có/không id,
+pop rỗng, giá trị sai, `WrapPk1` lồng, `PkV` vptr packed, `PkB` base packed.
+Kết quả: ABI gate **PASS lines=87 mismatches=0**; golden **1 192 fixture /
+14 104 check / 0 lỗi**; bootstrap stage1==stage2
+`145767A005AFD8E9B5588D0E7312D63C229A23C4E88DC43F7036358E2C1A035A`
+(27 342 848 B); `check_repro.ps1` REPRO PASS (91 artifact); `o0_audit.ps1
+-Check` OK: `unsafe` **1 943** (std 76 / selfhost 1 867), reasoned
+**128/1 943**, coverage **56.74 %** (`logical=44353`, `unsafe_lines=19187`,
+`unverified_lines=1017`), R-false-accept **6/12 = 50.0 %**. Commit:
+`fc0f430` (ABI gate), `3824d91` (preprocessor), `a5f0986` (parser),
+`1e78ece` (ast), `4242ab4` (module_io), `f086691` (pipeline), `17dc321` (hir),
+`7922d28` (hir_builder), `85499a2` (mir), `d73acd4` (mir_builder), `7c80636`
+(emitter), `05e094f` (fixture + golden).
+
 ### Still open in O6a
 
-- `noexcept` (keyword already lexed, no parser/AST/HIR/mangle handling) and
-  `#pragma pack` (preprocessor only accepts `#pragma vyn cnumber`; no layout
-  effect yet).
+- `noexcept` (keyword already lexed, no parser/AST/HIR/mangle handling).
 - C++ interop acceptance: a `.cpp` compiled by MSVC calling the Vyn
   `std::vector`-like type without a wrapper on Win64.  Current free-function
   mangling (`?push@vector_int32_t_@@...`) still differs from real C++ member

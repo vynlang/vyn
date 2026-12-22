@@ -110,6 +110,43 @@ export struct VRef {
     double fval;
 };
 
+// O6a: one slot of an MSVC vtable group.  `key` is the bare method name
+// (a destructor keeps the leading `~`), `recv_si` the struct that declares
+// the method, `pure` 1 for a pure slot (null entry) and `thunk` the thunk
+// index or -1 when the slot points straight at the function.
+export struct VSlot {
+    int64 fi;
+    int64 recv_si;
+    int64 pure;
+    const char* key;
+    int64 thunk;
+};
+
+// O6a: one vtable group of a polymorphic struct.  `off` is the byte offset of
+// the subobject the group belongs to and `root_si` the struct that introduced
+// the vtable (for the `??_7<cm>6B<rootcm>@` symbol).
+export struct VGroup {
+    int64 off;
+    int64 root_si;
+    int64 ns;
+    int64 cap;
+    VSlot* slots;
+};
+
+// O6a: a this-adjusting thunk: `fi` the target method and `adjust` the byte
+// delta applied to the receiver before the call.
+export struct VThunk {
+    int64 fi;
+    int64 adjust;
+};
+
+// O6a: one comdat declaration: kind 0 = `largest` (a vtable), 1 = `any`
+// (COL/RTTI globals).
+export struct VDecl {
+    int64 kind;
+    const char* sym;
+};
+
 // The emitter state.  `mu` points at a heap copy of the MIR unit: Vyn forbids
 // `&mu`, so setup() copies the 25 MUnit fields into a 256-byte allocation
 // (the same idiom as selfhost/mir/interpdrive.vyn).
@@ -235,6 +272,38 @@ export struct Emitter {
     // H6.2s: scratch buffer for one `::`-separated name component when the
     // MSVC mangling of a method / constructor / destructor is emitted.
     void* mangle_buf_;
+    // O6a: MSVC vtable/RTTI state.  The groups live in one growable array;
+    // each struct owns a contiguous run `vt_gstart_[si] .. +vt_scnt_[si]`.
+    void* vt_groups_;
+    int64 vt_gn_;
+    int64 vt_gcap_;
+    int64* vt_gstart_;
+    int64* vt_scnt_;
+    int64* vt_state_;
+    int64* vt_cm_;
+    void* vt_thunks_;
+    int64 vt_thn_;
+    int64 vt_thcap_;
+    int64 vt_anon_;
+    void* vt_mb_;
+    int64 vt_mlen_;
+    int64 vt_mcap_;
+    int64 sym_mode_;
+    int64* vt_total_;
+    int64* vt_attrs_;
+    int64* vt_reach_;
+    int64* vt_chd_mark_;
+    int64* vt_td_sizes_;
+    int64 vt_td_n_;
+    int64 vt_td_cap_;
+    void* vt_decls_;
+    int64 vt_decl_n_;
+    int64 vt_decl_cap_;
+    int64* vt_bcd_si_;
+    int64* vt_bcd_off_;
+    int64 vt_bcd_n_;
+    int64 vt_bcd_cap_;
+    const char* cur_ret_base_;
 
     // --- setup / teardown -------------------------------------------------
 
@@ -303,6 +372,7 @@ export struct Emitter {
         this.cur_ret_ty_ = "void";
         this.cur_is_void_ = 0;
         this.cur_ret_ref_ = 0;
+        this.cur_ret_base_ = "";
         this.suppress_ref_load_ = 0;
         this.vn_ = 0;
         this.vcap_ = 4096;
@@ -347,6 +417,50 @@ export struct Emitter {
             this.num_buf_ = (void*) this.arena_.alloc_bytes(64);
             this.mangle_buf_ = (void*) this.arena_.alloc_bytes(1024);
             this.dcl_names_ = (void*) this.arena_.alloc_bytes(this.dcl_cap_ * 8);
+            // O6a: vtable/RTTI table allocations.  Every per-struct array is
+            // indexed by struct index and has room for the module's structs.
+            int64 nst = this.mu->st_n + 2;
+            this.vt_gcap_ = 16;
+            this.vt_groups_ = (void*) this.arena_.alloc_bytes(this.vt_gcap_ * 40);
+            this.vt_gn_ = 0;
+            this.vt_gstart_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            this.vt_scnt_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            this.vt_state_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            this.vt_cm_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            this.vt_total_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            this.vt_attrs_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            this.vt_reach_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            this.vt_chd_mark_ = (int64*) this.arena_.alloc_bytes(nst * 8);
+            int64 zi = 0;
+            while (zi < nst) {
+                this.vt_gstart_[zi] = 0;
+                this.vt_scnt_[zi] = 0;
+                this.vt_state_[zi] = 0;
+                this.vt_cm_[zi] = 0;
+                this.vt_total_[zi] = -1;
+                this.vt_attrs_[zi] = -1;
+                this.vt_reach_[zi] = 0;
+                this.vt_chd_mark_[zi] = 0;
+                zi = zi + 1;
+            }
+            this.vt_thcap_ = 16;
+            this.vt_thunks_ = (void*) this.arena_.alloc_bytes(this.vt_thcap_ * 16);
+            this.vt_thn_ = 0;
+            this.vt_anon_ = 0;
+            this.vt_mcap_ = 8192;
+            this.vt_mb_ = (void*) this.arena_.alloc_bytes(this.vt_mcap_);
+            this.vt_mlen_ = 0;
+            this.sym_mode_ = 0;
+            this.vt_td_cap_ = 16;
+            this.vt_td_sizes_ = (int64*) this.arena_.alloc_bytes(this.vt_td_cap_ * 8);
+            this.vt_td_n_ = 0;
+            this.vt_decl_cap_ = 64;
+            this.vt_decls_ = (void*) this.arena_.alloc_bytes(this.vt_decl_cap_ * 16);
+            this.vt_decl_n_ = 0;
+            this.vt_bcd_cap_ = 64;
+            this.vt_bcd_si_ = (int64*) this.arena_.alloc_bytes(this.vt_bcd_cap_ * 8);
+            this.vt_bcd_off_ = (int64*) this.arena_.alloc_bytes(this.vt_bcd_cap_ * 8);
+            this.vt_bcd_n_ = 0;
         }
     }
 
@@ -1787,8 +1901,64 @@ export struct Emitter {
         }
     }
 
+    // O6a: append raw bytes to the symbol scratch buffer, growing it when
+    // needed.  Used while `sym_mode_` is set to build a mangled symbol
+    // without touching the output/capture streams.
+    void mb_append(const char* s, int64 n) {
+        unsafe {
+            if (this.vt_mlen_ + n + 1 > this.vt_mcap_) {
+                int64 ncap = this.vt_mcap_ * 2 + n + 64;
+                char* nb = (char*) this.arena_.alloc_bytes(ncap);
+                char* old = (char*) this.vt_mb_;
+                int64 i = 0;
+                while (i < this.vt_mlen_) {
+                    nb[i] = old[i];
+                    i = i + 1;
+                }
+                this.vt_mb_ = nb;
+                this.vt_mcap_ = ncap;
+            }
+            char* dst = (char*) this.vt_mb_;
+            int64 j = 0;
+            while (j < n) {
+                dst[this.vt_mlen_ + j] = s[j];
+                j = j + 1;
+            }
+            this.vt_mlen_ = this.vt_mlen_ + n;
+        }
+    }
+
+    // O6a: start building a symbol into the scratch buffer.
+    void mb_begin() {
+        this.vt_mlen_ = 0;
+        this.sym_mode_ = 1;
+    }
+
+    // O6a: finish the symbol: terminate, copy it into the arena and return
+    // the stable NUL-terminated string.
+    const char* mb_finish() {
+        unsafe {
+            char* b = (char*) this.vt_mb_;
+            b[this.vt_mlen_] = 0;
+            int64 n = this.vt_mlen_ + 1;
+            char* out = (char*) this.arena_.alloc_bytes(n);
+            int64 i = 0;
+            while (i < n) {
+                out[i] = b[i];
+                i = i + 1;
+            }
+            this.sym_mode_ = 0;
+            return out;
+        }
+        return "";
+    }
+
     void out_str(const char* s) {
-        if (this.cap_ != 0) {
+        if (this.sym_mode_ != 0) {
+            unsafe {
+                this.mb_append(s, (int64) __vyn_strlen(s));
+            }
+        } else if (this.cap_ != 0) {
             unsafe {
                 this.cap_append(s, (int64) __vyn_strlen(s));
             }
@@ -1798,7 +1968,13 @@ export struct Emitter {
     }
 
     void out_long(int64 v) {
-        if (this.cap_ != 0) {
+        if (this.sym_mode_ != 0) {
+            unsafe {
+                char* b = (char*) this.num_buf_;
+                int64 n = this.put_long(b, 0, v);
+                this.mb_append(b, n);
+            }
+        } else if (this.cap_ != 0) {
             unsafe {
                 char* b = (char*) this.num_buf_;
                 int64 n = this.put_long(b, 0, v);
@@ -1810,7 +1986,14 @@ export struct Emitter {
     }
 
     void out_char(char c) {
-        if (this.cap_ != 0) {
+        if (this.sym_mode_ != 0) {
+            unsafe {
+                char* b = (char*) this.num_buf_;
+                b[0] = c;
+                b[1] = 0;
+                this.mb_append(b, 1);
+            }
+        } else if (this.cap_ != 0) {
             unsafe {
                 char* b = (char*) this.num_buf_;
                 b[0] = c;

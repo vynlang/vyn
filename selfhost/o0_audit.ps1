@@ -425,7 +425,13 @@ if ($Check) {
     # `emitter.vyn` ABV mangle) added 7 `unsafe` blocks in selfhost/
     # (1718 -> 1725); std/ unchanged (76).  The lexed count is blocks=1801,
     # std=76, selfhost=1725; coverage stays 56.33% (not below the O5 baseline).
-    $expected = @{ blocks = 1801; std = 76; sh = 1725 }
+    # O6a rebaseline (2026-12-22): the MSVC vtable/RTTI/comdat/thunk emitter
+    # in `emitter.vyn` and the virtual-call lowering added unsafe blocks for
+    # raw MIR/vtable record access (selfhost 1725 -> 1844, +119; std unchanged
+    # at 76).  The outer wrappers were narrowed so line coverage stays above
+    # the O6a baseline (56.64% >= 56.57%): logical=43831, unsafe_lines=19004,
+    # unverified_lines=1017.  Lexed count: blocks=1920, std=76, selfhost=1844.
+    $expected = @{ blocks = 1920; std = 76; sh = 1844 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

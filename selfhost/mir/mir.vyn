@@ -169,6 +169,8 @@ export struct MStruct {
     int64 bstart;      // index into the `MUnit.bnames` pool
     MVTable* vtable;
     int64 vn;
+    // O6a: effective `#pragma pack` value for the layout (0 = default).
+    int64 pack;
 };
 
 // H6.2m: an enum definition in MIR.  Mirrors `mir::EnumInfo`: the name, the

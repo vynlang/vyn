@@ -689,7 +689,7 @@ export struct MirBuilder {
             this.mu.en_n = 0;
 
             this.mu.fn_cap = u.fn_n + 16;
-            this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 168);
+            this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 176);
             this.mu.fn_n = 0;
 
             int64 nsc = u.st_n * 2 + 64;
@@ -4971,6 +4971,7 @@ export struct MirBuilder {
                 this.mu.fns[fi].is_pure = this.hu.fns[i].is_pure;
                 this.mu.fns[fi].vtable_of =
                     reinterpret_cast<const char*>(this.hu.fns[i].vtable_of);
+                this.mu.fns[fi].is_noexcept = this.hu.fns[i].is_noexcept;
             }
             // The parameters.
             int64 j = 0;

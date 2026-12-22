@@ -113,7 +113,7 @@ export struct MLifetime {
 
 // A MIR function.
 //
-// sizeof(MFunction) is 168 bytes: fifteen 8-byte fields plus the 48-byte AType.
+// sizeof(MFunction) is 176 bytes: sixteen 8-byte fields plus the 48-byte AType.
 export struct MFunction {
     const char* name;    // the qualified name ("math::abs", "Counter::get")
     AType ret;           // the return type
@@ -135,6 +135,8 @@ export struct MFunction {
     int64 is_virtual;
     int64 is_pure;
     const char* vtable_of;
+    // O6a: trailing `noexcept` specification of the declaration.
+    int64 is_noexcept;
 };
 
 // H6.2e: a struct field in MIR.  The type is already alias/template resolved
@@ -700,6 +702,9 @@ export struct MirDumper {
         io::print("function {}", f.name);
         if (f.is_extern_c != 0) {
             io::print(" [extern \"C\"]");
+        }
+        if (f.is_noexcept != 0) {
+            io::print(" [noexcept]");
         }
         io::println("");
         io::print("  return ");

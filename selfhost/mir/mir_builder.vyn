@@ -666,7 +666,7 @@ export struct MirBuilder {
             // H6.2e: the struct definitions and their field run.
             int64 nst = u.struct_n + 8;
             this.mu.st_cap = nst;
-            this.mu.structs = (MStruct*) this.arena_.alloc_bytes(nst * 80);
+            this.mu.structs = (MStruct*) this.arena_.alloc_bytes(nst * 88);
             this.mu.st_n = 0;
             int64 nfld = u.fld_n + 8;
             this.mu.fld_cap = nfld;
@@ -4829,6 +4829,7 @@ export struct MirBuilder {
                     this.mu.structs[mi].bstart = this.mu.bn_n;
                     this.mu.structs[mi].vtable = this.mu.vts + this.mu.vt_n;
                     this.mu.structs[mi].vn = 0;
+                    this.mu.structs[mi].pack = hs.pack;
                 }
                 // Base-class names.
                 int64 bk = 0;

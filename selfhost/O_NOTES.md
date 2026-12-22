@@ -1126,7 +1126,8 @@ The gate must reach `PASS lines=45 mismatches=0` before O6a acceptance.
   (`_J`/`_K`), `short` (`F`/`G`), `char` (`D`/`E`), `bool` (`_N`), `float`
   (`M`), `double` (`N`), enums (`W4<cm>@@`), structs/specializations (`U<cm>`)
   and the `H` fallback.  **Function mangling stays the existing MSVC mangler**;
-  only vtable/RTTI class names use the full specialization rules.
+  vtable/RTTI class names and by-value specialization signatures use the full
+  specialization rules (see the next section).
 - **Vtable layout**: one group per vtable root/base subobject.  A primary group
   gets `??_7<cm>6B@` (or `??_7<cm>6B<rootcm>@` for a base-rooted group), backed
   by a private unnamed constant `{ [K x ptr] }` in `comdat($"vt")`; the symbol
@@ -1190,14 +1191,52 @@ The gate must reach `PASS lines=45 mismatches=0` before O6a acceptance.
 - `fa2dd7a` `o0_audit.ps1` - O6a rebaseline for the vtable emitter (`unsafe`
   1 920, coverage 56.64 %).
 
+### Implementation: template specialization in function signatures (2026-12-22)
+
+- **Signature mangling**: `emit_mangle_type` now calls a new helper
+  `vt_emit_spec_value(t.base)` for struct types.  It scans the
+  NUL-terminated type name for `<`; a template specialization by value emits
+  `U` followed by the full MSVC class name via `vt_emit_class_range`
+  (`Box<int32>` -> `U?$Box@H@@`, nested `Wrap<Box<int32>>` ->
+  `U?$Wrap@U?$Box@H@@@@`).  Plain structs keep the old `H` fallback.
+- **Scope unchanged**: pointers and references still mangle as `PAV`/`AAV`/
+  `ABV` (class name not yet expanded there), and specialization scope names
+  in function names remain escaped (`Box_int32_t_`) to avoid an ABI-wide
+  golden churn.  Return values use the same simplified form as before (no
+  `?A` prefix); only the by-value type code changed.  The only new `unsafe`
+  block is the NUL-terminated scan in `vt_emit_spec_value` (marked `// O6a:`).
+- **Symbols**: `?take@@YHU?$Box@H@@@Z`, `?take@@YHU?$Other@H@@@Z`
+  (overloads of different specializations stay apart),
+  `?give@@YU?$Box@H@@H@Z`, `?take_wrap@@YHU?$Wrap@U?$Box@H@@@@@Z`.
+- **Golden**: new fixture `selfhost/corpus/codegen/275_spec_sig_mangle.vyn`
+  covers by-value specialization params, return by value, nested
+  specialization, overload distinction and `sizeof` checks (link/run exits 0).
+  Ten existing fixtures re-blessed selectively with `expected:O6a`, each
+  changing only `dump/llvm.txt` and `compile/objects.tsv`:
+  `214_template_struct_param`, `212_template_struct_nested`,
+  `249_std_vector`, `o4_expected_api`, `o4_expected_discard`,
+  `05_param_type_order`, `05_param_type`, `05_pass_specialization`,
+  `05_return_type`, `h10_T9_param_template_id`.  Full golden: **1 191
+  fixtures / 14 090 checks / 0 failures**.
+- **Verification**: ABI gate `o6a_abi: PASS lines=45 mismatches=0
+  target=x86_64-pc-windows-msvc`; bootstrap stage1==stage2 SHA
+  `54165D45...` (27 324 416 B); `check_repro.ps1` REPRO PASS (91 artifacts:
+  46 object, 42 `.vym`, 3 executable); `o0_audit.ps1 -Check` OK: `unsafe`
+  blocks **1 921** (std 76 / selfhost 1 845), reasoned **128/1 921**, coverage
+  **56.64 %** (`logical=43852`, `unsafe_lines=19016`, `unverified_lines=1017`),
+  R-false-accept **6/12 = 50.0 %**.
+
+### Commits (template specialization in signatures)
+
+- `O6a: Demeter - mangle template specialization by value` `emitter.vyn`.
+- `O6a: Demeter - golden for specialization signature mangling` fixture 275 +
+  10 selectively re-blessed fixtures (`expected:O6a`).
+
 ### Still open in O6a
 
 - `noexcept` (keyword already lexed, no parser/AST/HIR/mangle handling) and
   `#pragma pack` (preprocessor only accepts `#pragma vyn cnumber`; no layout
   effect yet).
-- Template-specialization mangling inside function signatures:
-  `emit_mangle_type` still falls back to `H` for struct/spec parameters; the
-  full class-name rules currently cover vtable/RTTI names only.
 - C++ interop acceptance: a `.cpp` compiled by MSVC calling the Vyn
   `std::vector`-like type without a wrapper on Win64.  Current free-function
   mangling (`?push@vector_int32_t_@@...`) still differs from real C++ member

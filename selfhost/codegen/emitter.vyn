@@ -6065,7 +6065,39 @@ export struct Emitter {
         }
         const int64 is_void = this.streq(this.llvm_type(m.ret, 0), "void") ? 1 : 0;
         this.pl("; C1: C entry point — calls vyn_main()");
-        if (is_void != 0) {
+        if (this.platform_ == 1) {
+            // O6b-M2: Linux has no UCRT `__p___argc`/`__p___argv`; the C
+            // entry point captures them into globals these helpers expose.
+            this.pl("@__vyn_argc_slot = internal global i32 0");
+            this.pl("@__vyn_argv_slot = internal global ptr null");
+            this.pl("define ptr @__p___argc() {");
+            this.pl("  ret ptr @__vyn_argc_slot");
+            this.pl("}");
+            this.pl("define ptr @__p___argv() {");
+            this.pl("  ret ptr @__vyn_argv_slot");
+            this.pl("}");
+            if (is_void != 0) {
+                this.pl("define i32 @main(i32 %argc, ptr %argv) {");
+                this.pl("  store i32 %argc, ptr @__vyn_argc_slot");
+                this.pl("  store ptr %argv, ptr @__vyn_argv_slot");
+                this.pl("  call void @vyn_main()");
+                this.pl("  ret i32 0");
+                this.pl("}");
+            } else {
+                this.ps("define ");
+                this.ps(this.llvm_type(m.ret, 0));
+                this.pl(" @main(i32 %argc, ptr %argv) {");
+                this.pl("  store i32 %argc, ptr @__vyn_argc_slot");
+                this.pl("  store ptr %argv, ptr @__vyn_argv_slot");
+                this.ps("  %r = call ");
+                this.ps(this.llvm_type(m.ret, 0));
+                this.pl(" @vyn_main()");
+                this.ps("  ret ");
+                this.ps(this.llvm_type(m.ret, 0));
+                this.pl(" %r");
+                this.pl("}");
+            }
+        } else if (is_void != 0) {
             this.pl("define i32 @main() {");
             this.pl("  call void @vyn_main()");
             this.pl("  ret i32 0");
@@ -8176,6 +8208,14 @@ export struct Emitter {
             f = this.mu->fns[fi];
         }
         if (!this.check_fn_signature(f, 0, 0)) {
+            return;
+        }
+        // O6b-M2: the Linux C entry point defines these helpers in this
+        // module, so an `extern` declaration of them must not emit a
+        // conflicting `declare`.  Keyed by target (not host) so a Windows
+        // stage 1 can still cross-compile a Linux module.
+        if (this.platform_ == 1 &&
+            (this.streq(f.name, "__p___argc") || this.streq(f.name, "__p___argv"))) {
             return;
         }
         this.ps("declare ");

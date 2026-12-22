@@ -80,6 +80,8 @@ export struct Cg {
     int64 hir_failed_;
     // O4 (Hermes): `--audit-provenance`; display-only side-table dump.
     int64 prov_;
+    // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
+    int64 platform_;
 
     // H9.8: the local headers named by `import cpp` / `import c`, resolved
     // exactly like `main.cpp:1207-1260` (source directory first, then the `-I`
@@ -1274,6 +1276,11 @@ export struct Cg {
         this.prov_ = on;
     }
 
+    // O6b-M1: select the layout target (0 = win64, 1 = linux-x64).
+    void set_platform(int64 p) {
+        this.platform_ = p;
+    }
+
     // I2: keep running after a failed HIR build and report a MIR move guard
     // that fires on a unit HIR already rejected.
     void set_audit_mir_after_hir_error(int64 on) {
@@ -1286,6 +1293,7 @@ export struct Cg {
         this.hir_failed_ = 0;
         unsafe {
             this.hb_.setup(this.pa, this.pp_.output_count());
+            this.hb_.set_platform(this.platform_);
             this.hb_.set_audit(this.audit_, this.fname_);
             this.hb_.set_provenance(this.prov_, this.fname_);
             this.hb_.build();

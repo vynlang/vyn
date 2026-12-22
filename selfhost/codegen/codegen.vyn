@@ -42,14 +42,22 @@ extern "C" void  __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 // ---------------------------------------------------------------------------
 
 extern "C" char* getenv(const char* name);
+#ifdef __vyn_linux__
+extern "C" void* popen(const char* command, const char* mode);
+extern "C" char* fgets(char* s, int n, void* stream);
+extern "C" int   pclose(void* stream);
+extern "C" int   access(const char* path, int mode);
+extern "C" int   strcmp(const char* a, const char* b);
+#else
 extern "C" void* _popen(const char* command, const char* mode);
 extern "C" char* fgets(char* s, int n, void* stream);
 extern "C" int   _pclose(void* stream);
-extern "C" int   system(const char* command);
-extern "C" int   remove(const char* path);
 // H9.4: `--self-link` probes `<LLVM_ROOT>\lib\<name>` and the `LIB` search
 // directories when filtering `llvm-config --system-libs`.
 extern "C" int   _access(const char* path, int mode);
+#endif
+extern "C" int   system(const char* command);
+extern "C" int   remove(const char* path);
 
 // ---------------------------------------------------------------------------
 // Context and module lifetime
@@ -810,6 +818,8 @@ struct StrBuf {
 
 export struct Linker {
     int64 tag;
+    // O6b-M2: target platform (0 = win64, 1 = linux-x64).
+    int64 platform_;
     int64 code_;
     int64 emit_code_;
     int64 link_rc_;
@@ -948,6 +958,28 @@ export struct Linker {
         this.self_link_ = on;
     }
 
+    // O6b-M2: target platform (0 = win64, 1 = linux-x64).
+    void set_platform(int64 p) {
+        this.platform_ = p;
+    }
+
+#ifdef __vyn_linux__
+    bool same_text(const char* a, const char* b) {
+        return strcmp(a, b) == 0;
+    }
+#endif
+
+    // O6b-M2: append `prefix + value` as one bare linker flag.
+    void add_flag(const char* prefix, const char* value) {
+        unsigned long long n = __vyn_strlen(prefix) + __vyn_strlen(value);
+        StrBuf sb;
+        sb.setup(n + 1);
+        sb.add(prefix);
+        sb.add(value);
+        this.add_extra(this.arena_dup(sb.str()));
+        sb.release();
+    }
+
     // Append one already-rendered fragment (paths include their quotes, flags
     // do not).  Never freed: the driver links once and exits.
     void add_extra(const char* frag) {
@@ -971,7 +1003,11 @@ export struct Linker {
     }
 
     bool file_exists(const char* p) {
+#ifdef __vyn_linux__
+        return access(p, 0) == 0;
+#else
         return _access(p, 0) == 0;
+#endif
     }
 
     // `<dir>\<name>`; LLVM on Windows keeps `bin\` and `lib\` under one root.
@@ -982,7 +1018,11 @@ export struct Linker {
             char* r = (char*) this.arena_.alloc_bytes(dl + nl + 2);
             int64 k = 0;
             while (k < dl) { r[k] = dir[k]; k = k + 1; }
+#ifdef __vyn_linux__
+            r[dl] = 47;
+#else
             r[dl] = 92;
+#endif
             k = 0;
             while (k < nl) { r[dl + 1 + k] = name[k]; k = k + 1; }
             r[dl + 1 + nl] = 0;
@@ -1008,10 +1048,47 @@ export struct Linker {
         unsafe { return (char*)0; }
     }
 
+    // O6b-M2: process helpers keep the platform #ifdefs out of the
+    // `unsafe` bodies below.
+    void close_pipe(void* stream) {
+#ifdef __vyn_linux__
+        pclose(stream);
+#else
+        _pclose(stream);
+#endif
+    }
+
+    const char* linker_probe() {
+#ifdef __vyn_linux__
+        return "command -v clang++";
+#else
+        return "where clang++";
+#endif
+    }
+
+    int run_shell(const char* command) {
+#ifdef __vyn_linux__
+        return system(command);
+#else
+        StrBuf run;
+        run.setup(__vyn_strlen(command) + 8);
+        run.add_char(34);
+        run.add(command);
+        run.add_char(34);
+        int rc = system(run.str());
+        run.release();
+        return rc;
+#endif
+    }
+
     // Run `command`, return its stdout as an owned NUL-terminated buffer.
     char* capture_cmd(const char* command) {
         unverified { unsafe {
+#ifdef __vyn_linux__
+            void* pipe = popen(command, "r");
+#else
             void* pipe = _popen(command, "r");
+#endif
             if (pipe == (void*) 0) {
                 char* empty = (char*) this.arena_.alloc_bytes(1);
                 if (empty != (char*) 0) {
@@ -1029,7 +1106,7 @@ export struct Linker {
                     got = fgets(line, 8192, pipe);
                 }
             }
-            _pclose(pipe);
+            this.close_pipe(pipe);
             char* out = this.arena_dup(sb.str());
             sb.release();
             return out;
@@ -1065,11 +1142,13 @@ export struct Linker {
             if (env != (char*) 0 && env[0] != 0) {
                 return this.arena_dup(env);
             }
+#ifndef __vyn_linux__
             char* probe = this.join2((char*) "D:\\Cpp\\Clang", "bin\\llvm-config.exe");
             bool ok = this.file_exists(probe);
             if (ok) {
                 return this.arena_dup("D:\\Cpp\\Clang");
             }
+#endif
             char* cmd = this.quote_join(cfg, "--prefix");
             char* out = this.capture_cmd(cmd);
             this.trim_end(out);
@@ -1222,7 +1301,11 @@ export struct Linker {
                     int64 k = 0;
                     while (k < len) { tok[k] = text[start + k]; k = k + 1; }
                     tok[len] = 0;
-                    if (system != 0) {
+                    if (this.platform_ == 1) {
+                        // Linux: harness tokens are already linker flags
+                        // (`-lLLVM-21`, `-L...`); pass them unquoted.
+                        this.add_extra(this.arena_dup(tok));
+                    } else if (system != 0) {
                         this.collect_system_lib(tok, libdir);
                     } else {
                         this.add_quoted_extra(tok);
@@ -1240,18 +1323,45 @@ export struct Linker {
             char* cfg = (char*)0;
             char* env = getenv("LLVM_ROOT");
             if (env != (char*) 0 && env[0] != 0) {
+#ifdef __vyn_linux__
+                char* cand = this.join2(env, "bin/llvm-config");
+#else
                 char* cand = this.join2(env, "bin\\llvm-config.exe");
+#endif
                 if (this.file_exists(cand)) { cfg = cand; }
             }
+#ifndef __vyn_linux__
             if (cfg == (char*) 0) {
                 char* cand = this.join2((char*) "D:\\Cpp\\Clang", "bin\\llvm-config.exe");
                 if (this.file_exists(cand)) { cfg = cand; }
             }
-            if (cfg == (char*) 0) {
-                cfg = this.arena_dup("llvm-config");
-            }
+#endif
+            if (cfg == (char*) 0) { cfg = this.arena_dup("llvm-config"); }
             char* root = this.llvm_root(cfg);
             char* libdir = this.join2(root, "lib");
+#ifdef __vyn_linux__
+            // Match selfhost/build.sh's harness link line exactly:
+            //   -no-pie -L<libdir> [-Wl,-rpath,<libdir>] <--libs x86>
+            //   <--system-libs>
+            this.add_extra(this.arena_dup("-no-pie"));
+            char* ldcmd = this.quote_join(cfg, "--libdir");
+            char* lout = this.capture_cmd(ldcmd);
+            this.trim_end(lout);
+            if (lout[0] != 0) { libdir = lout; }
+            this.add_flag("-L", libdir);
+            char* smcmd = this.quote_join(cfg, "--shared-mode");
+            char* smout = this.capture_cmd(smcmd);
+            this.trim_end(smout);
+            if (this.same_text(smout, "shared")) {
+                this.add_flag("-Wl,-rpath,", libdir);
+            }
+            char* cmd = this.quote_join(cfg, "--libs x86");
+            char* out = this.capture_cmd(cmd);
+            this.collect_libs(out, libdir, 0);
+            cmd = this.quote_join(cfg, "--system-libs");
+            out = this.capture_cmd(cmd);
+            this.collect_libs(out, libdir, 1);
+#else
             char* cmd = this.quote_join(cfg, "--libs x86");
             char* out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 0);
@@ -1259,6 +1369,7 @@ export struct Linker {
             out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 1);
             this.add_extra(this.arena_dup("-Wl,/Brepro"));
+#endif
         }
     }
 
@@ -1309,7 +1420,7 @@ export struct Linker {
                 o = o + 1;
                 i = i + 1;
             }
-            const char* suffix = "__tmp.obj";
+            const char* suffix = (this.platform_ == 1) ? "__tmp.o" : "__tmp.obj";
             i = 0;
             while (suffix[i] != 0) {
                 out[o] = suffix[i];
@@ -1328,7 +1439,8 @@ export struct Linker {
         unverified { unsafe {
             char* t = this.temp_obj_path(exe_path);
             int64 n = (int64) __vyn_strlen(t);
-            if (n >= 9) { n = n - 9; }  // drop "__tmp.obj"
+            int64 cut = (this.platform_ == 1) ? 7 : 9;  // "__tmp.o" / "__tmp.obj"
+            if (n >= cut) { n = n - cut; }
             StrBuf sb;
             sb.setup((unsigned long long) (n + 24));
             int64 k = 0;
@@ -1339,7 +1451,7 @@ export struct Linker {
                 sb.add("__c");
             }
             sb.add_int(ix);
-            sb.add(".obj");
+            if (this.platform_ == 1) { sb.add(".o"); } else { sb.add(".obj"); }
             char* r = this.arena_dup(sb.str());
             sb.release();
             return r;
@@ -1370,13 +1482,7 @@ export struct Linker {
             c.add_quoted(obj);
             this.hdr_cmd_ = this.arena_dup(c.str());
 
-            StrBuf run;
-            run.setup((unsigned long long) (c.length() + 4));
-            run.add_char(34);
-            run.add(c.str());
-            run.add_char(34);
-            int rc = system(run.str());
-            run.release();
+            int rc = this.run_shell(c.str());
             c.release();
             return (int64) rc;
         }
@@ -1392,7 +1498,11 @@ export struct Linker {
                 return this.arena_dup(env);
             }
 
-            void* pipe = _popen("where clang++", "r");
+#ifdef __vyn_linux__
+            void* pipe = popen(this.linker_probe(), "r");
+#else
+            void* pipe = _popen(this.linker_probe(), "r");
+#endif
             if (pipe == (void*) 0) {
                 return (char*) 0;
             }
@@ -1409,7 +1519,7 @@ export struct Linker {
                     found = this.arena_dup(buf);
                 }
             }
-            _pclose(pipe);
+            this.close_pipe(pipe);
             return found;
         } }
     }
@@ -1429,7 +1539,7 @@ export struct Linker {
 
             // 2) Emit the object file.
             ObjEmit oe;
-            int erc = oe.emit_text(ir, len, obj_path);
+            int erc = oe.emit_text_for(ir, len, obj_path, this.platform_);
             if (erc != 0) {
                 this.code_ = 1;
                 this.emit_code_ = oe.code();
@@ -1561,13 +1671,20 @@ export struct Linker {
                 // header, so the same object files always produce the same
                 // executable (the oracle leaves the timestamp in).  The flag
                 // sits before `-o`, like the self-link extras above.
+#ifndef __vyn_linux__
                 cmd.add(" -Wl,/Brepro");
+#else
+                cmd.add(" -no-pie");
+#endif
                 cmd.add(" -o ");
                 cmd.add_quoted(exe_path);
                 if (rt != (char*) 0 && rt[0] != 0) {
                     cmd.add_char(32);
                     cmd.add_quoted(vynrt_lib);
                 }
+#ifdef __vyn_linux__
+                cmd.add(" -lm");
+#endif
             }
             // Copy into the Linker arena so `cmd()` stays valid until
             // `release()`.
@@ -1580,13 +1697,7 @@ export struct Linker {
             // remove that pair and hand the real quoting to the linker. The
             // executed string is therefore `"<cmd>"`, while `cmd()` keeps the
             // oracle's un-wrapped spelling for diagnostics.
-            StrBuf run;
-            run.setup((unsigned long long) (cmd.length() + 8));
-            run.add_char(34);
-            run.add(this.cmd_own_);
-            run.add_char(34);
-            int rc = system(run.str());
-            run.release();
+            int rc = this.run_shell(this.cmd_own_);
 
             this.link_rc_ = (int64) rc;
             if (rc != 0) {

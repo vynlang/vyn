@@ -1,0 +1,57 @@
+// O6a: member-function template calls.  Both an explicit template argument
+// list (`c.take<int32>(1)`) and deduction from the arguments (`c.take(1)`)
+// select a member template, instantiate it with the implicit `this` first and
+// resolve the specialization (const receivers only reach const templates).
+// Covered here: int32/int64 specializations, const and const-reference
+// receivers, `noexcept`, and inheritance (a derived object calls a base
+// member template).
+#pragma vyn cnumber
+
+struct Base {
+    int32 v;
+    Base() { this.v = 0; }
+    template <typename U>
+    U id(U x) const noexcept { return x + this.v; }
+    template <typename U>
+    int32 take(U x) noexcept { return this.v; }
+};
+
+struct Derived : public Base {
+    int32 w;
+};
+
+struct Counter {
+    int32 v;
+    Counter(int32 x) : v(x) { }
+    template <typename U>
+    int32 add(U x) const noexcept { return this.v + x; }
+};
+
+int32 main() {
+    Base b;
+    b.v = 7;
+    int32 a = b.id<int32>(5);
+    int32 c = b.id(6);
+    int64 d = b.id<int64>(8);
+    const Base& cb = b;
+    int32 e = cb.id<int32>(9);
+    Base& br = b;
+    int32 f = br.take<int32>(1);
+    Derived der;
+    der.v = 3;
+    der.w = 4;
+    int32 g = der.take(1);
+    if (a != 12) { return 1; }
+    if (c != 13) { return 2; }
+    if (d != 15) { return 3; }
+    if (e != 16) { return 4; }
+    if (f != 7) { return 5; }
+    if (g != 3) { return 6; }
+    Counter k(10);
+    const Counter& ck = k;
+    int32 h = ck.add<int32>(1);
+    int32 i = ck.add(2);
+    if (h != 11) { return 7; }
+    if (i != 12) { return 8; }
+    return 0;
+}

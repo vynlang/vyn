@@ -90,6 +90,9 @@ export struct ModStruct {
     int64 ntpl;
     ModMethod* methods;
     int64 nmethods;
+    // O6a: `#pragma pack` value carried by a `.vym` `#p<n>` suffix (0 when
+    // absent, keeping older records byte-identical).
+    int64 pack;
 };
 
 export struct ModEnum {
@@ -409,6 +412,13 @@ export struct VymBuf {
         while (k < s.nmethods) {
             this.method(s.methods[k]);
             k = k + 1;
+        }
+        // O6a: append the packing marker only when non-default so every
+        // existing pack=0 record keeps its exact bytes.
+        if (s.pack != 0) {
+            this.ch(32);
+            this.add("#p");
+            this.num(s.pack);
         }
         }
     }
@@ -828,7 +838,7 @@ export struct ModuleUnit {
     // `sizeof` folds a *struct field* to 8 bytes (`sizeof(ModParam)` is 16,
     // not 56), so it cannot size these pools.  The numbers are the ABI
     // layout of the records above:
-    //   ModParam 56, ModFunc 112, ModMethod 128, ModStruct 80, ModEnum 80,
+    //   ModParam 56, ModFunc 112, ModMethod 128, ModStruct 88, ModEnum 80,
     //   ModUsing 56, ModConcept 32, AField 88, AType 48,
     //   ATemplateParam 96, AEnumerator 32.
     void alloc_pools(int64 cf, int64 cs, int64 ce, int64 cu, int64 cc,
@@ -859,7 +869,7 @@ export struct ModuleUnit {
                 this.funcs = (ModFunc*) 0;
             }
             if (cs > 0) {
-                this.structs = (ModStruct*) this.arena_.alloc_bytes(cs * 80);
+                this.structs = (ModStruct*) this.arena_.alloc_bytes(cs * 88);
             } else {
                 this.structs = (ModStruct*) 0;
             }
@@ -1263,6 +1273,7 @@ export struct ModuleUnit {
                 }
                 unsafe { ms.methods = this.methods + mstart; }
                 ms.nmethods = this.nmethods - mstart;
+                ms.pack = s.pack;
                 this.push_struct(ms);
             }
             i = i + 1;
@@ -1729,6 +1740,22 @@ export struct ModuleUnit {
         }
         unsafe { s.methods = this.methods + mstart; }
         s.nmethods = this.nmethods - mstart;
+        s.pack = 0;
+        // O6a: optional trailing `#p<n>` marker (absent in older records).
+        char* pk = this.cur.tok();
+        if (pk != (char*) 0) {
+            unsafe {
+                if (pk[0] == 35 && pk[1] == 112) {
+                    int64 pv = 0;
+                    int64 qi = 2;
+                    while (pk[qi] >= 48 && pk[qi] <= 57) {
+                        pv = pv * 10 + (pk[qi] - 48);
+                        qi = qi + 1;
+                    }
+                    s.pack = pv;
+                }
+            }
+        }
         this.push_struct(s);
         }
     }

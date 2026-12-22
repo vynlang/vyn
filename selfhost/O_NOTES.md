@@ -1480,3 +1480,75 @@ re-bless; this was rejected for O6a, not silently dropped.
   `volatile`/top-level pointer `const` in `AType`, downcast base->derived
   adjustment in `vt_adjust_ptr`, and `?AU`/`?AV` plus specialization
   constructor-name handling.
+
+## O6b - Persephone: Itanium / LP64 ABI on Linux (Olympia extension, in progress)
+
+### M1 - target selection, LP64 layout and Linux IR (2026-12-22)
+
+`OLYMPIA_PLAN.md` §O6b (rev 29) split O6b into four milestones: M1 target
+selection + LP64 layout + Linux IR (this step), M2 Linux runtime/driver/link
+flags + ELF seed, M3 Itanium mangling/vtable/RTTI/base layout, M4 Bash
+`update_golden`/`freeze_golden` ports + `selfhost/golden/linux/`.
+
+**CLI and propagation.** A new selfhost-only `--platform <win64|linux-x64>`
+flag selects the layout target (default `win64`); the legacy `--target
+<itanium|msvc>` flag, usage text and help output are untouched.
+`VYN_CLI_DUMP` adds `platform=linux-x64` only when the flag is set, so the
+default dump stays byte-identical.  `CliArgs.platform` flows to
+`Driver.platform_`, `Cg.platform_`, `HirBuilder.platform_` and
+`Emitter.platform_`; `cgdrive` defaults to Win64.
+
+**LP64 layout and IR.** On `linux-x64`, `long` is 8/8 (`i64`) and
+`max_align_t` is 16/16 (`i128`, per `spec/vyn07.md:113`); Win64 keeps
+`long` 4/4 (`i32`) and `max_align_t` 8/8 (`i64`).  Linux IR emits the exact
+LLVM data layout and `target triple = "x86_64-unknown-linux-gnu"` right after
+`; LLVM IR emitted by vyn`; Win64 IR has no header and stays byte-identical.
+
+**Driver.** `--platform linux-x64 --llvm` emits Linux IR on Windows without
+linking; `-c` writes an ELF `.o` (default extension) through
+`ObjEmit.emit_text_for` using the `x86_64-unknown-linux-gnu` triple and LLVM
+TargetMachine data layout.  Link mode fails clearly until M2 provides the
+Linux runtime/linker flags; `--run` interpreter behavior is unchanged.
+
+**Fixture and gate.** `selfhost/abi/o6b_linux_layout.vyn` emits 40 folded
+`sizeof`/`alignof` constants (`long`, `max_align_t`, `S1`, `S2`, `S3`, `Inner`,
+`Outer`, packed `Pk1`/`Pk2`/`Pk4`/`PkDef`, `WrapPk1`, `Al`) plus struct
+definitions forced by locals; `selfhost/abi/o6b_linux_ref.cpp` is the headerless
+C++ reference (with `__int128` standing in for Vyn's `max_align_t`).
+`selfhost/o6b_m1.ps1` compares the Vyn IR with
+`clang++ -target x86_64-unknown-linux-gnu -std=c++17 -S -emit-llvm -O0`:
+exact data layout/triple, all constants, normalized struct fields (packing
+padding `[N x i8]` expanded to `i8`), `long` -> `i64` and `max_align_t` ->
+`i128`; it also checks the default Win64 IR on the same fixture and the ELF
+`-c` output.
+
+**Measurements (stage1 from seed, bootstrap F2 identical, SHA
+`D01D554F...`, 27 376 640 B).**
+
+- `o6b_m1.ps1`: **PASS constants=40 structs=11
+  triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok**.
+- `golden/win64`: **1 195 fixture / 14 143 check / 0 lỗi** (no golden record
+  changed); `o6a_abi.ps1` **PASS 87/87**; `o6a_interop.ps1` **PASS 13/13**.
+- `o0_audit.ps1 -Check`: OK, `unsafe` **1 951** (std 76 / selfhost 1 875),
+  reasoned **128/1 951**, coverage **56.81 %** (`logical=44723`,
+  `unsafe_lines=19316`, `unverified_lines=1017`), R-false-accept **6/12 =
+  50.0 %**.
+- `check_repro.ps1` (git hash `445dc3b8f02d`): **REPRO PASS** — 91 artifact
+  (46 object, 42 `.vym`, 3 executable); stage1/stage2 và self-link trùng SHA
+  `247B62BE...`, 27 376 640 B.
+- Commits: `22458ae` (cli), `5f00fdb` (pipeline), `633359b` (cgdrive),
+  `fa819b8` (HIR LP64 sizes), `fd0cdb6` (emitter LP64/header), `e572844`
+  (ObjEmit ELF), `f5eada9` (driver wiring), `f17e989` (Vyn fixture), `1fc6957`
+  (C++ reference), `444b1be` (gate).
+
+### Still open in O6b
+
+- **M2:** remove UCRT dependencies from `std/rt.vyn`, Linux driver paths/link
+  flags (`.o`, no `/Brepro`, libc), Linux seed + ELF stage1 in WSL.
+- **M3:** Itanium mangling, vtable/RTTI/thunks, base/vptr layout, `long
+  double` if needed.
+- **M4:** Bash `update_golden.sh`/`freeze_golden.sh`, `selfhost/golden/linux/`.
+- M1 layout scope stops at LP64 primitives, non-inherited/non-polymorphic
+  aggregates and `#pragma pack`; C++ reference is headerless because the
+  Windows host has no Linux sysroot headers.  `long double`, base layout and
+  Itanium mangling remain M3.

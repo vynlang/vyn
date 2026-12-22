@@ -126,6 +126,7 @@ export struct Preprocessor {
     char* lfile_;         // `#line N "file"` diagnostic-name override
     int64 line_file_len_;  // 0 => no override
     bool is_vyn_;         // input path ends in `.vyn` (E4: reject #include)
+    int64 platform_;      // O6b-M2: target platform (0 = win64, 1 = linux-x64)
     int64 in_cap_;     // capacity of in_ (input tokens + synthetic body tokens)
     int64 xt_n_;       // cursor for synthetic body tokens appended to in_
     char* file_;      // copy of the main file path (for `__FILE__`)
@@ -198,6 +199,7 @@ export struct Preprocessor {
         this.line_offset_ = 0;
         this.line_file_len_ = 0;
         this.is_vyn_ = false;
+        this.platform_ = 0;
         if (path_len >= 4) {
             unsafe {
                 char e0 = path[path_len - 4];
@@ -213,6 +215,12 @@ export struct Preprocessor {
             }
         }
         this.diags_.init(256);
+    }
+
+    // O6b-M2: target platform (0 = win64, 1 = linux-x64).  Must be called
+    // after setup(), which resets the field to 0.
+    void set_platform(int64 p) {
+        this.platform_ = p;
     }
 
     Token* output() {
@@ -2827,6 +2835,11 @@ export struct Preprocessor {
         this.register_predefined("__ivy__", "integer", "202604L");
         this.register_predefined("__DATE__", "string", "\"\"");
         this.register_predefined("__TIME__", "string", "\"\"");
+        // O6b-M2: Linux target marker; only defined for linux-x64 so the
+        // default Win64 token stream stays byte-identical.
+        if (this.platform_ == 1) {
+            this.register_predefined("__vyn_linux__", "integer", "1");
+        }
         int64 i = 0;
         while (i < this.in_n_ && !this.tok_eof(i)) {
             // O1: temporaries from the previous top-level token are dead.

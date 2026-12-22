@@ -521,3 +521,4 @@ guard 9
 @@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 4 0
 25
 @@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 0 0
+@@ selfhost/corpus/codegen/276_pragma_pack.vyn 0 0

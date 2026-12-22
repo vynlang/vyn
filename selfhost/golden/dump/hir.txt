@@ -24874,3 +24874,453 @@ function main
     return
       int 0
 
+@@ selfhost/corpus/codegen/276_pragma_pack.vyn 8391 0
+function helper
+  return int32_t()
+  block
+    null
+    return
+      int 0
+
+function main
+  return int32_t()
+  block
+    if
+      binary '!=' : bool
+        call 'helper' : int32_t
+        int 0
+      block
+        return
+          int 1
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 16
+          int 16
+        binary '!=' : bool
+          int 8
+          int 8
+      block
+        return
+          int 2
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 13
+          int 13
+        binary '!=' : bool
+          int 1
+          int 1
+      block
+        return
+          int 3
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 14
+          int 14
+        binary '!=' : bool
+          int 2
+          int 2
+      block
+        return
+          int 4
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 16
+          int 16
+        binary '!=' : bool
+          int 4
+          int 4
+      block
+        return
+          int 5
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 10
+          int 10
+        binary '!=' : bool
+          int 2
+          int 2
+      block
+        return
+          int 6
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 12
+          int 12
+        binary '!=' : bool
+          int 4
+          int 4
+      block
+        return
+          int 7
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 10
+          int 10
+        binary '!=' : bool
+          int 2
+          int 2
+      block
+        return
+          int 8
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 12
+          int 12
+        binary '!=' : bool
+          int 4
+          int 4
+      block
+        return
+          int 9
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 9
+          int 9
+        binary '!=' : bool
+          int 1
+          int 1
+      block
+        return
+          int 10
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 14
+          int 14
+        binary '!=' : bool
+          int 1
+          int 1
+      block
+        return
+          int 11
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 10
+          int 10
+        binary '!=' : bool
+          int 2
+          int 2
+      block
+        return
+          int 12
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 5
+          int 5
+        binary '!=' : bool
+          int 1
+          int 1
+      block
+        return
+          int 13
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 12
+          int 12
+        binary '!=' : bool
+          int 4
+          int 4
+      block
+        return
+          int 14
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          int 9
+          int 9
+        binary '!=' : bool
+          int 1
+          int 1
+      block
+        return
+          int 15
+    decl P1 p1 =
+      init-list : P1 (3)
+        <zero-init>
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . a
+          ident p1
+        int 1
+    expr
+      assign '=' : int32_t
+        member . b
+          ident p1
+        int 2
+    expr
+      assign '=' : int64_t
+        member . c
+          ident p1
+        int 3
+    if
+      binary '||' : bool
+        binary '||' : bool
+          binary '!=' : bool
+            member . a
+              ident p1
+            int 1
+          binary '!=' : bool
+            member . b
+              ident p1
+            int 2
+        binary '!=' : bool
+          member . c
+            ident p1
+          int 3
+      block
+        return
+          int 20
+    decl P2 p2 =
+      init-list : P2 (3)
+        <zero-init>
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . a
+          ident p2
+        int 4
+    expr
+      assign '=' : int32_t
+        member . b
+          ident p2
+        int 5
+    expr
+      assign '=' : int64_t
+        member . c
+          ident p2
+        int 6
+    if
+      binary '||' : bool
+        binary '||' : bool
+          binary '!=' : bool
+            member . a
+              ident p2
+            int 4
+          binary '!=' : bool
+            member . b
+              ident p2
+            int 5
+        binary '!=' : bool
+          member . c
+            ident p2
+          int 6
+      block
+        return
+          int 21
+    decl P4 p4 =
+      init-list : P4 (3)
+        <zero-init>
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . a
+          ident p4
+        int 7
+    expr
+      assign '=' : int64_t
+        member . b
+          ident p4
+        int 8
+    expr
+      assign '=' : char
+        member . c
+          ident p4
+        int 9
+    if
+      binary '||' : bool
+        binary '||' : bool
+          binary '!=' : bool
+            member . a
+              ident p4
+            int 7
+          binary '!=' : bool
+            member . b
+              ident p4
+            int 8
+        binary '!=' : bool
+          member . c
+            ident p4
+          int 9
+      block
+        return
+          int 22
+    decl Wrapped w =
+      init-list : Wrapped (2)
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . z
+          ident w
+        int 10
+    expr
+      assign '=' : char
+        member . a
+          member . p
+            ident w
+        int 11
+    expr
+      assign '=' : int32_t
+        member . b
+          member . p
+            ident w
+        int 12
+    expr
+      assign '=' : int64_t
+        member . c
+          member . p
+            ident w
+        int 13
+    if
+      binary '||' : bool
+        binary '||' : bool
+          binary '||' : bool
+            binary '!=' : bool
+              member . z
+                ident w
+              int 10
+            binary '!=' : bool
+              member . a
+                member . p
+                  ident w
+              int 11
+          binary '!=' : bool
+            member . b
+              member . p
+                ident w
+            int 12
+        binary '!=' : bool
+          member . c
+            member . p
+              ident w
+          int 13
+      block
+        return
+          int 23
+    decl PackedT<int64_t> pt =
+      init-list : PackedT<int64_t> (2)
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . a
+          ident pt
+        int 14
+    expr
+      assign '=' : int64_t
+        member . b
+          ident pt
+        int 15
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          member . a
+            ident pt
+          int 14
+        binary '!=' : bool
+          member . b
+            ident pt
+          int 15
+      block
+        return
+          int 24
+    decl PackedClass pc =
+      init-list : PackedClass (2)
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . a
+          ident pc
+        int 16
+    expr
+      assign '=' : int32_t
+        member . b
+          ident pc
+        int 17
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          member . a
+            ident pc
+          int 16
+        binary '!=' : bool
+          member . b
+            ident pc
+          int 17
+      block
+        return
+          int 25
+    decl AfterClass ac =
+      init-list : AfterClass (2)
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . a
+          ident ac
+        int 18
+    expr
+      assign '=' : int64_t
+        member . b
+          ident ac
+        int 19
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          member . a
+            ident ac
+          int 18
+        binary '!=' : bool
+          member . b
+            ident ac
+          int 19
+      block
+        return
+          int 26
+    decl AfterFn af =
+      init-list : AfterFn (2)
+        <zero-init>
+        <zero-init>
+    expr
+      assign '=' : char
+        member . a
+          ident af
+        int 20
+    expr
+      assign '=' : int64_t
+        member . b
+          ident af
+        int 21
+    if
+      binary '||' : bool
+        binary '!=' : bool
+          member . a
+            ident af
+          int 20
+        binary '!=' : bool
+          member . b
+            ident af
+          int 21
+      block
+        return
+          int 27
+    return
+      int 0
+

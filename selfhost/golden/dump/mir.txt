@@ -23992,3 +23992,454 @@ function main
     ret
       int 5
 
+@@ selfhost/corpus/codegen/276_pragma_pack.vyn 8369 0
+function helper
+  return int32_t()
+  block 0
+    ret
+      int 0
+
+function main
+  return int32_t()
+  block 0
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+        int 0
+  block 1
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 16
+          int 16
+        binary '!=' : bool
+          int 8
+          int 8
+  block 2
+    ret
+      int 1
+  block 3
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 13
+          int 13
+        binary '!=' : bool
+          int 1
+          int 1
+  block 4
+    ret
+      int 2
+  block 5
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 14
+          int 14
+        binary '!=' : bool
+          int 2
+          int 2
+  block 6
+    ret
+      int 3
+  block 7
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 16
+          int 16
+        binary '!=' : bool
+          int 4
+          int 4
+  block 8
+    ret
+      int 4
+  block 9
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 10
+          int 10
+        binary '!=' : bool
+          int 2
+          int 2
+  block 10
+    ret
+      int 5
+  block 11
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 12
+          int 12
+        binary '!=' : bool
+          int 4
+          int 4
+  block 12
+    ret
+      int 6
+  block 13
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 10
+          int 10
+        binary '!=' : bool
+          int 2
+          int 2
+  block 14
+    ret
+      int 7
+  block 15
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 12
+          int 12
+        binary '!=' : bool
+          int 4
+          int 4
+  block 16
+    ret
+      int 8
+  block 17
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 9
+          int 9
+        binary '!=' : bool
+          int 1
+          int 1
+  block 18
+    ret
+      int 9
+  block 19
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 14
+          int 14
+        binary '!=' : bool
+          int 1
+          int 1
+  block 20
+    ret
+      int 10
+  block 21
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 10
+          int 10
+        binary '!=' : bool
+          int 2
+          int 2
+  block 22
+    ret
+      int 11
+  block 23
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 5
+          int 5
+        binary '!=' : bool
+          int 1
+          int 1
+  block 24
+    ret
+      int 12
+  block 25
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 12
+          int 12
+        binary '!=' : bool
+          int 4
+          int 4
+  block 26
+    ret
+      int 13
+  block 27
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          int 9
+          int 9
+        binary '!=' : bool
+          int 1
+          int 1
+  block 28
+    ret
+      int 14
+  block 29
+    alloca P1 p1
+      init-list : P1 (3)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .a : char
+        ident p1
+      int 1
+    store
+      member .b : int32_t
+        ident p1
+      int 2
+    store
+      member .c : int64_t
+        ident p1
+      int 3
+    condbranch
+      binary '||' : bool
+        binary '||' : bool
+          binary '!=' : bool
+            member .a : char
+              ident p1
+            int 1
+          binary '!=' : bool
+            member .b : int32_t
+              ident p1
+            int 2
+        binary '!=' : bool
+          member .c : int64_t
+            ident p1
+          int 3
+  block 30
+    ret
+      int 15
+  block 31
+    alloca P2 p2
+      init-list : P2 (3)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .a : char
+        ident p2
+      int 4
+    store
+      member .b : int32_t
+        ident p2
+      int 5
+    store
+      member .c : int64_t
+        ident p2
+      int 6
+    condbranch
+      binary '||' : bool
+        binary '||' : bool
+          binary '!=' : bool
+            member .a : char
+              ident p2
+            int 4
+          binary '!=' : bool
+            member .b : int32_t
+              ident p2
+            int 5
+        binary '!=' : bool
+          member .c : int64_t
+            ident p2
+          int 6
+  block 32
+    ret
+      int 20
+  block 33
+    alloca P4 p4
+      init-list : P4 (3)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .a : char
+        ident p4
+      int 7
+    store
+      member .b : int64_t
+        ident p4
+      int 8
+    store
+      member .c : char
+        ident p4
+      int 9
+    condbranch
+      binary '||' : bool
+        binary '||' : bool
+          binary '!=' : bool
+            member .a : char
+              ident p4
+            int 7
+          binary '!=' : bool
+            member .b : int64_t
+              ident p4
+            int 8
+        binary '!=' : bool
+          member .c : char
+            ident p4
+          int 9
+  block 34
+    ret
+      int 21
+  block 35
+    alloca Wrapped w
+      init-list : Wrapped (2)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .z : char
+        ident w
+      int 10
+    store
+      member .a : char
+        member .p : P1
+          ident w
+      int 11
+    store
+      member .b : int32_t
+        member .p : P1
+          ident w
+      int 12
+    store
+      member .c : int64_t
+        member .p : P1
+          ident w
+      int 13
+    condbranch
+      binary '||' : bool
+        binary '||' : bool
+          binary '||' : bool
+            binary '!=' : bool
+              member .z : char
+                ident w
+              int 10
+            binary '!=' : bool
+              member .a : char
+                member .p : P1
+                  ident w
+              int 11
+          binary '!=' : bool
+            member .b : int32_t
+              member .p : P1
+                ident w
+            int 12
+        binary '!=' : bool
+          member .c : int64_t
+            member .p : P1
+              ident w
+          int 13
+  block 36
+    ret
+      int 22
+  block 37
+    alloca PackedT<int64_t> pt
+      init-list : PackedT<int64_t> (2)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .a : char
+        ident pt
+      int 14
+    store
+      member .b : int64_t
+        ident pt
+      int 15
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          member .a : char
+            ident pt
+          int 14
+        binary '!=' : bool
+          member .b : int64_t
+            ident pt
+          int 15
+  block 38
+    ret
+      int 23
+  block 39
+    alloca PackedClass pc
+      init-list : PackedClass (2)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .a : char
+        ident pc
+      int 16
+    store
+      member .b : int32_t
+        ident pc
+      int 17
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          member .a : char
+            ident pc
+          int 16
+        binary '!=' : bool
+          member .b : int32_t
+            ident pc
+          int 17
+  block 40
+    ret
+      int 24
+  block 41
+    alloca AfterClass ac
+      init-list : AfterClass (2)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .a : char
+        ident ac
+      int 18
+    store
+      member .b : int64_t
+        ident ac
+      int 19
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          member .a : char
+            ident ac
+          int 18
+        binary '!=' : bool
+          member .b : int64_t
+            ident ac
+          int 19
+  block 42
+    ret
+      int 25
+  block 43
+    alloca AfterFn af
+      init-list : AfterFn (2)
+        int 0 [lt: unknown]
+        int 0 [lt: unknown]
+    store
+      member .a : char
+        ident af
+      int 20
+    store
+      member .b : int64_t
+        ident af
+      int 21
+    condbranch
+      binary '||' : bool
+        binary '!=' : bool
+          member .a : char
+            ident af
+          int 20
+        binary '!=' : bool
+          member .b : int64_t
+            ident af
+          int 21
+  block 44
+    ret
+      int 26
+  block 45
+    ret
+      int 0
+  block 46
+    ret
+      int 27
+

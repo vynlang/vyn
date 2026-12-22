@@ -19654,3 +19654,319 @@ function
         return
           int 5    return
       int 0
+@@ selfhost/corpus/codegen/276_pragma_pack.vyn 7393 0
+function 
+  return int32_t helper()
+  block
+    null
+    return
+      int 0
+function 
+  return int32_t main()
+  block
+    if
+      binary !=
+        call
+          ident helper        int 0      then
+      block
+        return
+          int 1    if
+      binary ||
+        binary !=
+          sizeof(Plain)
+          int 16        binary !=
+          alignof(Plain)
+          int 8      then
+      block
+        return
+          int 2    if
+      binary ||
+        binary !=
+          sizeof(P1)
+          int 13        binary !=
+          alignof(P1)
+          int 1      then
+      block
+        return
+          int 3    if
+      binary ||
+        binary !=
+          sizeof(P2)
+          int 14        binary !=
+          alignof(P2)
+          int 2      then
+      block
+        return
+          int 4    if
+      binary ||
+        binary !=
+          sizeof(P4)
+          int 16        binary !=
+          alignof(P4)
+          int 4      then
+      block
+        return
+          int 5    if
+      binary ||
+        binary !=
+          sizeof(PStack2)
+          int 10        binary !=
+          alignof(PStack2)
+          int 2      then
+      block
+        return
+          int 6    if
+      binary ||
+        binary !=
+          sizeof(PStack4)
+          int 12        binary !=
+          alignof(PStack4)
+          int 4      then
+      block
+        return
+          int 7    if
+      binary ||
+        binary !=
+          sizeof(PAfterId)
+          int 10        binary !=
+          alignof(PAfterId)
+          int 2      then
+      block
+        return
+          int 8    if
+      binary ||
+        binary !=
+          sizeof(PAfterPop)
+          int 12        binary !=
+          alignof(PAfterPop)
+          int 4      then
+      block
+        return
+          int 9    if
+      binary ||
+        binary !=
+          sizeof(PStay1)
+          int 9        binary !=
+          alignof(PStay1)
+          int 1      then
+      block
+        return
+          int 10    if
+      binary ||
+        binary !=
+          sizeof(Wrapped)
+          int 14        binary !=
+          alignof(Wrapped)
+          int 1      then
+      block
+        return
+          int 11    if
+      binary ||
+        binary !=
+          sizeof(PackedT)
+          int 10        binary !=
+          alignof(PackedT)
+          int 2      then
+      block
+        return
+          int 12    if
+      binary ||
+        binary !=
+          sizeof(PackedClass)
+          int 5        binary !=
+          alignof(PackedClass)
+          int 1      then
+      block
+        return
+          int 13    if
+      binary ||
+        binary !=
+          sizeof(AfterClass)
+          int 12        binary !=
+          alignof(AfterClass)
+          int 4      then
+      block
+        return
+          int 14    if
+      binary ||
+        binary !=
+          sizeof(AfterFn)
+          int 9        binary !=
+          alignof(AfterFn)
+          int 1      then
+      block
+        return
+          int 15    decl P1 p1 =
+      init-list (0)
+    expr
+      assign =
+        member . a
+          ident p1        int 1    expr
+      assign =
+        member . b
+          ident p1        int 2    expr
+      assign =
+        member . c
+          ident p1        int 3    if
+      binary ||
+        binary ||
+          binary !=
+            member . a
+              ident p1            int 1          binary !=
+            member . b
+              ident p1            int 2        binary !=
+          member . c
+            ident p1          int 3      then
+      block
+        return
+          int 20    decl P2 p2 =
+      init-list (0)
+    expr
+      assign =
+        member . a
+          ident p2        int 4    expr
+      assign =
+        member . b
+          ident p2        int 5    expr
+      assign =
+        member . c
+          ident p2        int 6    if
+      binary ||
+        binary ||
+          binary !=
+            member . a
+              ident p2            int 4          binary !=
+            member . b
+              ident p2            int 5        binary !=
+          member . c
+            ident p2          int 6      then
+      block
+        return
+          int 21    decl P4 p4 =
+      init-list (0)
+    expr
+      assign =
+        member . a
+          ident p4        int 7    expr
+      assign =
+        member . b
+          ident p4        int 8    expr
+      assign =
+        member . c
+          ident p4        int 9    if
+      binary ||
+        binary ||
+          binary !=
+            member . a
+              ident p4            int 7          binary !=
+            member . b
+              ident p4            int 8        binary !=
+          member . c
+            ident p4          int 9      then
+      block
+        return
+          int 22    decl Wrapped w =
+      init-list (0)
+    expr
+      assign =
+        member . z
+          ident w        int 10    expr
+      assign =
+        member . a
+          member . p
+            ident w        int 11    expr
+      assign =
+        member . b
+          member . p
+            ident w        int 12    expr
+      assign =
+        member . c
+          member . p
+            ident w        int 13    if
+      binary ||
+        binary ||
+          binary ||
+            binary !=
+              member . z
+                ident w              int 10            binary !=
+              member . a
+                member . p
+                  ident w              int 11          binary !=
+            member . b
+              member . p
+                ident w            int 12        binary !=
+          member . c
+            member . p
+              ident w          int 13      then
+      block
+        return
+          int 23    decl PackedT pt =
+      init-list (0)
+    expr
+      assign =
+        member . a
+          ident pt        int 14    expr
+      assign =
+        member . b
+          ident pt        int 15    if
+      binary ||
+        binary !=
+          member . a
+            ident pt          int 14        binary !=
+          member . b
+            ident pt          int 15      then
+      block
+        return
+          int 24    decl PackedClass pc =
+      init-list (0)
+    expr
+      assign =
+        member . a
+          ident pc        int 16    expr
+      assign =
+        member . b
+          ident pc        int 17    if
+      binary ||
+        binary !=
+          member . a
+            ident pc          int 16        binary !=
+          member . b
+            ident pc          int 17      then
+      block
+        return
+          int 25    decl AfterClass ac =
+      init-list (0)
+    expr
+      assign =
+        member . a
+          ident ac        int 18    expr
+      assign =
+        member . b
+          ident ac        int 19    if
+      binary ||
+        binary !=
+          member . a
+            ident ac          int 18        binary !=
+          member . b
+            ident ac          int 19      then
+      block
+        return
+          int 26    decl AfterFn af =
+      init-list (0)
+    expr
+      assign =
+        member . a
+          ident af        int 20    expr
+      assign =
+        member . b
+          ident af        int 21    if
+      binary ||
+        binary !=
+          member . a
+            ident af          int 20        binary !=
+          member . b
+            ident af          int 21      then
+      block
+        return
+          int 27    return
+      int 0

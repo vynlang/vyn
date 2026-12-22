@@ -638,3 +638,5 @@ vyn: '<OUT>\app.exe' generated
 vyn: '<OUT>\app.exe' generated
 @@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 31 0
 vyn: '<OUT>\app.exe' generated
+@@ selfhost/corpus/codegen/276_pragma_pack.vyn 31 0
+vyn: '<OUT>\app.exe' generated

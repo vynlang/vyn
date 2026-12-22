@@ -2717,3 +2717,5 @@ vyn: '<OUT>\out.obj' generated
 selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable
 @@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 31 0
 vyn: '<OUT>\out.obj' generated
+@@ selfhost/corpus/codegen/276_pragma_pack.vyn 31 0
+vyn: '<OUT>\out.obj' generated

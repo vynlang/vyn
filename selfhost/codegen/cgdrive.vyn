@@ -69,6 +69,7 @@ int64 run() {
         // H8.1: the whole frontend, with no `-I` and no `-o` (the `.vym` goes
         // next to the source, as the H6.2aa harness expects).
         Cg cg;
+        cg.set_platform(0);
         int64 rc = cg.compile(path, content, (int64) len, (CliPath*) 0, (char*) 0);
         if (rc == 0) {
             MUnit mu = cg.unit();

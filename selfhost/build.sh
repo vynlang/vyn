@@ -286,7 +286,7 @@ if [ "${#llvm_libs[@]}" -eq 0 ]; then
     fail "llvm-config --libs x86 returned nothing"
 fi
 llvm_libdir=$("$llvm_config" --libdir 2>/dev/null || true)
-llvm_extra=()
+llvm_extra=("-no-pie")
 if [ -n "$llvm_libdir" ]; then
     llvm_extra+=("-L$llvm_libdir")
     if [ "$("$llvm_config" --shared-mode 2>/dev/null || true)" = "shared" ]; then

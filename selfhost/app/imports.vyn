@@ -44,8 +44,13 @@ import io;
 import arena;
 
 extern "C" unsigned long long __vyn_strlen(const char* s);
+#ifdef __vyn_linux__
+extern "C" char* getcwd(char* buf, unsigned long n);
+extern "C" int   access(const char* path, int mode);
+#else
 extern "C" char* _getcwd(char* buf, int n);
 extern "C" int   _access(const char* path, int mode);
+#endif
 
 // One resolved `import`. `name` is a heap copy of the module name (the token
 // lexeme, quotes stripped for the string form); `path` is the resolved `.vym`
@@ -175,7 +180,11 @@ export struct Imports {
             int64 o = 0;
             int64 i = 0;
             while (i < dl) { p[o] = dir[i]; o = o + 1; i = i + 1; }
+#ifdef __vyn_linux__
+            if (sep != 0) { p[o] = 47; o = o + 1; }
+#else
             if (sep != 0) { p[o] = 92; o = o + 1; }
+#endif
             i = 0;
             while (i < nl) { p[o] = name[i]; o = o + 1; i = i + 1; }
             i = 0;
@@ -188,14 +197,22 @@ export struct Imports {
 
     // `std::filesystem::exists(path)` (files and directories).
     bool exists(const char* p) {
+#ifdef __vyn_linux__
+        return access(p, 0) == 0;
+#else
         return _access(p, 0) == 0;
+#endif
     }
 
     // `std::filesystem::current_path()` as an absolute heap string.
     char* cwd() {
         unverified { unsafe {
             char* buf = (char*) this.arena_.alloc_bytes(4096);
+#ifdef __vyn_linux__
+            char* r = getcwd(buf, 4096);
+#else
             char* r = _getcwd(buf, 4096);
+#endif
             if (r == (char*)0) { buf[0] = 0; }
             return buf;
         } }

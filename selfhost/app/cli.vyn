@@ -106,7 +106,11 @@ export struct CliArgs {
         this.audit_mir_after_hir_error = 0;
         this.audit_provenance = 0;
         this.target = 0;
+#ifdef __vyn_linux__
+        this.platform = 1;
+#else
         this.platform = 0;
+#endif
     }
 
     // --- string helpers -----------------------------------------------------

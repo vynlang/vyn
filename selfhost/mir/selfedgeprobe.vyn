@@ -48,8 +48,8 @@ import arena;
 // under-reports a struct that embeds an imported nested struct when `ast` is
 // not resolved first (H53_NOTES.md, the `sizeof(MExpr)` caveat).  The values
 // are the ones of the compiled records: MExpr 176, MInst 152,
-// MBlock 16, MFunction 168 (the entity list in mir.vym: fifteen 8-byte
-// fields around the 48-byte AType; `mir.vyn`'s "136" comment is stale).
+// MBlock 16, MFunction 176 (the entity list in mir.vym: sixteen 8-byte
+// fields around the 48-byte AType).
 
 export struct SelfEdgeProbe {
     // O1: the hand-built MIR graph lives in one arena owned by the probe.
@@ -73,7 +73,7 @@ export struct SelfEdgeProbe {
             MExpr* ex = (MExpr*) this.arena_.alloc_bytes(6 * 176);
             MInst* insts = (MInst*) this.arena_.alloc_bytes(5 * 152);
             MBlock* bl = (MBlock*) this.arena_.alloc_bytes(3 * 16);
-            MFunction* fns = (MFunction*) this.arena_.alloc_bytes(168);
+            MFunction* fns = (MFunction*) this.arena_.alloc_bytes(176);
             if (ex == (MExpr*) 0 || insts == (MInst*) 0 ||
                 bl == (MBlock*) 0 || fns == (MFunction*) 0) {
                 return 1;
@@ -81,7 +81,7 @@ export struct SelfEdgeProbe {
             this.zero((char*) ex, 6 * 176);
             this.zero((char*) insts, 5 * 152);
             this.zero((char*) bl, 3 * 16);
-            this.zero((char*) fns, 168);
+            this.zero((char*) fns, 176);
 
             // Expressions: e0 = 0, e1 = 1, e2 = 3, e3 = `i`, e4 = `i + 1`,
             // e5 = `i < 3` (kind 0 IntegerLit, 6 IdentRef, 9 Binary).

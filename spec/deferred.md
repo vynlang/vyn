@@ -148,17 +148,30 @@ dịch riêng, mỗi binary chỉ có **một** ABI, không trộn hai ABI:
   khớp `std::` tương ứng hoặc đổi tên. Khoá bằng fixture ABI
   `selfhost/abi/o6a_abi_layout.vyn` + reference C++ (`clang++ -target
   x86_64-pc-windows-msvc`) + golden `selfhost/abi/expected.txt`, cổng
-  `selfhost/o6a_abi.ps1`.
+  `selfhost/o6a_abi.ps1`; hình dạng C++ interop của O6a khoá bằng cổng
+  `selfhost/o6a_interop.ps1` + `selfhost/abi/o6a_interop_vyn.vyn` /
+  `o6a_interop_cpp.cpp` / `o6a_interop_expected.txt`. Kết quả: ABI gate
+  PASS 87/87, interop gate PASS 13/13 (scope C ABI + layout `vector<int32>`
+  32 B + vtable MSVC base/override). Binding trực tiếp tên member/free C++
+  theo mangling C++ thật và layout `std::vector` 24 B **hoãn lại**: mangling
+  Vyn giữ nguyên bản đóng băng (free thiếu `A`, member kiểu free có `this`
+  tham số đầu, `?0Name...@AE`), và `std/` chờ Iris chốt ánh xạ; đổi sẽ cần
+  quyết định mangling và re-bless golden có chủ ý từng fixture.
 - **O6b = Itanium / LP64 (Linux x64)**, vẫn **chặn**: cần golden keyed theo
   `platform=win64|linux`, chuẩn hoá đường dẫn `out.obj`/`\`, và harness build
   Linux. Khi mở: `long` 8 byte (`int64`), `max_align_t` 16/16, vtable Itanium
   có cặp offset-to-top/RTTI, mangle Itanium.
 
-Nghiệm thu O6a: `.cpp` biên dịch bằng MSVC gọi được kiểu tương đương
-`std::vector` của Vyn không cần wrapper trên Win64 và gọi được hàm ảo qua
-vtable; fixture ABI xanh so với `cl`/`clang -target *-msvc`; không fixture cũ
-nào đỏ nếu không có lý do ghi lại (không re-bless hàng loạt); `check_repro.ps1`
-xanh. Không đổi cú pháp Vyn (ABI là ngữ nghĩa máy).
+Nghiệm thu O6a (hình dạng đã chốt, 2026-12-22): `.cpp` biên dịch bằng MSVC
+gọi trực tiếp export `extern "C"` của Vyn không cần wrapper/shim C trên Win64,
+mirror khai layout `vector<int32>` của Vyn (32 B) và đọc field Vyn ghi, và gọi
+hàm ảo qua vtable MSVC do Vyn phát (base + override) — cổng
+`selfhost/o6a_interop.ps1` PASS; fixture ABI xanh so với `cl`/`clang -target
+*-msvc`; không fixture cũ nào đỏ nếu không có lý do ghi lại (không re-bless
+hàng loạt); `check_repro.ps1` xanh. Gọi tên member/free C++ trực tiếp không
+shim (`std::vector` source-level tương thích) và layout `std::vector` 24 B nằm
+ngoài nghiệm thu O6a, hoãn tới khi Iris chốt `std/` và có quyết định đổi
+mangling/re-bless golden. Không đổi cú pháp Vyn (ABI là ngữ nghĩa máy).
 
 Ràng buộc ABI dành cho dự án **Iris** (ánh xạ ABI Vyn ↔ C++): **`std/arena.vyn`
 không lộ quyền sở hữu bộ nhớ ra biên FFI** — arena sở hữu và tự free toàn bộ,

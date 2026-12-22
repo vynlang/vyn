@@ -414,7 +414,7 @@ export struct HirBuilder {
             this.rfc_ = 0;
             this.module_name_ = p.module_name();
             this.u.fn_cap = ntoks + 1024;
-            this.u.fns = (HFunction*) this.arena_.alloc_bytes(this.u.fn_cap * 176);
+            this.u.fns = (HFunction*) this.arena_.alloc_bytes(this.u.fn_cap * 184);
             this.u.fn_n = 0;
             this.u.ex_cap = ntoks * 8 + 16384;
             this.u.exprs = (HExpr*) this.arena_.alloc_bytes(this.u.ex_cap * 160);
@@ -4085,9 +4085,9 @@ export struct HirBuilder {
     }
 
     int64 add_function(const char* name, AType ret, int64 is_ext, int64 is_constexpr,
-                      int64 is_consteval) {
+                      int64 is_consteval, int64 is_noexcept) {
         return this.add_function_at(name, ret, is_ext, is_constexpr, is_consteval,
-                                    this.u.p_n, -1, 0, 0);
+                                    is_noexcept, this.u.p_n, -1, 0, 0);
     }
 
     // Add a function whose parameters were already pushed into the
@@ -4096,8 +4096,8 @@ export struct HirBuilder {
     // (-1 when it declares none) and `ret_lt` is the address of its return
     // lifetime name (0 when it has none).
     int64 add_function_at(const char* name, AType ret, int64 is_ext, int64 is_constexpr,
-                         int64 is_consteval, int64 pstart, int64 lt_start, int64 lt_n,
-                         int64 ret_lt) {
+                         int64 is_consteval, int64 is_noexcept, int64 pstart, int64 lt_start,
+                         int64 lt_n, int64 ret_lt) {
         HFunction f;
         f.name = name;
         f.ret = ret;
@@ -4107,6 +4107,7 @@ export struct HirBuilder {
         f.pn = 0;
         f.is_constexpr = is_constexpr;
         f.is_consteval = is_consteval;
+        f.is_noexcept = is_noexcept;
         f.lt_start = lt_start;
         f.lt_n = lt_n;
         f.is_variadic = 0;
@@ -4247,7 +4248,8 @@ export struct HirBuilder {
         }
         this.set_fn_hir_name(af);
         int64 idx = this.add_function_at(this.qname_, ret, af.is_extern_c, af.is_constexpr,
-                                        af.is_consteval, pstart, lt_start, lt_n, ret_lt);
+                                        af.is_consteval, af.is_noexcept, pstart, lt_start, lt_n,
+                                        ret_lt);
         if (idx < this.u.fn_n) {
             unsafe {
                 this.u.fns[idx].is_variadic = af.is_variadic;
@@ -4307,7 +4309,7 @@ export struct HirBuilder {
             }
         }
         int64 idx = this.add_function_at(mf.name, ret, 0, mf.is_constexpr,
-                                        mf.is_consteval, pstart, -1, 0, 0);
+                                        mf.is_consteval, mf.is_noexcept, pstart, -1, 0, 0);
         this.finish_function(idx);
         // I1d-10: the access label travels with the method, so a call site can
         // tell a private method from a public one.
@@ -9779,7 +9781,7 @@ export struct HirBuilder {
         AType ret = this.resolve_template_struct_type(
             this.substitute_type(tpl.ret, mbase), line, col);
         int64 idx = this.add_function(mangled, ret, tpl.is_extern_c, tpl.is_constexpr,
-                                     tpl.is_consteval);
+                                     tpl.is_consteval, tpl.is_noexcept);
         int64 j = 0;
         int64 pushed = 0;
         int64 firstElem = -1;
@@ -10542,7 +10544,7 @@ export struct HirBuilder {
                 p = p + 1;
             }
             int64 idx = this.add_function_at(qname, ret, 0, mf.is_constexpr,
-                                            mf.is_consteval, pstart, -1, 0, 0);
+                                            mf.is_consteval, mf.is_noexcept, pstart, -1, 0, 0);
             this.finish_function(idx);
             unsafe {
                 this.u.fns[idx].is_private = mf.is_private;

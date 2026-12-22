@@ -104,7 +104,7 @@ Itanium nhưng không đúng chuẩn, và vtable không có RTTI:
   `typeid`, `catch` theo kiểu C++ vì thế **không thể** chạy trên object Vyn.
 - Hàm thành viên mang kiểu MSVC nhưng không có thunk điều chỉnh `this` cho đa
   kế thừa; tham số/thứ tự trả về khác cả hai ABI (con trỏ trả về, `sret`).
-- Không có `noexcept`, exception table, hay `#pragma pack` ảnh hưởng layout.
+- Không có `noexcept`, exception table, hay `#pragma pack` ảnh hưởng layout. (O6a đã thêm `noexcept` vào AST/HIR/MIR/module interface và `#pragma pack` vào layout MSVC; exception table vẫn chưa có — xem `selfhost/O_NOTES.md` §O6a.)
 - Hàm của một **specialization** không mangle được: tên kiểu trong chữ ký là tên
   mangle (`slice<int32_t>`), `emit_mangle_type` (`selfhost/codegen/emitter.vyn:2019-2085`)
   không có nhánh nào cho nó nên rơi vào `fail` `type mangling is out of scope for

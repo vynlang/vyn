@@ -20,7 +20,7 @@
 # Provenance lives in `golden/manifest.txt`: records without a line are the
 # original `oracle` baseline; every fixture updated here gets
 #
-#   provenance=<fixture>|expected:<H10.x|I<n>|O<n>>
+#   provenance=<fixture>|expected:<H10.x|I<n>|O<n>[.<n>]>
 #
 # The script refuses to run without `-Reason H10.x`/`I<n>`/`O<n>`, never writes outside
 # `-Golden`, and keeps all compiler output in a private TEMP directory.  A new
@@ -87,8 +87,8 @@ $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
 # --- argument validation -------------------------------------------------------
-if ($Reason -notmatch '^(H10\.[0-9]+|I[0-9]+[a-z]?|O[0-9]+[a-z]?)$') {
-    Fail ("-Reason must look like H10.4, I1 or O1 (got '" + $Reason + "'); provenance is a post-oracle roadmap step")
+if ($Reason -notmatch '^(H10\.[0-9]+|I[0-9]+[a-z]?|O[0-9]+(?:\.[0-9]+)?[a-z]?)$') {
+    Fail ("-Reason must look like H10.4, I1, O1 or O5.5 (got '" + $Reason + "'); provenance is a post-oracle roadmap step")
 }
 if (-not (Test-Path -LiteralPath $Driver)) { Fail ("driver not found: " + $Driver) }
 $driverPath = (Resolve-Path -LiteralPath $Driver).Path
@@ -279,6 +279,17 @@ $script:Worker = {
         foreach ($p in $rtp) { $s = $s.Replace($p, "<RT>") }
         foreach ($p in $clp) { $s = $s.Replace($p, "<CLANG>") }
         $s = $s.Replace(" -Wl,/Brepro", "")
+        # Hecate: fold generated file names and separators so a diagnostic is
+        # identical on Windows (`out.obj`, `app__tmp.obj`, `app.exe`, `\`) and
+        # Linux (`out.o`, `app__tmp.o`, `app`, `/`).  Only diagnostics pass
+        # through here; objects, .i files and run output stay byte-exact.
+        $s = [regex]::Replace($s, '(?<=[A-Za-z0-9_.>])\\(?=[A-Za-z0-9_.-]+\.(?:vym|obj|o|exe)\b)', '/')
+        $s = $s.Replace("out.obj", "<OBJ>")
+        $s = $s.Replace("out.o", "<OBJ>")
+        $s = $s.Replace("app__tmp.obj", "<TMPOBJ>")
+        $s = $s.Replace("app__tmp.o", "<TMPOBJ>")
+        $s = $s.Replace("<OUT>/app.exe", "<EXE>")
+        $s = $s.Replace("<OUT>/app", "<EXE>")
         $s = $s.Replace("`r`n", "`n")
         if ($s.EndsWith("`n")) { $s = $s.Substring(0, $s.Length - 1) }
         return ,$lat.GetBytes($s + "`n")
@@ -368,7 +379,7 @@ function Invoke-ParallelJobs([object[]]$jobs, [int]$progressStep) {
     $jobs | ForEach-Object -Parallel $w -ThrottleLimit $Parallel | ForEach-Object {
         $results.Add($_)
         if ($progressStep -gt 0 -and $results.Count % $progressStep -eq 0) {
-            Write-Output ("       " + $results.Count + " / " + $jobs.Count)
+            Write-Host ("       " + $results.Count + " / " + $jobs.Count)
         }
     }
     return @($results | Sort-Object Index)

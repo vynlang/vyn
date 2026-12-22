@@ -452,6 +452,17 @@ $script:Worker = {
         foreach ($p in $rtp) { $s = $s.Replace($p, "<RT>") }
         foreach ($p in $clp) { $s = $s.Replace($p, "<CLANG>") }
         $s = $s.Replace(" -Wl,/Brepro", "")
+        # Hecate: fold generated file names and separators so a diagnostic is
+        # identical on Windows (`out.obj`, `app__tmp.obj`, `app.exe`, `\`) and
+        # Linux (`out.o`, `app__tmp.o`, `app`, `/`).  Only diagnostics pass
+        # through here; objects, .i files and run output stay byte-exact.
+        $s = [regex]::Replace($s, '(?<=[A-Za-z0-9_.>])\\(?=[A-Za-z0-9_.-]+\.(?:vym|obj|o|exe)\b)', '/')
+        $s = $s.Replace("out.obj", "<OBJ>")
+        $s = $s.Replace("out.o", "<OBJ>")
+        $s = $s.Replace("app__tmp.obj", "<TMPOBJ>")
+        $s = $s.Replace("app__tmp.o", "<TMPOBJ>")
+        $s = $s.Replace("<OUT>/app.exe", "<EXE>")
+        $s = $s.Replace("<OUT>/app", "<EXE>")
         $s = $s.Replace("`r`n", "`n")
         if ($s.EndsWith("`n")) { $s = $s.Substring(0, $s.Length - 1) }
         return ,$lat.GetBytes($s + "`n")

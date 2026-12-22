@@ -168,6 +168,14 @@ function Normalize-Paths([byte[]]$bytes, [string]$root) {
     # H9.7: see check_golden.ps1 - the port links with `/Brepro`, the oracle
     # did not; the flag is a build detail and is dropped from diagnostics.
     $s = $s.Replace(" -Wl,/Brepro", "")
+    # Hecate: same diagnostic normalisation as check_golden.ps1/update_golden.ps1.
+    $s = [regex]::Replace($s, '(?<=[A-Za-z0-9_.>])\\(?=[A-Za-z0-9_.-]+\.(?:vym|obj|o|exe)\b)', '/')
+    $s = $s.Replace("out.obj", "<OBJ>")
+    $s = $s.Replace("out.o", "<OBJ>")
+    $s = $s.Replace("app__tmp.obj", "<TMPOBJ>")
+    $s = $s.Replace("app__tmp.o", "<TMPOBJ>")
+    $s = $s.Replace("<OUT>/app.exe", "<EXE>")
+    $s = $s.Replace("<OUT>/app", "<EXE>")
     return Normalize-Lines ($script:Latin1.GetBytes($s))
 }
 

@@ -114,6 +114,14 @@ export struct Preprocessor {
     int64 next_;     // out-param: index after a consumed directive/invocation
     bool cnumber_;
     bool has_error_;
+    // O6a: `#pragma pack` state.  `pack_` is the current packing (0 =
+    // default); `pack_stack_` stores the previous packing at each `push` and
+    // `pack_id_off_`/`pack_id_len_` the optional push identifier.
+    int64 pack_;
+    int64 pack_depth_;
+    int64* pack_stack_;
+    int64* pack_id_off_;
+    int64* pack_id_len_;
     int64 line_offset_;    // added to emitted token lines (`#line`)
     char* lfile_;         // `#line N "file"` diagnostic-name override
     int64 line_file_len_;  // 0 => no override
@@ -161,6 +169,9 @@ export struct Preprocessor {
             this.conds_ = (CondRec*) this.arena_.alloc_bytes(256 * 32);
             this.ex_ = (ETok*) this.arena_.alloc_bytes(65536 * 32);
             this.lfile_ = (char*) this.arena_.alloc_bytes(512);
+            this.pack_stack_ = (int64*) this.arena_.alloc_bytes(256 * 8);
+            this.pack_id_off_ = (int64*) this.arena_.alloc_bytes(256 * 8);
+            this.pack_id_len_ = (int64*) this.arena_.alloc_bytes(256 * 8);
         }
         this.src_n_ = src_len;
         unsafe {
@@ -176,6 +187,8 @@ export struct Preprocessor {
         this.stack_n_ = 0;
         this.cond_cap_ = 256;
         this.cond_n_ = 0;
+        this.pack_ = 0;
+        this.pack_depth_ = 0;
         this.ex_cap_ = 65536;
         this.ex_n_ = 0;
         this.ex_pos_ = 0;
@@ -1708,10 +1721,149 @@ export struct Preprocessor {
         return true;
     }
 
+    // O6a: the synthetic token kind that carries the effective packing value
+    // from the preprocessor to the parser.  Only the six values below occur.
+    const char* pack_kind(int64 n) {
+        if (n == 1) { return "pragma_pack_1"; }
+        if (n == 2) { return "pragma_pack_2"; }
+        if (n == 4) { return "pragma_pack_4"; }
+        if (n == 8) { return "pragma_pack_8"; }
+        if (n == 16) { return "pragma_pack_16"; }
+        return "pragma_pack_0";
+    }
+
+    bool pack_value_valid(int64 v) {
+        return v == 1 || v == 2 || v == 4 || v == 8 || v == 16;
+    }
+
+    // O6a: process the argument list of `#pragma pack(...)`.  `q` points at
+    // the `pack` token, `e` is the exclusive end of the directive line.
+    // Supports `pack()`, `pack(n)`, `pack(push[, id][, n])` and
+    // `pack(pop[, id])`; invalid values are ignored like clang.
+    void apply_pragma_pack(int64 q, int64 e) {
+        if (q + 1 >= e) {
+            return;
+        }
+        Token lp;
+        unsafe { lp = this.in_[q + 1]; }
+        if (!this.kind_eq(lp, "(")) {
+            return;
+        }
+        int64 i = q + 2;
+        if (i >= e) {
+            return;
+        }
+        Token first;
+        unsafe { first = this.in_[i]; }
+        if (this.kind_eq(first, ")")) {
+            this.pack_ = 0;
+            return;
+        }
+        bool is_push = this.kind_eq(first, "identifier") &&
+                       this.lexeme_eq(first.off, first.len, "push");
+        bool is_pop = this.kind_eq(first, "identifier") &&
+                      this.lexeme_eq(first.off, first.len, "pop");
+        if (is_push) {
+            int64 slot = -1;
+            if (this.pack_depth_ < 256) {
+                slot = this.pack_depth_;
+                unsafe {
+                    this.pack_stack_[slot] = this.pack_;
+                    this.pack_id_off_[slot] = 0;
+                    this.pack_id_len_[slot] = 0;
+                }
+                this.pack_depth_ = this.pack_depth_ + 1;
+            }
+            int64 nv = this.pack_;
+            bool has_n = false;
+            int64 j = i + 1;
+            while (j < e) {
+                Token t;
+                unsafe { t = this.in_[j]; }
+                if (this.kind_eq(t, ")")) {
+                    break;
+                }
+                if (this.kind_eq(t, ",")) {
+                    j = j + 1;
+                    continue;
+                }
+                if (this.kind_eq(t, "integer")) {
+                    int64 v = this.parse_int(t.off, t.len);
+                    if (this.pack_value_valid(v)) {
+                        nv = v;
+                        has_n = true;
+                    }
+                } else if (this.kind_eq(t, "identifier") && slot >= 0) {
+                    unsafe {
+                        this.pack_id_off_[slot] = t.off;
+                        this.pack_id_len_[slot] = t.len;
+                    }
+                }
+                j = j + 1;
+            }
+            if (has_n) {
+                this.pack_ = nv;
+            }
+            return;
+        }
+        if (is_pop) {
+            int64 want_off = 0;
+            int64 want_len = 0;
+            int64 j = i + 1;
+            while (j < e) {
+                Token t;
+                unsafe { t = this.in_[j]; }
+                if (this.kind_eq(t, ")")) {
+                    break;
+                }
+                if (this.kind_eq(t, "identifier")) {
+                    want_off = t.off;
+                    want_len = t.len;
+                }
+                j = j + 1;
+            }
+            if (want_len == 0) {
+                if (this.pack_depth_ > 0) {
+                    this.pack_depth_ = this.pack_depth_ - 1;
+                    unsafe {
+                        this.pack_ = this.pack_stack_[this.pack_depth_];
+                    }
+                }
+                return;
+            }
+            int64 k = this.pack_depth_ - 1;
+            while (k >= 0) {
+                int64 io = 0;
+                int64 il = 0;
+                unsafe {
+                    io = this.pack_id_off_[k];
+                    il = this.pack_id_len_[k];
+                }
+                if (il == want_len &&
+                    this.name_eq(io, il, want_off, want_len)) {
+                    this.pack_depth_ = k;
+                    unsafe {
+                        this.pack_ = this.pack_stack_[k];
+                    }
+                    return;
+                }
+                k = k - 1;
+            }
+            return;
+        }
+        if (this.kind_eq(first, "integer")) {
+            int64 v = this.parse_int(first.off, first.len);
+            if (this.pack_value_valid(v)) {
+                this.pack_ = v;
+            }
+        }
+    }
+
     // Mirrors Preprocessor::parsePragma. `pos` points at `#`. Processed even
     // when inactive (a pragma flag persists regardless of conditional state).
     // Unknown pragmas always warn; `#pragma vyn cnumber` only sets the flag
-    // when active.
+    // when active.  O6a: `#pragma pack(...)` updates the preprocessor state
+    // and, when active, emits a synthetic `pragma_pack_<n>` marker token.
     bool parse_pragma(int64 pos) {
         if (!this.dir_is(pos, "pragma")) {
             return false;
@@ -1726,6 +1878,32 @@ export struct Preprocessor {
             unsafe {
                 a0 = this.in_[q];
                 a1 = this.in_[q + 1];
+            }
+            // O6a: `#pragma pack(...)`.  Inactive directives are ignored,
+            // matching clang's skipped conditional groups.
+            if (this.lexeme_eq(a0.off, a0.len, "pack")) {
+                recognized = true;
+                if (this.active()) {
+                    this.apply_pragma_pack(q, e);
+                    int64 moff = 0;
+                    int64 mlen = 0;
+                    int64 mline = 0;
+                    int64 mcol = 0;
+                    unsafe {
+                        moff = this.in_[pos].off;
+                        mline = this.in_[pos].line;
+                        mcol = this.in_[pos].col;
+                        if (e > pos) {
+                            mlen = this.in_[e - 1].off + this.in_[e - 1].len - moff;
+                        }
+                    }
+                    unsafe {
+                        this.out_push_raw(this.pack_kind(this.pack_),
+                            (int) mline, (int) mcol, moff, mlen);
+                    }
+                }
+                this.next_ = e;
+                return true;
             }
             // `#pragma vyn cnumber`, with `#pragma ivy cnumber` kept for
             // pre-rename sources.
@@ -2635,6 +2813,8 @@ export struct Preprocessor {
         this.ex_n_ = 0;
         this.ex_pos_ = 0;
         this.cnumber_ = false;
+        this.pack_ = 0;
+        this.pack_depth_ = 0;
         this.has_error_ = false;
         this.line_offset_ = 0;
         this.line_file_len_ = 0;

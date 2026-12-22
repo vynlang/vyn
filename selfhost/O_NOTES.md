@@ -993,6 +993,68 @@ fixtures that are expected to be rejected).
 - No `promise`, `unsafe`/`unverified` semantics, `rt.obj`, ABI, or existing
   fixture/golden byte change outside `248`/`249` and the three O5 fixtures.
 
+## O5.5 - Hecate: golden keyed + path normalisation + Linux harness (bridging step, in progress)
+
+Hecate is the bridge between Win64 (O6a) and Linux (O6b): it changes no
+codegen.  The three preconditions from `OLYMPIA_PLAN.md` 2.5 are now in
+code/harness; end-to-end Linux bootstrap still waits on a Linux seed (absent
+until the driver can target Linux).
+
+### Platform-keyed golden (d015bf6, ad9d246)
+
+- The golden tree moved to `selfhost/golden/<platform>/`; `win64` is the
+  existing baseline and its `manifest.txt` carries `platform=win64`.
+- `check_golden.ps1`, `update_golden.ps1` and `freeze_golden.ps1` resolve the
+  host platform (Windows -> `win64`, Linux -> `linux`), pick the matching tree
+  by default, and fail if the manifest `platform=` does not match the host.
+
+### Path normalisation (6adb958, ca8a56c)
+
+- Diagnostics normalise generated paths before comparison: output root ->
+  `<OUT>`, runtime -> `<RT>`, linker -> `<CLANG>`, `out.obj`/`out.o` -> `<OBJ>`,
+  `app__tmp.obj`/`app__tmp.o` -> `<TMPOBJ>`, `<OUT>/app.exe` and `<OUT>/app` ->
+  `<EXE>`, path separators before generated filenames become `/`, the PE-only
+  `-Wl,/Brepro` is dropped, and CRLF folds to LF with one trailing newline.
+  The separator rewrite is a narrow lookbehind/lookahead regex over
+  `.vym|.obj|.o|.exe` filenames so LLVM IR escapes (`\00`, `\n`) are untouched.
+- `update_golden.ps1` accepts `O5.5` as a reason token and uses `Write-Host`
+  for progress (no result-list pollution once more than 200 jobs run).
+- Win64 baseline re-blessed: 775 fixtures carry `expected:O5.5` in
+  `compile/c.txt`, `link/diag.txt` and the four dump records; record keys and
+  exits are preserved and the object-hash/preproc records are untouched.
+  Full check after the re-baseline: **1 195 fixture / 14 143 check /
+  0 failures**.
+
+### Linux Bash harness (7edf75d, a30e535, df493ad, d6c6c8c)
+
+- `selfhost/build.sh` is the Bash port of `build.ps1` (Linux only): stage 0
+  seed -> stage 1 -> stage 2 with F2 byte equality, plus `--self-link`,
+  `--golden`, `--stage0`, `--llvm-root`, `--temp-root`, etc.  It uses `.o` and
+  `rt.o`, no `.exe` and no `/Brepro`; LLVM is discovered from `--llvm-root`,
+  `$LLVM_ROOT`, the `clang++` symlink target, `llvm-config`/`llvm-config-N`
+  or `/usr/lib/llvm-*`.  It rejects the checked-in Windows seed
+  (`vyn-stage0.exe`) and fails clearly when
+  `selfhost/bootstrap/linux/vyn-stage0` is missing.
+- `selfhost/check_golden.sh` is the Bash port of `check_golden.ps1` with the
+  same record/hash/diff semantics, the 5-worker cap, per-platform names and
+  normalisation.  A small embedded `python3` (stdlib only) helper decodes the
+  length-prefixed binary records and computes SHA-256.  A synthetic tree
+  produced **51 checks / 0 failures**; mutation, platform-mismatch,
+  parallel > 5 and missing-tree cases all fail with the expected message.
+- `.gitattributes` pins `*.sh` to LF and `selfhost/bootstrap/linux/**` to
+  binary.  `selfhost/bootstrap/README.md` documents the Linux harness and the
+  missing Linux seed.
+
+### Still open in O5.5
+
+- The Linux seed (`selfhost/bootstrap/linux/vyn-stage0` + `.sha256`) is not
+  checked in, and codegen still emits Windows-specific object names/linker
+  flags; Linux `build.sh --golden` cannot run end to end yet.
+- `selfhost/golden/linux/` does not exist yet; `check_golden.sh` fails clearly
+  until a Linux driver can produce a `platform=linux` baseline.
+- Bash ports of `update_golden.ps1` and `freeze_golden.ps1` are still needed
+  to create/re-bless that baseline.
+
 ## O6a - Demeter: MSVC / LLP64 ABI on Windows (Olympia extension, in progress)
 
 O6a opens one ABI campaign for **Win64 MSVC / LLP64** only.  O6b

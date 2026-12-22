@@ -1,7 +1,9 @@
 # selfhost/check_golden.ps1 - H9.3: the oracle-free parity gate.
 #
 # Compares a built `vyn_selfhost.exe` against the frozen baseline in
-# `selfhost/golden/` (see `selfhost/freeze_golden.ps1`).  No C++ compiler and
+# `selfhost/golden/<platform>` (see `selfhost/freeze_golden.ps1`); the manifest
+# carries `platform=win64|linux` and the gate only accepts the tree whose
+# platform matches the host.  No C++ compiler and
 # no oracle binary is run or required here: this is the gate that still works
 # after the C++ tree was deleted (H9.9).
 #
@@ -78,18 +80,39 @@ Set-Location $repo
 if (-not (Test-Path -LiteralPath $Driver)) { Fail ("driver not found: " + $Driver) }
 $driverPath = (Resolve-Path -LiteralPath $Driver).Path
 
-$goldenDir = $Golden
-if (-not [System.IO.Path]::IsPathRooted($goldenDir)) { $goldenDir = Join-Path $repo $goldenDir }
-if (-not (Test-Path -LiteralPath $goldenDir)) { Fail ("golden tree not found: " + $goldenDir) }
+$hostPlatform = "unknown"
+if ($env:OS -eq "Windows_NT") { $hostPlatform = "win64" }
+elseif ($IsLinux) { $hostPlatform = "linux" }
+
+$goldenRoot = $Golden
+if (-not [System.IO.Path]::IsPathRooted($goldenRoot)) { $goldenRoot = Join-Path $repo $goldenRoot }
+if (-not (Test-Path -LiteralPath $goldenRoot)) { Fail ("golden tree not found: " + $goldenRoot) }
+# Hecate: the golden root holds one complete tree per platform (win64/ and,
+# later, linux/).  An explicit tree with its own manifest.txt is also accepted,
+# but its `platform=` key must match the host so the two baselines cannot
+# overwrite or compare against each other.
+$goldenDir = $goldenRoot
+if (-not (Test-Path -LiteralPath (Join-Path $goldenDir "manifest.txt"))) {
+    $goldenDir = Join-Path $goldenRoot $hostPlatform
+}
 
 $manifestPath = Join-Path $goldenDir "manifest.txt"
-if (-not (Test-Path -LiteralPath $manifestPath)) { Fail "manifest.txt missing from the golden tree" }
+if (-not (Test-Path -LiteralPath $manifestPath)) {
+    Fail ("no golden tree for host platform '" + $hostPlatform + "': " + $manifestPath)
+}
 $manifest = @{}
 foreach ($line in (Get-Content -LiteralPath $manifestPath)) {
     $eq = $line.IndexOf("=")
     if ($eq -gt 0) { $manifest[$line.Substring(0, $eq)] = $line.Substring($eq + 1) }
 }
 if ($manifest["format"] -ne "1") { Fail ("unsupported golden format: " + $manifest["format"]) }
+if (-not $manifest.ContainsKey("platform")) {
+    Fail ("golden manifest has no platform= key: " + $manifestPath)
+}
+if ($manifest["platform"] -ne $hostPlatform) {
+    Fail ("golden platform mismatch: tree is '" + $manifest["platform"] +
+          "', host is '" + $hostPlatform + "' (" + $goldenDir + ")")
+}
 
 $corpusPath = Join-Path $goldenDir "corpus.txt"
 if (-not (Test-Path -LiteralPath $corpusPath)) { Fail "corpus.txt missing from the golden tree" }

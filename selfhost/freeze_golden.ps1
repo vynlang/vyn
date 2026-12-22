@@ -51,7 +51,8 @@ param(
     # H9.9: the C++ oracle no longer ships in the tree.  Point this at a
     # compiler built from tag `0.5-baseline` (or set VYN_ORACLE) to re-freeze.
     [string]$Oracle = "",
-    [string]$OutDir = "selfhost/golden",
+    # Hecate: default target is selfhost/golden/<host platform>.
+    [string]$OutDir = "",
     [string]$TempRoot = "",
     [int]$TimeoutSec = 120,
     # Linker whose path is folded to <CLANG> in the diagnostics.  Defaults to
@@ -88,7 +89,12 @@ if (-not (Test-Path -LiteralPath $oraclePath)) { Fail ("oracle not found: " + $o
 $oraclePath = (Resolve-Path -LiteralPath $oraclePath).Path
 $oracleSha = (Get-FileHash -LiteralPath $oraclePath -Algorithm SHA256).Hash
 
+$hostPlatform = "unknown"
+if ($env:OS -eq "Windows_NT") { $hostPlatform = "win64" }
+elseif ($IsLinux) { $hostPlatform = "linux" }
+
 $target = $OutDir
+if ($target -eq "") { $target = Join-Path $repo ("selfhost/golden/" + $hostPlatform) }
 if (-not [System.IO.Path]::IsPathRooted($target)) { $target = Join-Path $repo $target }
 $target = [System.IO.Path]::GetFullPath($target)
 $stage = $target + ".tmp"
@@ -464,6 +470,7 @@ if ($modeSet.ContainsKey("link")) {
 $rtPath = Join-Path $repo "build\rt.obj"
 $manifest = @(
     "format=1",
+    "platform=$hostPlatform",
     "fixtures=$($all.Count)",
     "modes=$Modes",
     "interp_fixtures=$($interpFixtures.Count)",

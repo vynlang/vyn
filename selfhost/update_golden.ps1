@@ -27,6 +27,10 @@
 # fixture (not yet in `golden/corpus.txt`) may only be added with a full-mode
 # update, otherwise check_golden.ps1 would lack records for the other modes.
 #
+# The default `-Golden selfhost/golden` resolves to `selfhost/golden/<host
+# platform>` (Hecate); the manifest's `platform=` key must match the host.
+# Only the tree for the running platform is ever rewritten.
+#
 # Usage (from the repository root):
 #   powershell -NoProfile -File selfhost/update_golden.ps1 -Driver <stage1>\vyn_selfhost.exe `
 #       -Reason H10.4 -Fixture "h10_C1_*" -VymDir <std-vym>
@@ -89,11 +93,20 @@ if ($Reason -notmatch '^(H10\.[0-9]+|I[0-9]+[a-z]?|O[0-9]+[a-z]?)$') {
 if (-not (Test-Path -LiteralPath $Driver)) { Fail ("driver not found: " + $Driver) }
 $driverPath = (Resolve-Path -LiteralPath $Driver).Path
 
-$goldenDir = $Golden
-if (-not [System.IO.Path]::IsPathRooted($goldenDir)) { $goldenDir = Join-Path $repo $goldenDir }
-$goldenDir = [System.IO.Path]::GetFullPath($goldenDir)
-if (-not (Test-Path -LiteralPath $goldenDir)) { Fail ("golden tree not found: " + $goldenDir) }
+$hostPlatform = "unknown"
+if ($env:OS -eq "Windows_NT") { $hostPlatform = "win64" }
+elseif ($IsLinux) { $hostPlatform = "linux" }
 
+$goldenRoot = $Golden
+if (-not [System.IO.Path]::IsPathRooted($goldenRoot)) { $goldenRoot = Join-Path $repo $goldenRoot }
+$goldenRoot = [System.IO.Path]::GetFullPath($goldenRoot)
+if (-not (Test-Path -LiteralPath $goldenRoot)) { Fail ("golden tree not found: " + $goldenRoot) }
+
+# Hecate: update only the tree for the host platform; never mix win64 and linux.
+$goldenDir = $goldenRoot
+if (-not (Test-Path -LiteralPath (Join-Path $goldenDir "manifest.txt"))) {
+    $goldenDir = Join-Path $goldenRoot $hostPlatform
+}
 $manifestPath = Join-Path $goldenDir "manifest.txt"
 $corpusPath = Join-Path $goldenDir "corpus.txt"
 foreach ($p in @($manifestPath, $corpusPath)) {
@@ -105,6 +118,13 @@ foreach ($line in (Get-Content -LiteralPath $manifestPath)) {
     if ($eq -gt 0) { $manifest[$line.Substring(0, $eq)] = $line.Substring($eq + 1) }
 }
 if ($manifest["format"] -ne "1") { Fail ("unsupported golden format: " + $manifest["format"]) }
+if (-not $manifest.ContainsKey("platform")) {
+    Fail ("golden manifest has no platform= key: " + $manifestPath)
+}
+if ($manifest["platform"] -ne $hostPlatform) {
+    Fail ("golden platform mismatch: tree is '" + $manifest["platform"] +
+          "', host is '" + $hostPlatform + "' (" + $goldenDir + ")")
+}
 
 $modeSet = @{}
 foreach ($m in $Modes.Split(",")) { $k = $m.Trim(); if ($k -ne "") { $modeSet[$k] = $true } }

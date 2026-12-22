@@ -1936,7 +1936,7 @@ export struct Emitter {
 
     // O6a: finish the symbol: terminate, copy it into the arena and return
     // the stable NUL-terminated string.
-    const char* mb_finish() {
+    int64 mb_finish() {
         unsafe {
             char* b = (char*) this.vt_mb_;
             b[this.vt_mlen_] = 0;
@@ -1948,9 +1948,9 @@ export struct Emitter {
                 i = i + 1;
             }
             this.sym_mode_ = 0;
-            return out;
+            return (int64) out;
         }
-        return "";
+        return 0;
     }
 
     void out_str(const char* s) {
@@ -3574,7 +3574,7 @@ export struct Emitter {
         VRef v = this.lower_expr(e.a);
         if (this.streq(this.llvm_type(opnd.type, 1), "ptr") &&
             this.streq(this.llvm_type(e.type, 1), "ptr")) {
-            return v;
+            return this.vt_adjust_ptr(v, opnd.type.base, e.type.base);
         }
         return this.emit_cast(v, this.llvm_type(opnd.type, 1),
                               this.llvm_type(e.type, 1),
@@ -3602,6 +3602,9 @@ export struct Emitter {
             return this.empty_ref();
         }
         VRef v = this.lower_expr(e.b);
+        if (lhs.type.ptr_depth > 0 || lhs.type.is_ref != 0) {
+            v = this.vt_adjust_ptr(v, rhs.type.base, lhs.type.base);
+        }
         this.ps("store ");
         this.ps(this.llvm_type(lhs.type, 1));
         this.ps(" ");
@@ -3684,53 +3687,88 @@ export struct Emitter {
     // Load the vptr from the receiver's address, fetch the function pointer
     // from vtable[slot] and call it with the same arguments as a static call.
     VRef lower_virtual_call(MExpr e) {
-        int64 fi = this.find_call_target(e.sval, e.astart, e.an);
-        if (fi < 0) {
-            this.fail(e.line, e.col, "call to a function without a MIR entry is out of scope for H6.2b");
-            return this.imm(0);
-        }
-        MFunction callee;
-        unsafe {
-            callee = this.mu->fns[fi];
-        }
-        if (!this.check_fn_signature(callee, e.line, e.col)) {
-            return this.imm(0);
-        }
         int64 an = e.an;
         int64 base = this.arg_sp_;
         if (base + an > this.arg_cap_) {
             this.fail(e.line, e.col, "too many call arguments for H6.2b");
             return this.imm(0);
         }
-        this.arg_sp_ = base + an;
         int64 ai0 = -1;
         unsafe {
             ai0 = this.mu->args[e.astart];
         }
         if (ai0 < 0) {
             this.fail(e.line, e.col, "internal: missing virtual call receiver");
-            this.arg_sp_ = base;
             return this.imm(0);
         }
+        // O6a: the dispatch key is the bare method name; the static receiver
+        // type selects the vtable group and slot.
+        int64 vsi = -1;
+        unsafe {
+            vsi = this.find_struct(this.mu->exprs[ai0].type.base);
+        }
+        if (vsi < 0) {
+            this.fail(e.line, e.col, "virtual call on a non-struct type");
+            return this.imm(0);
+        }
+        this.vt_build(vsi);
+        int64 gstart = 0;
+        int64 sc = 0;
+        unsafe {
+            gstart = this.vt_gstart_[vsi];
+            sc = this.vt_scnt_[vsi];
+        }
+        int64 fgi = -1;
+        int64 fslot = -1;
+        int64 gg = 0;
+        while (gg < sc) {
+            int64 gi = gstart + gg;
+            int64 sj = this.vt_find_expr_slot(gi, e);
+            if (sj >= 0) {
+                fgi = gi;
+                fslot = sj;
+                break;
+            }
+            gg = gg + 1;
+        }
+        if (fgi < 0 || fslot < 0) {
+            this.fail(e.line, e.col, "virtual method not found in vtable");
+            return this.imm(0);
+        }
+        int64 goff = 0;
+        int64 cfi = 0;
+        unsafe {
+            VGroup* gs = (VGroup*) this.vt_groups_;
+            goff = gs[fgi].off;
+            VSlot* sl = gs[fgi].slots;
+            cfi = sl[fslot].fi;
+        }
+        MFunction callee;
+        unsafe {
+            callee = this.mu->fns[cfi];
+        }
+        if (!this.check_fn_signature(callee, e.line, e.col)) {
+            return this.imm(0);
+        }
+        this.arg_sp_ = base + an;
         VRef obj = this.lower_lvalue(ai0);
-        VRef vptr = this.new_temp();
-        this.emit_val(vptr);
-        this.ps(" = load ptr, ptr ");
-        this.emit_val(obj);
-        this.nl();
-        VRef fpa = this.new_temp();
-        this.emit_val(fpa);
-        this.ps(" = getelementptr ptr, ptr ");
-        this.emit_val(vptr);
-        this.ps(", i32 ");
-        this.out_long(e.ival);
-        this.nl();
-        VRef fnp = this.new_temp();
-        this.emit_val(fnp);
-        this.ps(" = load ptr, ptr ");
-        this.emit_val(fpa);
-        this.nl();
-        int64 j = 0;
+        VRef gptr = obj;
+        if (goff != 0) {
+            gptr = this.new_temp();
+            this.emit_val(gptr);
+            this.ps(" = getelementptr i8, ptr ");
+            this.emit_val(obj);
+            this.ps(", i64 ");
+            this.out_long(goff);
+            this.nl();
+        }
+        unsafe {
+            VRef* av = (VRef*) this.arg_vals_;
+            av[base] = gptr;
+            int64* at = (int64*) this.arg_tys_;
+            at[base] = (int64) "ptr";
+        }
+        int64 j = 1;
         while (j < an) {
             unsafe {
                 int64 ai = this.mu->args[e.astart + j];
@@ -3750,12 +3788,17 @@ export struct Emitter {
                         } else {
                             v = this.materialize_arg(a, ai);
                         }
+                        v = this.vt_adjust_ptr(v, a.type.base, p.type.base);
                         ty = "ptr";
                     } else if (a.type.array_size > 0 && p.type.ptr_depth > 0) {
                         v = this.lower_lvalue(ai);
+                        v = this.vt_adjust_ptr(v, a.type.base, p.type.base);
                         ty = "ptr";
                     } else {
                         v = this.lower_expr(ai);
+                        if (p.type.is_ref != 0 || p.type.ptr_depth > 0) {
+                            v = this.vt_adjust_ptr(v, a.type.base, p.type.base);
+                        }
                         ty = this.llvm_type(a.type, 1);
                         const char* pty = this.llvm_type(p.type, 1);
                         if (!this.streq(pty, "void") && !this.streq(pty, ty)) {
@@ -3776,6 +3819,23 @@ export struct Emitter {
             }
             j = j + 1;
         }
+        VRef vptr = this.new_temp();
+        this.emit_val(vptr);
+        this.ps(" = load ptr, ptr ");
+        this.emit_val(gptr);
+        this.nl();
+        VRef fpa = this.new_temp();
+        this.emit_val(fpa);
+        this.ps(" = getelementptr ptr, ptr ");
+        this.emit_val(vptr);
+        this.ps(", i32 ");
+        this.out_long(fslot);
+        this.nl();
+        VRef fnp = this.new_temp();
+        this.emit_val(fnp);
+        this.ps(" = load ptr, ptr ");
+        this.emit_val(fpa);
+        this.nl();
         if (this.streq(this.llvm_type(e.type, 0), "void")) {
             this.ps("call void ");
             this.emit_val(fnp);
@@ -3912,6 +3972,7 @@ export struct Emitter {
                         } else {
                             v = this.materialize_arg(a, ai);
                         }
+                        v = this.vt_adjust_ptr(v, a.type.base, p.type.base);
                         ty = "ptr";
                     } else if (a.type.array_size > 0) {
                         // H6.2p / H8.2: array-to-pointer decay, unconditional
@@ -3921,9 +3982,13 @@ export struct Emitter {
                         // array type (`define i32 @f([4 x i32])` called with
                         // `ptr`).
                         v = this.lower_lvalue(ai);
+                        v = this.vt_adjust_ptr(v, a.type.base, p.type.base);
                         ty = "ptr";
                     } else {
                         v = this.lower_expr(ai);
+                        if (p.type.is_ref != 0 || p.type.ptr_depth > 0) {
+                            v = this.vt_adjust_ptr(v, a.type.base, p.type.base);
+                        }
                         ty = this.llvm_type(a.type, 1);
                         const char* pty = this.llvm_type(p.type, 1);
                         if (!this.streq(pty, "void") && !this.streq(pty, ty)) {
@@ -4818,6 +4883,9 @@ export struct Emitter {
                     elem = this.mu->exprs[ai];
                 }
                 VRef v = this.lower_expr(ai);
+                if (fld.type.ptr_depth > 0 || fld.type.is_ref != 0) {
+                    v = this.vt_adjust_ptr(v, elem.type.base, fld.type.base);
+                }
                 VRef c = this.emit_cast(v, this.llvm_type(elem.type, 1),
                     this.llvm_type(fld.type, 0),
                     elem.type.is_unsigned != 0 ? 1 : 0,
@@ -4914,6 +4982,9 @@ export struct Emitter {
                     elem = this.mu->exprs[ei];
                 }
                 VRef v = this.lower_expr(ei);
+                if (fld.type.ptr_depth > 0 || fld.type.is_ref != 0) {
+                    v = this.vt_adjust_ptr(v, elem.type.base, fld.type.base);
+                }
                 const char* fieldTy = "";
                 unsafe {
                     fieldTy = this.llvm_type(fld.type, 0);
@@ -5218,67 +5289,52 @@ export struct Emitter {
 
     // --- instruction / block lowering -------------------------------------
 
-    // O6a: write the vptr of every polymorphic base subobject of `si`.  A
-    // polymorphic struct with no polymorphic base owns its vptr at element 0;
-    // otherwise the primary base's vptr (reached through the nested base) is
-    // the struct's vptr, and every other polymorphic base gets its own store.
-    // Until the MSVC vtable globals are added, all stores use `table`.
-    void init_vptr_into(int64 si, const char* table, VRef ptr, int64 line, int64 col) {
-        MStruct s;
-        // O6a: read the MIR struct record to locate every polymorphic base.
+    // O6a: write the vtable pointer of every vtable group of `si` into the
+    // object at `ptr`.  Group offsets are relative to the complete object.
+    void init_vptr_into(int64 si, VRef ptr, int64 line, int64 col) {
         unsafe {
-            s = this.mu->structs[si];
+        this.vt_build(si);
+        int64 gstart = 0;
+        int64 sc = 0;
+        unsafe {
+            MStruct s = this.mu->structs[si];
+            if (s.is_poly == 0) {
+                return;
+            }
+            gstart = this.vt_gstart_[si];
+            sc = this.vt_scnt_[si];
         }
-        if (s.is_poly == 0) {
-            return;
-        }
-        int64 pk = this.mstruct_poly_base_k(s);
-        if (pk < 0) {
-            int64 tn = this.make_struct_type_name(s.name);
-            VRef gep = this.new_temp();
-            this.emit_val(gep);
-            this.ps(" = getelementptr ");
-            // O6a: print the pooled struct type name.
+        int64 g = 0;
+        while (g < sc) {
+            int64 gi = gstart + g;
+            int64 goff = 0;
             unsafe {
-                this.ps(reinterpret_cast<const char*>(tn));
+                VGroup* gs = (VGroup*) this.vt_groups_;
+                goff = gs[gi].off;
             }
-            this.ps(", ptr ");
-            this.emit_val(ptr);
-            this.ps(", i32 0, i32 0");
-            this.nl();
-            this.ps("store ptr ");
-            this.emit_vtable_symbol(table);
-            this.ps(", ptr ");
-            this.emit_val(gep);
-            this.nl();
+            const char* sym = this.vt_vtable_sym(si, gi);
+            if (goff == 0) {
+                this.ps("store ptr @\"");
+                this.ps(sym);
+                this.ps("\", ptr ");
+                this.emit_val(ptr);
+                this.nl();
+            } else {
+                VRef gp = this.new_temp();
+                this.emit_val(gp);
+                this.ps(" = getelementptr i8, ptr ");
+                this.emit_val(ptr);
+                this.ps(", i64 ");
+                this.out_long(goff);
+                this.nl();
+                this.ps("store ptr @\"");
+                this.ps(sym);
+                this.ps("\", ptr ");
+                this.emit_val(gp);
+                this.nl();
+            }
+            g = g + 1;
         }
-        int64 k = 0;
-        while (k < s.nbases) {
-            int64 bi = this.mstruct_base_index(s, k);
-            if (bi >= 0) {
-                int64 isp = 0;
-                // O6a: check whether this base subobject is polymorphic.
-                unsafe {
-                    isp = this.mu->structs[bi].is_poly;
-                }
-                if (isp != 0) {
-                    int64 tn = this.make_struct_type_name(s.name);
-                    VRef bp = this.new_temp();
-                    this.emit_val(bp);
-                    this.ps(" = getelementptr ");
-                    // O6a: print the pooled struct type name.
-                    unsafe {
-                        this.ps(reinterpret_cast<const char*>(tn));
-                    }
-                    this.ps(", ptr ");
-                    this.emit_val(ptr);
-                    this.ps(", i32 0, i32 ");
-                    this.out_long(this.mstruct_base_elem(s, k));
-                    this.nl();
-                    this.init_vptr_into(bi, table, bp, line, col);
-                }
-            }
-            k = k + 1;
         }
     }
 
@@ -5287,14 +5343,7 @@ export struct Emitter {
         if (si < 0) {
             return;
         }
-        MStruct s;
-        unsafe {
-            s = this.mu->structs[si];
-        }
-        if (s.is_poly == 0) {
-            return;
-        }
-        this.init_vptr_into(si, s.name, slot, line, col);
+        this.init_vptr_into(si, slot, line, col);
     }
 
     void lower_inst(MInst inst) {
@@ -5318,6 +5367,11 @@ export struct Emitter {
                 // branch).
                 if (inst.a >= 0) {
                     VRef addr = this.lower_lvalue(inst.a);
+                    MExpr ie;
+                    unsafe {
+                        ie = this.mu->exprs[inst.a];
+                    }
+                    addr = this.vt_adjust_ptr(addr, ie.type.base, inst.type.base);
                     this.ps("store ptr ");
                     this.emit_val(addr);
                     this.ps(", ptr ");
@@ -5372,6 +5426,9 @@ export struct Emitter {
                 return;
             }
             VRef v = this.lower_expr(inst.a);
+            if (inst.type.is_ref != 0 || inst.type.ptr_depth > 0) {
+                v = this.vt_adjust_ptr(v, init.type.base, inst.type.base);
+            }
             VRef c = this.emit_cast(v, this.llvm_type(init.type, 1),
                                     this.llvm_type(inst.type, 0),
                                     init.type.is_unsigned != 0 ? 1 : 0,
@@ -5394,6 +5451,9 @@ export struct Emitter {
             }
             VRef p = this.lower_lvalue(inst.a);
             VRef v = this.lower_expr(inst.b);
+            if (target.type.ptr_depth > 0 || target.type.is_ref != 0) {
+                v = this.vt_adjust_ptr(v, value.type.base, target.type.base);
+            }
             VRef c = this.emit_cast(v, this.llvm_type(value.type, 1),
                                     this.llvm_type(target.type, 1),
                                     value.type.is_unsigned != 0 ? 1 : 0,
@@ -5419,6 +5479,11 @@ export struct Emitter {
                     // H6.2i: a reference return yields the address of the
                     // returned lvalue (CodeGen::lowerInst's Ret branch).
                     VRef addr = this.lower_lvalue(inst.a);
+                    MExpr rv;
+                    unsafe {
+                        rv = this.mu->exprs[inst.a];
+                    }
+                    addr = this.vt_adjust_ptr(addr, rv.type.base, this.cur_ret_base_);
                     this.ps("ret ptr ");
                     this.emit_val(addr);
                     this.nl();
@@ -5429,6 +5494,9 @@ export struct Emitter {
                     rv = this.mu->exprs[inst.a];
                 }
                 VRef v = this.lower_expr(inst.a);
+                if (this.cur_ret_ref_ == 0 && rv.type.ptr_depth > 0) {
+                    v = this.vt_adjust_ptr(v, rv.type.base, this.cur_ret_base_);
+                }
                 VRef c = this.emit_cast(v, this.llvm_type(rv.type, 1), this.cur_ret_ty_,
                                         rv.type.is_unsigned != 0 ? 1 : 0,
                                         inst.line, inst.col);
@@ -5577,6 +5645,7 @@ export struct Emitter {
         this.cur_ret_ty_ = this.llvm_type(func.ret, 1);
         this.cur_is_void_ = this.streq(this.llvm_type(func.ret, 0), "void") ? 1 : 0;
         this.cur_ret_ref_ = func.ret.is_ref != 0 ? 1 : 0;
+        this.cur_ret_base_ = func.ret.base;
 
         if (!this.check_fn_signature(func, 0, 0)) {
             return;
@@ -5871,7 +5940,7 @@ export struct Emitter {
             while (i < this.mu->st_n) {
                 MStruct s = this.mu->structs[i];
                 if (s.is_poly != 0) {
-                    used[i] = 1;
+                    this.mark_used_struct(used, i);
                 }
                 i = i + 1;
             }
@@ -5989,78 +6058,1737 @@ export struct Emitter {
         return -1;
     }
 
-    // H6.2y: print `@_ZTV<escaped struct name>` (escapeLlvmIdent).
-    void emit_vtable_symbol(const char* name) {
+    // O6a: MSVC/LLP64 vtable, RTTI and this-adjustment helpers.
+    bool vt_is_ws(int64 c) {
+        return c == 32 || c == 9 || c == 10 || c == 13;
+    }
+
+    bool vt_is_ident(int64 c) {
+        if (c >= 48 && c <= 57) return true;
+        if (c >= 65 && c <= 90) return true;
+        if (c >= 97 && c <= 122) return true;
+        return c == 95;
+    }
+
+    int64 vt_trim_l(const char* s, int64 a, int64 b) {
         unsafe {
-            int64 n = (int64) __vyn_strlen(name);
-            char* buf = (char*) this.arena_.alloc_bytes(n + 6);
-            buf[0] = '@';
-            buf[1] = '_';
-            buf[2] = 'Z';
-            buf[3] = 'T';
-            buf[4] = 'V';
+            while (a < b && this.vt_is_ws((int64) s[a])) {
+                a = a + 1;
+            }
+        }
+        return a;
+    }
+
+    int64 vt_trim_r(const char* s, int64 a, int64 b) {
+        unsafe {
+            while (b > a && this.vt_is_ws((int64) s[b - 1])) {
+                b = b - 1;
+            }
+        }
+        return b;
+    }
+
+    bool vt_range_eq_lit(const char* s, int64 a, int64 b, const char* lit) {
+        unsafe {
+            int64 n = (int64) __vyn_strlen(lit);
+            if (b - a != n) {
+                return false;
+            }
             int64 i = 0;
             while (i < n) {
-                char c = name[i];
-                if (c == '<' || c == '>' || c == ',' || c == ' ' ||
-                    c == ':' || c == '&' || c == '*' || c == '(' ||
-                    c == ')') {
-                    c = '_';
+                if (s[a + i] != lit[i]) {
+                    return false;
                 }
-                buf[5 + i] = c;
                 i = i + 1;
             }
-            buf[5 + n] = 0;
-            this.ps(buf);
+        }
+        return true;
+    }
+
+    bool vt_range_eq_range(const char* s, int64 a, int64 b,
+                           const char* t, int64 c, int64 d) {
+        if (b - a != d - c) {
+            return false;
+        }
+        unsafe {
+            int64 i = 0;
+            while (i < b - a) {
+                if (s[a + i] != t[c + i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+        }
+        return true;
+    }
+
+    bool vt_starts_word(const char* s, int64 a, int64 b, const char* w) {
+        unsafe {
+            int64 n = (int64) __vyn_strlen(w);
+            if (b - a < n) {
+                return false;
+            }
+            int64 i = 0;
+            while (i < n) {
+                if (s[a + i] != w[i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+            if (a + n < b && this.vt_is_ident((int64) s[a + n])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    bool vt_ends_word(const char* s, int64 a, int64 b, const char* w) {
+        unsafe {
+            int64 n = (int64) __vyn_strlen(w);
+            if (b - a < n) {
+                return false;
+            }
+            int64 st = b - n;
+            int64 i = 0;
+            while (i < n) {
+                if (s[st + i] != w[i]) {
+                    return false;
+                }
+                i = i + 1;
+            }
+            if (st > a && this.vt_is_ident((int64) s[st - 1])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    int64 vt_find_char(const char* s, int64 a, int64 b, char c) {
+        unsafe {
+            int64 i = a;
+            while (i < b) {
+                if (s[i] == c) {
+                    return i;
+                }
+                i = i + 1;
+            }
+        }
+        return -1;
+    }
+
+    int64 vt_find_struct_range(const char* s, int64 a, int64 b) {
+        int64 i = 0;
+        unsafe {
+            while (i < this.mu->st_n) {
+                const char* nm = this.mu->structs[i].name;
+                int64 nl = (int64) __vyn_strlen(nm);
+                if (nl == b - a) {
+                    int64 ok = 1;
+                    int64 k = 0;
+                    while (k < nl) {
+                        if (nm[k] != s[a + k]) {
+                            ok = 0;
+                            break;
+                        }
+                        k = k + 1;
+                    }
+                    if (ok != 0) {
+                        return i;
+                    }
+                }
+                i = i + 1;
+            }
+        }
+        return -1;
+    }
+
+    int64 vt_find_enum_range(const char* s, int64 a, int64 b) {
+        int64 i = 0;
+        unsafe {
+            while (i < this.mu->en_n) {
+                const char* nm = this.mu->enums[i].name;
+                int64 nl = (int64) __vyn_strlen(nm);
+                if (nl == b - a) {
+                    int64 ok = 1;
+                    int64 k = 0;
+                    while (k < nl) {
+                        if (nm[k] != s[a + k]) {
+                            ok = 0;
+                            break;
+                        }
+                        k = k + 1;
+                    }
+                    if (ok != 0) {
+                        return i;
+                    }
+                }
+                i = i + 1;
+            }
+        }
+        return -1;
+    }
+
+    void vt_emit_range(const char* s, int64 a, int64 b) {
+        unsafe {
+            int64 i = a;
+            while (i < b) {
+                this.out_char(s[i]);
+                i = i + 1;
+            }
         }
     }
 
-    // H6.2y: the vtable globals of the polymorphic structs (mirror of
-    // CodeGen::generate's vtable loop).  The slot order is the MIR vtable
-    // order: the base entries first, then the derived ones.
-    void emit_vtables() {
-        int64 i = 0;
-        int64 any = 0;
-        unsafe {
-            while (i < this.mu->st_n) {
-                MStruct s = this.mu->structs[i];
-                if (s.is_poly != 0) {
-                    any = 1;
-                    this.emit_vtable_symbol(s.name);
-                    this.ps(" = internal constant [ ");
-                    this.out_long(s.vn);
-                    this.ps(" x ptr ] [");
-                    this.nl();
-                    int64 j = 0;
-                    while (j < s.vn) {
-                        if (j > 0) {
-                            this.pl(", ");
-                        }
-                        this.ps("  ptr ");
-                        MVTable vte = s.vtable[j];
-                        if (this.streq(vte.func, "")) {
-                            this.ps("null");
-                        } else {
-                            int64 fi = this.find_fn(vte.func);
-                            if (fi < 0) {
-                                this.ps("@null");
-                            } else {
-                                MFunction f = this.mu->fns[fi];
-                                this.ps("@");
-                                this.emit_fn_symbol(vte.func, f.is_extern_c, fi, 0, 0);
-                            }
-                        }
-                        this.nl();
-                        j = j + 1;
+    // Emit the scope components in [a, sep) in reverse order, each ending
+    // with `@`.  `sep` is the `::` index before the simple class name (-1 for
+    // an unscoped name).
+    void vt_emit_qual_rev(const char* s, int64 a, int64 sep) {
+        if (sep <= a) {
+            return;
+        }
+        int64 end = sep;
+        while (end > a) {
+            int64 prev = -1;
+            unsafe {
+                int64 i = a;
+                while (i + 1 < end) {
+                    if (s[i] == ':' && s[i + 1] == ':') {
+                        prev = i;
                     }
-                    this.pl("]");
+                    i = i + 1;
+                }
+            }
+            int64 st = a;
+            if (prev >= 0) {
+                st = prev + 2;
+            }
+            int64 st2 = this.vt_trim_l(s, st, end);
+            int64 en2 = this.vt_trim_r(s, st2, end);
+            this.vt_emit_range(s, st2, en2);
+            this.ps("@");
+            if (prev < 0) {
+                break;
+            }
+            end = prev;
+        }
+    }
+
+
+
+    void vt_emit_class_range(const char* s, int64 a, int64 b) {
+        a = this.vt_trim_l(s, a, b);
+        b = this.vt_trim_r(s, a, b);
+        if (b <= a) {
+            return;
+        }
+        int64 ang = this.vt_find_char(s, a, b, '<');
+        int64 base_b = b;
+        if (ang >= 0) {
+            base_b = this.vt_trim_r(s, a, ang);
+        }
+        int64 sep = -1;
+        unsafe {
+            int64 i = a;
+            while (i + 1 < base_b) {
+                if (s[i] == ':' && s[i + 1] == ':') {
+                    sep = i;
                 }
                 i = i + 1;
             }
         }
-        if (any != 0) {
-            this.nl();
+        int64 last_a = a;
+        if (sep >= 0) {
+            last_a = sep + 2;
         }
+        if (ang >= 0) {
+            this.ps("?$");
+            int64 la = this.vt_trim_l(s, last_a, base_b);
+            int64 lb = this.vt_trim_r(s, la, base_b);
+            this.vt_emit_range(s, la, lb);
+            this.ps("@");
+            int64 inner_b = b;
+            unsafe {
+                if (inner_b > ang + 1 && s[inner_b - 1] == '>') {
+                    inner_b = inner_b - 1;
+                }
+            }
+            this.vt_emit_tpl_args(s, ang + 1, inner_b);
+            this.ps("@");
+            if (sep >= 0) {
+                this.vt_emit_qual_rev(s, a, sep);
+            }
+            this.ps("@");
+            return;
+        }
+        int64 end = b;
+        while (end > a) {
+            int64 prev = -1;
+            unsafe {
+                int64 i = a;
+                while (i + 1 < end) {
+                    if (s[i] == ':' && s[i + 1] == ':') {
+                        prev = i;
+                    }
+                    i = i + 1;
+                }
+            }
+            int64 st = a;
+            if (prev >= 0) {
+                st = prev + 2;
+            }
+            int64 st2 = this.vt_trim_l(s, st, end);
+            int64 en2 = this.vt_trim_r(s, st2, end);
+            this.vt_emit_range(s, st2, en2);
+            this.ps("@");
+            if (prev < 0) {
+                break;
+            }
+            end = prev;
+        }
+        this.ps("@");
+    }
+
+    void vt_emit_core_code(const char* s, int64 a, int64 b, int64 is_uns) {
+        a = this.vt_trim_l(s, a, b);
+        b = this.vt_trim_r(s, a, b);
+        int64 si = this.vt_find_struct_range(s, a, b);
+        if (si >= 0) {
+            this.ps("U");
+            this.vt_emit_class_range(s, a, b);
+            return;
+        }
+        int64 en = this.vt_find_enum_range(s, a, b);
+        if (en >= 0) {
+            this.ps("W4");
+            this.vt_emit_class_range(s, a, b);
+            return;
+        }
+        int64 u = is_uns;
+        if (this.vt_range_eq_lit(s, a, b, "void")) { this.ps("X"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "bool")) { this.ps("_N"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "char")) {
+            this.ps(u != 0 ? "E" : "D");
+            return;
+        }
+        if (this.vt_range_eq_lit(s, a, b, "short") ||
+            this.vt_range_eq_lit(s, a, b, "short int")) {
+            this.ps(u != 0 ? "G" : "F");
+            return;
+        }
+        if (this.vt_range_eq_lit(s, a, b, "int") ||
+            this.vt_range_eq_lit(s, a, b, "signed int") ||
+            this.vt_range_eq_lit(s, a, b, "unsigned")) {
+            this.ps(u != 0 ? "I" : "H");
+            return;
+        }
+        if (this.vt_range_eq_lit(s, a, b, "long") ||
+            this.vt_range_eq_lit(s, a, b, "long int")) {
+            this.ps(u != 0 ? "K" : "J");
+            return;
+        }
+        if (this.vt_range_eq_lit(s, a, b, "long long") ||
+            this.vt_range_eq_lit(s, a, b, "long long int")) {
+            this.ps(u != 0 ? "_K" : "_J");
+            return;
+        }
+        if (this.vt_range_eq_lit(s, a, b, "long double")) { this.ps("O"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "float")) { this.ps("M"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "double")) { this.ps("N"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "int8_t") ||
+            this.vt_range_eq_lit(s, a, b, "int8")) { this.ps("C"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "uint8_t") ||
+            this.vt_range_eq_lit(s, a, b, "uint8")) { this.ps("E"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "int16_t") ||
+            this.vt_range_eq_lit(s, a, b, "int16")) { this.ps("F"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "uint16_t") ||
+            this.vt_range_eq_lit(s, a, b, "uint16")) { this.ps("G"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "int32_t") ||
+            this.vt_range_eq_lit(s, a, b, "int32")) { this.ps("H"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "uint32_t") ||
+            this.vt_range_eq_lit(s, a, b, "uint32")) { this.ps("I"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "int64_t") ||
+            this.vt_range_eq_lit(s, a, b, "int64")) { this.ps("_J"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "uint64_t") ||
+            this.vt_range_eq_lit(s, a, b, "uint64")) { this.ps("_K"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "int128_t") ||
+            this.vt_range_eq_lit(s, a, b, "int128")) { this.ps("_J"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "uint128_t") ||
+            this.vt_range_eq_lit(s, a, b, "uint128")) { this.ps("_K"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "size_t")) { this.ps("_K"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "ptrdiff_t")) { this.ps("J"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "uptr_t")) { this.ps("_K"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "float16_t") ||
+            this.vt_range_eq_lit(s, a, b, "float16") ||
+            this.vt_range_eq_lit(s, a, b, "bfloat16_t") ||
+            this.vt_range_eq_lit(s, a, b, "bfloat16") ||
+            this.vt_range_eq_lit(s, a, b, "float32_t") ||
+            this.vt_range_eq_lit(s, a, b, "float32")) { this.ps("M"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "float64_t") ||
+            this.vt_range_eq_lit(s, a, b, "float64") ||
+            this.vt_range_eq_lit(s, a, b, "float128_t") ||
+            this.vt_range_eq_lit(s, a, b, "float128")) { this.ps("N"); return; }
+        if (this.vt_range_eq_lit(s, a, b, "max_align_t")) { this.ps("PEAV"); return; }
+        this.ps("H");
+    }
+
+    void vt_emit_type_code(const char* s, int64 a, int64 b) {
+        a = this.vt_trim_l(s, a, b);
+        b = this.vt_trim_r(s, a, b);
+        if (b <= a) {
+            this.ps("H");
+            return;
+        }
+        int64 ptr = 0;
+        while (b > a) {
+            unsafe {
+                char c = s[b - 1];
+                if (c == '*') {
+                    ptr = ptr + 1;
+                    b = this.vt_trim_r(s, a, b - 1);
+                    continue;
+                }
+                if (c == '&') {
+                    b = this.vt_trim_r(s, a, b - 1);
+                    continue;
+                }
+            }
+            int64 b2 = this.vt_trim_r(s, a, b);
+            if (b2 == b) {
+                break;
+            }
+            b = b2;
+        }
+        int64 is_const = 0;
+        int64 is_vol = 0;
+        int64 is_uns = 0;
+        while (b > a) {
+            int64 b2 = this.vt_trim_r(s, a, b);
+            if (this.vt_ends_word(s, a, b2, "const")) {
+                is_const = 1;
+                b = this.vt_trim_r(s, a, b2 - 5);
+                continue;
+            }
+            if (this.vt_ends_word(s, a, b2, "volatile")) {
+                is_vol = 1;
+                b = this.vt_trim_r(s, a, b2 - 8);
+                continue;
+            }
+            if (this.vt_ends_word(s, a, b2, "unsigned")) {
+                is_uns = 1;
+                b = this.vt_trim_r(s, a, b2 - 8);
+                continue;
+            }
+            if (this.vt_ends_word(s, a, b2, "signed")) {
+                b = this.vt_trim_r(s, a, b2 - 6);
+                continue;
+            }
+            b = b2;
+            break;
+        }
+        int64 more = 1;
+        while (more != 0) {
+            more = 0;
+            a = this.vt_trim_l(s, a, b);
+            b = this.vt_trim_r(s, a, b);
+            if (this.vt_starts_word(s, a, b, "const")) {
+                is_const = 1; a = a + 5; more = 1; continue;
+            }
+            if (this.vt_starts_word(s, a, b, "volatile")) {
+                is_vol = 1; a = a + 8; more = 1; continue;
+            }
+            if (this.vt_starts_word(s, a, b, "unsigned")) {
+                is_uns = 1; a = a + 8; more = 1; continue;
+            }
+            if (this.vt_starts_word(s, a, b, "signed")) {
+                a = a + 6; more = 1; continue;
+            }
+            if (this.vt_starts_word(s, a, b, "struct")) {
+                a = a + 6; more = 1; continue;
+            }
+            if (this.vt_starts_word(s, a, b, "class")) {
+                a = a + 5; more = 1; continue;
+            }
+            if (this.vt_starts_word(s, a, b, "typename")) {
+                a = a + 8; more = 1; continue;
+            }
+            if (this.vt_starts_word(s, a, b, "enum")) {
+                a = a + 4; more = 1; continue;
+            }
+        }
+        a = this.vt_trim_l(s, a, b);
+        b = this.vt_trim_r(s, a, b);
+        if (ptr > 0) {
+            int64 k = 1;
+            while (k < ptr) {
+                this.ps("PEA");
+                k = k + 1;
+            }
+            this.ps("PE");
+            if (is_const != 0 && is_vol != 0) {
+                this.ps("D");
+            } else if (is_const != 0) {
+                this.ps("B");
+            } else if (is_vol != 0) {
+                this.ps("C");
+            } else {
+                this.ps("A");
+            }
+            this.vt_emit_core_code(s, a, b, is_uns);
+            return;
+        }
+        if (is_const != 0 && is_vol != 0) {
+            this.ps("$$CD");
+        } else if (is_const != 0) {
+            this.ps("$$CB");
+        } else if (is_vol != 0) {
+            this.ps("$$CC");
+        }
+        this.vt_emit_core_code(s, a, b, is_uns);
+    }
+
+    void vt_emit_tpl_args(const char* s, int64 a, int64 b) {
+        int64 depth = 0;
+        int64 start = a;
+        unsafe {
+            int64 i = a;
+            while (i < b) {
+                char c = s[i];
+                if (c == '<') {
+                    depth = depth + 1;
+                } else if (c == '>') {
+                    if (depth > 0) {
+                        depth = depth - 1;
+                    }
+                } else if (c == ',' && depth == 0) {
+                    int64 ta = this.vt_trim_l(s, start, i);
+                    int64 tb = this.vt_trim_r(s, ta, i);
+                    this.vt_emit_type_code(s, ta, tb);
+                    start = i + 1;
+                }
+                i = i + 1;
+            }
+        }
+        int64 ta = this.vt_trim_l(s, start, b);
+        int64 tb = this.vt_trim_r(s, ta, b);
+        this.vt_emit_type_code(s, ta, tb);
+    }
+
+    const char* vt_class_mangle(int64 si) {
+        unsafe {
+            int64 cached = this.vt_cm_[si];
+            if (cached != 0) {
+                return reinterpret_cast<const char*>(cached);
+            }
+            const char* nm = this.mu->structs[si].name;
+            int64 n = (int64) __vyn_strlen(nm);
+            this.mb_begin();
+            this.vt_emit_class_range(nm, 0, n);
+            int64 op = (int64) this.mb_finish();
+            this.vt_cm_[si] = op;
+            return reinterpret_cast<const char*>(op);
+        }
+        return "";
+    }
+
+    void vt_emit_off_code(int64 off) {
+        unsafe {
+        if (off == 0) {
+            this.ps("A@");
+            return;
+        }
+        if (off >= 1 && off <= 10) {
+            this.out_char((char) ('0' + (off - 1)));
+            return;
+        }
+        int64 digits = 0;
+        int64 x = off;
+        while (x > 0) {
+            digits = digits + 1;
+            x = x / 16;
+        }
+        int64 div = 1;
+        int64 t = 1;
+        while (t < digits) {
+            div = div * 16;
+            t = t + 1;
+        }
+        while (div > 0) {
+            int64 d = (off / div) % 16;
+            this.out_char((char) ('A' + d));
+            div = div / 16;
+        }
+        this.ps("@");
+        }
+    }
+
+    const char* vt_vtable_sym(int64 si, int64 g) {
+        int64 sc = 0;
+        int64 root = si;
+        unsafe {
+            sc = this.vt_scnt_[si];
+            if (sc > 1) {
+                VGroup* gs = (VGroup*) this.vt_groups_;
+                root = gs[g].root_si;
+            }
+        }
+        this.mb_begin();
+        this.ps("??_7");
+        this.ps(this.vt_class_mangle(si));
+        this.ps("6B");
+        if (sc > 1) {
+            this.ps(this.vt_class_mangle(root));
+        }
+        this.ps("@");
+        int64 rp = this.mb_finish();
+        unsafe {
+            return reinterpret_cast<const char*>(rp);
+        }
+    }
+
+    const char* vt_col_sym(int64 si, int64 g) {
+        int64 sc = 0;
+        int64 root = si;
+        unsafe {
+            sc = this.vt_scnt_[si];
+            if (sc > 1) {
+                VGroup* gs = (VGroup*) this.vt_groups_;
+                root = gs[g].root_si;
+            }
+        }
+        this.mb_begin();
+        this.ps("??_R4");
+        this.ps(this.vt_class_mangle(si));
+        this.ps("6B");
+        if (sc > 1) {
+            this.ps(this.vt_class_mangle(root));
+        }
+        this.ps("@");
+        int64 rp = this.mb_finish();
+        unsafe {
+            return reinterpret_cast<const char*>(rp);
+        }
+    }
+
+    const char* vt_td_sym(int64 si) {
+        this.mb_begin();
+        this.ps("??_R0?AU");
+        this.ps(this.vt_class_mangle(si));
+        this.ps("@8");
+        int64 rp = this.mb_finish();
+        unsafe {
+            return reinterpret_cast<const char*>(rp);
+        }
+    }
+
+    const char* vt_chd_sym(int64 si) {
+        this.mb_begin();
+        this.ps("??_R3");
+        this.ps(this.vt_class_mangle(si));
+        this.ps("8");
+        int64 rp = this.mb_finish();
+        unsafe {
+            return reinterpret_cast<const char*>(rp);
+        }
+    }
+
+    const char* vt_r2_sym(int64 si) {
+        this.mb_begin();
+        this.ps("??_R2");
+        this.ps(this.vt_class_mangle(si));
+        this.ps("8");
+        int64 rp = this.mb_finish();
+        unsafe {
+            return reinterpret_cast<const char*>(rp);
+        }
+    }
+
+    const char* vt_bcd_sym(int64 si, int64 off) {
+        this.mb_begin();
+        this.ps("??_R1");
+        this.vt_emit_off_code(off);
+        this.ps("?0A@EA@");
+        this.ps(this.vt_class_mangle(si));
+        this.ps("8");
+        int64 rp = this.mb_finish();
+        unsafe {
+            return reinterpret_cast<const char*>(rp);
+        }
+    }
+    // O6a: byte offset of immediate base `k` in the MSVC layout of `s`.  The
+    // walk mirrors `struct_size`: own vptr when polymorphic without a
+    // polymorphic base, then the bases in layout order, each aligned and
+    // occupying its whole size.
+    int64 mstruct_base_offset(MStruct s, int64 k) {
+        int64 off = 0;
+        int64 pk = this.mstruct_poly_base_k(s);
+        if (s.is_poly != 0 && pk < 0) {
+            off = 8;
+        }
+        int64 pos = 0;
+        while (pos < s.nbases) {
+            int64 lk = this.mstruct_layout_base_k(s, pos);
+            if (lk >= 0) {
+                int64 bi = this.mstruct_base_index(s, lk);
+                if (bi >= 0) {
+                    int64 ba = this.struct_align(bi);
+                    if (ba < 1) {
+                        ba = 1;
+                    }
+                    off = this.align_up(off, ba);
+                    if (lk == k) {
+                        return off;
+                    }
+                    off = off + this.struct_size(bi);
+                }
+            }
+            pos = pos + 1;
+        }
+        return 0;
+    }
+
+    // O6a: byte offset of the `target` subobject inside `si`, or -1 when
+    // `target` is not a base subobject of `si`.
+    int64 mstruct_subobject_offset(int64 si, int64 target) {
+        if (si == target) {
+            return 0;
+        }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                int64 sub = this.mstruct_subobject_offset(bi, target);
+                if (sub >= 0) {
+                    return this.mstruct_base_offset(s, k) + sub;
+                }
+            }
+            k = k + 1;
+        }
+        return -1;
+    }
+
+    // O6a: adjust a pointer/address from struct `src` to base `dst` when the
+    // subobject is at a positive offset.  Non-struct types and downcasts are
+    // left unchanged.
+    VRef vt_adjust_ptr(VRef addr, const char* src, const char* dst) {
+        if (this.streq(src, "") || this.streq(dst, "") ||
+            this.streq(src, dst)) {
+            return addr;
+        }
+        int64 ssi = this.find_struct(src);
+        int64 dsi = this.find_struct(dst);
+        if (ssi < 0 || dsi < 0 || ssi == dsi) {
+            return addr;
+        }
+        int64 off = this.mstruct_subobject_offset(ssi, dsi);
+        if (off > 0) {
+            VRef t = this.new_temp();
+            this.emit_val(t);
+            this.ps(" = getelementptr i8, ptr ");
+            this.emit_val(addr);
+            this.ps(", i64 ");
+            this.out_long(off);
+            this.nl();
+            return t;
+        }
+        return addr;
+    }
+
+    // O6a: append one vtable group and return its index.
+    int64 vt_push_group(int64 off, int64 root) {
+        unsafe {
+            if (this.vt_gn_ >= this.vt_gcap_) {
+                int64 ncap = this.vt_gcap_ * 2 + 8;
+                char* nb = (char*) this.arena_.alloc_bytes(ncap * 40);
+                char* old = (char*) this.vt_groups_;
+                int64 total = this.vt_gn_ * 40;
+                int64 i = 0;
+                while (i < total) {
+                    nb[i] = old[i];
+                    i = i + 1;
+                }
+                this.vt_groups_ = (void*) nb;
+                this.vt_gcap_ = ncap;
+            }
+            VGroup* gs = (VGroup*) this.vt_groups_;
+            int64 gi = this.vt_gn_;
+            gs[gi].off = off;
+            gs[gi].root_si = root;
+            gs[gi].ns = 0;
+            gs[gi].cap = 0;
+            gs[gi].slots = (VSlot*) 0;
+            this.vt_gn_ = gi + 1;
+            return gi;
+        }
+        return -1;
+    }
+
+    // O6a: append one slot to group `gi` and return its index.
+    int64 vt_add_slot(int64 gi, int64 fi, int64 recv_si, int64 pure,
+                      const char* key, int64 thunk) {
+        unsafe {
+            VGroup* gs = (VGroup*) this.vt_groups_;
+            int64 ns = gs[gi].ns;
+            int64 cap = gs[gi].cap;
+            if (ns >= cap) {
+                int64 ncap = cap * 2 + 4;
+                char* nb = (char*) this.arena_.alloc_bytes(ncap * 40);
+                char* old = (char*) gs[gi].slots;
+                int64 total = ns * 40;
+                int64 i = 0;
+                while (i < total) {
+                    nb[i] = old[i];
+                    i = i + 1;
+                }
+                gs[gi].slots = (VSlot*) nb;
+                gs[gi].cap = ncap;
+            }
+            VGroup* gs2 = (VGroup*) this.vt_groups_;
+            VSlot* sl = gs2[gi].slots;
+            sl[ns].fi = fi;
+            sl[ns].recv_si = recv_si;
+            sl[ns].pure = pure;
+            sl[ns].key = key;
+            sl[ns].thunk = thunk;
+            gs2[gi].ns = ns + 1;
+            return ns;
+        }
+        return -1;
+    }
+
+    // O6a: find the slot of the dispatch key of a virtual call expression in
+    // one vtable group.  The key selection stays inside the tiny unsafe block
+    // so callers need no pointer local.
+    int64 vt_find_expr_slot(int64 gi, MExpr e) {
+        if (!this.streq(e.sval2, "")) {
+            return this.vt_find_slot_in_group(gi, e.sval2);
+        }
+        unsafe {
+            return this.vt_find_slot_in_group(gi,
+                reinterpret_cast<const char*>((int64) this.vt_key_from_name(e.sval)));
+        }
+        return -1;
+    }
+
+    // O6a: the bare last component of a qualified method name.
+    const char* vt_key_from_name(const char* name) {
+        unsafe {
+            int64 n = (int64) __vyn_strlen(name);
+            int64 last = -1;
+            int64 i = 0;
+            while (i + 1 < n) {
+                if (name[i] == ':' && name[i + 1] == ':') {
+                    last = i;
+                    i = i + 2;
+                } else {
+                    i = i + 1;
+                }
+            }
+            int64 start = 0;
+            if (last >= 0) {
+                start = last + 2;
+            }
+            int64 len = n - start;
+            char* out = (char*) this.arena_.alloc_bytes(len + 1);
+            int64 k = 0;
+            while (k < len) {
+                out[k] = name[start + k];
+                k = k + 1;
+            }
+            out[len] = 0;
+            int64 rp = (int64) out;
+            return reinterpret_cast<const char*>(rp);
+        }
+        return "";
+    }
+
+    // O6a: two slot keys match when they are equal, or when both are
+    // destructors (the base and derived destructor names differ).
+    bool vt_key_eq(const char* a, const char* b) {
+        unsafe {
+            if (a[0] == '~' && b[0] == '~') {
+                return true;
+            }
+        }
+        return this.streq(a, b);
+    }
+
+    int64 vt_find_slot_in_group(int64 gi, const char* key) {
+        unsafe {
+            VGroup* gs = (VGroup*) this.vt_groups_;
+            int64 ns = gs[gi].ns;
+            VSlot* sl = gs[gi].slots;
+            int64 j = 0;
+            while (j < ns) {
+                if (this.vt_key_eq(sl[j].key, key)) {
+                    return j;
+                }
+                j = j + 1;
+            }
+        }
+        return -1;
+    }
+
+    // O6a: build every vtable group of `si` (idempotent).  State 0 = not
+    // built, 1 = being built, 2 = done.  A polynomial base's groups are
+    // copied into the derived groups (same offsets and slots), then the
+    // virtual methods owned by this struct override the matching slot (in
+    // every group) or append to the primary group.
+    void vt_build(int64 si) {
+        int64 st = 0;
+        unsafe {
+            st = this.vt_state_[si];
+        }
+        if (st == 1 || st == 2) {
+            return;
+        }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        if (s.is_poly == 0) {
+            unsafe {
+                this.vt_gstart_[si] = this.vt_gn_;
+                this.vt_scnt_[si] = 0;
+                this.vt_state_[si] = 2;
+            }
+            return;
+        }
+        unsafe {
+            this.vt_state_[si] = 1;
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                int64 bp = 0;
+                unsafe {
+                    bp = this.mu->structs[bi].is_poly;
+                }
+                if (bp != 0) {
+                    this.vt_build(bi);
+                }
+            }
+            k = k + 1;
+        }
+        int64 start = 0;
+        unsafe {
+            start = this.vt_gn_;
+        }
+        int64 pk = this.mstruct_poly_base_k(s);
+        if (pk < 0) {
+            this.vt_push_group(0, si);
+        } else {
+            int64 pos = 0;
+            while (pos < s.nbases) {
+                int64 lk = this.mstruct_layout_base_k(s, pos);
+                if (lk >= 0) {
+                    int64 bi = this.mstruct_base_index(s, lk);
+                    if (bi >= 0) {
+                        int64 bp = 0;
+                        unsafe {
+                            bp = this.mu->structs[bi].is_poly;
+                        }
+                        if (bp != 0) {
+                            int64 boff = this.mstruct_base_offset(s, lk);
+                            int64 bgs = 0;
+                            int64 bgn = 0;
+                            unsafe {
+                                bgs = this.vt_gstart_[bi];
+                                bgn = this.vt_scnt_[bi];
+                            }
+                            int64 j = 0;
+                            while (j < bgn) {
+                                int64 goff = 0;
+                                int64 groot = 0;
+                                int64 gns = 0;
+                                unsafe {
+                                    VGroup* gs = (VGroup*) this.vt_groups_;
+                                    int64 bgi = bgs + j;
+                                    goff = gs[bgi].off;
+                                    groot = gs[bgi].root_si;
+                                    gns = gs[bgi].ns;
+                                }
+                                int64 ngi = this.vt_push_group(boff + goff, groot);
+                                int64 sj = 0;
+                                while (sj < gns) {
+                                    int64 sfi = 0;
+                                    int64 srecv = 0;
+                                    int64 spure = 0;
+                                    unsafe {
+                                        VGroup* gs = (VGroup*) this.vt_groups_;
+                                        VSlot* ssl = gs[bgs + j].slots;
+                                        sfi = ssl[sj].fi;
+                                        srecv = ssl[sj].recv_si;
+                                        spure = ssl[sj].pure;
+                                        this.vt_add_slot(ngi, sfi, srecv, spure,
+                                                         ssl[sj].key, -1);
+                                    }
+                                    sj = sj + 1;
+                                }
+                                j = j + 1;
+                            }
+                        }
+                    }
+                }
+                pos = pos + 1;
+            }
+        }
+        int64 sc = 0;
+        unsafe {
+            this.vt_gstart_[si] = start;
+            sc = this.vt_gn_ - start;
+            this.vt_scnt_[si] = sc;
+        }
+        int64 fi = 0;
+        int64 fn_n = 0;
+        unsafe {
+            fn_n = this.mu->fn_n;
+        }
+        while (fi < fn_n) {
+            MFunction f;
+            unsafe {
+                f = this.mu->fns[fi];
+            }
+            if (f.is_virtual != 0 && this.streq(f.vtable_of, s.name) &&
+                !this.is_ctor_name(f.name)) {
+                int64 hit = 0;
+                int64 gg = 0;
+                while (gg < sc) {
+                    int64 gi = start + gg;
+                    int64 sj = this.vt_find_slot_in_group(gi, this.vt_key_from_name(f.name));
+                    if (sj >= 0) {
+                        unsafe {
+                            VGroup* gs = (VGroup*) this.vt_groups_;
+                            VSlot* sl = gs[gi].slots;
+                            sl[sj].fi = fi;
+                            sl[sj].recv_si = si;
+                            sl[sj].pure = f.is_pure;
+                            sl[sj].thunk = -1;
+                        }
+                        hit = 1;
+                    }
+                    gg = gg + 1;
+                }
+                if (hit == 0) {
+                    this.vt_add_slot(start, fi, si, f.is_pure,
+                                     this.vt_key_from_name(f.name), -1);
+                }
+            }
+            fi = fi + 1;
+        }
+        unsafe {
+            this.vt_state_[si] = 2;
+        }
+    }
+
+    // O6a: RTTI reachability from a polymorphic root (all base classes,
+    // polymorphic or not).
+    void vt_mark_reach(int64 si) {
+        unsafe {
+            if (this.vt_reach_[si] != 0) {
+                return;
+            }
+            this.vt_reach_[si] = 1;
+        }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                this.vt_mark_reach(bi);
+            }
+            k = k + 1;
+        }
+    }
+
+    // O6a: totalClasses of the class hierarchy descriptor (1 + sum of bases).
+    int64 vt_total(int64 si) {
+        int64 cached = 0;
+        unsafe {
+            cached = this.vt_total_[si];
+        }
+        if (cached >= 0) {
+            return cached;
+        }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 total = 1;
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                total = total + this.vt_total(bi);
+            }
+            k = k + 1;
+        }
+        unsafe {
+            this.vt_total_[si] = total;
+        }
+        return total;
+    }
+
+    // O6a: attributes of the class hierarchy descriptor: 1 when the class
+    // has more than one base or inherits an attribute from a base.
+    int64 vt_attrs(int64 si) {
+        int64 cached = 0;
+        unsafe {
+            cached = this.vt_attrs_[si];
+        }
+        if (cached >= 0) {
+            return cached;
+        }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 a = 0;
+        if (s.nbases > 1) {
+            a = 1;
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                if (this.vt_attrs(bi) != 0) {
+                    a = 1;
+                }
+            }
+            k = k + 1;
+        }
+        unsafe {
+            this.vt_attrs_[si] = a;
+        }
+        return a;
+    }
+
+    // O6a: record a descriptor size (4 + class mangle length) once.
+    void vt_td_add_size(int64 sz) {
+        unsafe {
+            int64 i = 0;
+            while (i < this.vt_td_n_) {
+                if (this.vt_td_sizes_[i] == sz) {
+                    return;
+                }
+                i = i + 1;
+            }
+            if (this.vt_td_n_ >= this.vt_td_cap_) {
+                int64 ncap = this.vt_td_cap_ * 2 + 8;
+                char* nb = (char*) this.arena_.alloc_bytes(ncap * 8);
+                char* old = (char*) this.vt_td_sizes_;
+                int64 total = this.vt_td_n_ * 8;
+                int64 k = 0;
+                while (k < total) {
+                    nb[k] = old[k];
+                    k = k + 1;
+                }
+                this.vt_td_sizes_ = (int64*) nb;
+                this.vt_td_cap_ = ncap;
+            }
+            this.vt_td_sizes_[this.vt_td_n_] = sz;
+            this.vt_td_n_ = this.vt_td_n_ + 1;
+        }
+    }
+
+    // O6a: record a (class, base offset) base class descriptor once.
+    int64 vt_bcd_add(int64 si, int64 off) {
+        unsafe {
+            int64 i = 0;
+            while (i < this.vt_bcd_n_) {
+                if (this.vt_bcd_si_[i] == si && this.vt_bcd_off_[i] == off) {
+                    return i;
+                }
+                i = i + 1;
+            }
+            if (this.vt_bcd_n_ >= this.vt_bcd_cap_) {
+                int64 ncap = this.vt_bcd_cap_ * 2 + 16;
+                char* ns = (char*) this.arena_.alloc_bytes(ncap * 8);
+                char* no = (char*) this.arena_.alloc_bytes(ncap * 8);
+                char* os = (char*) this.vt_bcd_si_;
+                char* oo = (char*) this.vt_bcd_off_;
+                int64 total = this.vt_bcd_n_ * 8;
+                int64 k = 0;
+                while (k < total) {
+                    ns[k] = os[k];
+                    no[k] = oo[k];
+                    k = k + 1;
+                }
+                this.vt_bcd_si_ = (int64*) ns;
+                this.vt_bcd_off_ = (int64*) no;
+                this.vt_bcd_cap_ = ncap;
+            }
+            int64 idx = this.vt_bcd_n_;
+            this.vt_bcd_si_[idx] = si;
+            this.vt_bcd_off_[idx] = off;
+            this.vt_bcd_n_ = idx + 1;
+            return idx;
+        }
+        return -1;
+    }
+
+    // O6a: DFS preorder list of (class, offset) descriptors for the R2 list.
+    void vt_bcd_collect(int64 si, int64 off) {
+        this.vt_bcd_add(si, off);
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                this.vt_bcd_collect(bi, off + this.mstruct_base_offset(s, k));
+            }
+            k = k + 1;
+        }
+    }
+
+    // O6a: an image-relative 32-bit address of `sym`.
+    void vt_rva_emit(const char* sym) {
+        this.ps("trunc (i64 sub nuw nsw (i64 ptrtoint (ptr @\"");
+        this.ps(sym);
+        this.ps("\" to i64), i64 ptrtoint (ptr @__ImageBase to i64)) to i32)");
+    }
+
+    // O6a: the R2 address list (self first, then bases in declaration order).
+    void vt_emit_r2_list(int64 si, int64 off) {
+        this.ps("i32 ");
+        this.vt_rva_emit(this.vt_bcd_sym(si, off));
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 k = 0;
+        while (k < s.nbases) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                this.ps(", ");
+                this.vt_emit_r2_list(bi, off + this.mstruct_base_offset(s, k));
+            }
+            k = k + 1;
+        }
+    }
+
+    // O6a: deduplicated this-adjusting thunk for (function, delta).
+    int64 vt_thunk_get(int64 fi, int64 adjust) {
+        unsafe {
+            int64 i = 0;
+            while (i < this.vt_thn_) {
+                VThunk* ts = (VThunk*) this.vt_thunks_;
+                if (ts[i].fi == fi && ts[i].adjust == adjust) {
+                    return i;
+                }
+                i = i + 1;
+            }
+            if (this.vt_thn_ >= this.vt_thcap_) {
+                int64 ncap = this.vt_thcap_ * 2 + 8;
+                char* nb = (char*) this.arena_.alloc_bytes(ncap * 16);
+                char* old = (char*) this.vt_thunks_;
+                int64 total = this.vt_thn_ * 16;
+                int64 k = 0;
+                while (k < total) {
+                    nb[k] = old[k];
+                    k = k + 1;
+                }
+                this.vt_thunks_ = (void*) nb;
+                this.vt_thcap_ = ncap;
+            }
+            VThunk* ts2 = (VThunk*) this.vt_thunks_;
+            int64 idx = this.vt_thn_;
+            ts2[idx].fi = fi;
+            ts2[idx].adjust = adjust;
+            this.vt_thn_ = idx + 1;
+            return idx;
+        }
+        return -1;
+    }
+
+    // O6a: emit every thunk definition.
+    void vt_emit_thunks() {
+        int64 ti = 0;
+        while (ti < this.vt_thn_) {
+            int64 fi = 0;
+            int64 adjust = 0;
+            unsafe {
+                VThunk* ts = (VThunk*) this.vt_thunks_;
+                fi = ts[ti].fi;
+                adjust = ts[ti].adjust;
+            }
+            MFunction f;
+            unsafe {
+                f = this.mu->fns[fi];
+            }
+            this.ps("define internal ");
+            this.ps(this.llvm_type(f.ret, 0));
+            this.ps(" @\"__vyn_thunk_");
+            this.out_long(ti);
+            this.ps("\"(");
+            int64 j = 0;
+            while (j < f.pn) {
+                MParam p;
+                unsafe {
+                    p = this.mu->params[f.pstart + j];
+                }
+                if (j > 0) {
+                    this.ps(", ");
+                }
+                this.ps(this.llvm_type(p.type, 0));
+                this.ps(" %arg");
+                this.out_long(j);
+                j = j + 1;
+            }
+            this.ps(") {");
+            this.nl();
+            this.ps("  %a = getelementptr i8, ptr %arg0, i64 ");
+            this.out_long(adjust);
+            this.nl();
+            int64 is_void = 0;
+            if (this.streq(this.llvm_type(f.ret, 0), "void")) {
+                is_void = 1;
+            }
+            if (is_void != 0) {
+                this.ps("  call void @");
+            } else {
+                this.ps("  %r = call ");
+                this.ps(this.llvm_type(f.ret, 0));
+                this.ps(" @");
+            }
+            this.emit_fn_symbol(f.name, f.is_extern_c, fi, 0, 0);
+            this.ps("(ptr %a");
+            j = 1;
+            while (j < f.pn) {
+                MParam p;
+                unsafe {
+                    p = this.mu->params[f.pstart + j];
+                }
+                this.ps(", ");
+                this.ps(this.llvm_type(p.type, 0));
+                this.ps(" %arg");
+                this.out_long(j);
+                j = j + 1;
+            }
+            this.ps(")");
+            this.nl();
+            if (is_void != 0) {
+                this.pl("  ret void");
+            } else {
+                this.ps("  ret ");
+                this.ps(this.llvm_type(f.ret, 0));
+                this.pl(" %r");
+            }
+            this.pl("}");
+            ti = ti + 1;
+        }
+    }
+
+    // O6a: emit the backing array and COL of one vtable group.
+    void vt_emit_group(int64 si, int64 gi, int64 anon) {
+        int64 goff = 0;
+        int64 ns = 0;
+        unsafe {
+            VGroup* gs = (VGroup*) this.vt_groups_;
+            goff = gs[gi].off;
+            ns = gs[gi].ns;
+        }
+        this.ps("@");
+        this.out_long(anon);
+        this.ps(" = private unnamed_addr constant { [");
+        this.out_long(ns + 1);
+        this.ps(" x ptr] } { [");
+        this.out_long(ns + 1);
+        this.ps(" x ptr] [ptr @\"");
+        this.ps(this.vt_col_sym(si, gi));
+        this.ps("\"");
+        int64 j = 0;
+        while (j < ns) {
+            int64 pure = 0;
+            int64 sfi = 0;
+            int64 recv_si = 0;
+            unsafe {
+                VGroup* gs = (VGroup*) this.vt_groups_;
+                VSlot* sl = gs[gi].slots;
+                pure = sl[j].pure;
+                sfi = sl[j].fi;
+                recv_si = sl[j].recv_si;
+            }
+            this.ps(", ptr ");
+            if (pure != 0) {
+                this.ps("null");
+            } else {
+                MFunction f;
+                unsafe {
+                    f = this.mu->fns[sfi];
+                }
+                int64 adjust = this.mstruct_subobject_offset(si, recv_si) - goff;
+                if (adjust != 0) {
+                    this.ps("@\"__vyn_thunk_");
+                    this.out_long(this.vt_thunk_get(sfi, adjust));
+                    this.ps("\"");
+                } else {
+                    this.ps("@");
+                    this.emit_fn_symbol(f.name, f.is_extern_c, sfi, 0, 0);
+                }
+            }
+            j = j + 1;
+        }
+        this.ps("] }, comdat($\"");
+        this.ps(this.vt_vtable_sym(si, gi));
+        this.ps("\")");
+        this.nl();
+        this.ps("@\"");
+        this.ps(this.vt_col_sym(si, gi));
+        this.ps("\" = linkonce_odr constant %rtti.CompleteObjectLocator { i32 1, i32 ");
+        this.out_long(goff);
+        this.ps(", i32 0, i32 ");
+        this.vt_rva_emit(this.vt_td_sym(si));
+        this.ps(", i32 ");
+        this.vt_rva_emit(this.vt_chd_sym(si));
+        this.ps(", i32 ");
+        this.vt_rva_emit(this.vt_col_sym(si, gi));
+        this.ps(" }, comdat");
+        this.nl();
+    }
+
+    // O6a: emit the RTTI type definitions used by the module.
+    void vt_emit_rtti_defs() {
+        this.pl("%rtti.CompleteObjectLocator = type { i32, i32, i32, i32, i32, i32 }");
+        int64 i = 0;
+        while (i < this.vt_td_n_) {
+            int64 sz = 0;
+            unsafe {
+                sz = this.vt_td_sizes_[i];
+            }
+            this.ps("%rtti.TypeDescriptor");
+            this.out_long(sz);
+            this.ps(" = type { ptr, ptr, [");
+            this.out_long(sz + 1);
+            this.ps(" x i8] }");
+            this.nl();
+            i = i + 1;
+        }
+        this.pl("%rtti.ClassHierarchyDescriptor = type { i32, i32, i32, i32 }");
+        this.pl("%rtti.BaseClassDescriptor = type { i32, i32, i32, i32, i32, i32, i32 }");
+        this.nl();
+    }
+
+    // O6a: emit the comdat declarations of every vtable, COL and RTTI global.
+    void vt_emit_decls() {
+        int64 st_n = 0;
+        unsafe {
+            st_n = this.mu->st_n;
+        }
+        int64 i = 0;
+        while (i < st_n) {
+            MStruct s;
+            unsafe {
+                s = this.mu->structs[i];
+            }
+            if (s.is_poly != 0) {
+                int64 gstart = 0;
+                int64 sc = 0;
+                unsafe {
+                    gstart = this.vt_gstart_[i];
+                    sc = this.vt_scnt_[i];
+                }
+                int64 g = 0;
+                while (g < sc) {
+                    this.ps("$\"");
+                    this.ps(this.vt_vtable_sym(i, gstart + g));
+                    this.ps("\" = comdat largest");
+                    this.nl();
+                    this.ps("$\"");
+                    this.ps(this.vt_col_sym(i, gstart + g));
+                    this.ps("\" = comdat any");
+                    this.nl();
+                    g = g + 1;
+                }
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < st_n) {
+            int64 reach = 0;
+            unsafe {
+                reach = this.vt_reach_[i];
+            }
+            if (reach != 0) {
+                this.ps("$\"");
+                this.ps(this.vt_td_sym(i));
+                this.ps("\" = comdat any");
+                this.nl();
+                this.ps("$\"");
+                this.ps(this.vt_chd_sym(i));
+                this.ps("\" = comdat any");
+                this.nl();
+                this.ps("$\"");
+                this.ps(this.vt_r2_sym(i));
+                this.ps("\" = comdat any");
+                this.nl();
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < this.vt_bcd_n_) {
+            int64 bsi = 0;
+            int64 boff = 0;
+            unsafe {
+                bsi = this.vt_bcd_si_[i];
+                boff = this.vt_bcd_off_[i];
+            }
+            this.ps("$\"");
+            this.ps(this.vt_bcd_sym(bsi, boff));
+            this.ps("\" = comdat any");
+            this.nl();
+            i = i + 1;
+        }
+    }
+
+    // O6a: the two external RTTI symbols.
+    void vt_emit_externals() {
+        this.pl("@\"??_7type_info@@6B@\" = external constant ptr");
+        this.pl("@__ImageBase = external dso_local constant i8");
+        this.nl();
+    }
+
+    // O6a: the TD, CHD and R2 global of one reachable class.
+    void vt_emit_td(int64 si) {
+        int64 sz = 0;
+        unsafe {
+            int64 cmn = (int64) __vyn_strlen(this.vt_class_mangle(si));
+            sz = 4 + cmn;
+        }
+        this.ps("@\"");
+        this.ps(this.vt_td_sym(si));
+        this.ps("\" = linkonce_odr global %rtti.TypeDescriptor");
+        this.out_long(sz);
+        this.ps(" { ptr @\"??_7type_info@@6B@\", ptr null, [");
+        this.out_long(sz + 1);
+        this.ps(" x i8] c\".?AU");
+        this.ps(this.vt_class_mangle(si));
+        this.ps("\\00\" }, comdat");
+        this.nl();
+    }
+
+    void vt_emit_chd(int64 si) {
+        int64 attrs = this.vt_attrs(si);
+        int64 total = this.vt_total(si);
+        this.ps("@\"");
+        this.ps(this.vt_chd_sym(si));
+        this.ps("\" = linkonce_odr constant %rtti.ClassHierarchyDescriptor { i32 0, i32 ");
+        this.out_long(attrs);
+        this.ps(", i32 ");
+        this.out_long(total);
+        this.ps(", i32 ");
+        this.vt_rva_emit(this.vt_r2_sym(si));
+        this.ps(" }, comdat");
+        this.nl();
+    }
+
+    void vt_emit_r2(int64 si) {
+        int64 total = this.vt_total(si);
+        this.ps("@\"");
+        this.ps(this.vt_r2_sym(si));
+        this.ps("\" = linkonce_odr constant [");
+        this.out_long(total + 1);
+        this.ps(" x i32] [");
+        this.vt_emit_r2_list(si, 0);
+        this.ps(", i32 0], comdat");
+        this.nl();
+    }
+
+    void vt_emit_bcd(int64 idx) {
+        int64 si = 0;
+        int64 off = 0;
+        unsafe {
+            si = this.vt_bcd_si_[idx];
+            off = this.vt_bcd_off_[idx];
+        }
+        int64 total = this.vt_total(si);
+        this.ps("@\"");
+        this.ps(this.vt_bcd_sym(si, off));
+        this.ps("\" = linkonce_odr constant %rtti.BaseClassDescriptor { i32 ");
+        this.vt_rva_emit(this.vt_td_sym(si));
+        this.ps(", i32 ");
+        this.out_long(total - 1);
+        this.ps(", i32 ");
+        this.out_long(off);
+        this.ps(", i32 -1, i32 0, i32 64, i32 ");
+        this.vt_rva_emit(this.vt_chd_sym(si));
+        this.ps(" }, comdat");
+        this.nl();
+    }
+
+    // O6a: emit the TD, CHD and R2 globals (reachable struct order), then
+    // every BCD global (collection order).
+    void vt_emit_globals() {
+        int64 st_n = 0;
+        unsafe {
+            st_n = this.mu->st_n;
+        }
+        int64 i = 0;
+        while (i < st_n) {
+            int64 reach = 0;
+            unsafe {
+                reach = this.vt_reach_[i];
+            }
+            if (reach != 0) {
+                this.vt_emit_td(i);
+                this.vt_emit_chd(i);
+                this.vt_emit_r2(i);
+            }
+            i = i + 1;
+        }
+        int64 j = 0;
+        while (j < this.vt_bcd_n_) {
+            this.vt_emit_bcd(j);
+            j = j + 1;
+        }
+    }
+
+    // O6a: emit every backing array and its COL (struct order, group order).
+    void vt_emit_backing() {
+        int64 anon = 0;
+        int64 st_n = 0;
+        unsafe {
+            st_n = this.mu->st_n;
+        }
+        int64 i = 0;
+        while (i < st_n) {
+            MStruct s;
+            unsafe {
+                s = this.mu->structs[i];
+            }
+            if (s.is_poly != 0) {
+                int64 gstart = 0;
+                int64 sc = 0;
+                unsafe {
+                    gstart = this.vt_gstart_[i];
+                    sc = this.vt_scnt_[i];
+                }
+                int64 g = 0;
+                while (g < sc) {
+                    this.vt_emit_group(i, gstart + g, anon);
+                    anon = anon + 1;
+                    g = g + 1;
+                }
+            }
+            i = i + 1;
+        }
+        this.nl();
+    }
+
+    // O6a: emit one alias per vtable group pointing at its backing array.
+    void vt_emit_aliases() {
+        int64 anon = 0;
+        int64 st_n = 0;
+        unsafe {
+            st_n = this.mu->st_n;
+        }
+        int64 i = 0;
+        while (i < st_n) {
+            MStruct s;
+            unsafe {
+                s = this.mu->structs[i];
+            }
+            if (s.is_poly != 0) {
+                int64 gstart = 0;
+                int64 sc = 0;
+                unsafe {
+                    gstart = this.vt_gstart_[i];
+                    sc = this.vt_scnt_[i];
+                }
+                int64 g = 0;
+                while (g < sc) {
+                    int64 gi = gstart + g;
+                    int64 ns = 0;
+                    unsafe {
+                        VGroup* gs = (VGroup*) this.vt_groups_;
+                        ns = gs[gi].ns;
+                    }
+                    this.ps("@\"");
+                    this.ps(this.vt_vtable_sym(i, gi));
+                    this.ps("\" = unnamed_addr alias ptr, getelementptr inbounds ({ [");
+                    this.out_long(ns + 1);
+                    this.ps(" x ptr] }, ptr @");
+                    this.out_long(anon);
+                    this.ps(", i32 0, i32 0, i32 1)");
+                    this.nl();
+                    anon = anon + 1;
+                    g = g + 1;
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    // O6a: MSVC vtables, COL/RTTI hierarchy, comdat declarations, aliases
+    // and this-adjusting thunks.  Prints nothing when the module has no
+    // polymorphic struct, so non-polymorphic modules keep their old output.
+    void emit_vtables() {
+        int64 any = 0;
+        int64 st_n = 0;
+        unsafe {
+            st_n = this.mu->st_n;
+        }
+        int64 i = 0;
+        while (i < st_n) {
+            MStruct s;
+            unsafe {
+                s = this.mu->structs[i];
+            }
+            if (s.is_poly != 0) {
+                any = 1;
+                this.vt_build(i);
+            }
+            i = i + 1;
+        }
+        if (any == 0) {
+            return;
+        }
+        i = 0;
+        while (i < st_n) {
+            int64 poly = 0;
+            unsafe {
+                poly = this.mu->structs[i].is_poly;
+            }
+            if (poly != 0) {
+                this.vt_mark_reach(i);
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < st_n) {
+            int64 reach = 0;
+            unsafe {
+                reach = this.vt_reach_[i];
+            }
+            if (reach != 0) {
+                int64 cmn = 0;
+                unsafe {
+                    cmn = (int64) __vyn_strlen(this.vt_class_mangle(i));
+                }
+                this.vt_td_add_size(4 + cmn);
+                this.vt_bcd_collect(i, 0);
+            }
+            i = i + 1;
+        }
+        this.vt_emit_rtti_defs();
+        this.vt_emit_decls();
+        this.nl();
+        this.vt_emit_externals();
+        this.vt_emit_backing();
+        this.vt_emit_globals();
+        this.nl();
+        this.vt_emit_aliases();
+        this.nl();
+        this.vt_emit_thunks();
     }
 
     // H6.2aa: mirror of CodeGen::declaredC_.  Records the name of an

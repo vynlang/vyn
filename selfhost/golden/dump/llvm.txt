@@ -4797,7 +4797,7 @@ define i32 @main() {
 }
 
 @.str.0 = private unnamed_addr constant [23 x i8] c"a.value=%d a.get()=%d\0A\00"
-@@ selfhost/corpus/codegen/212_template_struct_nested.vyn 1835 0
+@@ selfhost/corpus/codegen/212_template_struct_nested.vyn 1853 0
 ; LLVM IR emitted by vyn
 %struct.Box_int32_t_ = type { i32 }
 %struct.Wrap_Box_int32_t__ = type { %struct.Box_int32_t_ }
@@ -4816,7 +4816,7 @@ store i32 9, ptr %tmp.1
 %tmp.3 = getelementptr %struct.Wrap_Box_int32_t__, ptr %w.0, i32 0, i32 0
 %tmp.4 = getelementptr %struct.Box_int32_t_, ptr %tmp.3, i32 0, i32 0
 %tmp.5 = load i32, ptr %tmp.4
-%tmp.6 = call %struct.Box_int32_t_ @"?outer@Wrap_Box_int32_t__@@YHAAV@Z"(ptr %w.0)
+%tmp.6 = call %struct.Box_int32_t_ @"?outer@Wrap_Box_int32_t__@@YU?$Box@H@@AAV@Z"(ptr %w.0)
 store %struct.Box_int32_t_ %tmp.6, ptr %tmp.7
 %tmp.8 = getelementptr %struct.Box_int32_t_, ptr %tmp.7, i32 0, i32 0
 %tmp.9 = load i32, ptr %tmp.8
@@ -4835,7 +4835,7 @@ bb0:
 ret i32 %tmp.2
 }
 
-define %struct.Box_int32_t_ @"?outer@Wrap_Box_int32_t__@@YHAAV@Z"(ptr %arg0) {
+define %struct.Box_int32_t_ @"?outer@Wrap_Box_int32_t__@@YU?$Box@H@@AAV@Z"(ptr %arg0) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 br label %bb0
@@ -4894,7 +4894,7 @@ define i32 @main() {
 }
 
 @.str.0 = private unnamed_addr constant [11 x i8] c"a=%d b=%d\0A\00"
-@@ selfhost/corpus/codegen/214_template_struct_param.vyn 1611 0
+@@ selfhost/corpus/codegen/214_template_struct_param.vyn 1629 0
 ; LLVM IR emitted by vyn
 %struct.Box_int32_t_ = type { i32 }
 
@@ -4909,7 +4909,7 @@ store %struct.Box_int32_t_ zeroinitializer, ptr %a.0
 store i32 13, ptr %tmp.0
 store %struct.Box_int32_t_ zeroinitializer, ptr %b.1
 %tmp.1 = load %struct.Box_int32_t_, ptr %a.0
-call void @"?copy@Box_int32_t_@@YXAAVH@Z"(ptr %b.1, %struct.Box_int32_t_ %tmp.1)
+call void @"?copy@Box_int32_t_@@YXAAVU?$Box@H@@@Z"(ptr %b.1, %struct.Box_int32_t_ %tmp.1)
 %tmp.2 = getelementptr i8, ptr @.str.0, i64 0
 %tmp.3 = call i32 @"?get@Box_int32_t_@@YHAAV@Z"(ptr %b.1)
 %tmp.4 = call i32 @printf(ptr %tmp.2, i32 %tmp.3)
@@ -4927,7 +4927,7 @@ bb0:
 ret i32 %tmp.2
 }
 
-define void @"?copy@Box_int32_t_@@YXAAVH@Z"(ptr %arg0, %struct.Box_int32_t_ %arg1) {
+define void @"?copy@Box_int32_t_@@YXAAVU?$Box@H@@@Z"(ptr %arg0, %struct.Box_int32_t_ %arg1) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 %o.1 = alloca %struct.Box_int32_t_
@@ -8218,7 +8218,7 @@ declare void @__vyn_write_newline(i32)
 @.str.2 = private unnamed_addr constant [23 x i8] c"unique_ptr get of null\00"
 @.str.3 = private unnamed_addr constant [31 x i8] c"unique_ptr dereference of null\00"
 @.str.4 = private unnamed_addr constant [2 x i8] c" \00"
-@@ selfhost/corpus/codegen/249_std_vector.vyn 16324 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 16336 0
 ; LLVM IR emitted by vyn
 %struct.Arena = type { i64 }
 %struct.Alloc = type {}
@@ -8376,7 +8376,7 @@ store i64 %tmp.12, ptr %tmp.11
 ret void
 }
 
-define void @"?0vector_int32_t_@@AEXAAVH@Z"(ptr %arg0, %struct.vector_int32_t_ %arg1) {
+define void @"?0vector_int32_t_@@AEXAAVU?$vector@H@@@Z"(ptr %arg0, %struct.vector_int32_t_ %arg1) {
 %this.0 = alloca ptr
 store ptr %arg0, ptr %this.0
 %other.1 = alloca %struct.vector_int32_t_
@@ -18850,11 +18850,11 @@ ret i32 %tmp.2
 
 @@ selfhost/corpus/hir/template/05_own_type_field.vyn 111 1
 selfhost/corpus/hir/template/05_own_type_field.vyn:6:52: error: struct 'Box<int32_t>' contains itself by value
-@@ selfhost/corpus/hir/template/05_param_type.vyn 226 0
+@@ selfhost/corpus/hir/template/05_param_type.vyn 235 0
 ; LLVM IR emitted by vyn
 %struct.Box_int32_t_ = type { i32 }
 
-define void @"?f@@YXH@Z"(%struct.Box_int32_t_ %arg0) {
+define void @"?f@@YXU?$Box@H@@@Z"(%struct.Box_int32_t_ %arg0) {
 %b.0 = alloca %struct.Box_int32_t_
 store %struct.Box_int32_t_ %arg0, ptr %b.0
 br label %bb0
@@ -18862,7 +18862,7 @@ bb0:
 ret void
 }
 
-@@ selfhost/corpus/hir/template/05_param_type_order.vyn 558 0
+@@ selfhost/corpus/hir/template/05_param_type_order.vyn 567 0
 ; LLVM IR emitted by vyn
 %struct.Box_int32_t_ = type { i32 }
 
@@ -18883,7 +18883,7 @@ bb0:
 ret i32 %tmp.2
 }
 
-define void @"?f@@YXH@Z"(%struct.Box_int32_t_ %arg0) {
+define void @"?f@@YXU?$Box@H@@@Z"(%struct.Box_int32_t_ %arg0) {
 %b.0 = alloca %struct.Box_int32_t_
 store %struct.Box_int32_t_ %arg0, ptr %b.0
 br label %bb0
@@ -18891,11 +18891,11 @@ bb0:
 ret void
 }
 
-@@ selfhost/corpus/hir/template/05_pass_specialization.vyn 477 0
+@@ selfhost/corpus/hir/template/05_pass_specialization.vyn 495 0
 ; LLVM IR emitted by vyn
 %struct.Box_int32_t_ = type { i32 }
 
-define void @"?take@@YXH@Z"(%struct.Box_int32_t_ %arg0) {
+define void @"?take@@YXU?$Box@H@@@Z"(%struct.Box_int32_t_ %arg0) {
 %b.0 = alloca %struct.Box_int32_t_
 store %struct.Box_int32_t_ %arg0, ptr %b.0
 br label %bb0
@@ -18909,15 +18909,15 @@ br label %bb0
 bb0:
 store %struct.Box_int32_t_ zeroinitializer, ptr %b.0
 %tmp.0 = load %struct.Box_int32_t_, ptr %b.0
-call void @"?take@@YXH@Z"(%struct.Box_int32_t_ %tmp.0)
+call void @"?take@@YXU?$Box@H@@@Z"(%struct.Box_int32_t_ %tmp.0)
 ret void
 }
 
-@@ selfhost/corpus/hir/template/05_return_type.vyn 294 0
+@@ selfhost/corpus/hir/template/05_return_type.vyn 303 0
 ; LLVM IR emitted by vyn
 %struct.Box_int32_t_ = type { i32 }
 
-define %struct.Box_int32_t_ @"?f@@YHX@Z"() {
+define %struct.Box_int32_t_ @"?f@@YU?$Box@H@@X@Z"() {
 %b.0 = alloca %struct.Box_int32_t_
 br label %bb0
 bb0:
@@ -27741,7 +27741,7 @@ bb0:
 ret i64 %tmp.0
 }
 
-@@ selfhost/corpus/hir/template/h10_T9_param_template_id.vyn 747 0
+@@ selfhost/corpus/hir/template/h10_T9_param_template_id.vyn 765 0
 ; LLVM IR emitted by vyn
 %struct.Box_int32_t_ = type { i32 }
 
@@ -27754,12 +27754,12 @@ store %struct.Box_int32_t_ zeroinitializer, ptr %b.0
 %tmp.0 = getelementptr %struct.Box_int32_t_, ptr %b.0, i32 0, i32 0
 store i32 7, ptr %tmp.0
 %tmp.1 = load %struct.Box_int32_t_, ptr %b.0
-%tmp.2 = call i32 @"?unwrap_int32_t_@@YHH@Z"(%struct.Box_int32_t_ %tmp.1)
+%tmp.2 = call i32 @"?unwrap_int32_t_@@YHU?$Box@H@@@Z"(%struct.Box_int32_t_ %tmp.1)
 store i32 %tmp.2, ptr %r.1
 ret void
 }
 
-define i32 @"?unwrap_int32_t_@@YHH@Z"(%struct.Box_int32_t_ %arg0) {
+define i32 @"?unwrap_int32_t_@@YHU?$Box@H@@@Z"(%struct.Box_int32_t_ %arg0) {
 %b.0 = alloca %struct.Box_int32_t_
 store %struct.Box_int32_t_ %arg0, ptr %b.0
 br label %bb0
@@ -31305,7 +31305,7 @@ ret ptr %tmp.1
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
-@@ selfhost/corpus/codegen/o4_expected_api.vyn 6122 0
+@@ selfhost/corpus/codegen/o4_expected_api.vyn 6212 0
 ; LLVM IR emitted by vyn
 %struct.Inc = type {}
 %struct.expected_int32_t_int32_t_ = type { i1, i32, i32 }
@@ -31367,7 +31367,7 @@ bb7:
 store %struct.Inc zeroinitializer, ptr %inc.2
 %tmp.14 = load %struct.expected_int32_t_int32_t_, ptr %ok.0
 %tmp.15 = load %struct.Inc, ptr %inc.2
-%tmp.16 = call %struct.expected_int32_t_int32_t_ @"?map_int32_t_int32_t_Inc_@@YHHH@Z"(%struct.expected_int32_t_int32_t_ %tmp.14, %struct.Inc %tmp.15)
+%tmp.16 = call %struct.expected_int32_t_int32_t_ @"?map_int32_t_int32_t_Inc_@@YU?$expected@HH@@U?$expected@HH@@H@Z"(%struct.expected_int32_t_int32_t_ %tmp.14, %struct.Inc %tmp.15)
 store %struct.expected_int32_t_int32_t_ %tmp.16, ptr %mapped.3
 %tmp.18 = call i1 @"?has@expected_int32_t_int32_t_@@Y_NAAV@Z"(ptr %mapped.3)
 %tmp.17 = xor i1 %tmp.18, true
@@ -31383,7 +31383,7 @@ ret i32 5
 bb11:
 %tmp.21 = load %struct.expected_int32_t_int32_t_, ptr %bad.1
 %tmp.22 = load %struct.Inc, ptr %inc.2
-%tmp.23 = call %struct.expected_int32_t_int32_t_ @"?map_int32_t_int32_t_Inc_@@YHHH@Z"(%struct.expected_int32_t_int32_t_ %tmp.21, %struct.Inc %tmp.22)
+%tmp.23 = call %struct.expected_int32_t_int32_t_ @"?map_int32_t_int32_t_Inc_@@YU?$expected@HH@@U?$expected@HH@@H@Z"(%struct.expected_int32_t_int32_t_ %tmp.21, %struct.Inc %tmp.22)
 store %struct.expected_int32_t_int32_t_ %tmp.23, ptr %kept.4
 %tmp.24 = call i1 @"?has@expected_int32_t_int32_t_@@Y_NAAV@Z"(ptr %kept.4)
 br i1 %tmp.24, label %bb14, label %bb13
@@ -31446,7 +31446,7 @@ bb2:
 ret i32 %tmp.6
 }
 
-define %struct.expected_int32_t_int32_t_ @"?map_int32_t_int32_t_Inc_@@YHHH@Z"(%struct.expected_int32_t_int32_t_ %arg0, %struct.Inc %arg1) {
+define %struct.expected_int32_t_int32_t_ @"?map_int32_t_int32_t_Inc_@@YU?$expected@HH@@U?$expected@HH@@H@Z"(%struct.expected_int32_t_int32_t_ %arg0, %struct.Inc %arg1) {
 %r.0 = alloca %struct.expected_int32_t_int32_t_
 store %struct.expected_int32_t_int32_t_ %arg0, ptr %r.0
 %f.1 = alloca %struct.Inc
@@ -31482,7 +31482,7 @@ declare ptr @__vyn_fmt_bool(i1)
 declare void @__vyn_write_newline(i32)
 @.str.0 = private unnamed_addr constant [6 x i8] c"{} {}\00"
 @.str.1 = private unnamed_addr constant [2 x i8] c" \00"
-@@ selfhost/corpus/codegen/o4_expected_discard.vyn 2686 0
+@@ selfhost/corpus/codegen/o4_expected_discard.vyn 2716 0
 ; LLVM IR emitted by vyn
 %struct.expected_int32_t_int32_t_ = type { i1, i32, i32 }
 
@@ -31518,7 +31518,7 @@ bb2:
 ret i32 %tmp.6
 }
 
-define %struct.expected_int32_t_int32_t_ @"?make@@YHH@Z"(i32 %arg0) {
+define %struct.expected_int32_t_int32_t_ @"?make@@YU?$expected@HH@@H@Z"(i32 %arg0) {
 %x.0 = alloca i32
 store i32 %arg0, ptr %x.0
 %r.1 = alloca %struct.expected_int32_t_int32_t_
@@ -31550,7 +31550,7 @@ store %struct.expected_int32_t_int32_t_ %tmp.2, ptr %a.1
 %tmp.3 = load %struct.expected_int32_t_int32_t_, ptr %a.1
 store %struct.expected_int32_t_int32_t_ %tmp.3, ptr %b.2
 %tmp.4 = load %struct.expected_int32_t_int32_t_, ptr %b.2
-%tmp.5 = call %struct.expected_int32_t_int32_t_ @"?make@@YHH@Z"(i32 3)
+%tmp.5 = call %struct.expected_int32_t_int32_t_ @"?make@@YU?$expected@HH@@H@Z"(i32 3)
 %tmp.6 = call i32 @"?value_or@expected_int32_t_int32_t_@@YHAAVH@Z"(ptr %r.0, i32 0)
 %tmp.7 = icmp ne i32 %tmp.6, 7
 br i1 %tmp.7, label %bb2, label %bb1
@@ -31673,3 +31673,121 @@ ret i32 %tmp.0
 
 @@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
 selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable
+@@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 3426 0
+; LLVM IR emitted by vyn
+%struct.Box_int32_t_ = type { i32 }
+%struct.Other_int32_t_ = type { i32 }
+%struct.Wrap_Box_int32_t__ = type { %struct.Box_int32_t_ }
+
+define i32 @"?get@Box_int32_t_@@YHAAV@Z"(ptr %arg0) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Box_int32_t_, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+ret i32 %tmp.2
+}
+
+define i32 @"?take@@YHU?$Box@H@@@Z"(%struct.Box_int32_t_ %arg0) {
+%b.0 = alloca %struct.Box_int32_t_
+store %struct.Box_int32_t_ %arg0, ptr %b.0
+br label %bb0
+bb0:
+%tmp.0 = call i32 @"?get@Box_int32_t_@@YHAAV@Z"(ptr %b.0)
+ret i32 %tmp.0
+}
+
+define i32 @"?take@@YHU?$Other@H@@@Z"(%struct.Other_int32_t_ %arg0) {
+%o.0 = alloca %struct.Other_int32_t_
+store %struct.Other_int32_t_ %arg0, ptr %o.0
+br label %bb0
+bb0:
+%tmp.0 = getelementptr %struct.Other_int32_t_, ptr %o.0, i32 0, i32 0
+%tmp.1 = load i32, ptr %tmp.0
+ret i32 %tmp.1
+}
+
+define %struct.Box_int32_t_ @"?give@@YU?$Box@H@@H@Z"(i32 %arg0) {
+%x.0 = alloca i32
+store i32 %arg0, ptr %x.0
+%b.1 = alloca %struct.Box_int32_t_
+br label %bb0
+bb0:
+store %struct.Box_int32_t_ zeroinitializer, ptr %b.1
+%tmp.0 = getelementptr %struct.Box_int32_t_, ptr %b.1, i32 0, i32 0
+%tmp.1 = load i32, ptr %x.0
+store i32 %tmp.1, ptr %tmp.0
+%tmp.2 = load %struct.Box_int32_t_, ptr %b.1
+ret %struct.Box_int32_t_ %tmp.2
+}
+
+define i32 @"?take_wrap@@YHU?$Wrap@U?$Box@H@@@@@Z"(%struct.Wrap_Box_int32_t__ %arg0) {
+%w.0 = alloca %struct.Wrap_Box_int32_t__
+store %struct.Wrap_Box_int32_t__ %arg0, ptr %w.0
+br label %bb0
+bb0:
+%tmp.0 = getelementptr %struct.Wrap_Box_int32_t__, ptr %w.0, i32 0, i32 0
+%tmp.1 = getelementptr %struct.Box_int32_t_, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+ret i32 %tmp.2
+}
+
+define i32 @vyn_main() {
+%b.0 = alloca %struct.Box_int32_t_
+%o.1 = alloca %struct.Other_int32_t_
+%w.2 = alloca %struct.Wrap_Box_int32_t__
+br label %bb0
+bb0:
+%tmp.0 = call %struct.Box_int32_t_ @"?give@@YU?$Box@H@@H@Z"(i32 5)
+store %struct.Box_int32_t_ %tmp.0, ptr %b.0
+%tmp.1 = load %struct.Box_int32_t_, ptr %b.0
+%tmp.2 = call i32 @"?take@@YHU?$Box@H@@@Z"(%struct.Box_int32_t_ %tmp.1)
+%tmp.3 = icmp ne i32 %tmp.2, 5
+br i1 %tmp.3, label %bb2, label %bb1
+bb1:
+store %struct.Other_int32_t_ zeroinitializer, ptr %o.1
+%tmp.4 = getelementptr %struct.Other_int32_t_, ptr %o.1, i32 0, i32 0
+store i32 7, ptr %tmp.4
+%tmp.5 = load %struct.Other_int32_t_, ptr %o.1
+%tmp.6 = call i32 @"?take@@YHU?$Other@H@@@Z"(%struct.Other_int32_t_ %tmp.5)
+%tmp.7 = icmp ne i32 %tmp.6, 7
+br i1 %tmp.7, label %bb4, label %bb3
+bb2:
+ret i32 1
+bb3:
+store %struct.Wrap_Box_int32_t__ zeroinitializer, ptr %w.2
+%tmp.8 = getelementptr %struct.Wrap_Box_int32_t__, ptr %w.2, i32 0, i32 0
+%tmp.9 = getelementptr %struct.Box_int32_t_, ptr %tmp.8, i32 0, i32 0
+store i32 9, ptr %tmp.9
+%tmp.10 = load %struct.Wrap_Box_int32_t__, ptr %w.2
+%tmp.11 = call i32 @"?take_wrap@@YHU?$Wrap@U?$Box@H@@@@@Z"(%struct.Wrap_Box_int32_t__ %tmp.10)
+%tmp.12 = icmp ne i32 %tmp.11, 9
+br i1 %tmp.12, label %bb6, label %bb5
+bb4:
+ret i32 2
+bb5:
+%tmp.13 = sext i32 4 to i64
+%tmp.14 = icmp ne i64 4, %tmp.13
+br i1 %tmp.14, label %bb8, label %bb7
+bb6:
+ret i32 3
+bb7:
+%tmp.15 = sext i32 4 to i64
+%tmp.16 = icmp ne i64 4, %tmp.15
+br i1 %tmp.16, label %bb10, label %bb9
+bb8:
+ret i32 4
+bb9:
+ret i32 0
+bb10:
+ret i32 5
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+

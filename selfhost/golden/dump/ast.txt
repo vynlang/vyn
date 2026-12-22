@@ -19578,3 +19578,79 @@ function
         binary +
           ident c          ident d        ident e
 selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable
+@@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 1456 0
+function 
+  return int32_t take(Box b)
+  block
+    return
+      call
+        member . get
+          ident b
+function 
+  return int32_t take(Other o)
+  block
+    return
+      member . v
+        ident o
+function 
+  return Box give(int32_t x)
+  block
+    decl Box b
+    expr
+      assign =
+        member . v
+          ident b        ident x    return
+      ident b
+function 
+  return int32_t take_wrap(Wrap w)
+  block
+    return
+      member . v
+        member . inner
+          ident w
+function 
+  return int32_t main()
+  block
+    decl Box b =
+      call
+        ident give        int 5    if
+      binary !=
+        call
+          ident take          ident b        int 5      then
+      block
+        return
+          int 1    decl Other o
+    expr
+      assign =
+        member . v
+          ident o        int 7    if
+      binary !=
+        call
+          ident take          ident o        int 7      then
+      block
+        return
+          int 2    decl Wrap w
+    expr
+      assign =
+        member . v
+          member . inner
+            ident w        int 9    if
+      binary !=
+        call
+          ident take_wrap          ident w        int 9      then
+      block
+        return
+          int 3    if
+      binary !=
+        sizeof(Box)
+        int 4      then
+      block
+        return
+          int 4    if
+      binary !=
+        sizeof(Wrap)
+        int 4      then
+      block
+        return
+          int 5    return
+      int 0

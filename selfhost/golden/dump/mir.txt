@@ -23888,3 +23888,107 @@ function main [extern "C"]
 
 @@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
 selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable
+@@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 1644 0
+function Box<int32_t>::get
+  return int32_t(Box<int32_t>& this)
+  block 0
+    ret
+      member .v : int32_t
+        this
+
+function take
+  return int32_t(Box<int32_t> b)
+  block 0
+    ret
+      call : int32_t
+        ident b
+
+function take
+  return int32_t(Other<int32_t> o)
+  block 0
+    ret
+      member .v : int32_t
+        ident o
+
+function give
+  return Box<int32_t>(int32_t x)
+  block 0
+    alloca Box<int32_t> b
+    store
+      member .v : int32_t
+        ident b
+      ident x
+    ret
+      ident b
+
+function take_wrap
+  return int32_t(Wrap<Box<int32_t>> w)
+  block 0
+    ret
+      member .v : int32_t
+        member .inner : Box<int32_t>
+          ident w
+
+function main
+  return int32_t()
+  block 0
+    alloca Box<int32_t> b
+      call : Box<int32_t>
+        int 5
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident b
+        int 5
+  block 1
+    alloca Other<int32_t> o
+    store
+      member .v : int32_t
+        ident o
+      int 7
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident o
+        int 7
+  block 2
+    ret
+      int 1
+  block 3
+    alloca Wrap<Box<int32_t>> w
+    store
+      member .v : int32_t
+        member .inner : Box<int32_t>
+          ident w
+      int 9
+    condbranch
+      binary '!=' : bool
+        call : int32_t
+          ident w
+        int 9
+  block 4
+    ret
+      int 2
+  block 5
+    condbranch
+      binary '!=' : bool
+        int 4
+        int 4
+  block 6
+    ret
+      int 3
+  block 7
+    condbranch
+      binary '!=' : bool
+        int 4
+        int 4
+  block 8
+    ret
+      int 4
+  block 9
+    ret
+      int 0
+  block 10
+    ret
+      int 5
+

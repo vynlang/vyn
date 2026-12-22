@@ -24772,3 +24772,105 @@ function main [extern "C"]
 
 @@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
 selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable
+@@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 1687 0
+function Box<int32_t>::get
+  return int32_t(Box<int32_t>& this)
+  block
+    return
+      member . v
+        this
+
+function take
+  return int32_t(Box<int32_t> b)
+  block
+    return
+      call 'Box<int32_t>::get' : int32_t
+        ident b
+
+function take
+  return int32_t(Other<int32_t> o)
+  block
+    return
+      member . v
+        ident o
+
+function give
+  return Box<int32_t>(int32_t x)
+  block
+    decl Box<int32_t> b
+    expr
+      assign '=' : int32_t
+        member . v
+          ident b
+        ident x
+    return
+      ident b
+
+function take_wrap
+  return int32_t(Wrap<Box<int32_t>> w)
+  block
+    return
+      member . v
+        member . inner
+          ident w
+
+function main
+  return int32_t()
+  block
+    decl Box<int32_t> b =
+      call 'give' : Box<int32_t>
+        int 5
+    if
+      binary '!=' : bool
+        call 'take' : int32_t
+          ident b
+        int 5
+      block
+        return
+          int 1
+    decl Other<int32_t> o
+    expr
+      assign '=' : int32_t
+        member . v
+          ident o
+        int 7
+    if
+      binary '!=' : bool
+        call 'take' : int32_t
+          ident o
+        int 7
+      block
+        return
+          int 2
+    decl Wrap<Box<int32_t>> w
+    expr
+      assign '=' : int32_t
+        member . v
+          member . inner
+            ident w
+        int 9
+    if
+      binary '!=' : bool
+        call 'take_wrap' : int32_t
+          ident w
+        int 9
+      block
+        return
+          int 3
+    if
+      binary '!=' : bool
+        int 4
+        int 4
+      block
+        return
+          int 4
+    if
+      binary '!=' : bool
+        int 4
+        int 4
+      block
+        return
+          int 5
+    return
+      int 0
+

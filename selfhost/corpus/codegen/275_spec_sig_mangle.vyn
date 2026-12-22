@@ -1,0 +1,38 @@
+// O6a: a template specialization passed or returned by value must not
+// mangle as plain `H` (which collided with `int32_t`). The MSVC signature
+// uses the class type code `U` plus the specialization class name; nested
+// specializations recurse (`U?$Wrap@U?$Box@H@@@@`) and keep overloads of
+// different specializations apart.
+template <typename T> struct Box {
+    T v;
+    T get() { return this.v; }
+};
+template <typename T> struct Wrap {
+    T inner;
+};
+template <typename T> struct Other {
+    T v;
+};
+
+int32 take(Box<int32> b) { return b.get(); }
+int32 take(Other<int32> o) { return o.v; }
+Box<int32> give(int32 x) {
+    Box<int32> b;
+    b.v = x;
+    return b;
+}
+int32 take_wrap(Wrap<Box<int32>> w) { return w.inner.v; }
+
+int32 main() {
+    Box<int32> b = give(5);
+    if (take(b) != 5) { return 1; }
+    Other<int32> o;
+    o.v = 7;
+    if (take(o) != 7) { return 2; }
+    Wrap<Box<int32>> w;
+    w.inner.v = 9;
+    if (take_wrap(w) != 9) { return 3; }
+    if (sizeof(Box<int32>) != 4) { return 4; }
+    if (sizeof(Wrap<Box<int32>>) != 4) { return 5; }
+    return 0;
+}

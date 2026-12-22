@@ -2715,3 +2715,5 @@ vyn: module interface written to '<OUT>\out.vym'
 vyn: '<OUT>\out.obj' generated
 @@ selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn 99 1
 selfhost/corpus/mir/lifetime/o5d3_const_overload.vyn:11:32: error: cannot assign to const variable
+@@ selfhost/corpus/codegen/275_spec_sig_mangle.vyn 31 0
+vyn: '<OUT>\out.obj' generated

@@ -292,6 +292,15 @@ xuất **O5.5 Hecate** (nữ thần ngã ba đường, canh cổng giữa hai th
 dẫn chuẩn hoá + harness Linux, **không** đổi dòng codegen nào. Làm xong Hecate thì O6b chỉ còn
 đúng phần ABI.
 
+**Trạng thái (2026-12-22, O5.5 Hecate).** Cả ba điều kiện tiên quyết đã có trong mã/harness:
+golden keyed theo nền tảng (`selfhost/golden/<platform>/`, `platform=win64`, chọn theo host),
+chuẩn hoá đường dẫn (`<OUT>/<RT>/<CLANG>/<OBJ>/<TMPOBJ>/<EXE>`, separator, bỏ `/Brepro`), và
+harness Bash Linux (`selfhost/build.sh`, `selfhost/check_golden.sh`). Phần còn chặn Linux
+end-to-end là **seed Linux** (`selfhost/bootstrap/linux/vyn-stage0` chưa có), baseline
+`selfhost/golden/linux/` (chưa có, còn thiếu port Bash của `update_golden.ps1`/
+`freeze_golden.ps1`) và codegen còn đích Windows (`.obj`, linker MSVC) — phần codegen thuộc
+O6b.
+
 ---
 
 **Không có trong Olympia** (quyết định dứt khoát, ghi ra để không ai mở lại):
@@ -740,6 +749,18 @@ O5-D3 đã đóng, không còn mục O5 mở trong `selfhost/ORACLE_BUGS.md` §1
 
 ---
 
+### O5.5 — Hecate: golden keyed + chuẩn hoá đường dẫn + harness Linux (bắc cầu) — 🚧 **đang triển khai**
+
+**Trạng thái: golden keyed + chuẩn hoá đường dẫn + harness Bash Linux đã xong và đang kiểm lại; chạy Linux end-to-end còn chặn bởi seed Linux và codegen đích Windows (O6b).** Không đổi một dòng codegen nào.
+
+Ba điều kiện tiên quyết của O6b (§2.5), đã làm:
+
+1. ✅ **Golden keyed theo nền tảng** — cây golden chuyển vào `selfhost/golden/<platform>/` (`win64` là baseline hiện tại, `manifest.txt` có `platform=win64`); `check_golden.ps1`, `update_golden.ps1`, `freeze_golden.ps1` chọn cây theo host và từ chối manifest sai nền tảng (`d015bf6`, `ad9d246`).
+2. ✅ **Chuẩn hoá đường dẫn** — token `<OUT>`, `<RT>`, `<CLANG>`, `<OBJ>`, `<TMPOBJ>`, `<EXE>`; dấu `\` trước tên file sinh ra đổi thành `/` bằng regex hẹp (không đụng escape LLVM IR); bỏ `-Wl,/Brepro`; CRLF → LF, một newline cuối. `O5.5` được chấp nhận là lý do re-bless; re-bless chọn lọc 775 fixture (`expected:O5.5`) chỉ đổi token/đường dẫn, giữ nguyên key/exit/hash object; golden **1 195 fixture / 14 143 check / 0 lỗi** (`6adb958`, `ca8a56c`).
+3. ✅ **Harness Linux bằng Bash** — `selfhost/build.sh` (port `build.ps1`, Linux only: `.o`/`rt.o`, không `.exe`/`/Brepro`, dò LLVM qua `--llvm-root`/`$LLVM_ROOT`/symlink `clang++`/`llvm-config*`/`/usr/lib/llvm-*`, stage0 → stage1 → stage2 F2, `--self-link`, `--golden`) và `selfhost/check_golden.sh` (port `check_golden.ps1`, cùng ngữ nghĩa record/hash/diff, trần 5 worker, helper `python3` stdlib giải mã record nhị phân). Cả hai từ chối seed Windows `vyn-stage0.exe` và báo rõ khi thiếu `selfhost/bootstrap/linux/vyn-stage0`. Kiểm tổng hợp: **51 check / 0 lỗi**; `.gitattributes` ghim `*.sh` LF và seed Linux binary; `bootstrap/README.md` ghi cách chạy (`7edf75d`, `a30e535`, `df493ad`, `d6c6c8c`).
+
+**Còn mở:** seed Linux chưa check-in; `selfhost/golden/linux/` chưa có; port Bash của `update_golden.ps1`/`freeze_golden.ps1` chưa làm; codegen còn đích Windows nên `build.sh --golden` chưa chạy end-to-end.
+
 ### O6a — Demeter: ABI **MSVC / LLP64** trên Windows (Olympia mở rộng) — 🚧 **đang triển khai**
 
 **Trạng thái: M1 xong; LLP64 + layout MSVC + vtable/RTTI/comdat/thunk MSVC + mangle specialization trong chữ ký hàm + `#pragma pack` + `noexcept` đã xong (ABI gate PASS 87/87); hình dạng nghiệm thu C++ interop đã chốt theo scope C ABI + layout + vtable (gate PASS 13/13), mangle member/function C++ trực tiếp và layout `std::vector` hoãn lại; còn 8 kiểu `std/`.** Ba điều kiện mở (§2.4) đã thoả hết:
@@ -961,10 +982,12 @@ chưa chốt. Không đụng Itanium — đó là O6b.
 
 ### O6b — Persephone: ABI **Itanium / LP64** trên Linux (Olympia mở rộng) — 🚫 **chặn**
 
-**Trạng thái: bị chặn hai lớp**, và lớp thứ nhất **không phải ABI**:
+**Trạng thái: bị chặn ở lớp ABI**; lớp harness đã có bước đầu:
 
-1. **Lớp nền tảng (§2.5)** — golden chưa keyed theo nền tảng, đường dẫn còn `\`/`.obj`, và repo
-   **chưa build được trên Linux**. Phải xong trước, nếu không O6b không có baseline nào để so.
+1. **Lớp nền tảng (§2.5)** — phần lớn đã xong trong O5.5: golden keyed theo nền tảng, chuẩn hoá
+   đường dẫn, harness Bash Linux. Còn thiếu seed Linux (`selfhost/bootstrap/linux/vyn-stage0`),
+   baseline `golden/linux/` (cần port Bash của `update/freeze_golden.ps1`), và codegen còn đích
+   Windows (`.obj`, linker MSVC) — đây là phần việc của O6b.
 2. **Lớp ABI** — chỉ mở sau khi (1) xong **và** O6a xong. Làm O6b trước O6a là làm Itanium trên
    một repo chưa từng chứng minh được MSVC — hai ẩn số cùng lúc.
 
@@ -1013,8 +1036,9 @@ Năm cột số, không phải một. Cột `unsafe` để **định hướng**;
 | **O3** | code `794cda6`..`bf5339e` · fixtures `3b5e444`..`986f516` · golden `d258df9` · negative `78d2aeb` · audit rebaseline `355d9e2` · docs `791b745`..`a5458fa` + note/plan · seed `3464cdf`/`a24ea51`/`99e3643` | **1 723 / 44** (std 68, selfhost 1 655) | **44/45** (không đổi — không thêm file `selfhost/`/`std/`; `std/start.vyn` lỗi parser có trước) | **6/12 = 50.0 %** (giảm từ 7/12; `n7`/`n10` reject) | **56.03 %** (std 45.52 %, selfhost 56.43 %, `unverified_lines=1017`) | 2026-12-20 | ✅ **xong** — `O_NOTES.md` §O3; `unverified { }` (AST 18, HIR 15, MIR `st_unverified`); `unsafe` = A + C2; 5 guard B1/B2 gỡ, `check_store` và C1 giữ; `o2_accounting.ps1` PASS (files=36, borrow_lines=107, scope_lines=35); golden 13 969 check / 0 lỗi (1 181 fixture; 12 fixture `expected:O3`); `check_repro.ps1` REPRO PASS; `audit_unsafe.ps1` corpus 479 (B1=32, B2=0), selfhost 5570 (B1=110, B2=0), std 206 (B1=0) — B1 chỉ trong `unverified`; seed mới `B643661C…` 27 239 424 B; ABI không đổi (`rt.obj` `DAFD7D23…`) |
 | **O4** | code `12de1cf`..`057e539` · `std/expected.vyn` `77fd45c` · `build.ps1` `09ebb94` · fixtures `59ee27b`..`0f39394` · golden `ba855a7` · `o4_provenance.ps1` `8a926e5` · docs `6801d12`..`c14fa66` · seed `d6e76ab` · notes `e1ced56` · plan `b08593b` | **1 740 / 44** (std 68, selfhost 1 672) | **44/45** (không đổi) | **6/12 = 50.0 %** (không đổi) | **56.16 %** (std 46.10 %, selfhost 56.54 %, `unverified_lines=1017`) | 2026-12-20 | ✅ **xong** — `O_NOTES.md` §O4; `discard` + must-use `expected`; provenance side-table + `--audit-provenance`; API `has`/`value_or`/`map`; 4 fixture `expected:O4`; golden 1 185 fixture; `o4_provenance.ps1` PASS; `o0_audit.ps1 -Check` OK; `audit_unsafe.ps1` corpus 479 (B1=32, B2=0), selfhost 5622 (B1=110, B2=0), std 206; seed mới `DBF69163…` 27 254 784 B; ABI không đổi (`rt.obj` `DAFD7D23…`) |
 | **O5** | code `5841a1a`..`3ea3ab8` (MIR `5841a1a` + std `d771e4b`..`3ea3ab8`) · fix O5-D1 `22d2645`/`b735375` · fix O5-D2 `aa375ac`..`d745784` · fixtures `f7ccc8e`..`3e6911b` · golden `d114e14`/`847922a` · gate `2611745`/`d745784` · audit `188f489` · docs `bfc81b6`..`51e69b5` · notes `205bb9c` · plan `8f97b4e` · O5-D3 `5a34373`..`52de995` (parser/index/module_io/pipeline/hir/mir/emitter, std overload cùng tên, fixture `o5d3_const_overload`, re-bless golden, gate, audit, docs, notes) | **1 801 / 44** (std 76, selfhost 1 725) | **45/45** (0 refused, 0 teardown-crash; O5-D1 + O5-D2 + O5-D3 fixed) | **6/12 = 50.0 %** (không đổi) | **56.33 %** (std 46.82 %, selfhost 56.70 %, `unverified_lines=1017`) | 2026-12-20 | ✅ **xong** - `O_NOTES.md` §O5; NLL-lite/reborrow; `std/` accessor `T&`/`const T&`; O5-D3 overload method theo trailing `const` + bỏ `cget`/`cref`/`at`; 5 fixture `expected:O5` + 248/249; golden 1 190 fixture / 14 074 check / 0 lỗi; bootstrap stage1==stage2 `C17C742B…`; `check_repro.ps1` REPRO PASS (91 artifact, stage1 `C17C742B…`); `o5_borrow.ps1` PASS (fixtures=4, borrow accounting files=40/134/42); `o0_audit.ps1 -Check` OK; `audit_unsafe.ps1` corpus 447 (files=1206 failed=433, B1=31, B2=0), selfhost 5734 (files=31 failed=0 crashed=0, B1=96, B2=0), std 206 (files=14 failed=0 crashed=0); ABI không đổi (`rt.obj` `DAFD7D23…`); seed giữ `DBF69163…` (bootstrap PASS từ seed cũ); O5-D1 stride `MFunction` 168; O5-D2 `export extern "C"` parser + emitter; O5-D3 side-table `mconst_`, `ModMethod` 128 B, `HFunction` 176/`HExpr` 160, mangle `ABV` |
+| **O5.5** (Hecate) | golden keyed `d015bf6`/`ad9d246` · chuẩn hoá + re-bless `6adb958`/`ca8a56c` · harness Bash `7edf75d`/`a30e535`/`df493ad`/`d6c6c8c` | **1 951 / 128** (không đổi) | **45/45** (không đổi) | **6/12 = 50.0 %** (không đổi) | **56.79 %** (không đổi) | 2026-12-22 | 🚧 **đang làm** — golden `selfhost/golden/win64/` + `platform=win64`, chọn theo host; chuẩn hoá `<OUT>/<RT>/<CLANG>/<OBJ>/<TMPOBJ>/<EXE>` + separator + bỏ `/Brepro`; 775 fixture `expected:O5.5`; golden 1 195 fixture / 14 143 check / 0 lỗi; `build.sh` + `check_golden.sh` (Bash, kiểm tổng hợp 51/51); còn seed Linux, `golden/linux/`, port `update/freeze_golden.ps1` |
 | **O6a** (Demeter) | M1 `6594028` (types) · `12d4339` (deferred) · `3e7f573` (fixture + reference + golden) · `ba65e32` (harness `o6a_abi.ps1`) · `187010a`/`c530a95` (`long` migration + re-bless 249) · layout `8a54cf5`/`a02073c` · fixtures `e0ab85f` · golden `e7d67b2` · notes `954505f` · vtable `f0b4b78` · golden `01a4b56` · audit `fa2dd7a` · notes `8481411` · plan rev 23 · spec-sig `emitter.vyn` + fixture 275 + golden 10 fixture + notes + plan rev 24 · pack `fc0f430`..`05e094f` + fixture 276 + golden + notes + plan rev 25 · noexcept parser/AST/module/HIR/MIR/pipeline + fixture 277/19 + golden + notes + plan rev 26 · C++ interop acceptance shape + gate `o6a_interop.ps1` + fixtures `selfhost/abi/o6a_interop_*` + notes + plan rev 27 · member-template calls `3ee4eb4`/`a7f8450` + fixtures `e3db6e8`/`597729d` + golden `32415fd` + notes + plan rev 28 | **1 951 / 128** (std 76, selfhost 1 875) | — (ABI gate **PASS 87/87**; interop gate **PASS 13/13**) | **6/12 = 50.0 %** (không đổi) | **56.79 %** (std 46.82 %, selfhost 57.15 %, `unverified_lines=1017`) | 2026-12-22 | 🚧 **đang làm** — M1, LLP64 + layout MSVC, vtable/RTTI/comdat/thunk MSVC, mangle spec trong chữ ký, `#pragma pack`, `noexcept`, chốt hình dạng C++ interop (C ABI + layout + vtable), member-template call xong; direct C++ member mangling / `std::vector` layout hoãn; golden **1 195 fixture / 14 143 check / 0 lỗi**; bootstrap stage1==stage2 `C0D280ED…` 27 374 592 B; `check_repro.ps1` REPRO PASS (91 artifact); `o0_audit.ps1 -Check` OK; còn 8 kiểu `std/` |
-| **O6b** (Persephone) | | không áp | — | — | — | | 🚫 **bị chặn** — cần §2.5 (golden keyed + harness Linux) **và** O6a |
+| **O6b** (Persephone) | | không áp | — | — | — | | 🚫 **bị chặn** — harness/golden keyed đã có (O5.5); còn seed Linux + codegen đích + O6a |
 
 ---
 

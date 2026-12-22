@@ -3,9 +3,8 @@
 // noexcept suffix in the MSVC ABI).  `noexcept(false)` clears the flag,
 // `noexcept(true)` and a parenthesized non-false expression set it, and the
 // keyword is accepted on C-style and trailing-return functions, templates,
-// constructors/destructors, const/override methods and member templates.
-// The member template is declaration-only here: member-template calls are not
-// supported by this HIR subset yet.
+// constructors/destructors, const/override methods and member templates, and a
+// member template call keeps the flag on its specialization (O6a).
 #pragma vyn cnumber
 
 int32 free_add(int32 a, int32 b) noexcept { return a + b; }
@@ -50,6 +49,7 @@ int32 main() {
     if (c.get() != 11) { return 6; }
     if (c.twice() != 22) { return 7; }
     if (c.v != 11) { return 8; }
+    if (c.take<int32>(1) != 11) { return 10; }
     Derived d;
     d.v = 3;
     d.w = 4;

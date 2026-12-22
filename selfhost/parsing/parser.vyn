@@ -4652,9 +4652,10 @@ export struct Parser {
                 }
                 // H10.11 (P3): a member function template,
                 // `template <typename U> U get(U x) { ... }`.  The method keeps
-                // its own template parameter list; the HIR builds no body for it
-                // (member-template instantiation is T6/T7 territory), so the
-                // parameter names are popped again after the declaration.
+                // its own template parameter list; the HIR builds no ordinary
+                // body for the template itself and instantiates it on demand
+                // at a member call (O6a), so the parameter names are popped
+                // again after the declaration.
                 if (this.kw("template")) {
                     int64 savedTp = this.tp_n_;
                     this.next();

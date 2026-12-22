@@ -1541,10 +1541,73 @@ padding `[N x i8]` expanded to `i8`), `long` -> `i64` and `max_align_t` ->
   (ObjEmit ELF), `f5eada9` (driver wiring), `f17e989` (Vyn fixture), `1fc6957`
   (C++ reference), `444b1be` (gate).
 
+### M2 - Linux runtime, driver paths/link flags and ELF seed (2026-12-23)
+
+**Host vs target.** M2 keeps every Windows byte intact by guarding host APIs
+with `#ifdef __vyn_linux__`, which is predefined by the preprocessor only for
+`--platform linux-x64`.  The emitter's skip of `extern "C"` declarations for
+`__p___argc`/`__p___argv` is keyed by the *target* (`platform_ == 1`), not the
+host, so a Windows stage 1 can cross-compile a Linux module that declares
+those helpers.  Linux `main` captures `argc`/`argv` into
+`@__vyn_argc_slot`/`@__vyn_argv_slot` and defines the two helpers; the
+non-Linux entry point is unchanged.
+
+**Runtime (`std/rt.vyn`).** Linux uses `write` (not `_write`), `gcvt` (not
+`_gcvt`) with a normalisation pass that adds `.0` and pads exponents to two
+digits so output matches Win64 (`2.0`, `1.5`, `1.0e+020`), `memmove`,
+`strchr`, `getchar` for `__vyn_read_line`, and `<unistd.h>` instead of
+`<io.h>`.  The Windows branch token stream is preserved: the generated Win64
+`rt.obj` is still SHA-256 `DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`,
+11 743 bytes, matching `selfhost/golden/win64/manifest.txt`.
+
+**Driver and linker.** Under `__vyn_linux__`: `access`/`getcwd` replace
+`_access`/`_getcwd`; path separators are `/`; `open`/`dup`/`dup2`/`close`
+and `mkstemps` replace the `_open`/`_dup`.../`_tempnam` family for IR capture
+and temp files; runtime lookup is `rt.o`; output executables have no `.exe`;
+`popen`/`pclose`/`strcmp` replace `_popen`/`_pclose`; the linker probe is
+`command -v clang++`; temp link objects are `.o`; `system()` is called
+unquoted and LLVM tokens are passed through directly as linker flags.  Every
+Linux link passes `-no-pie` (Vyn objects carry non-PIC relocations), mirrors
+`selfhost/build.sh`'s `-L<libdir> [-Wl,-rpath,<libdir>] <--libs x86>
+<--system-libs>` sequence, and adds `-lm` for user programs.  `Linker` gained
+`set_platform`, `add_flag`, `same_text` and small helpers so no new `unsafe`
+block was added.
+
+**Harness and seed.** `selfhost/build.sh` prepends `-no-pie` to the harness
+link line.  The Linux seed `selfhost/bootstrap/linux/vyn-stage0` (1 394 320
+bytes, SHA-256
+`7b404c64462af46a42f978c930b019e3b67e2accb5f177048acf265f062e1972`) was built
+from the M2 Windows stage 1: all 23 compiler/runtime modules were
+cross-compiled to ELF `.o` with `-c --platform linux-x64`, then linked in WSL
+(Debian, LLVM 21) with `clang++ -no-pie`.  `selfhost/build.sh --self-link` in
+WSL then gave stage1 == stage2 == self-link with the same SHA.
+
+**Measurements.**
+
+- Windows bootstrap `-SelfLink`: **BOOTSTRAP PASS**, stage1/stage2/self-link
+  identical SHA `D95DF5A5B96B96F50493FD95DBA32B27CA71C1534D8D77B786AAA54BC7D40683`,
+  27 378 688 bytes.
+- Linux `selfhost/build.sh --self-link` (WSL): **BOOTSTRAP PASS**, identical
+  SHA `7B404C64462AF46A42F978C930B019E3B67E2ACCB5F177048ACF265F062E1972`,
+  1 394 320 bytes.
+- Linux smoke: compile + link + run hello/`io::println`, float
+  `2.0`/`1.5`/`1.0e+020`, `io::read_line` newline and EOF paths, exit 0.
+- `o6b_m1.ps1`: **PASS constants=40 structs=11
+  triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok**; `o6a_abi.ps1`
+  **PASS 87/87**; `o6a_interop.ps1` **PASS 13/13**.
+- `o0_audit.ps1 -Check`: OK, `unsafe` **1 951** (std 76 / selfhost 1 875),
+  reasoned **128/1 951**, coverage **56.79 %** (`logical=45036`,
+  `unsafe_lines=19459`, `unverified_lines=1063`), negative corpus unchanged.
+- `golden/win64` (stage 1, no oracle): **PASS** - **1 195 fixture / 14 143
+  check / 0 lỗi** (no golden record changed).
+- `check_repro.ps1`: **REPRO PASS** - 91 artifacts (46 object, 42 `.vym`,
+  3 executable), stage1 SHA `D95DF5A5...`.
+- Commits: `0ac4870` (runtime), `dc69503` (preprocessor), `46c4c5b` (cli),
+  `556729d` (imports), `3f4f447` (pipeline), `ba523e5` (emitter), `d3e6d62`
+  (codegen), `4014e71` (driver), `3f2bb48` (build.sh), `adde242` (Linux seed).
+
 ### Still open in O6b
 
-- **M2:** remove UCRT dependencies from `std/rt.vyn`, Linux driver paths/link
-  flags (`.o`, no `/Brepro`, libc), Linux seed + ELF stage1 in WSL.
 - **M3:** Itanium mangling, vtable/RTTI/thunks, base/vptr layout, `long
   double` if needed.
 - **M4:** Bash `update_golden.sh`/`freeze_golden.sh`, `selfhost/golden/linux/`.

@@ -27,25 +27,41 @@ on: a seed cannot embed the hash of the commit that adds it.
 `selfhost/build.ps1` verifies the hash before using the seed
 (`-SkipHashCheck` bypasses it).  `vyn-stage0.sha256` is in `sha256sum` format.
 
-## Linux (O5.5 Hecate)
+## Linux (O5.5 Hecate / O6b-M2 Persephone)
 
 `selfhost/build.sh` is the Bash port of `selfhost/build.ps1`.  It is Linux
 only and runs the same chain (stage 0 seed -> stage 1 -> stage 2, F2
 byte-equality, optional `--self-link` and `--golden`), writing everything
 outside the repository under `--temp-root`.
 
-The Linux seed is **not checked in yet**: the checked-in `vyn-stage0.exe` is a
-Windows PE binary and is not accepted.  `selfhost/build.sh` expects
-`selfhost/bootstrap/linux/vyn-stage0` with the pinned digest in
-`selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum` format).  Until that
-seed exists the harness fails immediately with an explicit message naming the
-missing path; this is intentional so a Linux run can never silently use the
-Windows seed.
+The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
+pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
+format).  It is an ELF x86-64 executable built by the O6b-M2 sources: a
+Windows stage 1 cross-compiled every compiler module and `std/rt.vyn` for
+`x86_64-unknown-linux-gnu` (`-c` objects), then linked in Debian WSL with
+`clang++ -no-pie` and LLVM 21.
+
+| | |
+|---|---|
+| size | 1 394 320 bytes |
+| SHA-256 | `7b404c64462af46a42f978c930b019e3b67e2accb5f177048acf265f062e1972` |
+| built from | the O6b-M2 sources (Linux runtime + driver paths/link flags) |
+| built by | cross-compiled stage 1 `.o` files + `clang++ -no-pie` + `llvm-config --libs x86` in WSL (Debian, LLVM 21); `selfhost/build.sh --self-link` reproduces the same SHA |
+| runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
+| linker | `clang++ -no-pie` + `llvm-config --libs x86` + `--system-libs`, shared LLVM with `-Wl,-rpath,<libdir>`, `-lm` |
+
+The checked-in Windows `vyn-stage0.exe` is a PE binary and is not accepted on
+Linux; `selfhost/build.sh` fails immediately with an explicit message naming
+the missing path when the Linux seed is absent, so a Linux run can never
+silently use the Windows seed.  The seed's `--version` reports `9df691dd2aab`.
 
 Linux differences from the PowerShell harness:
 
 - objects are `.o`, the runtime is `rt.o`, executables have no extension, and
   the PE-only `-Wl,/Brepro` flag is not passed;
+- `-no-pie` is passed to every link (the harness and the compiler's `-no-pie`
+  link flag): Vyn objects carry non-PIC relocations, so the harness link line
+  and the driver's self-link/normal link (`-no-pie` ... `-lm`) match;
 - LLVM is discovered from `--llvm-root`, `$LLVM_ROOT`, the `clang++` symlink
   target, `llvm-config` / `llvm-config-<version>` on `PATH`, or
   `/usr/lib/llvm-*`; `LLVM_ROOT` and `VYN_LINKER` are exported for the
@@ -67,10 +83,12 @@ selfhost/check_golden.sh --driver <stage1>/vyn_selfhost --runtime <run>/rt.o \
     --vym-dir <run>/std-vym --temp-root /tmp/h93check
 ```
 
-To regenerate the Linux seed once stage 1 builds on Linux, copy that binary to
-`selfhost/bootstrap/linux/vyn-stage0` and write its SHA-256 to
-`selfhost/bootstrap/linux/vyn-stage0.sha256`.  The checked-in `*.sh` scripts
-are pinned to LF by `.gitattributes`; the Linux seed path is pinned as binary.
+To regenerate the Linux seed, take the stage 1 executable from a successful
+`selfhost/build.sh --self-link` run (or the WSL link of the cross-compiled
+stage 1), copy it to `selfhost/bootstrap/linux/vyn-stage0` and write its
+SHA-256 to `selfhost/bootstrap/linux/vyn-stage0.sha256`.  The checked-in
+`*.sh` scripts are pinned to LF by `.gitattributes`; the Linux seed path is
+pinned as binary and carries mode `100755` in git.
 
 ## Regenerating the seed
 

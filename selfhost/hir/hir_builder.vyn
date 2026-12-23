@@ -91,6 +91,10 @@ export struct HirBuilder {
     int64* ssize_;
     int64* salign_;
     int64* spoly_;
+    // O6b-M3: Itanium dsize (base tail-padding reuse), POD and empty flags.
+    int64* sdsize_;
+    int64* spod_;
+    int64* sempty_;
     // I1b: the size is the flattened (printed) layout, so it is
     // accumulated across the bases' fields before being stored above.
     int64 flat_off_;
@@ -360,6 +364,9 @@ export struct HirBuilder {
     int64* spc_size_;
     int64* spc_align_;
     int64* spc_poly_;
+    int64* spc_dsize_;
+    int64* spc_pod_;
+    int64* spc_empty_;
 
     // The field arrays of the specializations are arena-owned (O1); no
     // tracking list is kept.
@@ -486,6 +493,9 @@ export struct HirBuilder {
             this.cvis_ = (int64*) this.arena_.alloc_bytes((nstructs + ntoks + 17) * 8);
             this.salign_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
             this.spoly_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
+            this.sdsize_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
+            this.spod_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
+            this.sempty_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
             // The allocator does not zero its memory: initialise the layout
             // tables so that a struct without a computed layout never reads
             // an undefined size or alignment.
@@ -495,6 +505,9 @@ export struct HirBuilder {
                     this.ssize_[li] = 0;
                     this.salign_[li] = 0;
                     this.spoly_[li] = 0;
+                    this.sdsize_[li] = 0;
+                    this.spod_[li] = 0;
+                    this.sempty_[li] = 0;
                 }
                 li = li + 1;
             }
@@ -681,6 +694,9 @@ export struct HirBuilder {
             this.spc_size_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
             this.spc_align_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
             this.spc_poly_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
+            this.spc_dsize_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
+            this.spc_pod_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
+            this.spc_empty_ = (int64*) this.arena_.alloc_bytes(this.spc_cap_ * 8);
             this.spc_n_ = 0;
 
             this.spcfns_cap_ = ntoks + 16;
@@ -1898,7 +1914,182 @@ export struct HirBuilder {
         return -1;
     }
 
+    // O6b-M3: Itanium layout helpers (mirror the emitter's istruct_*):
+    // user ctor/dtor detection, POD/empty classification and dsize.
+    bool hir_special_fn(const char* fname, const char* sname) {
+        int64 sl = this.slen(sname);
+        int64 fl = this.slen(fname);
+        if (fl < sl + 2) {
+            return false;
+        }
+        unsafe {
+            int64 i = 0;
+            while (i < sl) {
+                if (fname[i] != sname[i]) { return false; }
+                i = i + 1;
+            }
+            if (fname[sl] != ':' || fname[sl + 1] != ':') { return false; }
+            int64 r = sl + 2;
+            if (fname[r] == '~') {
+                if (fl != r + 1 + sl) { return false; }
+                i = 0;
+                while (i < sl) {
+                    if (fname[r + 1 + i] != sname[i]) { return false; }
+                    i = i + 1;
+                }
+                return true;
+            }
+            if (fl < r + sl) { return false; }
+            i = 0;
+            while (i < sl) {
+                if (fname[r + i] != sname[i]) { return false; }
+                i = i + 1;
+            }
+            if (fl == r + sl) { return true; }
+            if (fname[r + sl] == '<') { return true; }
+        }
+        return false;
+    }
+
+    bool hir_has_special(AStruct mrec) {
+        int64 j = 0;
+        while (j < mrec.nmethods) {
+            AFunction mf;
+            unsafe {
+                mf = mrec.methods[j];
+            }
+            if (this.hir_special_fn(mf.name, mrec.name)) {
+                return true;
+            }
+            j = j + 1;
+        }
+        return false;
+    }
+
+    int64 struct_dsize(int64 gidx) {
+        int64 n = this.pa.struct_count();
+        if (gidx < n) {
+            unsafe {
+                return this.sdsize_[gidx];
+            }
+        }
+        int64 k = gidx - n;
+        if (k >= 0 && k < this.spc_n_) {
+            unsafe {
+                return this.spc_dsize_[k];
+            }
+        }
+        return 0;
+    }
+
+    bool struct_pod(int64 gidx) {
+        int64 n = this.pa.struct_count();
+        if (gidx < n) {
+            unsafe {
+                return this.spod_[gidx] != 0;
+            }
+        }
+        int64 k = gidx - n;
+        if (k >= 0 && k < this.spc_n_) {
+            unsafe {
+                return this.spc_pod_[k] != 0;
+            }
+        }
+        return false;
+    }
+
+    bool struct_empty(int64 gidx) {
+        int64 n = this.pa.struct_count();
+        if (gidx < n) {
+            unsafe {
+                return this.sempty_[gidx] != 0;
+            }
+        }
+        int64 k = gidx - n;
+        if (k >= 0 && k < this.spc_n_) {
+            unsafe {
+                return this.spc_empty_[k] != 0;
+            }
+        }
+        return false;
+    }
+
+    bool hir_field_pod(AType ft) {
+        if (ft.ptr_depth != 0 || ft.is_ref != 0) {
+            return true;
+        }
+        int64 ci = this.find_struct(ft.base);
+        if (ci >= 0) {
+            return this.struct_pod(ci);
+        }
+        return true;
+    }
+
+    // POD for layout: no bases, no virtuals, no user ctor/dtor and every
+    // by-value field POD.  `mrec` supplies the methods (the template record
+    // for a specialization).
+    bool hir_pod_calc(AStruct sd, AStruct mrec, int64 poly) {
+        if (poly != 0 || sd.nbases != 0) {
+            return false;
+        }
+        if (this.hir_has_special(mrec)) {
+            return false;
+        }
+        int64 i = 0;
+        while (i < sd.nfields) {
+            AField f;
+            unsafe {
+                f = sd.fields[i];
+            }
+            AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
+                f.line, f.col);
+            if (!this.hir_field_pod(ft)) {
+                return false;
+            }
+            i = i + 1;
+        }
+        return true;
+    }
+
+    bool hir_empty_calc(AStruct sd, int64 poly) {
+        if (poly != 0) {
+            return false;
+        }
+        if (sd.nfields > 0) {
+            return false;
+        }
+        int64 k = 0;
+        while (k < sd.nbases) {
+            int64 bi = this.base_gindex(sd, k);
+            if (bi < 0 || !this.struct_empty(bi)) {
+                return false;
+            }
+            k = k + 1;
+        }
+        return true;
+    }
+
     int64 layout_base_k(AStruct sd, int64 pos) {
+        // O6b-M3: Itanium places the primary base first, then every other
+        // base in declaration order (no MSVC poly/non-poly grouping).
+        if (this.platform_ == 1) {
+            int64 ipk = this.primary_base_k(sd);
+            if (ipk < 0) {
+                if (pos < sd.nbases) { return pos; }
+                return -1;
+            }
+            if (pos == 0) { return ipk; }
+            int64 e = 1;
+            int64 k = 0;
+            while (k < sd.nbases) {
+                if (k != ipk) {
+                    if (e == pos) { return k; }
+                    e = e + 1;
+                }
+                k = k + 1;
+            }
+            return -1;
+        }
         int64 pk = this.primary_base_k(sd);
         if (pk < 0) {
             return pos;
@@ -1980,6 +2171,87 @@ export struct HirBuilder {
                 }
             }
             k = k + 1;
+        }
+        if (this.platform_ == 1) {
+            // O6b-M3: Itanium layout.  Primary base at 0, then every other
+            // base in declaration order; empty bases are EBO'd out, each
+            // non-empty base advances by its dsize (tail padding reusable);
+            // own vptr when polymorphic without a primary base, then fields.
+            int64 ipk = this.primary_base_k(sd);
+            this.flat_off_ = 0;
+            this.flat_align_ = 1;
+            if (poly != 0 && ipk < 0) {
+                this.flat_off_ = 8;
+                this.flat_align_ = this.cap_align(8, sd.pack);
+            }
+            int64 pos = 0;
+            while (pos < sd.nbases) {
+                int64 bk = this.layout_base_k(sd, pos);
+                if (bk < 0) {
+                    break;
+                }
+                int64 bi = this.base_gindex(sd, bk);
+                if (bi >= 0 && !this.struct_empty(bi)) {
+                    int64 ba = this.cap_align(this.struct_align(bi), sd.pack);
+                    if (ba < 1) {
+                        ba = 1;
+                    }
+                    this.flat_off_ = this.align_up(this.flat_off_, ba);
+                    this.flat_off_ = this.flat_off_ + this.struct_dsize(bi);
+                    if (ba > this.flat_align_) {
+                        this.flat_align_ = ba;
+                    }
+                }
+                pos = pos + 1;
+            }
+            int64 i = 0;
+            while (i < sd.nfields) {
+                AField f;
+                unsafe {
+                    f = sd.fields[i];
+                }
+                AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
+                    f.line, f.col);
+                int64 fsz = this.type_size(ft);
+                int64 fal = this.cap_align(this.type_align(ft), sd.pack);
+                this.flat_off_ = this.align_up(this.flat_off_, fal);
+                this.flat_off_ = this.flat_off_ + fsz;
+                if (fal > this.flat_align_) {
+                    this.flat_align_ = fal;
+                }
+                i = i + 1;
+            }
+            int64 raw = this.flat_off_;
+            int64 total = this.align_up(raw, this.flat_align_);
+            if (total == 0) {
+                total = 1;
+            }
+            align = this.flat_align_;
+            int64 pod = 0;
+            if (this.hir_pod_calc(sd, sd, poly)) {
+                pod = 1;
+            }
+            int64 emp = 0;
+            if (this.hir_empty_calc(sd, poly)) {
+                emp = 1;
+            }
+            int64 dsz = raw;
+            if (pod != 0) {
+                dsz = total;
+            } else if (poly == 0 && sd.nbases == 0 && sd.nfields == 0) {
+                dsz = total;
+            }
+            this.flat_off_ = saved_off;
+            this.flat_align_ = saved_align;
+            unsafe {
+                this.ssize_[si] = total;
+                this.salign_[si] = align;
+                this.spoly_[si] = poly;
+                this.sdsize_[si] = dsz;
+                this.spod_[si] = pod;
+                this.sempty_[si] = emp;
+            }
+            return;
         }
         // O6a: MSVC layout -- own vptr at 0 only when polymorphic without a
         // polymorphic base; otherwise the primary base is at 0.  The whole
@@ -10169,6 +10441,9 @@ export struct HirBuilder {
                 this.spc_size_[k] = 0;
                 this.spc_align_[k] = 0;
                 this.spc_poly_[k] = 0;
+                this.spc_dsize_[k] = 0;
+                this.spc_pod_[k] = 0;
+                this.spc_empty_[k] = 0;
             }
             this.spc_n_ = this.spc_n_ + 1;
         }
@@ -10232,6 +10507,87 @@ export struct HirBuilder {
                 }
             }
             bk = bk + 1;
+        }
+        if (this.platform_ == 1) {
+            // O6b-M3: Itanium layout of a specialization (mirrors layout_struct).
+            int64 ipk = this.primary_base_k(sd);
+            this.flat_off_ = 0;
+            this.flat_align_ = 1;
+            if (poly != 0 && ipk < 0) {
+                this.flat_off_ = 8;
+                this.flat_align_ = this.cap_align(8, tpl.pack);
+            }
+            int64 pos = 0;
+            while (pos < sd.nbases) {
+                int64 lk = this.layout_base_k(sd, pos);
+                if (lk < 0) {
+                    break;
+                }
+                int64 bi = this.base_gindex(sd, lk);
+                if (bi >= 0 && !this.struct_empty(bi)) {
+                    int64 ba = this.cap_align(this.struct_align(bi), tpl.pack);
+                    if (ba < 1) {
+                        ba = 1;
+                    }
+                    this.flat_off_ = this.align_up(this.flat_off_, ba);
+                    this.flat_off_ = this.flat_off_ + this.struct_dsize(bi);
+                    if (ba > this.flat_align_) {
+                        this.flat_align_ = ba;
+                    }
+                }
+                pos = pos + 1;
+            }
+            int64 i = 0;
+            while (i < sd.nfields) {
+                AField f;
+                unsafe {
+                    f = sd.fields[i];
+                }
+                AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
+                    f.line, f.col);
+                int64 fsz = this.type_size(ft);
+                int64 fal = this.cap_align(this.type_align(ft), tpl.pack);
+                this.flat_off_ = this.align_up(this.flat_off_, fal);
+                this.flat_off_ = this.flat_off_ + fsz;
+                if (fal > this.flat_align_) {
+                    this.flat_align_ = fal;
+                }
+                i = i + 1;
+            }
+            int64 raw = this.flat_off_;
+            int64 total = this.align_up(raw, this.flat_align_);
+            if (total == 0) {
+                total = 1;
+            }
+            align = this.flat_align_;
+            int64 pod = 0;
+            if (this.hir_pod_calc(sd, tpl, poly)) {
+                pod = 1;
+            }
+            int64 emp = 0;
+            if (this.hir_empty_calc(sd, poly)) {
+                emp = 1;
+            }
+            int64 dsz = raw;
+            if (pod != 0) {
+                dsz = total;
+            } else if (poly == 0 && sd.nbases == 0 && sd.nfields == 0) {
+                dsz = total;
+            }
+            this.flat_off_ = saved_off;
+            this.flat_align_ = saved_align;
+            int64 k = gidx - this.pa.struct_count();
+            if (k >= 0 && k < this.spc_n_) {
+                unsafe {
+                    this.spc_size_[k] = total;
+                    this.spc_align_[k] = align;
+                    this.spc_poly_[k] = poly;
+                    this.spc_dsize_[k] = dsz;
+                    this.spc_pod_[k] = pod;
+                    this.spc_empty_[k] = emp;
+                }
+            }
+            return;
         }
         // O6a: the same MSVC layout as layout_struct: own vptr only when
         // polymorphic without a polymorphic base, then whole base subobjects

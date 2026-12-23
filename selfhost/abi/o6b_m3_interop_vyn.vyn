@@ -1,0 +1,137 @@
+// O6b-M3 (Persephone): Linux/Itanium C++ interop fixture - Vyn side.
+//
+// The C++ mirror `selfhost/abi/o6b_m3_interop_cpp.cpp` is compiled with
+// clang++ on Linux (`x86_64-unknown-linux-gnu`); `selfhost/o6b_m3.ps1`
+// compiles this fixture for `--platform linux-x64`, links both objects with
+// the Linux std module objects (`alloc`, `arena`, `vector`) and the runtime,
+// runs the executable on Linux and compares its stdout with
+// `selfhost/abi/o6b_m3_interop_expected.txt`.
+//
+// Acceptance shape:
+//   * C++ calls Vyn's `extern "C"` exports directly (no hand-written shim).
+//   * The C++ mirror declares Vyn's `vector<int32>` layout (32 bytes:
+//     data_/len_/cap_/arena_.head_) and reads the fields Vyn wrote.
+//   * C++ dispatches virtual methods through the Itanium vtables Vyn emitted:
+//     a single-inheritance override and a multiple-inheritance secondary-base
+//     override (which exercises Vyn's `_ZThn` thunk).
+#pragma vyn cnumber
+export module o6b_m3_interop;
+
+import vector;
+
+export struct VShape {
+    int32 x;
+
+    VShape() { this.x = 0; }
+
+    virtual int32 value() { return this.x + 1; }
+    virtual int32 extra() { return this.x + 2; }
+};
+
+export struct VSquare : public VShape {
+    int32 side;
+
+    VSquare() { this.side = 0; }
+
+    int32 value() override { return this.side * this.side; }
+};
+
+export struct VBaseA {
+    int32 a;
+
+    VBaseA() { this.a = 0; }
+
+    virtual int32 fa() { return this.a + 1; }
+};
+
+export struct VBaseB {
+    int32 b;
+
+    VBaseB() { this.b = 0; }
+
+    virtual int32 fb() { return this.b + 2; }
+};
+
+export struct VBoth : public VBaseA, public VBaseB {
+    int32 c;
+
+    VBoth() { this.c = 0; }
+
+    int32 fb() override { return this.b + this.c + 3; }
+};
+
+export extern "C" uint64 vshape_make(int32 x) {
+    unsafe {
+        VShape* s = new VShape();
+        s->x = x;
+        return (uint64) s;
+    }
+}
+
+export extern "C" uint64 vsquare_make(int32 side) {
+    unsafe {
+        VSquare* s = new VSquare();
+        s->x = side;
+        s->side = side;
+        return (uint64) s;
+    }
+}
+
+export extern "C" uint64 vboth_make(int32 a, int32 b, int32 c) {
+    unsafe {
+        VBoth* s = new VBoth();
+        s->a = a;
+        s->b = b;
+        s->c = c;
+        return (uint64) s;
+    }
+}
+
+export extern "C" void vboth_drop(uint64 addr) {
+    unsafe {
+        VBoth* s = (VBoth*) addr;
+        delete s;
+    }
+}
+
+export extern "C" uint64 vec_sizeof() {
+    unsafe {
+        return (uint64) sizeof(vector<int32>);
+    }
+}
+
+export extern "C" uint64 vec_make() {
+    unsafe {
+        vector<int32>* v = new vector<int32>();
+        return (uint64) v;
+    }
+}
+
+export extern "C" void vec_push(uint64 addr, int32 x) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        v->push(x);
+    }
+}
+
+export extern "C" uint64 vec_len(uint64 addr) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        return v->len();
+    }
+}
+
+export extern "C" int32 vec_get(uint64 addr, uint64 i) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        int32* d = v->data_;
+        return d[i];
+    }
+}
+
+export extern "C" void vec_drop(uint64 addr) {
+    unsafe {
+        vector<int32>* v = (vector<int32>*) addr;
+        delete v;
+    }
+}

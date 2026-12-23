@@ -1,0 +1,103 @@
+// O6b-M3 (Persephone): Itanium mangling fixture.
+//
+// Mirrors the O6a mangling list (free functions, noexcept, const methods,
+// virtual overrides, operators, function/member templates and nested class
+// template specializations) on the linux-x64 target.  `selfhost/o6b_m3.ps1`
+// compiles this fixture and `o6b_m3_mangle_ref.cpp` to Linux LLVM IR for
+// `x86_64-unknown-linux-gnu` and checks the required `_Z` symbols in both.
+//
+// Known accepted limitation (same as the O6a tests): the member template
+// `Counter::take<int32>` mangles as `_ZN7Counter4takeIiEET_S1_` (parameters
+// and return are concrete types) while clang encodes the template parameter
+// placeholder (`iT_`); free function templates match clang exactly.
+#pragma vyn cnumber
+
+int32 free_add(int32 a, int32 b) noexcept { return a + b; }
+fn trailing_mul(int32 a, int32 b) -> int32 noexcept { return a * b; }
+
+template <typename T>
+T tpl_id(T x) noexcept { return x; }
+
+struct Counter {
+    int32 v;
+    Counter() noexcept { this.v = 0; }
+    Counter(int32 x) noexcept : v(x) { }
+    ~Counter() noexcept { }
+    int32 get() const noexcept { return this.v; }
+    void set(int32 x) noexcept { this.v = x; }
+    int32 twice() const noexcept { return this.v * 2; }
+    template <typename U>
+    int32 take(U x) noexcept { return this.v; }
+};
+
+struct Base {
+    int32 v;
+    virtual int32 value() const noexcept { return this.v; }
+};
+
+struct Derived : public Base {
+    int32 w;
+    int32 value() const noexcept override { return this.v + this.w; }
+};
+
+struct Vec2 {
+    int32 x;
+    int32 y;
+    Vec2 operator+(Vec2 other) {
+        Vec2 r;
+        r.x = this.x + other.x;
+        r.y = this.y + other.y;
+        return r;
+    }
+    bool operator==(Vec2 other) {
+        return this.x == other.x && this.y == other.y;
+    }
+};
+
+template <typename T> struct Box {
+    T v;
+    T get() { return this.v; }
+};
+template <typename T> struct Wrap {
+    T inner;
+};
+template <typename T> struct Other {
+    T v;
+};
+int32 box_take(Box<int32> b) { return b.get(); }
+int32 other_take(Other<int32> o) { return o.v; }
+Box<int32> box_give(int32 x) {
+    Box<int32> b;
+    b.v = x;
+    return b;
+}
+int32 wrap_take(Wrap<Box<int32>> w) { return w.inner.v; }
+
+int32 main() {
+    if (free_add(2, 3) != 5) { return 1; }
+    if (trailing_mul(3, 4) != 12) { return 2; }
+    if (tpl_id(9) != 9) { return 3; }
+    Counter c(10);
+    c.set(11);
+    if (c.get() != 11) { return 4; }
+    if (c.twice() != 22) { return 5; }
+    if (c.take<int32>(1) != 11) { return 6; }
+    Derived d;
+    d.v = 3;
+    d.w = 4;
+    Base& b = d;
+    if (b.value() != 7) { return 7; }
+    Vec2 a; a.x = 1; a.y = 2;
+    Vec2 q; q.x = 3; q.y = 4;
+    Vec2 s = a + q;
+    if (s.x != 4 || s.y != 6) { return 8; }
+    if (!(a == a)) { return 9; }
+    if (a == q) { return 10; }
+    Box<int32> bx = box_give(5);
+    if (box_take(bx) != 5) { return 11; }
+    Other<int32> o; o.v = 7;
+    if (other_take(o) != 7) { return 12; }
+    Wrap<Box<int32>> w; w.inner.v = 9;
+    if (wrap_take(w) != 9) { return 13; }
+    return 0;
+}

@@ -1481,7 +1481,7 @@ re-bless; this was rejected for O6a, not silently dropped.
   adjustment in `vt_adjust_ptr`, and `?AU`/`?AV` plus specialization
   constructor-name handling.
 
-## O6b - Persephone: Itanium / LP64 ABI on Linux (Olympia extension, in progress)
+## O6b - Persephone: Itanium / LP64 ABI on Linux (Olympia extension, complete)
 
 ### M1 - target selection, LP64 layout and Linux IR (2026-12-22)
 
@@ -1698,13 +1698,100 @@ triple=x86_64-unknown-linux-gnu`.
   (interop expected), `7bfa9d8` (M3 gate), `4baf6a5` (Linux seed), `e5b6598`
   (audit rebaseline).
 
-### Still open in O6b
+### M4 - Bash golden freeze/update and `selfhost/golden/linux/` (2026-12-23)
 
-- **M4:** Bash `update_golden.sh`/`freeze_golden.sh` and
-  `selfhost/golden/linux/`; final O6b acceptance then requires the golden ABI
-  fixture green on Linux with golden keyed `platform=linux` and O6a Win64
-  golden untouched.
-- M1 layout scope stopped at LP64 primitives and non-inherited/non-
-  polymorphic aggregates; M3 now covers base/vptr layout, EBO, tail padding,
-  Itanium mangling, vtable/RTTI/thunks and Linux C++ interop.  `long double`
-  was not needed for the M3 fixtures (fixed-width `std/` ABI types only).
+`selfhost/freeze_golden.sh` and `selfhost/update_golden.sh` are the Bash ports
+of `freeze_golden.ps1` and `update_golden.ps1` (same record format,
+normalisation, manifest and provenance semantics).  Both use Bash worker pools
+(max parallel 5) and embedded Python 3 stdlib helpers to decode/merge the
+length-prefixed binary records; `check_golden.sh` already requires `python3`.
+
+**`freeze_golden.sh`.** The default target is `selfhost/golden/linux/`; it
+refuses a target with a manifest for another platform or a non-empty directory
+without a manifest.  `--oracle <vyn_selfhost>` accepts a Linux stage as the
+behaviour generator, and `--runtime`, `--vym-dir`, `--linker`, `--parallel`
+and `--filter` are supported.  Linux conventions are `out.o`, `app`, `rt.o`
+and no `.exe`; `<RT>`/`<CLANG>` normalisation matches `check_golden.sh`
+(`rt_used` path variants only).  Workers record exit status explicitly; a
+missing/invalid status fails the freeze instead of silently defaulting.
+
+**`update_golden.sh`.** Selection is append-only for `corpus.txt`; a new
+fixture must run in all modes.  All modes (`lex`, `tokens`, `ast`, `hir`,
+`mir`, `llvm`, `c`, `o`, `run`, `link`) are supported.  Link mode runs the
+executable twice to detect nondeterminism.  Records, object/preprocessor TSV,
+exceptions/nondet lists and manifest provenance (`updated`/`updated_reason`/
+`provenance`) are merged; a second run with no changes reports `no golden
+changes` and leaves files byte-identical.  `--dry-run`, `--modes`,
+`--max-report`, `--temp-root`, `--runtime`, `--vym-dir`, `--linker` and the
+`--filter` alias for `--fixture` are supported (defaults: `--golden
+selfhost/golden`, `--modes` all, `--max-report 20`).  Exit codes `< 0` or
+`>= 124` are treated as driver crashes for dump/compile/link/run.  The reason
+regex remains `^(H10\.[0-9]+|I[0-9]+[a-z]?|O[0-9]+(?:\.[0-9]+)?[a-z]?)$`
+(so `O6b.4` is rejected; `O6.4` is accepted as a test reason).
+
+**Linux golden tree.** `selfhost/golden/linux/` was frozen from the Linux
+stage 1 (`vyn_selfhost`, SHA-256
+`232CA4EFE98DE08D9077B4361F2C935109D11FBD5AF5ACDC8B95EB17852A647B`, the pinned
+Linux seed) with `rt.o` SHA-256
+`89D366E41A15E4532E551919EB983F28D847DB82EBAEDCEE5820505E9D8122BA` (13 744
+bytes) and the `std-vym` interfaces built from `std/*.vyn`.  The on-disk corpus
+now has **1 211 fixtures** (16 newer than the Win64 baseline), **24**
+interpreter fixtures, **322** link fixtures, **0** nondet fixtures and no
+exceptions.  The manifest has `format=1`, `platform=linux`,
+`oracle_sha256=232CA4EF...`, `runtime_sha256=89D366E4...`,
+`runtime_size=13744`; the tree is 20 files / 5 357 087 bytes.  `golden/win64`
+is untouched (**1 195 fixtures / 14 143 checks**).
+
+**Measurements.**
+
+- Full `freeze_golden.sh` (WSL, Linux stage 1 + runtime + std-vym):
+  **GOLDEN FROZEN**, 1 211 fixtures.  Filtered smoke tests passed for
+  `01_return_const.vyn` (1 fixture, 14 checks with non-run modes) and
+  `01_*` (42 fixtures, 467 checks); `update_golden.sh` dry-run on the 1
+  fixture tree reported no changes, a perturbed AST record was rewritten with
+  provenance `expected:O6.4` and the repeat run was idempotent, and
+  `check_golden.sh` passed the updated section.
+- Full `check_golden.sh` on `selfhost/golden/linux/`: **PASS — 1 211
+  fixtures / 14 327 checks / 0 failures** (segfault stderr comes from
+  intentionally crashing link-test executables and is recorded in the golden
+  data).
+- Linux `selfhost/build.sh --temp-root /tmp/o6b_m4_build --golden` (WSL,
+  bootstrap from the checked-in seed): **BOOTSTRAP PASS** — stage 1 == stage 2
+  SHA `3B4B64274C7F2FD14E3E82041AD0EE07E6C1A6CB82560EDB73113FAEA21E50D0` (the
+  git stamp is current HEAD `8a2d2539343c`), golden parity **PASS 1 211
+  fixtures / 14 327 checks / 0 failures**.
+- Win64 regressions after M4: `golden/win64` **PASS 1 195 fixtures / 14 143
+  checks / 0 failures**; `o6a_abi.ps1` **PASS 87/87**; `o6a_interop.ps1`
+  **PASS 13/13**; `o6b_m1.ps1` **PASS constants=40 structs=11
+  triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok**; `o6b_m3.ps1`
+  **PASS layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+  interop_lines=20**; `o0_audit.ps1 -Check` **OK** (coverage **57.56 %**,
+  `logical=47824`, `unsafe_lines=20295`, `unverified_lines=1063`, std 45.16 %,
+  selfhost 58.00 %, negative corpus 12 listed / 6 accepted / 6 rejected /
+  0 rejected-wrong); Windows `rt.obj` SHA-256
+  `DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`
+  (11 743 B); `check_repro.ps1` **REPRO PASS** — 91 artifacts (46 object,
+  42 `.vym`, 3 executable), stage1/stage2/self-link identical SHA
+  `DB75A9CA476572003FC35C8AE3FFF70011DE668263C81E066991200E85A88C19`
+  (27 451 392 bytes), RT `rt.obj` identical.
+- Commits: `5647729` (`freeze_golden.sh`), `24426c0` (`update_golden.sh`),
+  `b498b99` (`selfhost/golden/linux/`).
+
+### O6b closure and remaining non-blocking gaps
+
+O6b acceptance is now met: the Linux-compiled C++ interop fixture calls the
+Vyn `std::vector`-equivalent layout, dispatches virtually through the Itanium
+vtable and exercises the secondary-base thunk (20/20 lines via
+`o6b_m3.ps1`); the Linux ABI fixture matches clang's Linux layouts (62
+constants / 29 structs / 61 globals / 3 thunks / 17 mangled symbols); the
+golden checker passes on `selfhost/golden/linux/` keyed `platform=linux`
+(1 211 fixtures / 14 327 checks / 0 failures) while O6a's Win64 golden stays
+untouched (1 195 fixtures / 14 143 checks / 0 failures); and the Win64
+reproducibility gate is still **REPRO PASS**.
+
+Non-blocking notes: M1 layout scope stopped at LP64 primitives and
+non-inherited/non-polymorphic aggregates; M3 covers base/vptr layout, EBO,
+tail padding, Itanium mangling, vtable/RTTI/thunks and Linux C++ interop.
+`long double` was not needed for the M3 fixtures (fixed-width `std/` ABI
+types only).  The known member-template Clang candidate difference remains
+documented in the M3 fixture/gate.

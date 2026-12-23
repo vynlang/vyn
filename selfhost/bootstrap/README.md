@@ -27,7 +27,7 @@ on: a seed cannot embed the hash of the commit that adds it.
 `selfhost/build.ps1` verifies the hash before using the seed
 (`-SkipHashCheck` bypasses it).  `vyn-stage0.sha256` is in `sha256sum` format.
 
-## Linux (O5.5 Hecate / O6b-M2-M3 Persephone)
+## Linux (O5.5 Hecate / O6b Persephone M1–M4)
 
 `selfhost/build.sh` is the Bash port of `selfhost/build.ps1`.  It is Linux
 only and runs the same chain (stage 0 seed -> stage 1 -> stage 2, F2
@@ -69,11 +69,23 @@ Linux differences from the PowerShell harness:
   driver;
 - `--golden` builds the std interfaces with stage 1 and runs
   `selfhost/check_golden.sh` (the Bash port of `check_golden.ps1`) against
-  `selfhost/golden/linux/`.  That tree does not exist yet; the checker fails
-  clearly when the host platform tree or its `platform=linux` manifest is
-  missing.  `check_golden.sh` uses `python3` (stdlib only) to decode the
+  `selfhost/golden/linux/`.  That tree is checked in (1 211 fixtures,
+  `platform=linux`, 14 327 checks passing); the checker fails clearly when the
+  host platform tree or its `platform=linux` manifest is missing.
+  `check_golden.sh` uses `python3` (stdlib only) to decode the
   length-prefixed golden records; the harness itself is Bash + coreutils +
   `timeout`.
+
+Linux golden maintenance uses the Bash ports `selfhost/freeze_golden.sh` and
+`selfhost/update_golden.sh` (same record format, normalisation, manifest and
+provenance semantics as the PowerShell scripts).  `freeze_golden.sh` defaults
+to `selfhost/golden/linux/`, accepts a Linux `vyn_selfhost` stage via
+`--oracle` (plus `--runtime`, `--vym-dir`, `--linker`, `--parallel`,
+`--filter`) and refuses a target with a manifest for another platform or a
+non-empty directory without a manifest.  `update_golden.sh` supports the same
+modes as the checker, `--fixture`/`--filter`, `--modes`, `--dry-run` and
+provenance updates; its reason regex is the PowerShell one (`O6.4` is
+accepted, `O6b.4` is rejected).
 
 Example (Linux, from the repository root):
 
@@ -82,6 +94,10 @@ selfhost/build.sh --temp-root /tmp/h95 --self-link
 selfhost/build.sh --golden
 selfhost/check_golden.sh --driver <stage1>/vyn_selfhost --runtime <run>/rt.o \
     --vym-dir <run>/std-vym --temp-root /tmp/h93check
+selfhost/freeze_golden.sh --oracle <stage1>/vyn_selfhost \
+    --runtime <run>/rt.o --vym-dir <run>/std-vym --temp-root /tmp/h93freeze
+selfhost/update_golden.sh --driver <stage1>/vyn_selfhost \
+    --runtime <run>/rt.o --vym-dir <run>/std-vym --fixture <name> --reason O6.4
 ```
 
 To regenerate the Linux seed, take the stage 1 executable from a successful

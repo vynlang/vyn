@@ -982,7 +982,7 @@ chưa chốt. Không đụng Itanium — đó là O6b.
 
 ---
 
-### O6b — Persephone: ABI **Itanium / LP64** trên Linux (Olympia mở rộng) — 🚧 **M1–M2 xong · M3–M4 còn chờ**
+### O6b — Persephone: ABI **Itanium / LP64** trên Linux (Olympia mở rộng) — 🚧 **M1–M3 xong · M4 còn chờ**
 
 **Trạng thái: đã mở sau O5.5 Hecate.** Lớp nền tảng (§2.5) đã có golden keyed theo nền tảng,
 chuẩn hoá đường dẫn và harness Bash Linux; phần còn lại chia bốn mốc:
@@ -1003,8 +1003,15 @@ chuẩn hoá đường dẫn và harness Bash Linux; phần còn lại chia bố
   `__vyn_linux__` chỉ định nghĩa cho `linux-x64`; seed Linux
   `selfhost/bootstrap/linux/vyn-stage0` dựng chéo 23 object `.o` từ stage 1 Windows rồi link
   trong WSL bằng `clang++ -no-pie` + LLVM 21; `selfhost/build.sh` thêm `-no-pie`.
-- **O6b-M3 — Itanium ABI:** mangle Itanium, vtable/RTTI/thunk Itanium, layout base/vptr Itanium
-  (tail-padding reuse, EBO), `long double` nếu cần.
+- **O6b-M3 (xong, 2026-12-23) — Itanium ABI:** nhánh song song theo `platform_ == 1`:
+  mangle Itanium (nested/template/substitution/const K + RTTI name), layout base/vptr Itanium
+  (base đa hình đầu tại 0, base khác theo thứ tự khai báo, vptr riêng, EBO, tail-padding reuse
+  qua `dsize`, packed padding), `_ZTV`/`_ZTS`/`_ZTI` Itanium (2 slot RTTI đầu, class/si/vmi
+  typeinfo, comdat), virtual dtor D2/D0 + thunk `_ZThn`; sửa kích thước field pool phẳng của
+  MIR; cổng `selfhost/o6b_m3.ps1` so với clang Linux (62 layout constants / 29 structs /
+  61 globals / 3 thunks / 17 mangle symbols) + interop C++ Linux gọi layout `std::vector`
+  tương đương + virtual dispatch + secondary-base thunk (20 dòng). `long double` không cần cho
+  fixture M3 (ABI `std/` dùng kiểu cố định).
 - **O6b-M4 — golden Linux:** port Bash `update_golden.sh`/`freeze_golden.sh`, dựng
   `selfhost/golden/linux/`.
 
@@ -1046,7 +1053,26 @@ Commit: `0ac4870` (runtime), `dc69503` (preprocessor), `46c4c5b` (cli), `556729d
 `3f4f447` (pipeline), `ba523e5` (emitter), `d3e6d62` (codegen), `4014e71` (driver),
 `3f2bb48` (build.sh), `adde242` (Linux seed).
 
-**Việc — phần ABI (M3, sau M1/M2).**
+Kết quả M3 (rev 32): `o6b_m3.ps1` **PASS** (`layout_constants=62 structs=29 globals=61
+thunks=3 mangle=17 interop_lines=20 triple=x86_64-unknown-linux-gnu`), so với clang Linux
+(`-cc1 -fdump-record-layouts` + IR), `_ZTV`/`_ZTI`/`_ZTS` 61/61, thunk `_ZThn` + thân D1/D0,
+mangle 17 symbol (khác biệt member-template đã ghi trong fixture/cổng), interop chạy trong WSL
+20/20 dòng (layout vector + virtual dispatch + thunk secondary base); `golden/win64` **1 195
+fixture / 14 143 check / 0 lỗi** (không re-bless), O6a ABI **87/87**, interop **13/13**,
+`o6b_m1.ps1` **PASS**, Windows `rt.obj` SHA
+`DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45` (11 743 B) không đổi;
+Windows `check_repro.ps1` **REPRO PASS** (91 artifact, stage1/stage2/self-link
+`DA31012C212397FF8981CFD8CEC70573C65CE9233A2F229DD1160349E7092623`, 27 451 392 B); Linux
+`selfhost/build.sh --self-link` trong WSL **BOOTSTRAP PASS** từ seed
+`selfhost/bootstrap/linux/vyn-stage0` mới (`232CA4EFE98DE08D9077B4361F2C935109D11FBD5AF5ACDC8B95EB17852A647B`,
+1 463 024 B); `o0_audit.ps1 -Check` OK: `unsafe` **2 035** (std 76 / selfhost 1 959), reasoned
+**128/2 035**, coverage **57.56 %** (`logical=47824`, `unsafe_lines=20295`,
+`unverified_lines=1063`), std 45.16 %, selfhost 58.00 %, corpus âm không đổi. Commit:
+`5931ee2` (HIR), `c7faa2a` (MIR), `389a3b0` (emitter), `b774abb`/`32dda8e` (layout fixture +
+reference), `6b1e05d`/`3b9a162` (mangle fixture + reference), `7fb7442`/`8fc0951`/`f098b86`
+(interop), `7bfa9d8` (gate), `4baf6a5` (seed), `e5b6598` (audit).
+
+**Phần ABI (M3, đã xong 2026-12-23).**
 
 - Fixture ABI đầy đủ so với `clang -cc1 -fdump-record-layouts` **trên Linux**, `long` = **8 byte (LP64)**.
 - Vtable đúng Itanium: cặp RTTI 2 slot đầu (offset-to-top / typeinfo), `_ZTV` đúng chuẩn.
@@ -1088,7 +1114,7 @@ Năm cột số, không phải một. Cột `unsafe` để **định hướng**;
 | **O5** | code `5841a1a`..`3ea3ab8` (MIR `5841a1a` + std `d771e4b`..`3ea3ab8`) · fix O5-D1 `22d2645`/`b735375` · fix O5-D2 `aa375ac`..`d745784` · fixtures `f7ccc8e`..`3e6911b` · golden `d114e14`/`847922a` · gate `2611745`/`d745784` · audit `188f489` · docs `bfc81b6`..`51e69b5` · notes `205bb9c` · plan `8f97b4e` · O5-D3 `5a34373`..`52de995` (parser/index/module_io/pipeline/hir/mir/emitter, std overload cùng tên, fixture `o5d3_const_overload`, re-bless golden, gate, audit, docs, notes) | **1 801 / 44** (std 76, selfhost 1 725) | **45/45** (0 refused, 0 teardown-crash; O5-D1 + O5-D2 + O5-D3 fixed) | **6/12 = 50.0 %** (không đổi) | **56.33 %** (std 46.82 %, selfhost 56.70 %, `unverified_lines=1017`) | 2026-12-20 | ✅ **xong** - `O_NOTES.md` §O5; NLL-lite/reborrow; `std/` accessor `T&`/`const T&`; O5-D3 overload method theo trailing `const` + bỏ `cget`/`cref`/`at`; 5 fixture `expected:O5` + 248/249; golden 1 190 fixture / 14 074 check / 0 lỗi; bootstrap stage1==stage2 `C17C742B…`; `check_repro.ps1` REPRO PASS (91 artifact, stage1 `C17C742B…`); `o5_borrow.ps1` PASS (fixtures=4, borrow accounting files=40/134/42); `o0_audit.ps1 -Check` OK; `audit_unsafe.ps1` corpus 447 (files=1206 failed=433, B1=31, B2=0), selfhost 5734 (files=31 failed=0 crashed=0, B1=96, B2=0), std 206 (files=14 failed=0 crashed=0); ABI không đổi (`rt.obj` `DAFD7D23…`); seed giữ `DBF69163…` (bootstrap PASS từ seed cũ); O5-D1 stride `MFunction` 168; O5-D2 `export extern "C"` parser + emitter; O5-D3 side-table `mconst_`, `ModMethod` 128 B, `HFunction` 176/`HExpr` 160, mangle `ABV` |
 | **O5.5** (Hecate) | golden keyed `d015bf6`/`ad9d246` · chuẩn hoá + re-bless `6adb958`/`ca8a56c` · harness Bash `7edf75d`/`a30e535`/`df493ad`/`d6c6c8c` | **1 951 / 128** (không đổi) | **45/45** (không đổi) | **6/12 = 50.0 %** (không đổi) | **56.79 %** (không đổi) | 2026-12-22 | 🚧 **đang làm** — golden `selfhost/golden/win64/` + `platform=win64`, chọn theo host; chuẩn hoá `<OUT>/<RT>/<CLANG>/<OBJ>/<TMPOBJ>/<EXE>` + separator + bỏ `/Brepro`; 775 fixture `expected:O5.5`; golden 1 195 fixture / 14 143 check / 0 lỗi; `build.sh` + `check_golden.sh` (Bash, kiểm tổng hợp 51/51); còn seed Linux, `golden/linux/`, port `update/freeze_golden.ps1` |
 | **O6a** (Demeter) | M1 `6594028` (types) · `12d4339` (deferred) · `3e7f573` (fixture + reference + golden) · `ba65e32` (harness `o6a_abi.ps1`) · `187010a`/`c530a95` (`long` migration + re-bless 249) · layout `8a54cf5`/`a02073c` · fixtures `e0ab85f` · golden `e7d67b2` · notes `954505f` · vtable `f0b4b78` · golden `01a4b56` · audit `fa2dd7a` · notes `8481411` · plan rev 23 · spec-sig `emitter.vyn` + fixture 275 + golden 10 fixture + notes + plan rev 24 · pack `fc0f430`..`05e094f` + fixture 276 + golden + notes + plan rev 25 · noexcept parser/AST/module/HIR/MIR/pipeline + fixture 277/19 + golden + notes + plan rev 26 · C++ interop acceptance shape + gate `o6a_interop.ps1` + fixtures `selfhost/abi/o6a_interop_*` + notes + plan rev 27 · member-template calls `3ee4eb4`/`a7f8450` + fixtures `e3db6e8`/`597729d` + golden `32415fd` + notes + plan rev 28 | **1 951 / 128** (std 76, selfhost 1 875) | — (ABI gate **PASS 87/87**; interop gate **PASS 13/13**) | **6/12 = 50.0 %** (không đổi) | **56.79 %** (std 46.82 %, selfhost 57.15 %, `unverified_lines=1017`) | 2026-12-22 | 🚧 **đang làm** — M1, LLP64 + layout MSVC, vtable/RTTI/comdat/thunk MSVC, mangle spec trong chữ ký, `#pragma pack`, `noexcept`, chốt hình dạng C++ interop (C ABI + layout + vtable), member-template call xong; direct C++ member mangling / `std::vector` layout hoãn; golden **1 195 fixture / 14 143 check / 0 lỗi**; bootstrap stage1==stage2 `C0D280ED…` 27 374 592 B; `check_repro.ps1` REPRO PASS (91 artifact); `o0_audit.ps1 -Check` OK; còn 8 kiểu `std/` |
-| **O6b** (Persephone) | M1 code `22458ae`/`5f00fdb`/`633359b`/`fa819b8`/`fd0cdb6`/`e572844`/`f5eada9` · fixture `f17e989`/`1fc6957` · gate `444b1be` · notes + README + plan rev 30 · M2 code `0ac4870`/`dc69503`/`46c4c5b`/`556729d`/`3f4f447`/`ba523e5`/`d3e6d62`/`4014e71`/`3f2bb48` · seed `adde242` · notes + README + plan rev 31 | không áp (chưa có code `unsafe` mới) | — (layout gate **PASS 40 constants/11 structs**) | — | **56.79 %** (`logical=45036`, `unsafe_lines=19459`) | 2026-12-23 | 🚧 **M1–M2 xong** — `--platform <win64|linux-x64>` (mặc định win64, giữ `--target`), LP64 `long`=8/`max_align_t`=16 (`i64`/`i128`), header data layout + triple Linux, `-c` ELF; port runtime libc (`write`/`gcvt` chuẩn hoá/`read_line`), driver/link flag Linux (`/`, `.o`, `-no-pie`, `-lm`, LLVM libs), seed Linux `7B404C64…` (1 394 320 B) + `build.sh --self-link` PASS; bootstrap Windows `D95DF5A5…`; `o6b_m1.ps1` PASS, golden 1 195 fixture / 14 143 check / 0 lỗi, ABI 87/87, interop 13/13, audit OK, REPRO PASS; M3 Itanium, M4 golden Linux |
+| **O6b** (Persephone) | M1 code `22458ae`/`5f00fdb`/`633359b`/`fa819b8`/`fd0cdb6`/`e572844`/`f5eada9` · fixture `f17e989`/`1fc6957` · gate `444b1be` · notes + README + plan rev 30 · M2 code `0ac4870`/`dc69503`/`46c4c5b`/`556729d`/`3f4f447`/`ba523e5`/`d3e6d62`/`4014e71`/`3f2bb48` · seed `adde242` · notes + README + plan rev 31 · M3 code `5931ee2`/`c7faa2a`/`389a3b0` · fixtures `b774abb`/`32dda8e`/`6b1e05d`/`3b9a162`/`7fb7442`/`8fc0951`/`f098b86` · gate `7bfa9d8` · seed `4baf6a5` · audit `e5b6598` · notes + README + plan rev 32 | **2 035 / 128** (std 76, selfhost 1 959) | — (M1 layout **PASS 40/11**; M3 **PASS 62/29/61/3/17**; interop **20**; O6a ABI **87/87**, interop **13/13**) | **6/12 = 50.0 %** (không đổi) | **57.56 %** (std 45.16 %, selfhost 58.00 %, `logical=47824`, `unsafe_lines=20295`, `unverified_lines=1063`) | 2026-12-23 | 🚧 **M1–M3 xong** — `--platform <win64|linux-x64>` (mặc định win64, giữ `--target`), LP64 `long`=8/`max_align_t`=16 (`i64`/`i128`), header data layout + triple Linux, `-c` ELF; port runtime libc (`write`/`gcvt` chuẩn hoá/`read_line`), driver/link flag Linux (`/`, `.o`, `-no-pie`, `-lm`, LLVM libs); M3 Itanium: mangle, layout base/vptr/EBO/tail-padding, `_ZTV`/`_ZTI`/`_ZTS`, D2/D0 + thunk `_ZThn`, field-pool MIR, cổng `o6b_m3.ps1` + interop C++ Linux 20/20; seed Linux `232CA4EF…` (1 463 024 B) + `build.sh --self-link` PASS; Windows bootstrap/repro `DA31012C…` (27 451 392 B); golden 1 195 fixture / 14 143 check / 0 lỗi, ABI 87/87, interop 13/13, audit OK, REPRO PASS; M4 golden Linux |
 
 ---
 

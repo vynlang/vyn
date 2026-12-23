@@ -1,6 +1,8 @@
-# Olympia — kế hoạch trả nợ sau 0.6.0
+# Olympia — 0.7.0 (kế hoạch trả nợ sau 0.6.0)
 
-- **Trạng thái**: 🚧 **Iris xong · O0 xong · O1 (Prometheus) xong · O2 (Athena) xong · O3 (Themis) xong · O4 (Hermes) xong · O5 (Hephaestus) xong · O6a (Demeter) đang triển khai · O6b (Persephone) M1–M4 xong** — O6b đã nghiệm thu xong
+- **Phát hành**: **0.7.0** (2026-12-23) — Olympia. Sau bản này dự án tạm dừng phát triển tính năng và bàn giao **Loki** tiếp tục nghiên cứu an toàn, **Iris** tiếp tục làm ABI; cả hai được dùng phiên bản **0.7.0**.
+- **Trạng thái**: ✅ **0.7.0 đã phát hành** — Iris xong · O0 xong · O1 (Prometheus) xong · O2 (Athena) xong · O3 (Themis) xong · O4 (Hermes) xong · O5 (Hephaestus) xong · O6a (Demeter) đang triển khai · O6b (Persephone) M1–M4 xong · O6b nghiệm thu xong
+- **Cập nhật**: 2026-12-23 (rev 34 — **Olympia đặt tên bản phát hành 0.7.0**; kế hoạch ngôn ngữ trong `PLAN.md` dịch 0.7.0→0.7.1, 0.7.1→0.7.2, …; tạm dừng bàn giao Loki/Iris dùng 0.7.0).
 - **Cập nhật**: 2026-12-23 (rev 33 — **O6b-M4 (Persephone) xong, O6b nghiệm thu xong**: port Bash `selfhost/freeze_golden.sh`/`selfhost/update_golden.sh` (cùng định dạng record/normalisation/manifest/provenance với bản PowerShell, worker pool tối đa 5, helper Python nhúng; `freeze_golden.sh` mặc định `selfhost/golden/linux/`, nhận `--oracle` stage Linux, `--runtime`/`--vym-dir`/`--linker`/`--parallel`; `update_golden.sh` append-only `corpus.txt`, fixture mới chạy đủ mode, phát hiện nondet link 2 lượt, `--dry-run`/`--modes`/`--max-report`, regex reason giữ nguyên nên `O6.4` nhận còn `O6b.4` bị từ chối); `selfhost/golden/linux/` **1 211 fixture / 14 327 check / 0 lỗi**, `platform=linux`, `interp_fixtures=24`, `link_fixtures=322`, `nondet=0`, không exception, oracle SHA `232CA4EF…` (seed Linux), runtime SHA `89D366E4…` (13 744 B), 20 file / 5 357 087 B (corpus hiện tại có 16 fixture mới hơn baseline Win64); `check_golden.sh` toàn bộ **PASS 1 211/14 327/0**; `build.sh --golden` trong WSL **BOOTSTRAP PASS** (stage1==stage2 `3B4B6427…`, golden parity PASS 1 211/14 327/0); `golden/win64` không đổi **1 195 fixture / 14 143 check / 0 lỗi**, O6a ABI **87/87**, interop **13/13**, `o6b_m1.ps1` **PASS 40/11**, `o6b_m3.ps1` **PASS 62/29/61/3/17+20 dòng**, Windows `rt.obj` `DAFD7D23…` (11 743 B), `o0_audit.ps1 -Check` OK với coverage **57.56 %** (`logical=47824`, `unsafe_lines=20295`, `unverified_lines=1063`, std 45.16 %, selfhost 58.00 %, corpus âm 12/6/6/0), `check_repro.ps1` **REPRO PASS** (91 artifact, stage1/stage2/self-link `DB75A9CA…`, 27 451 392 B); commit `5647729` (freeze), `24426c0` (update), `b498b99` (golden Linux). O6a vẫn đang triển khai; O6b đã đóng.)
 - **Cập nhật**: 2026-12-23 (rev 31 — **O6b-M2 (Persephone) xong**: port `std/rt.vyn` sang libc (`write`, `gcvt` chuẩn hoá `.0`/exponent cho khớp Win64, `memmove`/`strchr`/`getchar`, `<unistd.h>`), đường dẫn/đuôi/link flag Linux (`.o`, `/`, `rt.o`, không `.exe`, `access`/`getcwd`/`open`/`dup`/`dup2`/`close`/`mkstemps`/`popen`/`pclose`/`strcmp`, probe `command -v clang++`, `-no-pie`, `-L<libdir>`/`-Wl,-rpath`/`--libs x86`/`--system-libs`, `-lm`), entry point Linux `@__vyn_argc_slot`/`@__vyn_argv_slot` + bỏ `declare` `__p___argc`/`__p___argv` theo đích (không theo host), `__vyn_linux__` chỉ cho đích linux-x64, `build.sh` thêm `-no-pie`; seed Linux `selfhost/bootstrap/linux/vyn-stage0` (1 394 320 B, `7B404C64…`) dựng chéo từ stage 1 Windows rồi link trong WSL; `build.sh --self-link` **BOOTSTRAP PASS** (stage1==stage2==self-link `7B404C64…`); bootstrap Windows `-SelfLink` **PASS** (`D95DF5A5…`, 27 378 688 B); smoke Linux hello/float/`read_line`; `o6b_m1.ps1` **PASS** (constants=40, structs=11, triple `x86_64-unknown-linux-gnu`, ELF ok, mặc định Win64 ok); `golden/win64` **1 195 fixture / 14 143 check / 0 lỗi**; O6a ABI **87/87**, interop **13/13**; Windows `rt.obj` vẫn `DAFD7D23…` (11 743 B) khớp manifest; `o0_audit.ps1 -Check` OK: `unsafe` **1 951** (std 76 / selfhost 1 875), reasoned **128/1 951**, coverage **56.79 %** (`logical=45036`, `unsafe_lines=19459`, `unverified_lines=1063`), corpus âm không đổi; `check_repro.ps1` **REPRO PASS** (91 artifact, SHA `D95DF5A5…`); commit `0ac4870`..`adde242`. M3 Itanium, M4 golden Linux còn chờ.)
 - **Cập nhật**: 2026-12-22 (rev 30 — **O6b-M1 (Persephone) xong**: `--platform <win64|linux-x64>` (mặc định `win64`, giữ nguyên `--target`), LP64 `long`=8 (`i64`) và `max_align_t`=16 (`i128`), phát header LLVM data layout + triple `x86_64-unknown-linux-gnu` và object ELF `-c` không link; cổng `o6b_m1.ps1` **PASS** (constants=40, structs=11, ELF ok, mặc định Win64 ok); `golden/win64` giữ **1 195 fixture / 14 143 check / 0 lỗi**, O6a ABI **87/87**, interop **13/13**; `o0_audit.ps1 -Check` OK, `unsafe` **1 951** (std 76 / selfhost 1 875), reasoned **128/1 951**, coverage **56.81 %** (`logical=44723`, `unsafe_lines=19316`, `unverified_lines=1017`); `check_repro.ps1` **REPRO PASS** (91 artifact, SHA `247B62BE...`); commit `22458ae`..`445dc3b`. M2 runtime/driver/seed Linux, M3 Itanium, M4 golden Linux còn chờ.)
@@ -9,12 +11,12 @@
 - **Thay thế**: dòng `I*` của [PLAN.md](PLAN.md) — PLAN.md đóng băng tại trạng thái hiện có,
   không xoá; Olympia là dòng kế tiếp cho tới khi đóng nợ xong mới quay lại mở tính năng.
 - **Tiền đề**: [OLD_PLAN2.md](OLD_PLAN2.md) (0.5 self-host + 0.6 H10, ✅), [PLAN.md](PLAN.md)
-  (0.7.0 + I1…I1d, 🚧 dừng)
+  (0.7.1 + I1…I1d, 🚧 dừng)
 - **Mã commit**: `O0`–`O5` (Olympia) và `O6a`/`O6b` (Olympia mở rộng). Tên thần trong commit message để đọc dễ, **mã số là thứ grep được**.
 
 ---
 
-## 0. Vì sao đóng 0.7.0 và mở Olympia
+## 0. Vì sao đóng 0.7.1 và mở Olympia
 
 Các số dưới đây **đã được O0 đo lại** bằng `pwsh -NoProfile -File selfhost/o0_audit.ps1`
 trên `HEAD = f343e6b` (2026-12-12), và chép nguyên từ `selfhost/O_NOTES.md` §O0. Hai con số
@@ -40,7 +42,7 @@ chính nó để thoát `unsafe` 1 734 lần, trong khi cơ chế thay thế (`u
 một dòng nào. Đây là **nợ cấu trúc**, không phải nợ phong cách: ba tính năng thiếu trong
 ngôn ngữ và `std/` (arena, tagged union, `T&` thật) đã bị thay bằng `T*` + `unsafe`.
 
-**Vì sao dừng 0.7.0 chứ không mở thêm tính năng.** Nếu mở I3b/I4 theo PLAN.md cũ, mỗi
+**Vì sao dừng 0.7.1 chứ không mở thêm tính năng.** Nếu mở I3b/I4 theo PLAN.md cũ, mỗi
 thay đổi ngữ nghĩa lại phải migrate `selfhost/` ngay trong cùng commit (PLAN.md P9), tức
 tái diễn vòng `I1 → I1b → I1c → I1d-1..-11 → 6 commit sửa trích dẫn`. Olympia đảo ngược
 thứ tự: **dọn `selfhost/` trước, mở tính năng sau.**
@@ -311,7 +313,7 @@ O6b.
 
 - **Tagged union / `enum` có payload** — 308 khối, nhưng là **thay đổi cú pháp**; thuộc 0.8.
   Ghi nhận: O5 xong vẫn còn ~100 khối `this.u.` cho tới 0.8.
-- `unverified fn` (spec/ownership.md §7.7 → 0.7.1) — chờ nhu cầu FFI thật.
+- `unverified fn` (spec/ownership.md §7.7 → 0.7.2) — chờ nhu cầu FFI thật.
 - Provenance side-table đầy đủ (§7.6) — chỉ land phần `discard` ở O4.
 - Toàn bộ `I7`–`I10` của [PLAN.md](PLAN.md) §8.
 - **ABI tương thích** — đã đặt tên thành **O6a/O6b** và đặt **sau** Olympia (§2.4/§2.5). Không
@@ -537,7 +539,7 @@ Tổng `unsafe` **được ghi lại** nhưng **không phải điều kiện** (
 
 ### O2 — Athena: `has_mutable` thành counter — ✅ **XONG (2026-12-19)**
 
-**Mục.** Sửa defect đã biết từ trước I1 nhưng bị hoãn sang `I9`/0.7.3 (PLAN.md:68) vì
+**Mục.** Sửa defect đã biết từ trước I1 nhưng bị hoãn sang `I9`/0.7.4 (PLAN.md:68) vì
 phải migrate `unverified` — mà `unverified` đang là **0 hit**, tức không có gì để migrate.
 Đây là việc **thuần kỹ thuật**, không đổi API người dùng, và rẻ nhất khi chưa có ai dùng.
 
@@ -623,7 +625,7 @@ từ 55.95 %); `selfhost/` + `std/` biên dịch sạch (riêng `std/start.vyn` 
 trước). Quyết định sau O2: **không** early-return — suppress riêng `diag()` ở nhánh reject
 của B1 qua `in_unverified()`; `unsafe` còn A + C2 + C1 (move guard vẫn tắt trong
 `unsafe`, giữ nguyên theo quyết định O3). Không thêm `AFn`/slot effect (`unverified fn`
-làm lỗi sạch trỏ 0.7.1/I7). Tổng `unsafe` **1 723** (44 có lý do) — định hướng ~800 sai
+làm lỗi sạch trỏ 0.7.2/I7). Tổng `unsafe` **1 723** (44 có lý do) — định hướng ~800 sai
 vì O3 không xoá khối A; chi tiết + commit ở §5 và `selfhost/O_NOTES.md` §O3.
 
 ---
@@ -668,7 +670,7 @@ golden 1 185 fixture / 10 mode xanh (`expected:O4`, 14 019 check / 0 failures);
 (files=1201, B1=32, B2=0), selfhost=5622 (A=5494, B1=110, B2=0), std=206; `o2_accounting.ps1`
 PASS; `o0_audit.ps1 -Check` OK; ABI không đổi (`rt.obj` `DAFD7D23…`). Giới hạn: provenance
 chỉ có `discard` + whitelist ident→ident (chưa có callee summary/field/cast/con trỏ)
-và chưa có `--warn-unverified-escape` (0.7.2/I8); `map` phải truyền template args
+và chưa có `--warn-unverified-escape` (0.7.3/I8); `map` phải truyền template args
 tường minh; không đụng `promise`. Chi tiết + số đo ở `selfhost/O_NOTES.md` §O4.
 
 ---
@@ -1320,7 +1322,7 @@ ký được khi layout đã thôi thay đổi. Đây là lý do thứ tự Olym
 
 ## 8. Liên kết
 
-- [PLAN.md](PLAN.md) — 0.7.0 + `I1`…`I1d` (đóng băng, không xoá)
+- [PLAN.md](PLAN.md) — kế hoạch ngôn ngữ 0.7.1 (nguyên 0.7.0, đóng băng tại `I1…I1d`, không xoá)
 - [OLD_PLAN2.md](OLD_PLAN2.md) — 0.5 self-host + 0.6 `H10`
 - [spec/ownership.md](spec/ownership.md) §7 — năm năng lực, §7.3 lý do không early-return
 - [docs/Ownership/Unsafe_vs_Unverified.md](docs/Ownership/Unsafe_vs_Unverified.md)

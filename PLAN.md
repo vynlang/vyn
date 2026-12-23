@@ -1,10 +1,10 @@
-# Kế hoạch Vyn 0.7 — Hoàn thành ngôn ngữ
+# Kế hoạch Vyn 0.7.1 — Hoàn thành ngôn ngữ
 
-- **Trạng thái**: ⏸️ **Dừng ở `I1d`** — 0.7.0 hoãn; dòng kế tiếp là [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) (trả nợ `unsafe` / `unverified` / `has_mutable` trước khi mở lại tính năng)
-- **Cập nhật**: 2026-11-29 (rev 2 — sau review: cắt provenance, thêm điều khoản breaking, thêm I3b)
+- **Trạng thái**: ⏸️ **Dừng ở `I1d`** — kế hoạch ngôn ngữ (nguyên 0.7.0) chuyển sang **0.7.1** và đang tạm hoãn; **0.7.0 = [Olympia](OLYMPIA_PLAN.md)** đã phát hành 2026-12-23. Tạm dừng phát triển tính năng để bàn giao **Loki** (nghiên cứu an toàn) và **Iris** (ABI); cả hai được dùng **0.7.0**.
+- **Cập nhật**: 2026-12-23 (rev 3 — Olympia = 0.7.0; dịch kế hoạch ngôn ngữ 0.7.0→0.7.1, 0.7.1→0.7.2, …)
 - **Người tạo**: User + AI
 - **Tiền đề**: [OLD_PLAN2.md](file:///d:/project/Vyn/ivyc/OLD_PLAN2.md) (0.5 = `H0`–`H9`, **0.6 = toàn bộ H10**, ✅), [OLD_PLAN1.md](file:///d:/project/Vyn/ivyc/OLD_PLAN1.md) (0.1, ✅)
-- **Mã bước**: `I0`–`I6` + `I3b` cho 0.7.0; dòng 7.x tiếp nối bằng `I7`, `I8`, … (§8). `H0`–`H9` là 0.5, `H10` là 0.6 — ba dải mã tách rời để grep lịch sử không lẫn.
+- **Mã bước**: `I0`–`I6` + `I3b` cho 0.7.1; dòng 7.x tiếp nối bằng `I7`, `I8`, … (§8). `H0`–`H9` là 0.5, `H10` là 0.6 — ba dải mã tách rời để grep lịch sử không lẫn.
 
 ---
 
@@ -14,13 +14,14 @@
 |---|---|---|
 | **0.5** | Self-host: port compiler sang Vyn, xoá `src/**` (`H0`–`H9`) | ✅ 2026-11-22 |
 | **0.6** | **Toàn bộ H10** — bug-compat, 57 mục loại A `fixed`/`accepted` | ✅ 2026-11-28; đóng dấu `0.6.0` + tag `I0` |
-| **0.7** | **Toàn bộ kế hoạch này** — hoàn thành ngôn ngữ, cho phép breaking có kiểm soát | 🚧 |
-| **0.7.1** … **0.7.n** | Từng gói `I7`, `I8`, … của dòng 7.x (§8) | 📋 chờ mở |
+| **0.7.0** | **[Olympia](OLYMPIA_PLAN.md)** — trả nợ `unsafe` / `unverified` / `has_mutable` + ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23 |
+| **0.7.1** | **Toàn bộ kế hoạch này** (nguyên 0.7.0) — hoàn thành ngôn ngữ, cho phép breaking có kiểm soát | 🚧 dừng ở `I1d` |
+| **0.7.2** … **0.7.n** | Từng gói `I7`, `I8`, … của dòng 7.x (§8) | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không thiết kế ngôn ngữ | 🔒 sau khi 7.x đóng |
 
-Version trong code là `0.6.0` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
-`selfhost/build.ps1:52`) — dòng 0.6 xong 2026-11-28, đóng dấu ở bước `I0` kèm tag.
-I6 đóng dấu `0.7.0`.
+Version trong code là `0.7.0` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+`selfhost/build.ps1:52`) — 0.7.0 là Olympia, phát hành 2026-12-23. `I0` đã đóng dấu `0.6.0`;
+`I6` sẽ đóng dấu `0.7.1`.
 
 Toàn bộ dòng **7.x** là hoàn thiện ngôn ngữ; **0.8 chỉ làm thư viện**. Mã `I` chạy liên
 tục qua các bản 7.x (`I7`, `I8`, …), không đánh lại từ `I0`.
@@ -29,7 +30,7 @@ tục qua các bản 7.x (`I7`, `I8`, …), không đánh lại từ `I0`.
 
 ## 1. Mục tiêu
 
-### 1.0. Điều khoản nền: 0.7 là pre-1.0 — breaking change được phép, có kiểm soát
+### 1.0. Điều khoản nền: 0.7.x là pre-1.0 — breaking change được phép, có kiểm soát
 
 Đây là điều khoản đứng **trên** mọi nguyên tắc khác trong tài liệu này. Không có nó,
 kế hoạch sẽ tự trói mình vào việc giữ nguyên hành vi sai (như giữ `unsafe` kiêm nhiệm
@@ -38,7 +39,7 @@ tắt borrow check) chỉ vì sợ golden đỏ.
 **Được phép** đổi hành vi đã có, kể cả hành vi đang được golden đóng băng, **nếu** đủ ba
 điều kiện:
 
-1. **Có mục changelog** `CHANGELOG.md` mục `0.7.0`, ghi rõ *cũ → mới* và lý do.
+1. **Có mục changelog** `CHANGELOG.md` mục `0.7.1`, ghi rõ *cũ → mới* và lý do.
 2. **Diagnostic chỉ đúng chỗ cần sửa**: code cũ dùng hành vi bị bỏ phải báo lỗi tại
    đúng dòng/cột đó, kèm hướng sửa (`unverified { }`, `static_assert`, …), không báo
    lan sang dòng khác.
@@ -58,15 +59,15 @@ Ngược lại, re-bless mà không có mục changelog + diagnostic đúng ch�
 3. **Người dùng** — mỗi tính năng có trang tài liệu + fixture; không trang nào mô tả
    thứ compiler chưa làm.
 
-### 1.2. Không thuộc 0.7.0 — nhưng vẫn thuộc 7.x (§8)
+### 1.2. Không thuộc 0.7.1 — nhưng vẫn thuộc 7.x (§8)
 
 Không mục nào dưới đây chuyển sang 0.8: **0.8 chỉ có thư viện.**
 
-- `unverified fn` → **I7 (0.7.1)**.
-- Provenance side-table, note dataflow, `--warn-unverified-escape` → **I8 (0.7.2)**
+- `unverified fn` → **I7 (0.7.2)**.
+- Provenance side-table, note dataflow, `--warn-unverified-escape` → **I8 (0.7.3)**
   (cần summary callee, nên phải sau I7).
-- `has_mutable` → counter (borrow lồng nhau đúng nghĩa) → **I9 (0.7.3)**.
-- Sửa C2 (`unsafe` thôi tắt bounds check) → **I10 (0.7.4)**, sau khi chốt ngữ nghĩa.
+- `has_mutable` → counter (borrow lồng nhau đúng nghĩa) → **I9 (0.7.4)**.
+- Sửa C2 (`unsafe` thôi tắt bounds check) → **I10 (0.7.5)**, sau khi chốt ngữ nghĩa.
 
 ---
 
@@ -80,7 +81,7 @@ Không mục nào dưới đây chuyển sang 0.8: **0.8 chỉ có thư viện.*
 | P4 | **Không đổi layout record** | Stride pool là số viết cứng (§3.3). Thêm field phải sửa **mọi** literal trong cùng commit |
 | P5 | **Golden có provenance** | Record mới ghi `provenance=expected:I<x>`; re-bless hợp lệ theo §1.0 |
 | P6 | **Cột không-làm** | Mỗi mục bắt buộc có dòng *Không làm* |
-| P7 | **Tài liệu đi cùng** | Trang chỉ đổi sang *shipped* khi fixture xanh; trang không được mô tả thứ đã bị cắt khỏi 0.7 |
+| P7 | **Tài liệu đi cùng** | Trang chỉ đổi sang *shipped* khi fixture xanh; trang không được mô tả thứ đã bị cắt khỏi 0.7.1 |
 | P8 | **Baseline bất động** | I0 chốt số liệu; so sánh với baseline, không so với trí nhớ |
 | P9 | **Breaking có kiểm soát** | Ba điều kiện §1.0 cho **mỗi** thay đổi hành vi; không gộp nhiều breaking vào một commit |
 
@@ -105,7 +106,7 @@ Không mục nào dưới đây chuyển sang 0.8: **0.8 chỉ có thư viện.*
   vì sao không early-return, C1 là guard thật, C2 nợ kỹ thuật) và §8 (Phase 0/1/2) — thiết kế xong.
 - [docs/Ownership/Unsafe_vs_Unverified.md](file:///d:/project/Vyn/ivyc/docs/Ownership/Unsafe_vs_Unverified.md) — 241 dòng,
   trạng thái *accepted design, not shipped*.
-- 0.7 **không tranh luận lại thiết kế**. Việc còn lại là implement + dọn hành vi cũ.
+- 0.7.1 **không tranh luận lại thiết kế**. Việc còn lại là implement + dọn hành vi cũ.
 
 ### 3.2. Năm năng lực và chỗ chặn (dùng cho I2/I3/I3b)
 
@@ -143,7 +144,7 @@ lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, *
 | Mã | Tên | Sản phẩm | Breaking? | Không làm |
 |---|---|---|---|---|
 | **I0** ✅ | Đóng dấu 0.6 + baseline (tag `0.6.0`) | bump `0.6.0` (`buildinfo.vyn:19` + `build.ps1:52`), tag `0.6.0`, mở `I_NOTES.md` | — | không sửa code |
-| **I1** | Hợp đồng ngôn ngữ 0.7 | `spec/vyn07.md` (link) + `spec/dropped.md` nâng *Accepted* (nguồn duy nhất) | có (bind mới) | không implement cả 8 cấu trúc |
+| **I1** | Hợp đồng ngôn ngữ 0.7.1 | `spec/vyn07.md` (link) + `spec/dropped.md` nâng *Accepted* (nguồn duy nhất) | có (bind mới) | không implement cả 8 cấu trúc |
 | **I1b** | Bốn lỗi layout lộ ra khi làm I1 | `lower_new` (vptr), guard đệ quy, `layout_struct`, `max_align_t`; 4 fixture | có (`sizeof` của struct kế thừa đổi) | không mở lại base-walk `MStruct.bnames` |
 | **I1c** | Năm lỗ hổng bốn review I1b chỉ ra | `layout_spec` phẳng, `cvis_` theo chỉ số toàn cục, init-list vptr, `new` template-id, depth>64; 4 fixture | có (`sizeof` của specialization đổi) | không đổi ABI `max_align_t`, không sửa `sizeof(A[N])` |
 | **I1d-1** | Vtable của specialization trỏ hàm base | cờ `is_virtual`/`vtable_of` cho method spec; 1 fixture | không | không đổi mã mangle, không resolve `detail` của vtable |
@@ -160,7 +161,7 @@ lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, *
 | **I3b** | Tước B1/B2 khỏi `unsafe` | gỡ 5 guard + migrate selfhost/std | **có, lớn** | không đụng C1/C2, không đổi `unverified` |
 | **I4** | Chốt 3 lỗ hổng (pin hành vi) | `has_mutable`, `check_store`, C2 = nợ có tên | không (chỉ pin/xoá code chết) | không đổi counter, không sửa C2 |
 | **I5** | Std ↔ docs khớp | bảng 13 module ↔ trang; cập nhật 2 trang ownership | không | không viết module mới |
-| **I6** | Phát hành 0.7.0 | bump `0.7.0`, `CHANGELOG.md`, README, tag | — | không đổi ngôn ngữ sau I3b |
+| **I6** | Phát hành 0.7.1 | bump `0.7.1`, `CHANGELOG.md`, README, tag | — | không đổi ngôn ngữ sau I3b |
 
 **Thứ tự**: I0 → I1 → I1b → I1c → I2 → I3 → I3b → I4 → I5 → I6.
 I1b chen vào ngay sau I1 vì nó sửa đúng đường mà I1 vừa thống nhất; nó độc lập với
@@ -189,7 +190,7 @@ I3 **phải** trước I3b: tước B1/B2 khỏi `unsafe` chỉ an toàn khi đ�
 
 **Gate**: 4 số khớp §3. **Không làm**: không sửa code, không sửa golden.
 
-### I1 — Hợp đồng ngôn ngữ 0.7
+### I1 — Hợp đồng ngôn ngữ 0.7.1
 
 **Một nguồn sự thật**: [spec/dropped.md](file:///d:/project/Vyn/ivyc/spec/dropped.md) giữ **danh sách drop**
 (nâng *Draft* → *Accepted*, mỗi mục có lý do + thay thế + fixture). `spec/vyn07.md`
@@ -203,7 +204,7 @@ I3 **phải** trước I3b: tước B1/B2 khỏi `unsafe` chỉ an toàn khi đ�
 | `constinit` | `parser.vyn:3445`, `:3390` | **drop** | `const` + khởi tạo bằng hằng |
 | `try`/`catch`/`throw` | `parser.vyn:3560`, `:3407` | **drop** | `expected<T,E>` (`std/expected.vyn`), `optional<T>` |
 | `goto` / label | `parser.vyn:3552`, `:3415` | **drop** | tách vòng lặp thành hàm; `break`/`continue`/`return` đã đủ |
-| `final` | `parser.vyn:4577` | **drop** | chưa từng tồn tại trong ngôn ngữ ⇒ không có gì để đo; không có devirtualize tường minh ở 0.7 |
+| `final` | `parser.vyn:4577` | **drop** | chưa từng tồn tại trong ngôn ngữ ⇒ không có gì để đo; không có devirtualize tường minh ở 0.7.1 |
 | `using namespace` | `parser.vyn:4703` | **drop** | `import` tường minh; `using X = ...` vẫn giữ |
 
 `final` và `constinit` **không** còn dòng *đo trước khi quyết*: chúng bị parser từ chối,
@@ -563,7 +564,7 @@ link và chạy (`273` trả 0) — ghi ở I_NOTES round 14. Access-control đ�
 `13672` check, stage 1/2 + self-link trùng (`A38FAA64...D7A`), CI xanh trên
 `33e587c` (cả `pull_request` và `workflow_dispatch`). Breaking của
 bước này đã ghi sớm vào
-`CHANGELOG.md` §0.7.0 (mục `I1d-7`), theo yêu cầu chấp nhận breaking luôn
+`CHANGELOG.md` §0.7.1 (mục `I1d-7`), theo yêu cầu chấp nhận breaking luôn
 thay vì chờ `I6`.
 
 #### I1d-8 — Phần cố ý để lại
@@ -630,7 +631,7 @@ của base thay vì của chính struct đích — cũng đã sửa.
    nhờ `unsafe { }`, còn `new` (`hir_builder.vyn:7774-7810`) và `delete`
    (`:7814-7828`) **không** có gate, `->` (`:5835-5841`) cũng không, nên một hàm
    `safe` vẫn tạo và lái được con trỏ mà chưa hề opt-out (ghi ở
-   `CHANGELOG.md` §0.7.0, *Giới hạn còn lại*). Bản thân
+   `CHANGELOG.md` §0.7.1, *Giới hạn còn lại*). Bản thân
    `static_cast` giữa hai con trỏ không đòi `unsafe` (`:7744-7762`); chỉ
    `reinterpret_cast`/C-style (`:7713`) và `const_cast` (`:7732`) mới đòi.
    Quyết định vì thế đứng trên ngữ nghĩa C++ (identity cast, base ở offset 0)
@@ -641,7 +642,7 @@ của base thay vì của chính struct đích — cũng đã sửa.
    base thứ hai vẫn trỏ vào `A`; `static_cast<Derived**>(Base**)` vẫn lọt; và
    `static_cast<D*>(42)` cũng lọt (`:7754-7755` gộp mọi `int` → con trỏ, C++ từ
    chối). Upcast/downcast chỉnh offset để sau, cùng lúc với mô hình kế thừa nhiều
-   base; `CHANGELOG.md` §0.7.0 giữ nguyên caveat offset.
+   base; `CHANGELOG.md` §0.7.1 giữ nguyên caveat offset.
 2. **Clone specialization mất access flag** (đã sửa) — `hir_builder.vyn:10136-10137`
    (copia `AField` chỉ type/name/line/col), nên field `private`/`protected` của struct
    template trở thành public sau specialization: `template <typename T> struct TB{private:T hidden;}; TB<int32> b; b.hidden = 1;` compile 0.
@@ -707,7 +708,7 @@ của base thay vì của chính struct đích — cũng đã sửa.
 protected cross-class/friend unimplemented; `_ZTV`/no-RTTI deliberate; store private bị
 từ chối ra 2 diagnostics; `sizeof(W ws[3])` stride đúng (không phải lỗi).
 
-Mục 7 và 8 sửa trong commit tài liệu của nhánh này cùng câu 0.7.0 ở
+Mục 7 và 8 sửa trong commit tài liệu của nhánh này cùng câu 0.7.1 ở
 `CHANGELOG.md` (siết lại phạm vi access-control và thêm caveat offset cho
 `static_cast`). Mục 9 và 10 là định dạng, làm cùng lúc với việc sửa mã.
 Sửa comment trong `sizeof_array.vyn` không làm trôi baseline: preprocessor bỏ
@@ -720,7 +721,7 @@ field đều chạy phép kiểm: `build_member` (`:5866-5869`), `build_struct_i
 (`:5001-5007`, khoá trên `ffown_`), `build_ctor_member_assign` (`:2947-2952`),
 `build_structbind` (`:4570-4573`). `.vym` mang cờ ở hậu tố `#p`/`#r` (field public
 giữ nguyên byte nên không record nào trôi, `.vym` cũ vẫn đọc được). Hệ quả: derived
-member không còn đọc field private của base — breaking, ghi ở `CHANGELOG.md` §0.7.0
+member không còn đọc field private của base — breaking, ghi ở `CHANGELOG.md` §0.7.1
 và `I_NOTES.md` §*Review round 16*. `protected` của base đọc từ lớp dẫn xuất cũng bị
 từ chối (chặt hơn C++; kế thừa chưa được mô hình hoá). Fixture mới:
 `e_61_private_spec`, `e_62_private_aggregate`, `e_63_private_inherited` (vòng review
@@ -745,7 +746,7 @@ dính liền khi `more_on_line()` bằng 2 — `.vym` cũ tên kết thúc bằn
 bị cắt. `pipeline.vyn:379-381` chép cặp cờ sang `AFunction` đã merge để
 `check_method_access` thấy nhãn của method import.
 
-Còn hở, ghi lại và **không** sửa trong 0.7:
+Còn hở, ghi lại và **không** sửa trong 0.7.1:
 
 - Chưa có fixture golden nào đi qua ranh giới `.vym` **thật**: `e_72`/`e_73`
   (hai file duy nhất của corpus có `import slice;`) đi tới được chỗ import,
@@ -783,7 +784,7 @@ hỏng (`s.len()`, `s.len_revealed()` đều exit 1), nên phép kiểm nhãn qu
 chưa có bằng chứng end-to-end; bằng chứng hiện có dừng ở mức interface + reader
 (xem cuối `I1d-9`).
 
-**Vì sao không sửa trong I1d**: cùng loại với dòng **I11** (§8, 0.7.5) — nó là câu hỏi
+**Vì sao không sửa trong I1d**: cùng loại với dòng **I11** (§8, 0.7.6) — nó là câu hỏi
 **ABI nguồn**, không phải cú pháp: mọi tên symbol sinh hôm nay xoá `<`, `>`, `,`, ` `,
 `:` thành `_` (`escapeLlvmIdent`, `emitter.vyn:2207-2212`), nên `W<W<int32>>` và
 `W<W<int64>>` gặp nhau ở **cùng** một tên. Vì thế bất kỳ cách sửa cục bộ nào cũng
@@ -793,7 +794,7 @@ sẵn hai dạng probe.
 
 ### I2 — Đo trước khi sửa
 
-Theo [spec/ownership.md](file:///d:/project/Vyn/ivyc/spec/ownership.md) §8 mục *0.7.0 — I2*.
+Theo [spec/ownership.md](file:///d:/project/Vyn/ivyc/spec/ownership.md) §8 mục *0.7.1 — I2*.
 
 1. `--audit-unsafe`: mỗi dòng 4 cột `file:dòng | nhóm (một hoặc nhiều trong A/B1/B2/C1/C2) |
    entry point | ghi chú`, gộp theo site — một site có thể mang nhiều nhóm. Entry point hôm nay
@@ -877,14 +878,14 @@ báo **0** site còn tắt B1/B2 qua `unsafe`; selfhost + std biên dịch sạc
 
 ### I4 — Chốt ba lỗ hổng (pin hành vi, không sửa)
 
-0.7.0 **pin** hành vi hiện tại; sửa ở `I9`/`I10` (§8). Mỗi mục: fixture + một dòng spec.
+0.7.1 **pin** hành vi hiện tại; sửa ở `I9`/`I10` (§8). Mỗi mục: fixture + một dòng spec.
 
 1. **`has_mutable` là boolean** (`1256-1284`, release `1432-1445`): không mô hình hoá hai
-   mutable borrow lồng nhau. 0.7: ghi thành **giới hạn có tên** trong `spec/ownership.md`
+   mutable borrow lồng nhau. 0.7.1: ghi thành **giới hạn có tên** trong `spec/ownership.md`
    + fixture pin hành vi. **Không** đổi thành counter (đổi sẽ đổi semantics trên toàn 1114
    fixture và có thể đụng `BorrowState`) — counter là **I9** (§8).
 2. **`check_store` chết** (`1805`, comment `1797-1803`): xoá cùng guard, ghi lý do
-   (*dead by construction*) vào `I_NOTES.md`. Không làm nó "tới được" trong 0.7.
+   (*dead by construction*) vào `I_NOTES.md`. Không làm nó "tới được" trong 0.7.1.
 3. **C2 thành nợ có tên**: `spec/ownership.md` §7.5 + fixture từ I2; ghi rõ *sửa ở `I10`* (§8).
 
 **Gate**: 2 fixture mới (nested mutable, C2) + 1 dòng spec cho mỗi mục.
@@ -899,28 +900,28 @@ báo **0** site còn tắt B1/B2 qua `unsafe`; selfhost + std biên dịch sạc
    *nội bộ runtime* (ghi rõ trong `std/README` nếu có, hoặc đầu file).
 2. [docs/Ownership/Unsafe_and_Casts.md](file:///d:/project/Vyn/ivyc/docs/Ownership/Unsafe_and_Casts.md) trỏ sang
    `Unsafe_vs_Unverified.md` (một câu + link).
-3. `Unsafe_vs_Unverified.md`: §4 (provenance) đánh dấu **sau 0.7.0 (`I8`)**, §9 tách hàng 0.7
+3. `Unsafe_vs_Unverified.md`: §4 (provenance) đánh dấu **sau 0.7.1 (`I8`)**, §9 tách hàng 0.7.1
    (blocks + `unsafe` mất B1/B2) và 7.x (note + `unverified fn`); trạng thái → *shipped*
    sau I3b, kèm số fixture.
 
 **Gate**: không module nào vừa không có trang vừa không có ghi chú nội bộ; hai trang
-ownership link hai chiều; không trang nào còn hứa provenance trong 0.7.
+ownership link hai chiều; không trang nào còn hứa provenance trong 0.7.1.
 **Không làm**: không viết module mới, không đổi API std.
 
-### I6 — Phát hành 0.7.0
+### I6 — Phát hành 0.7.1
 
-1. `buildinfo.vyn:19` → `0.7.0`, `build.ps1:52` → `0.7.0`, comment `:23`/`:40`,
+1. `buildinfo.vyn:19` → `0.7.1`, `build.ps1:52` → `0.7.1`, comment `:23`/`:40`,
    ví dụ ở `bootstrap/README.md:46`.
-2. `CHANGELOG.md` mục `0.7.0`: đã có sẵn mục `I1d-7` (breaking, ghi ở
+2. `CHANGELOG.md` mục `0.7.1`: đã có sẵn mục `I1d-7` (breaking, ghi ở
    `I1d-7`); bổ sung các breaking còn lại (I1 drops, I1b `sizeof` của struct
    kế thừa và `new` trên struct đa hình, I3b) theo dạng *cũ → mới*, kèm
    hướng migrate; mọi tính năng mới (`static_assert`, trừ con trỏ trong
    `unsafe`, `unverified { }`).
 3. README + `docs/` index: bỏ mọi câu *chưa có*; ghi rõ lộ trình 7.x (§8).
-4. Chạy 7 cổng §6; tag `0.7.0` (khi user yêu cầu).
+4. Chạy 7 cổng §6; tag `0.7.1` (khi user yêu cầu).
 
 **Gate**: 7/7 cổng xanh, `I_NOTES.md` đủ 9 mục (I0, I1, I1b, I2, I3, I3b, I4, I5, I6).
-**Không làm**: không đổi ngôn ngữ sau I3b; không nhét việc của `I7`+ vào 0.7.0.
+**Không làm**: không đổi ngôn ngữ sau I3b; không nhét việc của `I7`+ vào 0.7.1.
 
 ---
 
@@ -949,25 +950,27 @@ ownership link hai chiều; không trang nào còn hứa provenance trong 0.7.
    chia commit.
 
 Các quyết định trước đây đã chốt và **không** hỏi lại: I1 policy (2 implement + 6 drop),
-cắt provenance khỏi 0.7.0 (nay là `I8`), I4 pin hành vi thay vì đổi counter,
-`unverified fn` ngoài 0.7.0 (nay là `I7`).
+cắt provenance khỏi 0.7.1 (nay là `I8`), I4 pin hành vi thay vì đổi counter,
+`unverified fn` ngoài 0.7.1 (nay là `I7`).
 
 ---
 
 ## 8. Dòng 7.x — lộ trình hoàn thiện ngôn ngữ
 
-0.7.0 là **bản đầu của dòng 7.x**, không phải bản đóng ngôn ngữ. Mọi việc ngôn ngữ còn lại
+0.7.0 (Olympia) là **bản đầu của dòng 7.x**; **0.7.1** là bản hoàn thiện ngôn ngữ theo kế
+hoạch này, không phải bản đóng ngôn ngữ. Mọi việc ngôn ngữ còn lại
 vẫn nằm trong 7.x; **0.8 chỉ có thư viện** — không cú pháp, không thiết kế, không đổi ngữ
 nghĩa ownership. Mỗi bản 7.x mở **đúng một gói** `I<n>` với cùng kỷ luật §1.0.
 
 | Bản | Mã | Gói | Điều kiện vào |
 |---|---|---|---|
-| 0.7.0 | I0–I6 | đóng ba thứ ở §1.1 (kế hoạch này) | — |
-| 0.7.1 | **I7** | `unverified fn` (effect ở chữ ký; slot `AFn` đã chừa từ I3) | có use case FFI/API public thật |
-| 0.7.2 | **I8** | provenance side-table + note dataflow + `--warn-unverified-escape` | sau I7 (cần summary callee) |
-| 0.7.3 | **I9** | `has_mutable` → counter, borrow lồng nhau đúng nghĩa | I3b đã ổn định ít nhất một bản |
-| 0.7.4 | **I10** | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời) | chốt ngữ nghĩa `unsafe` cho array |
-| 0.7.5 | **I11** | **ABI nguồn**: vtable/RTTI/tên mangled theo **một** chuẩn (Itanium là ứng viên) + fixture ABI. Gồm cả `I1d-11`: mangle function của specialization + cờ constructor so theo cặp ngoặc | có object C++ đa hình đi qua biên giới — xem `spec/deferred.md` §2.3 và §I1d-11 |
+| 0.7.0 | O0–O6b | Olympia — trả nợ an toàn + ABI (đã phát hành 2026-12-23) | — |
+| 0.7.1 | I0–I6 | đóng ba thứ ở §1.1 (kế hoạch này) | — |
+| 0.7.2 | **I7** | `unverified fn` (effect ở chữ ký; slot `AFn` đã chừa từ I3) | có use case FFI/API public thật |
+| 0.7.3 | **I8** | provenance side-table + note dataflow + `--warn-unverified-escape` | sau I7 (cần summary callee) |
+| 0.7.4 | **I9** | `has_mutable` → counter, borrow lồng nhau đúng nghĩa | I3b đã ổn định ít nhất một bản |
+| 0.7.5 | **I10** | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời) | chốt ngữ nghĩa `unsafe` cho array |
+| 0.7.6 | **I11** | **ABI nguồn**: vtable/RTTI/tên mangled theo **một** chuẩn (Itanium là ứng viên) + fixture ABI. Gồm cả `I1d-11`: mangle function của specialization + cờ constructor so theo cặp ngoặc | có object C++ đa hình đi qua biên giới — xem `spec/deferred.md` §2.3 và §I1d-11 |
 | 0.7.n | **I<n>** | lambda/closure + function pointer — **chờ thiết kế**, không phải bị loại (self-host không cần; câu hỏi mở ở [spec/deferred.md](file:///d:/project/Vyn/ivyc/spec/deferred.md)) | thiết kế xong mới mở gói |
 | 0.7.n | **I<n>** | mọi thứ ngôn ngữ phát sinh trong lúc làm | ghi vào bảng này, **không** nhét vào bản đang chạy |
 

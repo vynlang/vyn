@@ -46,9 +46,9 @@ sang `0.6.0`, không đổi hành vi ngôn ngữ nào — gate giữ nguyên s�
   lỗi**; `o0_audit.ps1 -Check` **OK** (coverage **57.56 %**, `logical=47824`,
   `unsafe_lines=20295`, `unverified_lines=1063`, std 45.16 %, selfhost 58.00 %,
   corpus âm 12/6/6/0); `check_repro.ps1` **REPRO PASS** (91 artifact,
-  stage1/stage2/self-link `DB75A9CA…`, 27 451 392 B); Windows `rt.obj`
-  `DAFD7D23…` (11 743 B); `build.sh --golden` WSL **BOOTSTRAP PASS** +
-  golden parity PASS.
+  stage1/stage2/self-link byte-identical, 27 451 392 B — SHA phụ thuộc git hash
+  của commit build); Windows `rt.obj` `DAFD7D23…` (11 743 B, không đổi);
+  `build.sh --golden` WSL **BOOTSTRAP PASS** + golden parity PASS.
 - **Tạm dừng và bàn giao**: dự án tạm dừng phát triển tính năng sau 0.7.0.
   **Loki** tiếp tục **nghiên cứu an toàn**; **Iris** tiếp tục **làm ABI**
   (bản đồ Vyn ↔ C++). Cả hai được dùng phiên bản này (**0.7.0**). Kế hoạch

@@ -21,15 +21,42 @@ sang `0.6.0`, không đổi hành vi ngôn ngữ nào — gate giữ nguyên s�
   stage 1 SHA-256 `6C4F188C…F054`). SHA khác bản `0.5.0` chỉ vì chuỗi
   `--version` được nhúng trong binary, không có thay đổi nào khác.
 
-## 0.7.0 — chưa phát hành
+## 0.7.0 — 2026-12-23
 
-Mục này đang được điền dần: bản đầy đủ (thêm `I1`, `I1b`, `I1c`, `I1d-2` và
-`I3b`) chốt ở bước `I6` của `PLAN.md` §5. Trạng thái dưới đây là trên nhánh
-`i1-review-findings` (code ở nhánh này, đo trên cây `87bb8c5` cộng bản sửa
-đó): gate `13815` check / `1167` fixture / `314` link, `failures: 0`,
-stage1/2 và self-link byte-identical
-(`94AECED3DED71672E112D39127A942DECED27F4935632281B9978D1D7C5852B4`,
-`27271168` byte).
+**Olympia** — bản trả nợ sau 0.6.0, phát hành 2026-12-23. `vyn --version` →
+`vyn 0.7.0 (<hash>)` (bump `selfhost/app/buildinfo.vyn:19`, default
+`-Version` `selfhost/build.ps1:52`, `selfhost/build.sh:71`).
+
+- **O0–O5**: baseline đo (`o0_audit.ps1`), arena (`std/arena.vyn`), borrow
+  counter (`mutable_depth`), tách `unsafe` khỏi `unverified`, `expected` +
+  `discard`, accessor `std/` trả `T&`/`const T&` + NLL-lite/reborrow (chi tiết
+  breaking ở dưới).
+- **O5.5 Hecate**: golden keyed theo nền tảng (`selfhost/golden/win64/`),
+  chuẩn hoá đường dẫn, harness Bash Linux (`build.sh`, `check_golden.sh`).
+- **O6a Demeter (Win64 MSVC/LLP64)**: layout/vtable/RTTI/thunk, `#pragma pack`,
+  `noexcept`, member-template call; `o6a_abi.ps1` **PASS 87/87**,
+  `o6a_interop.ps1` **PASS 13/13**.
+- **O6b Persephone (Linux Itanium/LP64)**: M1–M4 xong — `--platform
+  <win64|linux-x64>`, layout LP64/IR, runtime/driver/link Linux + seed ELF,
+  Itanium mangling/vtable/RTTI/thunk + interop C++ Linux 20/20; port Bash
+  `freeze_golden.sh`/`update_golden.sh` và `selfhost/golden/linux/`
+  **1 211 fixture / 14 327 check / 0 lỗi** (`platform=linux`, oracle
+  `232CA4EF…`, runtime `89D366E4…`).
+- **Gate Win64 không đổi**: `golden/win64` **1 195 fixture / 14 143 check / 0
+  lỗi**; `o0_audit.ps1 -Check` **OK** (coverage **57.56 %**, `logical=47824`,
+  `unsafe_lines=20295`, `unverified_lines=1063`, std 45.16 %, selfhost 58.00 %,
+  corpus âm 12/6/6/0); `check_repro.ps1` **REPRO PASS** (91 artifact,
+  stage1/stage2/self-link `DB75A9CA…`, 27 451 392 B); Windows `rt.obj`
+  `DAFD7D23…` (11 743 B); `build.sh --golden` WSL **BOOTSTRAP PASS** +
+  golden parity PASS.
+- **Tạm dừng và bàn giao**: dự án tạm dừng phát triển tính năng sau 0.7.0.
+  **Loki** tiếp tục **nghiên cứu an toàn**; **Iris** tiếp tục **làm ABI**
+  (bản đồ Vyn ↔ C++). Cả hai được dùng phiên bản này (**0.7.0**). Kế hoạch
+  hoàn thiện ngôn ngữ trong `PLAN.md` (nguyên 0.7.0) dịch sang **0.7.1**,
+  0.7.1 → **0.7.2**, … và vẫn dừng ở `I1d`.
+- **Ngôn ngữ trong cây 0.7.0**: ngoài Olympia, bản này cũng mang các thay đổi
+  `I1d`/breaking đã ghi dưới đây (chúng đã có trong compiler 0.7.0; phần kế
+  hoạch tương lai của dòng ngôn ngữ nằm ở `PLAN.md` 0.7.1+).
 
 ### Breaking
 

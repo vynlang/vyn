@@ -27,7 +27,7 @@ on: a seed cannot embed the hash of the commit that adds it.
 `selfhost/build.ps1` verifies the hash before using the seed
 (`-SkipHashCheck` bypasses it).  `vyn-stage0.sha256` is in `sha256sum` format.
 
-## Linux (O5.5 Hecate / O6b-M2 Persephone)
+## Linux (O5.5 Hecate / O6b-M2-M3 Persephone)
 
 `selfhost/build.sh` is the Bash port of `selfhost/build.ps1`.  It is Linux
 only and runs the same chain (stage 0 seed -> stage 1 -> stage 2, F2
@@ -36,24 +36,25 @@ outside the repository under `--temp-root`.
 
 The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
 pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
-format).  It is an ELF x86-64 executable built by the O6b-M2 sources: a
-Windows stage 1 cross-compiled every compiler module and `std/rt.vyn` for
-`x86_64-unknown-linux-gnu` (`-c` objects), then linked in Debian WSL with
-`clang++ -no-pie` and LLVM 21.
+format).  It is an ELF x86-64 executable built from the O6b-M3 sources
+(Itanium mangling, LP64 polymorphic layout, vtable/RTTI/thunks): the previous
+M3 seed was used by `selfhost/build.sh --self-link` in Debian WSL (LLVM 21) to
+build stage 1; that stage 1 was copied here and the same harness reproduces
+its SHA.
 
 | | |
 |---|---|
-| size | 1 394 320 bytes |
-| SHA-256 | `7b404c64462af46a42f978c930b019e3b67e2accb5f177048acf265f062e1972` |
-| built from | the O6b-M2 sources (Linux runtime + driver paths/link flags) |
-| built by | cross-compiled stage 1 `.o` files + `clang++ -no-pie` + `llvm-config --libs x86` in WSL (Debian, LLVM 21); `selfhost/build.sh --self-link` reproduces the same SHA |
+| size | 1 463 024 bytes |
+| SHA-256 | `232ca4efe98de08d9077b4361f2c935109d11fbd5af5acdc8b95eb17852a647b` |
+| built from | the O6b-M3 sources (Itanium ABI on Linux) |
+| built by | `selfhost/build.sh --self-link` in WSL (Debian, LLVM 21) from the previous M3 seed; stage 1 == stage 2 == self-link |
 | runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
 | linker | `clang++ -no-pie` + `llvm-config --libs x86` + `--system-libs`, shared LLVM with `-Wl,-rpath,<libdir>`, `-lm` |
 
 The checked-in Windows `vyn-stage0.exe` is a PE binary and is not accepted on
 Linux; `selfhost/build.sh` fails immediately with an explicit message naming
 the missing path when the Linux seed is absent, so a Linux run can never
-silently use the Windows seed.  The seed's `--version` reports `9df691dd2aab`.
+silently use the Windows seed.  The seed's `--version` reports `e000fee83526`.
 
 Linux differences from the PowerShell harness:
 

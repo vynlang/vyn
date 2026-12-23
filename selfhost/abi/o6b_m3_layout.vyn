@@ -1,0 +1,123 @@
+// O6b-M3 (Persephone): Itanium / LP64 polymorphic layout fixture.
+//
+// The C++ reference `o6b_m3_layout_ref.cpp` is compiled for
+// `x86_64-unknown-linux-gnu` with clang++; `selfhost/o6b_m3.ps1` compares the
+// folded `t_*` sizeof/alignof constants, the normalized `%struct.*` bodies
+// (including `.base` dsize types), the Itanium vtable/RTTI/type-name globals
+// (`_ZTV`/`_ZTI`/`_ZTS`) and the secondary-base thunk names.
+//
+// It exercises the Itanium rules the LP64 target needs: primary base at
+// offset 0, tail-padding reuse (`DerivedBig`, `PD`, `DP`, `EB2`), empty-base
+// optimization, `#pragma pack` polymorphic classes, virtual destructors
+// (D2/D0 slots) and pure virtual slots.
+#pragma vyn cnumber
+
+struct Plain { int32 a; char c; };
+struct User { int32 a; char c; ~User() { } };
+struct Ctor { int32 a; char c; Ctor() { } };
+struct A { int32 a; virtual int32 fa() { return 1; } };
+struct B { int32 b; virtual int32 fb() { return 2; } };
+struct C : A, B { int32 c; int32 fb() override { return 3; } };
+struct D : A { int32 d; };
+struct Poly { int32 x; char c; virtual void f() { } };
+struct DP : Poly { int32 z; };
+struct NP { int32 n; };
+struct DP2 : NP, Poly { char z; };
+struct Empty { };
+struct E2 : Empty { };
+struct EB : Empty { int32 x; };
+struct EmptyPoly { virtual void g() { } };
+struct EB2 : EmptyPoly, Empty { int32 x; };
+struct P { int32 x; char c; };
+#pragma pack(1)
+struct PkP { virtual void h() { } int32 x; char c; };
+#pragma pack()
+struct PD : P { char d; };
+struct P2 { int32 x; char c; };
+struct P2UD : P2 { int32 d; };
+struct BigAlign { char c; virtual void b() { } };
+struct DerivedBig : BigAlign { char e; };
+struct DtorA { int32 a; virtual ~DtorA() { } };
+struct DtorB { int32 b; virtual ~DtorB() { } };
+struct DtorC : DtorA, DtorB { int32 d; virtual ~DtorC() { } };
+struct DtorD : DtorA { int32 d; virtual ~DtorD() { } };
+struct PureB { virtual int32 p() = 0; virtual ~PureB() { } };
+struct PureD : PureB { int32 p() override { return 1; } ~PureD() { } };
+struct KD : User { char d; };
+struct KC : Ctor { char d; };
+
+extern "C" int64 t_Plain_size() { return sizeof(Plain); }
+extern "C" int64 t_Plain_align() { return alignof(Plain); }
+extern "C" int64 t_User_size() { return sizeof(User); }
+extern "C" int64 t_User_align() { return alignof(User); }
+extern "C" int64 t_Ctor_size() { return sizeof(Ctor); }
+extern "C" int64 t_Ctor_align() { return alignof(Ctor); }
+extern "C" int64 t_A_size() { return sizeof(A); }
+extern "C" int64 t_A_align() { return alignof(A); }
+extern "C" int64 t_B_size() { return sizeof(B); }
+extern "C" int64 t_B_align() { return alignof(B); }
+extern "C" int64 t_C_size() { return sizeof(C); }
+extern "C" int64 t_C_align() { return alignof(C); }
+extern "C" int64 t_D_size() { return sizeof(D); }
+extern "C" int64 t_D_align() { return alignof(D); }
+extern "C" int64 t_Poly_size() { return sizeof(Poly); }
+extern "C" int64 t_Poly_align() { return alignof(Poly); }
+extern "C" int64 t_DP_size() { return sizeof(DP); }
+extern "C" int64 t_DP_align() { return alignof(DP); }
+extern "C" int64 t_NP_size() { return sizeof(NP); }
+extern "C" int64 t_NP_align() { return alignof(NP); }
+extern "C" int64 t_DP2_size() { return sizeof(DP2); }
+extern "C" int64 t_DP2_align() { return alignof(DP2); }
+extern "C" int64 t_Empty_size() { return sizeof(Empty); }
+extern "C" int64 t_Empty_align() { return alignof(Empty); }
+extern "C" int64 t_E2_size() { return sizeof(E2); }
+extern "C" int64 t_E2_align() { return alignof(E2); }
+extern "C" int64 t_EB_size() { return sizeof(EB); }
+extern "C" int64 t_EB_align() { return alignof(EB); }
+extern "C" int64 t_EmptyPoly_size() { return sizeof(EmptyPoly); }
+extern "C" int64 t_EmptyPoly_align() { return alignof(EmptyPoly); }
+extern "C" int64 t_EB2_size() { return sizeof(EB2); }
+extern "C" int64 t_EB2_align() { return alignof(EB2); }
+extern "C" int64 t_P_size() { return sizeof(P); }
+extern "C" int64 t_P_align() { return alignof(P); }
+extern "C" int64 t_PkP_size() { return sizeof(PkP); }
+extern "C" int64 t_PkP_align() { return alignof(PkP); }
+extern "C" int64 t_PD_size() { return sizeof(PD); }
+extern "C" int64 t_PD_align() { return alignof(PD); }
+extern "C" int64 t_P2_size() { return sizeof(P2); }
+extern "C" int64 t_P2_align() { return alignof(P2); }
+extern "C" int64 t_P2UD_size() { return sizeof(P2UD); }
+extern "C" int64 t_P2UD_align() { return alignof(P2UD); }
+extern "C" int64 t_BigAlign_size() { return sizeof(BigAlign); }
+extern "C" int64 t_BigAlign_align() { return alignof(BigAlign); }
+extern "C" int64 t_DerivedBig_size() { return sizeof(DerivedBig); }
+extern "C" int64 t_DerivedBig_align() { return alignof(DerivedBig); }
+extern "C" int64 t_DtorA_size() { return sizeof(DtorA); }
+extern "C" int64 t_DtorA_align() { return alignof(DtorA); }
+extern "C" int64 t_DtorB_size() { return sizeof(DtorB); }
+extern "C" int64 t_DtorB_align() { return alignof(DtorB); }
+extern "C" int64 t_DtorC_size() { return sizeof(DtorC); }
+extern "C" int64 t_DtorC_align() { return alignof(DtorC); }
+extern "C" int64 t_DtorD_size() { return sizeof(DtorD); }
+extern "C" int64 t_DtorD_align() { return alignof(DtorD); }
+extern "C" int64 t_PureB_size() { return sizeof(PureB); }
+extern "C" int64 t_PureB_align() { return alignof(PureB); }
+extern "C" int64 t_PureD_size() { return sizeof(PureD); }
+extern "C" int64 t_PureD_align() { return alignof(PureD); }
+extern "C" int64 t_KD_size() { return sizeof(KD); }
+extern "C" int64 t_KD_align() { return alignof(KD); }
+extern "C" int64 t_KC_size() { return sizeof(KC); }
+extern "C" int64 t_KC_align() { return alignof(KC); }
+
+extern "C" int32 t_touch() {
+    Plain pl; User us; Ctor ct;
+    A a; B b; C c; D d;
+    Poly po; DP dp; NP np; DP2 dp2;
+    E2 e2; EB eb; EB2 eb2;
+    PkP pkp; PD pd; P2UD p2ud;
+    DerivedBig db;
+    DtorA dta; DtorB dtb; DtorC dtc; DtorD dtd;
+    PureD pud;
+    KD kd; KC kc;
+    return 0;
+}

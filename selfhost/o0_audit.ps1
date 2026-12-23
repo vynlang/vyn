@@ -431,7 +431,14 @@ if ($Check) {
     # at 76).  The outer wrappers were narrowed so line coverage stays above
     # the O6a baseline (56.64% >= 56.57%): logical=43831, unsafe_lines=19004,
     # unverified_lines=1017.  Lexed count: blocks=1920, std=76, selfhost=1844.
-    $expected = @{ blocks = 1920; std = 76; sh = 1844 }
+    # O6b-M3 rebaseline (2026-12-23): the Itanium mangler, LP64 polymorphic
+    # layout, vtable/RTTI/thunk/D0 emitter in `emitter.vyn`, the harness
+    # layout branch in `hir_builder.vyn` and the field-pool fix in
+    # `mir_builder.vyn` added unsafe blocks for raw MIR/char/vtable record
+    # access (selfhost 1844 -> 1959, +115; std unchanged at 76).  Coverage
+    # rises (57.56% >= 56.79%): logical=47824, unsafe_lines=20295,
+    # unverified_lines=1063.  Lexed count: blocks=2035, std=76, selfhost=1959.
+    $expected = @{ blocks = 2035; std = 76; sh = 1959 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

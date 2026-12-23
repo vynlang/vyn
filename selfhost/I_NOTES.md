@@ -1005,14 +1005,16 @@ powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -MirAfterH
 $run = Split-Path (Split-Path $driver -Parent) -Parent
 $vym = Split-Path $driver -Parent
 $std = Join-Path $run "std-vym"   # built by `build.ps1 -Golden`
-powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $std
+powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $vym                  # corpus baseline
 powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -VymDir $vym
 powershell -NoProfile -File selfhost/audit_unsafe.ps1 -Driver $driver -Corpus std -VymDir $vym
 ```
 
-`$std` only exists when the build ran with `-Golden`; a plain build does not
-create it, and the three fixtures that import `math`/`unique_ptr`/`vector` then
-fail (extra `diagnostics`, fewer `A` sites).
+The baseline table below is measured with `-VymDir $vym` (the stage 1 output
+directory).  `$std` only exists when the build ran with `-Golden`; it is not
+needed for the baseline.  A plain build has no `$std`, and the three fixtures
+that import `math`/`unique_ptr`/`vector` then fail (extra `diagnostics`, fewer
+`A` sites).
 
 The runner prints one line per site sorted by path, then a summary
 `mode=... sites=... files=... failed=... diagnostics=... errors=... crashed=... A=... B1=... B2=... C1=... C2=...`.
@@ -1020,8 +1022,8 @@ The runner prints one line per site sorted by path, then a summary
 unit); `errors` exit 2/3, which are the driver's own usage/IO errors (`bad -I`
 or `-o` path, fall-through paths in `app/main.vyn`); `crashed` anything else,
 i.e. a real crash.  The corpus is a diagnostic corpus, so `diagnostics` is
-expected to stay well above zero — the baseline below is `failed=384
-diagnostics=384 errors=0 crashed=0`.
+expected to stay well above zero — the baseline below is `failed=407
+diagnostics=407 errors=0 crashed=0`.
 
 The runner exits non-zero when it saw no input, no audit line, or only
 failures (a driver that does not know the flag, or an empty corpus, must not
@@ -1041,7 +1043,15 @@ golden `link` mode, where a stale object is worse: a 306-byte `math.obj` passes
 `lex`..`o` and makes `codegen/247_std_math.vyn` fail at `link` with unresolved
 `math::abs` symbols.
 
-### Measured (stage 1, 1167 corpus fixtures)
+### Measured (stage 1 at `0.6.0`, 1169 corpus inputs)
+
+Pinned: commit `bba213dd220ee028e2b930ea59c1589ddbf89bd0` (tag `0.6.0`),
+driver SHA-256
+`EDF4B38281A89ABA8FDFA794DF57D4D1D57C43920C20DBCAF8B95F34C811C6AC`
+(27,271,168 bytes, `vyn 0.6.0 (bba213dd220e)`).  The driver is built from that
+commit with `selfhost/build.ps1 -TempRoot <tmp> -Stage1File <stage1.txt>`; the
+SHA depends on the 12-hex git hash stamped into `buildinfo`, so a build at
+another commit has a different SHA.
 
 | class | sites |
 | --- | --- |
@@ -1052,13 +1062,20 @@ golden `link` mode, where a stale object is worse: a 306-byte `math.obj` passes
 | `C2` — bounds check suppressed | 4 |
 | total | 413 |
 
-That run is `failed=409 diagnostics=409 errors=0 crashed=0`: 409 of the 1167
-fixtures are rejected by design, none crash.  Keep the line as the baseline to
-diff future runs against.  Re-measured 2026-12-07 on `0.6.0` (stage 1 from
-`i0_tag`); the earlier row (328 / `failed=384`) came from the 1116-fixture
-corpus before `I1d` added its fixtures, so it does not reproduce at HEAD.
+That run prints `mode=audit-unsafe sites=413 files=1169 failed=407
+diagnostics=407 errors=0 crashed=0 A=403 B1=18 B2=2 C1=0 C2=4`: 407 of the 1169
+inputs (the 1167 golden fixtures plus `codegen/243_import_cpp.vyn` and
+`244_import_c.vyn`) exit 1, none crash.  Three of those are the std-importing
+fixtures (`247`, `248`, `249`) failing on a missing module because the pinned
+`-VymDir $vym` is the stage 1 directory and has no std `.vym` files; that is
+the command the table is pinned to.  Keep the line as the baseline to diff
+future runs against.
+Re-measured 2026-12-07 and independently re-verified 2026-12-23 at the pinned
+commit and driver above; the earlier row (328 / `failed=384`) came from the
+1116-fixture corpus before `I1d` added its fixtures, so it does not reproduce
+at HEAD.
 The separate `mirror` run over the same corpus reports
-`sites=29 files=1171 failed=409 diagnostics=409 C1=29` — all 29 are on units the
+`sites=29 files=1169 failed=407 diagnostics=407 C1=29` — all 29 are on units the
 HIR builder already rejected, which is the tautology control `PLAN.md` §I2.2
 asks for, not evidence about accepted units.
 
@@ -1069,7 +1086,7 @@ asks for, not evidence about accepted units.
    `B2`/`C1` 0.  The 105 places the borrow checker would still see after
    migration are listed above.
 2. **`-MirAfterHir` control** — 29 `C1` hits, all of them on units the HIR
-   builder rejected (the run is `failed=409`, and the 29 < 409); on `selfhost/`,
+   builder rejected (the run is `failed=407`, and the 29 < 407); on `selfhost/`,
    which the HIR builder accepts whole, the same flag reports
    `sites=0 files=31 failed=0`.  Both numbers are controls, not a conclusion
    about accepted units; the C1 conclusion stands on the §7.4 probe.
@@ -1176,14 +1193,19 @@ Golden: `build.ps1 -Golden` at `c5b0660` → `GOLDEN CHECK PASS (1114 fixtures)`
 `13155 checks, failures: 0`.  Every later commit on this branch touches only
 `.md`/`.ps1` (`git diff --name-only 9838acc..HEAD -- '*.vyn'` is empty).
 
-Audit baselines with the same driver: corpus 413 sites / `failed=409`,
-mirror 29 / `failed=409` (all `C1`, all on units the HIR builder rejected —
-the tautology control of `PLAN.md` §I2.2), selfhost 5642 / 0, std 179 / 2 —
-`errors=0`, `crashed=0` in all four.  Re-measured 2026-12-07 on the flagged
-tree (`0.6.0`, stage 1 from `i0_tag`).  Reproduce with:
+Audit baselines at commit `bba213dd220ee028e2b930ea59c1589ddbf89bd0`
+(tag `0.6.0`), driver SHA-256
+`EDF4B38281A89ABA8FDFA794DF57D4D1D57C43920C20DBCAF8B95F34C811C6AC`
+(27,271,168 bytes): corpus 413 sites / `failed=407`, mirror 29 /
+`failed=407` (all `C1`, all on units the HIR builder rejected — the tautology
+control of `PLAN.md` §I2.2), selfhost 5642 / 0, std 179 / 2 — `errors=0`,
+`crashed=0` in all four.  Re-measured 2026-12-07 and independently re-verified
+2026-12-23 at the pinned commit and driver above.  Build the stage 1 from that
+commit with `selfhost/build.ps1 -TempRoot <tmp> -Stage1File <stage1.txt>`, then
+reproduce with:
 
 ```
-$driver = <i0_tag>\stage1\vyn_selfhost.exe;  $vym = Split-Path $driver -Parent
+$driver = <stage1-dir>\vyn_selfhost.exe;  $vym = Split-Path $driver -Parent
 selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $vym                          # corpus
 selfhost/audit_unsafe.ps1 -Driver $driver -VymDir $vym -MirAfterHir -AllowEmpty # mirror
 selfhost/audit_unsafe.ps1 -Driver $driver -Corpus selfhost -Exclude corpus -VymDir $vym
@@ -1205,10 +1227,13 @@ itself.  Two runs, summed (the runner takes one `-Corpus` at a time):
 ```
 
 The `-VymDir` must be the directory that holds the compiler's own `.vym`
-modules (the stage 1 output directory).  `io` also resolves through the
+modules (the stage 1 output directory).  Omitting it does not make the runner
+fail: it still exits 0 on the shrunken result.  `io` also resolves through the
 `<cwd>/std/io.vym` fallback (`imports.vyn:221-243`), so without the stage 1
-directory a module that imports `io` only still compiles; the rest fail and the
-table collapses to 472 sites / 25 diagnostics instead of 5642 / 0.
+directory only modules that import `io` still compile; the rest fail and the
+run collapses to 396 sites / 26 diagnostics instead of 5642 / 0 (verified at
+`0.6.0`, driver `EDF4B382…`).  Always pass `-VymDir` when auditing `selfhost/`
+or `std/`.
 
 | class | sites |
 | --- | --- |

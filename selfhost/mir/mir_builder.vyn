@@ -615,6 +615,34 @@ export struct MirBuilder {
         this.failed_ = 1;
     }
 
+    // O6b-M3: number of MIR fields `push_hfields` will append for `hsi`:
+    // every base's flattened run plus the struct's own fields.
+    int64 hflat_count(int64 hsi, int64 depth) {
+        if (hsi < 0 || depth > 32) {
+            return 0;
+        }
+        HStruct s;
+        unsafe {
+            s = this.hu.structs[hsi];
+        }
+        int64 n = 0;
+        int64 bk = 0;
+        while (bk < s.nbases) {
+            int64 bp = 0;
+            unsafe {
+                bp = this.hu.bnames[s.bstart + bk];
+            }
+            int64 bi = -1;
+            unsafe {
+                const char* bnm = reinterpret_cast<const char*>(bp);
+                bi = this.find_hstruct(bnm);
+            }
+            n = n + this.hflat_count(bi, depth + 1);
+            bk = bk + 1;
+        }
+        return n + s.nfields;
+    }
+
     // --- the setup -------------------------------------------------------
 
     void setup(HUnit u) {
@@ -668,7 +696,17 @@ export struct MirBuilder {
             this.mu.st_cap = nst;
             this.mu.structs = (MStruct*) this.arena_.alloc_bytes(nst * 88);
             this.mu.st_n = 0;
-            int64 nfld = u.fld_n + 8;
+            // O6b-M3: every derived struct copies its bases' fields into the
+            // MIR pool (push_hfields), so the flattened total can exceed the
+            // HIR own-field count `u.fld_n`.  Size the pool by the exact
+            // flattened sum; `+ 8` only covered a handful of bases.
+            int64 total_fld = 0;
+            int64 fsi = 0;
+            while (fsi < u.struct_n) {
+                total_fld = total_fld + this.hflat_count(fsi, 0);
+                fsi = fsi + 1;
+            }
+            int64 nfld = total_fld + 8;
             this.mu.fld_cap = nfld;
             this.mu.fields = (MField*) this.arena_.alloc_bytes(nfld * 56);
             this.mu.fld_n = 0;

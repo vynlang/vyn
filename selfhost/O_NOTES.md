@@ -1606,12 +1606,105 @@ WSL then gave stage1 == stage2 == self-link with the same SHA.
   `556729d` (imports), `3f4f447` (pipeline), `ba523e5` (emitter), `d3e6d62`
   (codegen), `4014e71` (driver), `3f2bb48` (build.sh), `adde242` (Linux seed).
 
+### M3 - Itanium mangling, LP64 layout, vtable/RTTI/thunks (2026-12-23)
+
+M3 is a parallel Itanium/LP64 path selected by `this.platform_ == 1`; every
+`platform_ == 0` (Win64) path stays byte-identical.
+
+**HIR layout (`hir_builder.vyn`).** The Linux branch of `layout_struct` and
+`layout_spec` implements the Itanium rules verified against
+`clang++ -cc1 -fdump-record-layouts`: the first polymorphic base is primary at
+offset 0, other bases follow in declaration order, a polymorphic class without
+a polymorphic base gets its own vptr at 0, empty bases use EBO at offset 0,
+base subobjects advance by `dsize` (tail padding is reused), and a POD empty
+logical struct has size 1.  Packed Linux structs emit explicit `[N x i8]`
+padding.  `struct_size`, `dsize`, POD detection, base offsets/subobject
+offsets and `%struct.X.base = type <{...}>` all have `platform_ == 1`
+branches; `mir_builder.vyn` now sizes the flattened field pool by the exact
+`hflat_count` total (+8 scratch), fixing the overflow exposed by the larger
+base layouts.
+
+**Itanium mangler (`emitter.vyn`).** New `it_*` scratch/state implements
+nested names, template names/arguments, substitutions, builtin mapping
+(`int32_t` -> `i`, etc.), pointer/const/reference wrappers and class RTTI
+names.  Verified clang candidate order: cumulative nested prefixes ->
+template-name prefix -> template args -> full template-ids; pointer/const/
+reference wrappers register the wrapped type after the inner type; builtins
+are never substitution candidates; template arguments named types and
+template-name prefixes are candidates, complete function template-ids are
+not.  `const` member functions emit `K` after `N`.  Vyn cast/raw pointer
+syntax rules still apply (`reinterpret_cast` inside `unsafe`).  The accepted
+member-template limitation (specialization argument string match) is
+documented in the fixture and gate: free `tpl_id<int32_t>` matches clang,
+member `Counter::take<int32_t>` over-matches.
+
+**Vtable, RTTI and thunks (`emitter.vyn`).** `_ZTV<class>` is a
+`linkonce_odr dso_local unnamed_addr constant` comdat with an `[N x ptr]`
+array per vtable group; each group starts with `[offset-to-top, @_ZTI<class>]`,
+the primary group uses `null`/class typeinfo, secondary groups use
+`inttoptr (i64 -<off>)` and the complete class typeinfo.  `_ZTS<class>` is a
+`linkonce_odr` constant string of length `len+1` (mangled type name + NUL),
+`align 1`; `_ZTI<class>` selects `__class_type_infoE` (+2) with no bases,
+`__si_class_type_infoE` (+2) with one base, or `__vmi_class_type_infoE`
+(+2, `i32 0`, `i32 n`, per base `@_ZTI<base>, i64 ((offset << 8) | 2)`) with
+multiple bases.  Only used ABI declarations are emitted; pure slots use
+`@__cxa_pure_virtual`.  Primary virtual destructors carry `[D2, D0]` slots,
+D0 calls D2 then `@__vyn_free`; secondary-base overriding destructors emit
+`_ZThn<pos>_<class>D1Ev` (body calls D2) and `_ZThn<pos>_<class>D0Ev`
+(body calls D0), and other secondary overrides emit `_ZThn<pos>` thunks with
+`getelementptr i8, ptr %arg0, i64 <adjust>` where
+`adjust = subobject_offset(derived, receiver) - group_offset`.
+
+**Fixtures and gate.** `selfhost/abi/o6b_m3_layout.vyn` + `_ref.cpp` cover
+31 classes / 62 folded layout constants (including multiple inheritance and
+`DtorC : DtorA, DtorB`); `o6b_m3_mangle.vyn` + `_ref.cpp` cover 17 required
+Itanium symbols; `o6b_m3_interop_vyn.vyn` + `_cpp.cpp` exercise the
+Linux-compiled C++ side calling the Vyn `std::vector`-equivalent layout
+without a wrapper, virtual dispatch through the Itanium vtable, and the
+secondary-base thunk (20 expected lines).  `selfhost/o6b_m3.ps1` compares Vyn
+IR with clang's Linux IR/record layouts (constants, semantic fields/offsets/
+sizes, normalized `_ZTV`/`_ZTI`/`_ZTS` globals, `_ZThn` names/D1/D0 bodies),
+mangling symbol sets modulo the documented allowed diffs, and runs the
+interop test via WSL.  PASS:
+`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17 interop_lines=20
+triple=x86_64-unknown-linux-gnu`.
+
+**Measurements.**
+
+- Windows bootstrap/repro (`check_repro.ps1`): **REPRO PASS** - 91 artifacts
+  (46 object, 42 `.vym`, 3 executable), both source trees, stage1/stage2/
+  self-link identical SHA
+  `DA31012C212397FF8981CFD8CEC70573C65CE9233A2F229DD1160349E7092623`,
+  27 451 392 bytes.
+- Linux `selfhost/build.sh --self-link` (WSL, from checked-in seed):
+  **BOOTSTRAP PASS**, stage1 == stage2 == self-link SHA
+  `232CA4EFE98DE08D9077B4361F2C935109D11FBD5AF5ACDC8B95EB17852A647B`,
+  1 463 024 bytes; seed
+  `selfhost/bootstrap/linux/vyn-stage0` refreshed to that stage 1
+  (`232CA4EF...`).
+- `golden/win64`: **PASS 1 195 fixture / 14 143 check / 0 l?i** (no record
+  changed); `o6a_abi.ps1` **PASS 87/87**; `o6a_interop.ps1` **PASS 13/13**;
+  `o6b_m1.ps1` **PASS 40/11/...**; Windows `rt.obj` unchanged SHA-256
+  `DAFD7D2371211736B24EACE1CAAE0DBE632CC63F2F979FDDF8306F93EE807F45`
+  (11 743 B).
+- `o0_audit.ps1 -Check`: **OK**, `unsafe` **2 035** (std 76 / selfhost 1 959),
+  reasoned **128/2 035**, coverage **57.56 %** (`logical=47824`,
+  `unsafe_lines=20295`, `unverified_lines=1063`), std 45.16 %, selfhost
+  58.00 %; negative corpus unchanged (6/12 accepted, 0 rejected-wrong).
+- Commits: `5931ee2` (HIR layout), `c7faa2a` (MIR field pool), `389a3b0`
+  (emitter Itanium ABI), `b774abb` (layout Vyn fixture), `32dda8e` (layout
+  C++ reference), `6b1e05d` (mangle Vyn fixture), `3b9a162` (mangle C++
+  reference), `7fb7442` (interop Vyn), `8fc0951` (interop C++), `f098b86`
+  (interop expected), `7bfa9d8` (M3 gate), `4baf6a5` (Linux seed), `e5b6598`
+  (audit rebaseline).
+
 ### Still open in O6b
 
-- **M3:** Itanium mangling, vtable/RTTI/thunks, base/vptr layout, `long
-  double` if needed.
-- **M4:** Bash `update_golden.sh`/`freeze_golden.sh`, `selfhost/golden/linux/`.
-- M1 layout scope stops at LP64 primitives, non-inherited/non-polymorphic
-  aggregates and `#pragma pack`; C++ reference is headerless because the
-  Windows host has no Linux sysroot headers.  `long double`, base layout and
-  Itanium mangling remain M3.
+- **M4:** Bash `update_golden.sh`/`freeze_golden.sh` and
+  `selfhost/golden/linux/`; final O6b acceptance then requires the golden ABI
+  fixture green on Linux with golden keyed `platform=linux` and O6a Win64
+  golden untouched.
+- M1 layout scope stopped at LP64 primitives and non-inherited/non-
+  polymorphic aggregates; M3 now covers base/vptr layout, EBO, tail padding,
+  Itanium mangling, vtable/RTTI/thunks and Linux C++ interop.  `long double`
+  was not needed for the M3 fixtures (fixed-width `std/` ABI types only).

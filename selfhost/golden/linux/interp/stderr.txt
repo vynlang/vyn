@@ -1,0 +1,48 @@
+@@ selfhost/corpus/interp/01_int_ops.vyn 71 2
+vyn: error: cannot open file '"selfhost/corpus/interp/01_int_ops.vyn"'
+@@ selfhost/corpus/interp/02_assign_unary.vyn 76 2
+vyn: error: cannot open file '"selfhost/corpus/interp/02_assign_unary.vyn"'
+@@ selfhost/corpus/interp/03_float.vyn 69 2
+vyn: error: cannot open file '"selfhost/corpus/interp/03_float.vyn"'
+@@ selfhost/corpus/interp/04_short_circuit.vyn 77 2
+vyn: error: cannot open file '"selfhost/corpus/interp/04_short_circuit.vyn"'
+@@ selfhost/corpus/interp/05_strings.vyn 71 2
+vyn: error: cannot open file '"selfhost/corpus/interp/05_strings.vyn"'
+@@ selfhost/corpus/interp/06_refs.vyn 68 2
+vyn: error: cannot open file '"selfhost/corpus/interp/06_refs.vyn"'
+@@ selfhost/corpus/interp/07_pointers.vyn 72 2
+vyn: error: cannot open file '"selfhost/corpus/interp/07_pointers.vyn"'
+@@ selfhost/corpus/interp/08_arrays.vyn 70 2
+vyn: error: cannot open file '"selfhost/corpus/interp/08_arrays.vyn"'
+@@ selfhost/corpus/interp/09_calls.vyn 69 2
+vyn: error: cannot open file '"selfhost/corpus/interp/09_calls.vyn"'
+@@ selfhost/corpus/interp/10_recursion.vyn 73 2
+vyn: error: cannot open file '"selfhost/corpus/interp/10_recursion.vyn"'
+@@ selfhost/corpus/interp/11_cfg.vyn 67 2
+vyn: error: cannot open file '"selfhost/corpus/interp/11_cfg.vyn"'
+@@ selfhost/corpus/interp/12_switch.vyn 70 2
+vyn: error: cannot open file '"selfhost/corpus/interp/12_switch.vyn"'
+@@ selfhost/corpus/interp/13_call_order.vyn 74 2
+vyn: error: cannot open file '"selfhost/corpus/interp/13_call_order.vyn"'
+@@ selfhost/corpus/interp/14_io_streams.vyn 74 2
+vyn: error: cannot open file '"selfhost/corpus/interp/14_io_streams.vyn"'
+@@ selfhost/corpus/interp/15_io_format.vyn 73 2
+vyn: error: cannot open file '"selfhost/corpus/interp/15_io_format.vyn"'
+@@ selfhost/corpus/interp/16_c_output.vyn 72 2
+vyn: error: cannot open file '"selfhost/corpus/interp/16_c_output.vyn"'
+@@ selfhost/corpus/interp/17_alloc_cell.vyn 74 2
+vyn: error: cannot open file '"selfhost/corpus/interp/17_alloc_cell.vyn"'
+@@ selfhost/corpus/interp/18_div_zero.vyn 72 2
+vyn: error: cannot open file '"selfhost/corpus/interp/18_div_zero.vyn"'
+@@ selfhost/corpus/interp/20_array_bounds.vyn 76 2
+vyn: error: cannot open file '"selfhost/corpus/interp/20_array_bounds.vyn"'
+@@ selfhost/corpus/interp/21_int_status.vyn 74 2
+vyn: error: cannot open file '"selfhost/corpus/interp/21_int_status.vyn"'
+@@ selfhost/corpus/interp/22_nonint_status.vyn 77 2
+vyn: error: cannot open file '"selfhost/corpus/interp/22_nonint_status.vyn"'
+@@ selfhost/corpus/interp/23_expr_misc.vyn 73 2
+vyn: error: cannot open file '"selfhost/corpus/interp/23_expr_misc.vyn"'
+@@ selfhost/corpus/interp/24_exit.vyn 68 2
+vyn: error: cannot open file '"selfhost/corpus/interp/24_exit.vyn"'
+@@ selfhost/corpus/interp/h10_I1_selfedge.vyn 76 2
+vyn: error: cannot open file '"selfhost/corpus/interp/h10_I1_selfedge.vyn"'

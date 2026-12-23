@@ -1,0 +1,11 @@
+format=1
+platform=linux
+fixtures=1211
+modes=lex,tokens,ast,hir,mir,llvm,c,o,run,link
+interp_fixtures=24
+link_fixtures=322
+nondet=0
+oracle_sha256=232CA4EFE98DE08D9077B4361F2C935109D11FBD5AF5ACDC8B95EB17852A647B
+runtime_sha256=89D366E41A15E4532E551919EB983F28D847DB82EBAEDCEE5820505E9D8122BA
+runtime_size=13744
+note=dump text is CRLF-normalized; objects, preprocessed files and run output are byte-exact

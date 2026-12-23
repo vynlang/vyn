@@ -1,0 +1,1 @@
+# mode|fixture|reason - oracle crash records (no reference output).

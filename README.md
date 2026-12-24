@@ -122,7 +122,8 @@ platform-keyed golden + Linux harness, `O6a` Win64 MSVC ABI (**87/87** layout,
 
 The language-completion plan (previously labelled 0.7.0) is shifted in
 [PLAN.md](PLAN.md): the old 0.7.0 work is now **0.7.1**, 0.7.1 → **0.7.2**,
-and so on. It remains paused at `I1d`; when work resumes, the campaign rules
+and so on. It remains paused before `I3b` (`I0`–`I2` and `I1d` are done; `I3`'s
+`unverified { }` shipped via `O3` in 0.7.0); when work resumes, the campaign rules
 (no feature before the safety/ABI hand-off closes) still apply.
 
 ---
@@ -191,9 +192,10 @@ Source (.vyn) ──► Lexer ──► Preprocessor ──► Parser ──► 
 
 Unlike the restricted `constexpr` mechanisms in standard C++, Vyn features **VynInterpret**—a built-in, MIR-level tree-walking interpreter embedded directly within `vyn`.
 
-- Executes MIR in memory with zero backend compilation overhead (`vyn --run <file.vyn>`).
-- Enables advanced compile-time evaluation: pure code paths and side-effect-free calculations can run during compilation to embed direct values into output binaries.
-- Guarantees full memory safety validation before execution.
+- Executes MIR in memory with zero backend compilation overhead (`vyn --run <file.vyn>`), and backs the interpreter golden harness (`interpdrive`).
+- Covers a subset of MIR: the gated interpreter baseline is 24 fixtures, and unsupported MIR constructs report errors (for example `VynInterpret v0.2: pointer index not yet supported`) instead of executing.
+- Provenance carried by interpreter values is descriptive metadata only; it is not a memory-safety check and does not imply parity with the reference lifetime diagnostics.
+- It is not a compile-time evaluation engine: `constexpr` and constant folding are handled in the HIR builder (`eval_const_expr` / `try_fold_constexpr_call`), not by the MIR interpreter.
 
 ---
 
@@ -233,11 +235,12 @@ Vyn is actively establishing its independent language specifications and foundat
 
 - **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.0**
   (Olympia) shipped and stamped; language plan **0.7.1** (formerly 0.7.0) paused
-  at `I1d`. Project paused and handed off: **Loki** continues safety research,
+  before `I3b` (`I0`–`I2` and `I1d` done; `I3` shipped via `O3`). Project paused
+  and handed off: **Loki** continues safety research,
   **Iris** continues ABI work; both are allowed to use **0.7.0**.
 - **Campaign shipped:** [Olympia](OLYMPIA_PLAN.md) is **0.7.0** — `O0`–`O5`
   done, `O5.5` Hecate (platform-keyed golden + Linux harness) done, `O6a`
-  Demeter (Win64 MSVC ABI) in progress with **87/87** layout and **13/13**
+  Demeter (Win64 MSVC ABI) done with **87/87** layout and **13/13**
   interop checks, `O6b` Persephone (Linux Itanium/LP64) M1–M4 done with
   `selfhost/golden/linux/` **1 211 / 14 327 / 0**; no new language feature is
   opened during the hand-off.

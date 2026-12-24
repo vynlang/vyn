@@ -1,10 +1,11 @@
 # Vyn 0.7 — Hợp đồng ngôn ngữ
 
-- **Trạng thái**: Accepted (I1) — chốt ở mức tài liệu; các bước còn lại của 0.7
-  là I3 (`unverified { }`) và I3b (tước B1/B2 khỏi `unsafe`), xem [PLAN.md](../PLAN.md).
+- **Trạng thái**: Accepted (I1) — chốt ở mức tài liệu; `I3` (`unverified { }`) đã
+  ship qua `O3` trong 0.7.0; bước còn lại của kế hoạch ngôn ngữ (nay 0.7.1) là
+  `I3b` (tước B1/B2 khỏi `unsafe`) rồi `I4`–`I6`, xem [PLAN.md](../PLAN.md).
 - **Ngày**: 2026-12-01
-- **Phiên bản ngôn ngữ**: chưa đổi (`0.6` → `0.7` chỉ ở I6); tài liệu này ghi
-  phần *ngôn ngữ* mà 0.7 thêm vào.
+- **Phiên bản ngôn ngữ**: chưa đổi (`0.6` → `0.7` chỉ ở I6); 0.7.0 là Olympia,
+  tài liệu này ghi phần *ngôn ngữ* mà 0.7.x thêm vào.
 - **Danh sách drop**: [dropped.md](dropped.md) là nguồn duy nhất; tài liệu này
   không chép lại lý do/thay thế của từng cấu trúc bị loại.
 
@@ -164,8 +165,8 @@ Site: `hir_builder.vyn` `build_binary` (nhánh `+`/`-`), `emitter.vyn` `lower_bi
 - `T a(x)`: đã chốt drop nhưng **chưa** thi hành — parser vẫn nhận dạng này như
   call constructor cho struct; xem [dropped.md](dropped.md) §3. Đây là thay đổi
   breaking, không nằm trong bảng 8 cấu trúc của I1.
-- `unverified { }`: I3. `unsafe` mất B1/B2: I3b. Cả hai đổi ngữ nghĩa, không
-  đổi cú pháp đã có.
+- `unverified { }`: I3 — đã ship qua `O3` trong 0.7.0. `unsafe` mất B1/B2: I3b —
+  còn lại. Cả hai đổi ngữ nghĩa, không đổi cú pháp đã có.
 
 ---
 

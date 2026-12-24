@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.1 — Hoàn thành ngôn ngữ
 
-- **Trạng thái**: ⏸️ **Dừng ở `I1d`** — kế hoạch ngôn ngữ (nguyên 0.7.0) chuyển sang **0.7.1** và đang tạm hoãn; **0.7.0 = [Olympia](OLYMPIA_PLAN.md)** đã phát hành 2026-12-23. Tạm dừng phát triển tính năng để bàn giao **Loki** (nghiên cứu an toàn) và **Iris** (ABI); cả hai được dùng **0.7.0**.
-- **Cập nhật**: 2026-12-23 (rev 3 — Olympia = 0.7.0; dịch kế hoạch ngôn ngữ 0.7.0→0.7.1, 0.7.1→0.7.2, …)
+- **Trạng thái**: ⏸️ **Dừng trước `I3b`** — `I0`–`I2` và `I1d` đã xong; `I3` (`unverified { }`) đã ship qua `O3` trong **0.7.0**. Kế hoạch ngôn ngữ (nguyên 0.7.0) chuyển sang **0.7.1** và đang tạm hoãn; **0.7.0 = [Olympia](OLYMPIA_PLAN.md)** đã phát hành 2026-12-23. Tạm dừng phát triển tính năng để bàn giao **Loki** (nghiên cứu an toàn) và **Iris** (ABI); cả hai được dùng **0.7.0**.
+- **Cập nhật**: 2026-12-24 (rev 4 — đồng bộ với code 0.7.0: `I0`–`I2` + `I1d` xong, `I3` đã ship qua `O3`; dừng trước `I3b`); 2026-12-23 (rev 3 — Olympia = 0.7.0; dịch kế hoạch ngôn ngữ 0.7.0→0.7.1, 0.7.1→0.7.2, …)
 - **Người tạo**: User + AI
 - **Tiền đề**: [OLD_PLAN2.md](file:///d:/project/Vyn/ivyc/OLD_PLAN2.md) (0.5 = `H0`–`H9`, **0.6 = toàn bộ H10**, ✅), [OLD_PLAN1.md](file:///d:/project/Vyn/ivyc/OLD_PLAN1.md) (0.1, ✅)
 - **Mã bước**: `I0`–`I6` + `I3b` cho 0.7.1; dòng 7.x tiếp nối bằng `I7`, `I8`, … (§8). `H0`–`H9` là 0.5, `H10` là 0.6 — ba dải mã tách rời để grep lịch sử không lẫn.
@@ -15,7 +15,7 @@
 | **0.5** | Self-host: port compiler sang Vyn, xoá `src/**` (`H0`–`H9`) | ✅ 2026-11-22 |
 | **0.6** | **Toàn bộ H10** — bug-compat, 57 mục loại A `fixed`/`accepted` | ✅ 2026-11-28; đóng dấu `0.6.0` + tag `I0` |
 | **0.7.0** | **[Olympia](OLYMPIA_PLAN.md)** — trả nợ `unsafe` / `unverified` / `has_mutable` + ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23 |
-| **0.7.1** | **Toàn bộ kế hoạch này** (nguyên 0.7.0) — hoàn thành ngôn ngữ, cho phép breaking có kiểm soát | 🚧 dừng ở `I1d` |
+| **0.7.1** | **Toàn bộ kế hoạch này** (nguyên 0.7.0) — hoàn thành ngôn ngữ, cho phép breaking có kiểm soát | 🚧 dừng trước `I3b` (`I0`–`I2`, `I1d` xong; `I3` ship qua `O3`) |
 | **0.7.2** … **0.7.n** | Từng gói `I7`, `I8`, … của dòng 7.x (§8) | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không thiết kế ngôn ngữ | 🔒 sau khi 7.x đóng |
 
@@ -144,9 +144,9 @@ lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, *
 | Mã | Tên | Sản phẩm | Breaking? | Không làm |
 |---|---|---|---|---|
 | **I0** ✅ | Đóng dấu 0.6 + baseline (tag `0.6.0`) | bump `0.6.0` (`buildinfo.vyn:19` + `build.ps1:52`), tag `0.6.0`, mở `I_NOTES.md` | — | không sửa code |
-| **I1** | Hợp đồng ngôn ngữ 0.7.1 | `spec/vyn07.md` (link) + `spec/dropped.md` nâng *Accepted* (nguồn duy nhất) | có (bind mới) | không implement cả 8 cấu trúc |
-| **I1b** | Bốn lỗi layout lộ ra khi làm I1 | `lower_new` (vptr), guard đệ quy, `layout_struct`, `max_align_t`; 4 fixture | có (`sizeof` của struct kế thừa đổi) | không mở lại base-walk `MStruct.bnames` |
-| **I1c** | Năm lỗ hổng bốn review I1b chỉ ra | `layout_spec` phẳng, `cvis_` theo chỉ số toàn cục, init-list vptr, `new` template-id, depth>64; 4 fixture | có (`sizeof` của specialization đổi) | không đổi ABI `max_align_t`, không sửa `sizeof(A[N])` |
+| **I1** ✅ | Hợp đồng ngôn ngữ 0.7.1 | `spec/vyn07.md` (link) + `spec/dropped.md` nâng *Accepted* (nguồn duy nhất) | có (bind mới) | không implement cả 8 cấu trúc |
+| **I1b** ✅ | Bốn lỗi layout lộ ra khi làm I1 | `lower_new` (vptr), guard đệ quy, `layout_struct`, `max_align_t`; 4 fixture | có (`sizeof` của struct kế thừa đổi) | không mở lại base-walk `MStruct.bnames` |
+| **I1c** ✅ | Năm lỗ hổng bốn review I1b chỉ ra | `layout_spec` phẳng, `cvis_` theo chỉ số toàn cục, init-list vptr, `new` template-id, depth>64; 4 fixture | có (`sizeof` của specialization đổi) | không đổi ABI `max_align_t`, không sửa `sizeof(A[N])` |
 | **I1d-1** | Vtable của specialization trỏ hàm base | cờ `is_virtual`/`vtable_of` cho method spec; 1 fixture | không | không đổi mã mangle, không resolve `detail` của vtable |
 | **I1d-2** | `mangle_args` bỏ template argument lồng nhau | mangle đệ quy `<...>`; 2 fixture | có (tên IR + chẩn đoán đổi) | không đổi cách mangle primitive |
 | **I1d-3** | Base và field khai báo bằng template-id | `push_base`/`substitute_type` resolve base; member access compose, `resolve_template_struct_type` ở field type; 2 fixture | không | không sửa cách parser đọc `:` |
@@ -157,7 +157,7 @@ lồng import. Thêm field mà quên literal → ghi lẫn record kế tiếp, *
 | **I1d-8** | Chốt phần để lại (không sửa) | 2 fixture `hir/type/sizeof_*.vyn` pin `sizeof` = cỡ phần tử và ABI `max_align_t` 16/16; mục trong `spec/vyn07.md` | không | không sửa hành vi |
 | **I1d-11** | Mangling chưa đi qua specialization: hàm của spec không mangle được, cờ constructor so literal nên `.vym` sinh hàm không tên | ghi + 2 dạng probe trong mục `I1d-11`; mục gạch thứ năm `spec/deferred.md` §2.3 | không (không đổi code) | không đổi tên symbol — việc của **I11** (ABI nguồn) |
 | **I2** ✅ | Đo trước khi sửa | `--audit-unsafe`, `--audit-mir-after-hir-error`, `audit_unsafe.ps1`, 3 số trong `I_NOTES.md` | — | không đổi ngôn ngữ, không sửa guard |
-| **I3** | `unverified { }` | keyword + block + suppress tại 5 site B | — (thêm mới) | không đổi codegen, không đụng C1/C2 |
+| **I3** ✅ | `unverified { }` (đã ship qua `O3` trong 0.7.0) | keyword + block + suppress tại 5 site B | — (thêm mới) | không đổi codegen, không đụng C1/C2 |
 | **I3b** | Tước B1/B2 khỏi `unsafe` | gỡ 5 guard + migrate selfhost/std | **có, lớn** | không đụng C1/C2, không đổi `unverified` |
 | **I4** | Chốt 3 lỗ hổng (pin hành vi) | `has_mutable`, `check_store`, C2 = nợ có tên | không (chỉ pin/xoá code chết) | không đổi counter, không sửa C2 |
 | **I5** | Std ↔ docs khớp | bảng 13 module ↔ trang; cập nhật 2 trang ownership | không | không viết module mới |

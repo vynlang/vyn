@@ -53,7 +53,7 @@ Vyn provides standard built-in predefined macros for source inspection and envir
 | `__DATE__` | Compilation date | `"MMM DD YYYY"` |
 | `__TIME__` | Compilation time | `"hh:mm:ss"` |
 | `__vyn__` | Version of the Vyn language standard in use | Integer (e.g. `202604L`) |
-| `__cplusplus__` | C++ standard version set by the auxiliary backend | Integer |
+| `__cplusplus` | C++ compatibility version, predefined by the preprocessor | Integer, fixed at `202302L` |
 
 ---
 

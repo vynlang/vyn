@@ -93,7 +93,8 @@ tới nó.
 
 ### 2.3. ABI nguồn: vtable, RTTI, tên mangled
 
-0.7 **cố tình** không theo ABI nào. Codegen hiện tại sinh tên symbol mang kiểu
+**Hiện trạng trước O6 (lịch sử — đã được O6a/O6b thay thế, xem dưới):** 0.7 ban
+đầu **cố tình** không theo ABI nào. Codegen khi đó sinh tên symbol mang kiểu
 Itanium nhưng không đúng chuẩn, và vtable không có RTTI:
 
 - `_ZTV<struct>` (emitter `emit_vtable_symbol`, `emitter.vyn:5435`) chỉ là tên có hình
@@ -106,10 +107,12 @@ Itanium nhưng không đúng chuẩn, và vtable không có RTTI:
   kế thừa; tham số/thứ tự trả về khác cả hai ABI (con trỏ trả về, `sret`).
 - Không có `noexcept`, exception table, hay `#pragma pack` ảnh hưởng layout. (O6a đã thêm `noexcept` vào AST/HIR/MIR/module interface và `#pragma pack` vào layout MSVC; exception table vẫn chưa có — xem `selfhost/O_NOTES.md` §O6a.)
 - Hàm của một **specialization** không mangle được: tên kiểu trong chữ ký là tên
-  mangle (`slice<int32_t>`), `emit_mangle_type` (`selfhost/codegen/emitter.vyn:2019-2085`)
-  không có nhánh nào cho nó nên rơi vào `fail` `type mangling is out of scope for
-  H6.2b` (`:2084`); cờ constructor còn so **literal** nên cũng không nhận ra
-  `slice<int32_t>::slice` (`is_ctor_name`, `:2166-2193`). Đo được ở `PLAN.md` §I1d-11.
+  mangle (`slice<int32_t>`), `emit_mangle_type` không có nhánh nào cho nó nên rơi vào
+  `fail` `type mangling is out of scope for H6.2b`; cờ constructor so **literal** nên
+  cũng không nhận ra `slice<int32_t>::slice`. Đo được ở `PLAN.md` §I1d-11.
+  **Đã sửa ở O6a:** `emit_mangle_type` gọi `vt_emit_spec_value`
+  (`selfhost/codegen/emitter.vyn:4455-4462`), `is_ctor_name` dừng ở `<`
+  (`:4581-4582`).
 
 **Quyết định của 0.7**: vi phạm cả Itanium C++ ABI lẫn MSVC ABI là **có chủ ý**,
 không phải bỏ sót. 0.7 chỉ cần self-host: mọi object trong một bản build cùng
@@ -131,20 +134,24 @@ Vyn ↔ C++ **hôm nay không hoạt động**. Không được ghi là tương 
 ([OLYMPIA_PLAN.md](../OLYMPIA_PLAN.md)) **không** đụng §2.1/§2.2/§2.3: nó không
 thêm `unverified fn`, không sửa layout, không đổi tên symbol, không thêm RTTI.
 (Ghi chú: tài liệu đó đánh số riêng `O0`–`O5`, **không** trùng `I0`–`I10` của
-`PLAN.md`.)
+`PLAN.md`.) O6a/O6b bên dưới mới là phần mở ABI của 0.7.0, và **chỉ** mở phần
+ABI nêu ở hai mục dưới.
 
 **Quyết định O6 (Demeter) — mở ABI có chủ ý, theo từng nền tảng.** Điều kiện
 mở lại ở trên đã được thoả: cần gọi hàm ảo và truyền `std::vector`-tương đương
 giữa Vyn và C++ biên dịch bằng MSVC trên Win64. Mỗi nền tảng là **một** chiến
 dịch riêng, mỗi binary chỉ có **một** ABI, không trộn hai ABI:
 
-- **O6a = MSVC / LLP64 (Win64)**, đang triển khai: `long` 4 byte (`int32`),
+- **O6a = MSVC / LLP64 (Win64)**, ✅ xong (0.7.0): `long` 4 byte (`int32`),
   `long long` 8 byte, con trỏ 8 byte, `max_align_t` 8/8; layout struct theo
   quy tắc MSVC (thứ tự field, padding, đa kế thừa có thêm `vptr` cho mỗi
-  base đa hình kế tiếp); vtable MSVC (Complete/Object locator, RTTI chưa thêm
-  trong O6a — không thêm `dynamic_cast`/`typeid`); giữ mangle hàm MSVC, bổ sung
-  mangle specialization; thunk điều chỉnh `this`; `#pragma pack` ảnh hưởng layout.
-  Layout `std/` (`vector`, `unique_ptr`, `string`, `hash_map`, `arena`) phải
+  base đa hình kế tiếp); vtable MSVC (Complete/Object locator, kèm RTTI
+  `??_R4`/`??_R0`/`??_R3`/`??_R2`/`??_R1` và `??_7type_info@@6B@`; `dynamic_cast`/
+  `typeid` vẫn chưa hỗ trợ — keyword chỉ có ở lexer, chưa có ngữ nghĩa); giữ
+  mangle hàm MSVC, bổ sung mangle specialization; thunk điều chỉnh `this`;
+  `#pragma pack` ảnh hưởng layout.
+  Layout `std/` (`vector`, `string`, `hash_map`, `hash_set`, `slice`, `unique_ptr`,
+  `optional`, `expected`, cùng `rt.__vyn_file`) phải
   khớp `std::` tương ứng hoặc đổi tên. Khoá bằng fixture ABI
   `selfhost/abi/o6a_abi_layout.vyn` + reference C++ (`clang++ -target
   x86_64-pc-windows-msvc`) + golden `selfhost/abi/expected.txt`, cổng
@@ -157,10 +164,14 @@ dịch riêng, mỗi binary chỉ có **một** ABI, không trộn hai ABI:
   Vyn giữ nguyên bản đóng băng (free thiếu `A`, member kiểu free có `this`
   tham số đầu, `?0Name...@AE`), và `std/` chờ Iris chốt ánh xạ; đổi sẽ cần
   quyết định mangling và re-bless golden có chủ ý từng fixture.
-- **O6b = Itanium / LP64 (Linux x64)**, vẫn **chặn**: cần golden keyed theo
-  `platform=win64|linux`, chuẩn hoá đường dẫn `out.obj`/`\`, và harness build
-  Linux. Khi mở: `long` 8 byte (`int64`), `max_align_t` 16/16, vtable Itanium
-  có cặp offset-to-top/RTTI, mangle Itanium.
+- **O6b = Itanium / LP64 (Linux x64)**, ✅ xong (M1–M4, 0.7.0): cờ
+  `--platform <win64|linux-x64>` (mặc định `win64`, giữ nguyên `--target`), golden
+  keyed `platform=win64|linux` (`selfhost/golden/linux/` **1 211 fixture / 14 327
+  check / 0 lỗi**), chuẩn hoá đường dẫn `out.o`/`/`, harness Bash `build.sh` /
+  `check_golden.sh`; `long` 8 byte (`int64`), `max_align_t` 16/16, layout LP64
+  (base/vptr/EBO/tail padding), vtable Itanium có cặp offset-to-top/RTTI đầu,
+  mangle Itanium, thunk `_ZThn`, RTTI `_ZTV`/`_ZTS`/`_ZTI`; interop C++ Linux
+  20/20 dòng.
 
 Nghiệm thu O6a (hình dạng đã chốt, 2026-12-22): `.cpp` biên dịch bằng MSVC
 gọi trực tiếp export `extern "C"` của Vyn không cần wrapper/shim C trên Win64,
@@ -183,9 +194,11 @@ ngoài thì đó **đã là** một quyết định ABI và thuộc về 7.x, kh
 
 ## 3. Quan hệ với 0.7 và dòng 7.x
 
-0.7.0 **không** làm ba mục trên. §2.3 khác 2.1/2.2: nó không phải một cấu trúc cú pháp
-mà là một **quyết định ABI**, nên không cần parser — chỉ mở gói khi có nhu cầu FFI.
-Hai mục đầu không nằm trong bảng 8 cấu trúc của `PLAN.md` `I1`
+0.7.0 (Olympia) đã mở §2.3 theo hai chiến dịch O6a/O6b (xem trên); phần còn lại của
+§2.3 — binding trực tiếp member/free C++ theo mangling C++ thật, layout `std::vector`
+24 B và 8 layout `std/` — **chưa** làm và **chờ Iris** chốt (thuộc gói `I11` của
+`PLAN.md` §8). Còn §2.1/§2.2 (lambda/closure, function pointer) vẫn **chờ thiết kế**;
+hai mục đầu không nằm trong bảng 8 cấu trúc của `PLAN.md` `I1`
 vì parser từ chối chúng bằng lỗi chung, không có thông điệp `not supported in the Vyn subset`
 để pin. Hàng tương ứng ở `PLAN.md` §8 đánh dấu **chờ thiết kế**; mỗi mục khi được thiết kế
 xong sẽ thành một gói `I<n>` riêng, không gộp vào bản đang chạy.

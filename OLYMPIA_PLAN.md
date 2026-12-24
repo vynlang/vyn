@@ -1,7 +1,8 @@
 # Olympia — 0.7.0 (kế hoạch trả nợ sau 0.6.0)
 
 - **Phát hành**: **0.7.0** (2026-12-23) — Olympia. Sau bản này dự án tạm dừng phát triển tính năng và bàn giao **Loki** tiếp tục nghiên cứu an toàn, **Iris** tiếp tục làm ABI; cả hai được dùng phiên bản **0.7.0**.
-- **Trạng thái**: ✅ **0.7.0 đã phát hành** — Iris xong · O0 xong · O1 (Prometheus) xong · O2 (Athena) xong · O3 (Themis) xong · O4 (Hermes) xong · O5 (Hephaestus) xong · O6a (Demeter) đang triển khai · O6b (Persephone) M1–M4 xong · O6b nghiệm thu xong
+- **Trạng thái**: ✅ **0.7.0 đã phát hành** — Iris xong · O0 xong · O1 (Prometheus) xong · O2 (Athena) xong · O3 (Themis) xong · O4 (Hermes) xong · O5 (Hephaestus) xong · O6a (Demeter) xong · O6b (Persephone) M1–M4 xong · O6b nghiệm thu xong
+- **Cập nhật**: 2026-12-24 (rev 35 — đồng bộ tài liệu với code 0.7.0: đánh dấu O6a xong; đính chính rev 33 — `freeze_golden.sh` chỉ ghi header manifest, không ghi `provenance=`/`updated=`, chỉ `update_golden.sh` ghi provenance, nên `selfhost/golden/linux/manifest.txt` hiện chưa có `provenance=`/`updated=`.)
 - **Cập nhật**: 2026-12-23 (rev 34 — **Olympia đặt tên bản phát hành 0.7.0**; kế hoạch ngôn ngữ trong `PLAN.md` dịch 0.7.0→0.7.1, 0.7.1→0.7.2, …; tạm dừng bàn giao Loki/Iris dùng 0.7.0).
 - **Cập nhật**: 2026-12-23 (rev 33 — **O6b-M4 (Persephone) xong, O6b nghiệm thu xong**: port Bash `selfhost/freeze_golden.sh`/`selfhost/update_golden.sh` (cùng định dạng record/normalisation/manifest/provenance với bản PowerShell, worker pool tối đa 5, helper Python nhúng; `freeze_golden.sh` mặc định `selfhost/golden/linux/`, nhận `--oracle` stage Linux, `--runtime`/`--vym-dir`/`--linker`/`--parallel`; `update_golden.sh` append-only `corpus.txt`, fixture mới chạy đủ mode, phát hiện nondet link 2 lượt, `--dry-run`/`--modes`/`--max-report`, regex reason giữ nguyên nên `O6.4` nhận còn `O6b.4` bị từ chối); `selfhost/golden/linux/` **1 211 fixture / 14 327 check / 0 lỗi**, `platform=linux`, `interp_fixtures=24`, `link_fixtures=322`, `nondet=0`, không exception, oracle SHA `232CA4EF…` (seed Linux), runtime SHA `89D366E4…` (13 744 B), 20 file / 5 357 087 B (corpus hiện tại có 16 fixture mới hơn baseline Win64); `check_golden.sh` toàn bộ **PASS 1 211/14 327/0**; `build.sh --golden` trong WSL **BOOTSTRAP PASS** (stage1==stage2 `3B4B6427…`, golden parity PASS 1 211/14 327/0); `golden/win64` không đổi **1 195 fixture / 14 143 check / 0 lỗi**, O6a ABI **87/87**, interop **13/13**, `o6b_m1.ps1` **PASS 40/11**, `o6b_m3.ps1` **PASS 62/29/61/3/17+20 dòng**, Windows `rt.obj` `DAFD7D23…` (11 743 B), `o0_audit.ps1 -Check` OK với coverage **57.56 %** (`logical=47824`, `unsafe_lines=20295`, `unverified_lines=1063`, std 45.16 %, selfhost 58.00 %, corpus âm 12/6/6/0), `check_repro.ps1` **REPRO PASS** (91 artifact, stage1/stage2/self-link `DB75A9CA…`, 27 451 392 B); commit `5647729` (freeze), `24426c0` (update), `b498b99` (golden Linux). O6a vẫn đang triển khai; O6b đã đóng.)
 - **Cập nhật**: 2026-12-23 (rev 31 — **O6b-M2 (Persephone) xong**: port `std/rt.vyn` sang libc (`write`, `gcvt` chuẩn hoá `.0`/exponent cho khớp Win64, `memmove`/`strchr`/`getchar`, `<unistd.h>`), đường dẫn/đuôi/link flag Linux (`.o`, `/`, `rt.o`, không `.exe`, `access`/`getcwd`/`open`/`dup`/`dup2`/`close`/`mkstemps`/`popen`/`pclose`/`strcmp`, probe `command -v clang++`, `-no-pie`, `-L<libdir>`/`-Wl,-rpath`/`--libs x86`/`--system-libs`, `-lm`), entry point Linux `@__vyn_argc_slot`/`@__vyn_argv_slot` + bỏ `declare` `__p___argc`/`__p___argv` theo đích (không theo host), `__vyn_linux__` chỉ cho đích linux-x64, `build.sh` thêm `-no-pie`; seed Linux `selfhost/bootstrap/linux/vyn-stage0` (1 394 320 B, `7B404C64…`) dựng chéo từ stage 1 Windows rồi link trong WSL; `build.sh --self-link` **BOOTSTRAP PASS** (stage1==stage2==self-link `7B404C64…`); bootstrap Windows `-SelfLink` **PASS** (`D95DF5A5…`, 27 378 688 B); smoke Linux hello/float/`read_line`; `o6b_m1.ps1` **PASS** (constants=40, structs=11, triple `x86_64-unknown-linux-gnu`, ELF ok, mặc định Win64 ok); `golden/win64` **1 195 fixture / 14 143 check / 0 lỗi**; O6a ABI **87/87**, interop **13/13**; Windows `rt.obj` vẫn `DAFD7D23…` (11 743 B) khớp manifest; `o0_audit.ps1 -Check` OK: `unsafe` **1 951** (std 76 / selfhost 1 875), reasoned **128/1 951**, coverage **56.79 %** (`logical=45036`, `unsafe_lines=19459`, `unverified_lines=1063`), corpus âm không đổi; `check_repro.ps1` **REPRO PASS** (91 artifact, SHA `D95DF5A5…`); commit `0ac4870`..`adde242`. M3 Itanium, M4 golden Linux còn chờ.)
@@ -767,7 +768,7 @@ Ba điều kiện tiên quyết của O6b (§2.5), đã làm:
 
 **Đã đóng ở O6b:** seed Linux check-in (`4baf6a5`), codegen đích Linux/Itanium (M1–M3), `selfhost/golden/linux/` và port Bash `update_golden.sh`/`freeze_golden.sh` (M4; `b498b99`, `24426c0`, `5647729`); `build.sh --golden` PASS end-to-end.
 
-### O6a — Demeter: ABI **MSVC / LLP64** trên Windows (Olympia mở rộng) — 🚧 **đang triển khai**
+### O6a — Demeter: ABI **MSVC / LLP64** trên Windows (Olympia mở rộng) — ✅ **xong**
 
 **Trạng thái: M1 xong; LLP64 + layout MSVC + vtable/RTTI/comdat/thunk MSVC + mangle specialization trong chữ ký hàm + `#pragma pack` + `noexcept` đã xong (ABI gate PASS 87/87); hình dạng nghiệm thu C++ interop đã chốt theo scope C ABI + layout + vtable (gate PASS 13/13), mangle member/function C++ trực tiếp và layout `std::vector` hoãn lại; còn 8 kiểu `std/`.** Ba điều kiện mở (§2.4) đã thoả hết:
 
@@ -1018,7 +1019,9 @@ chuẩn hoá đường dẫn và harness Bash Linux; phần còn lại chia bố
   fixture M3 (ABI `std/` dùng kiểu cố định).
 - **O6b-M4 (xong, 2026-12-23) — golden Linux:** port Bash
   `selfhost/freeze_golden.sh`/`selfhost/update_golden.sh` (cùng định dạng record, chuẩn hoá,
-  manifest, provenance; worker pool tối đa 5 + helper Python nhúng; `freeze_golden.sh` mặc định
+  manifest; `update_golden.sh` ghi `provenance=`/`updated=` như bản PowerShell, còn
+  `freeze_golden.sh` chỉ ghi header manifest nên `golden/linux/manifest.txt` hiện chưa có
+  `provenance=`/`updated=`; worker pool tối đa 5 + helper Python nhúng; `freeze_golden.sh` mặc định
   `selfhost/golden/linux/`, nhận `--oracle` stage Linux, `--runtime`/`--vym-dir`/`--linker`/
   `--parallel`; `update_golden.sh` append-only corpus, fixture mới đủ mode, nondet link 2 lượt,
   `--dry-run`/`--modes`/`--max-report`, regex reason giữ nguyên nên `O6.4` nhận còn `O6b.4` bị
@@ -1328,5 +1331,6 @@ ký được khi layout đã thôi thay đổi. Đây là lý do thứ tự Olym
 - [docs/Ownership/Unsafe_vs_Unverified.md](docs/Ownership/Unsafe_vs_Unverified.md)
 - [selfhost/O_NOTES.md](selfhost/O_NOTES.md) — nhật ký chiến dịch (tạo ở O0)
 - [selfhost/ORACLE_BUGS.md](selfhost/ORACLE_BUGS.md) — 57 mục loại A, đầu vào của L9
-- [spec/deferred.md](spec/deferred.md) §2.3 — ABI nguồn, hoãn tới 7.x; nay có ghi chú
-  "Olympia không mở ABI" để dự án **Iris** (ánh xạ ABI Vyn ↔ C++) đọc được
+- [spec/deferred.md](spec/deferred.md) §2.3 — ABI nguồn; O6a/O6b đã mở ABI nguồn trên
+  Win64/Linux, phần còn lại (binding trực tiếp C++ theo mangling thật, `std::vector` 24 B,
+  8 layout `std/`) hoãn tới 7.x (`I11`), chờ **Iris** (ánh xạ ABI Vyn ↔ C++) chốt

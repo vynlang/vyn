@@ -137,9 +137,10 @@ unsafe {
 }
 ```
 
-MIR có guard tương ứng (`mir_builder.vyn:2822`, `:3148`, `mark_moved_out` `:2244`) — không
-phải parity: nó bắt được use ở increment của `for`, thứ HIR bỏ qua, và nó bị tắt **trong**
-`unsafe` (nhưng không bị tắt trong `unverified`); xem §7.4.
+MIR có guard tương ứng (`mir_builder.vyn:2822`, `:3144`, `mark_moved_out` `:2244`) — không
+phải parity: nó bắt được use ở increment của `for`, thứ HIR bỏ qua. **Từ 0.7.1 (I3b,
+issue 0002)**, guard này chạy cả **trong** `unsafe` (như `unverified`): `unsafe` chỉ còn
+cấp A và giữ C2, không còn là đường vòng move-state; xem §7.4.
 
 ---
 
@@ -333,12 +334,13 @@ std::vector<std::unordered_map<std::string_view, MoveState>> moveStates_;
 - **`isMovedOut(name)`**: kiểm tra biến có `MovedOut` không (search all scopes).
 - **`reinitialize(name)`**: set biến về `Initialized` (sau re-assignment).
 - **`inAssignLhs_`**: flag bypass use-after-move check cho lhs của assignment.
-- **`unsafeDepth_`**: từ O3 **không** còn tắt 4 diagnostic borrow/lifetime (`B1`) — xem §7.1.
-  Nó vẫn tắt guard move-state ở MIR (`:2822`, `:3148`, C1) và `check_store` (`:2477`), và **không**
+- **`unsafeDepth_`**: từ O3 **không** còn tắt 4 diagnostic borrow/lifetime (`B1`) — xem §7.1;
+  từ 0.7.1 (I3b, issue 0002) nó cũng **không** còn tắt guard move-state ở MIR (`:2822`, `:3144`,
+  C1) — guard chạy cả trong `unsafe`. Nó vẫn tắt `check_store` (`:2476`, guard `:2477`) và **không**
   tắt move-state check ở HIR (§2.6). Guard move-state trong MIR là check **thật**, không phải
   parity: nó bắt được use ở increment của `for`, thứ HIR bỏ qua (§7.4).
 - **`unverifiedDepth_`**: đếm block `unverified { }` đang lồng (tăng/giảm ở `st_unverified`,
-  `mir_builder.vyn:3831`; reset theo hàm ở `:829-830`, `:4530-4531` như `unsafeDepth_`). `in_unverified()`
+  `mir_builder.vyn:3822`; reset theo hàm ở `:829-830`, `:4521-4522` như `unsafeDepth_`). `in_unverified()`
   (`:1358`) chỉ đọc `unverifiedDepth_ > 0`; nó chỉ tắt **thông điệp** B1, không tắt check C1/C2,
   không cấp A (§7.2).
 
@@ -354,28 +356,31 @@ std::vector<std::unordered_map<std::string_view, MoveState>> moveStates_;
 
 ---
 
-## 7. `unsafe` và `unverified` (0.7.0)
+## 7. `unsafe` và `unverified` (0.7.0, cập nhật 0.7.1 cho C1)
 
 > **Ghi chú tham chiếu dòng:** các `file:dòng` trong §7 và toàn tài liệu được đối chiếu
-> với `main` tại `106d8d2` (Vyn 0.7.0 / Olympia; `selfhost/` không đổi ở `97501b2`),
-> 2026-12-25. Khi đọc bản khác, hãy đối chiếu theo tên hàm/symbol kèm dòng.
+> với nhánh `0.7.1` (sau khi đóng C1 trong `unsafe`, issue 0002), 2026-12-25. Trên `main`
+> 0.7.0 (`106d8d2`) hai guard C1 còn tắt trong `unsafe`. Khi đọc bản khác, hãy đối chiếu
+> theo tên hàm/symbol kèm dòng.
 
 ### 7.1. Năm năng lực, không phải một
 
 Trước O3, `unsafe` tắt **năm** thứ độc lập. Chúng không liên quan đến nhau về mặt ngữ nghĩa,
 và chỉ nhóm A là lý do từ khóa này tồn tại. **Từ O3 (đã ship)**, `unsafe` chỉ cấp A và giữ
-C2; B1 (thông điệp) chỉ còn `unverified { }` tắt, còn B2 (state) thì **luôn chạy**.
+C2; B1 (thông điệp) chỉ còn `unverified { }` tắt, còn B2 (state) thì **luôn chạy**. **Từ 0.7.1
+(I3b, issue 0002)**, `unsafe` cũng không còn tắt C1.
 
 | Nhóm | Năng lực | Enforce (O3) | `safe` | `unsafe` (0.6, trước O3) | `unsafe` (O3) | `unverified` (O3) |
 |---|---|---|---|---|---|---|
 | A | Quyền thao tác thô (con trỏ, `nullptr`, deref, `reinterpret_cast`) | `hir_builder.vyn:1363` `require_unsafe` (guard `:1364`), 15 call site | ✗ | ✓ | ✓ | ✗ |
 | B1 | 4 diagnostic borrow/lifetime | `check_borrow:1368` (nhánh reject `:1396`, `:1412`, `:1440`), `check_assign_borrow:1473` (`:1500`, `:1516`), `check_return:2301` (`:2353`, `:2382`, `:2402`), `check_ref_binding:2427` (`:2455`) | ✓ | tắt (early return) | **chạy** | **suppress thông điệp** |
 | B2 | State borrow (`bsc_`, `ar_`) | `check_borrow:1368-1465`, `register_borrower:1537` (không guard), `release_borrows_in_scope:1572` | ✓ | tắt | **chạy** | **chạy** |
-| C1 | Guard move-state ở MIR | `mir_builder.vyn:2822`, `:3148`, `mark_moved_out` `:2244` (HIR có check riêng ở `hir_builder.vyn:6317-6318`, mark ở `:3528`) | ✓ | tắt | tắt (ghi nhận) | **chạy** |
+| C1 | Guard move-state ở MIR | `mir_builder.vyn:2822`, `:3144`, `mark_moved_out` `:2244` (HIR có check riêng ở `hir_builder.vyn:6317-6318`, mark ở `:3528`) | ✓ | tắt | **chạy** (từ 0.7.1) | **chạy** |
 | C2 | Bỏ bounds check runtime của array tĩnh | `emitter.vyn:1276`, guard `:1278`, gọi từ `:5017` (nhánh `array_size > 0` ở `:5015`) | ✓ | tắt | tắt (nợ có tên, `I10`) | không tắt |
 
-`unsafe` (O3) = **A + C2**: nó vẫn tắt `C1` (bảng trên) — move guard vẫn là lỗ trong `unsafe`
-(xem §7.4) — nhưng không còn tắt B1/B2. `unverified` chạy C1 và không tắt C2.
+`unsafe` = **A + C2**: từ O3 nó không còn tắt B1/B2, và từ 0.7.1 (I3b, issue 0002) nó cũng
+không còn tắt `C1` (bảng trên) — move guard chạy cả trong `unsafe` lẫn `unverified` (xem
+§7.4). `unverified` chạy C1 và không tắt C2.
 
 `check_store` (`mir_builder.vyn:2476`, guard `:2477`) không tính vào B1 và O3 giữ nguyên guard
 `unsafe_depth_` đó: nó bị bypass **trong** `unsafe` có chủ đích, và hình dạng chạm tới nó là
@@ -383,8 +388,8 @@ store `&<local>` của interpreter (`mir/interpreter.vyn`), thuộc `I4` (pin h�
 phải diagnostic borrow thứ năm. B1 là **4** diagnostic sống; `register_borrower:1537` là hook
 state, không phát `diag`.
 
-`st_unsafe` (`mir_builder.vyn:3818`) là nơi `unsafe_depth_` được tăng/giảm; `st_unverified`
-(`:3831`) là nơi `unverified_depth_` được tăng/giảm. Cả hai chỉ có tác dụng ở MIR — HIR đã
+`st_unsafe` (`mir_builder.vyn:3809`) là nơi `unsafe_depth_` được tăng/giảm; `st_unverified`
+(`:3822`) là nơi `unverified_depth_` được tăng/giảm. Cả hai chỉ có tác dụng ở MIR — HIR đã
 chặn move-state độc lập với chúng (§2.6). Parser nhận `unverified { }` là **block** (không phải
 effect trên hàm); `unverified fn` báo lỗi sạch `planned for 0.7.1 / I7`.
 
@@ -404,7 +409,7 @@ Cơ chế (O3, đã ship): **mỗi nhánh reject của B1 có một cửa `in_un
 - **không** tăng `shared_count`, **không** đẩy `mutable_depth` lên, **không** ghi `ar_`;
 - `add_borrow_state` (`:1305`) chạy trước các check nên vẫn tạo một entry `BorrowState` rỗng (0/0)
   — vô hại cho các con số, nhưng phải kể để không ai đọc "không đổi state" thành "không tạo entry";
-- caller tại `mir_builder.vyn:3665` chỉ gọi `register_borrower` khi `allowed` (`:3666`; site reborrow tương ứng `:3677-3678`) → không đăng ký gì;
+- caller tại `mir_builder.vyn:3656` chỉ gọi `register_borrower` khi `allowed` (`:3657`; site reborrow tương ứng `:3668-3669`) → không đăng ký gì;
 - không có diagnostic ⇒ `mb.diag_count()` không tăng ⇒ MIR không fail, chương trình vẫn biên dịch.
 
 Trên nhánh chấp nhận, `unverified` chạy đầy đủ state + registration như safe code, nên
@@ -413,7 +418,8 @@ Trên nhánh chấp nhận, `unverified` chạy đầy đủ state + registratio
 `unverified` **không** cấp A: C-style cast, con trỏ thô, `nullptr`, deref trong `unverified` vẫn
 cần `unsafe` (fixture `o3_no_a_rejected.vyn`). `unverified` cũng **không** tắt move guard: HIR
 vẫn từ chối `move(x); ... x` (`o3_move_hir_rejected.vyn`), và MIR guard C1 vẫn bắt use ở
-increment của `for` (`o3_move_c1_rejected.vyn`).
+increment của `for` (`o3_move_c1_rejected.vyn`; từ 0.7.1 fixture này pin cả `unverified` lẫn
+`unsafe`).
 
 ### 7.3. Vì sao không dùng early-return
 
@@ -436,7 +442,7 @@ early-return**: hàng đầu bảng vẫn đúng (guard ở `register_borrower` 
 `return true` sẽ đăng ký `ar_` mà không tăng `bsc_`), và suppress tại nhánh reject không cần
 một chính sách thứ hai cho state. Đo lại sau O2 ghi ở `selfhost/O_NOTES.md` §O3.
 
-### 7.4. C1: guard MIR là bảo vệ thật, `unverified` giữ nó
+### 7.4. C1: guard MIR là bảo vệ thật, chạy cả trong `unverified` và `unsafe` (từ 0.7.1)
 
 Ba entry point đều dừng trước MIR khi HIR có diagnostic (trừ `main` khi bật
 `--audit-mir-after-hir-error`, xem dưới):
@@ -452,10 +458,11 @@ HIR kiểm tra move **vô điều kiện**, kể cả trong `unsafe`:
 increment của `for` **trước** thân (`hir_builder.vyn:6137` vs `:6144`), nên nó thấy `i` còn
 sống và không xét lại sau khi thân move: `hir/move/39_for_var_out_of_scope.vyn` sau khi thay dòng
 cuối bằng `int32 y = 0;` vẫn in đủ cây HIR (`--hir` chạy tới `dump_hir`), rồi mới chết ở
-`3:34: use of moved-out variable 'i'` — guard MIR (`:2822`, `:3148`) là nơi duy nhất bắt được.
+`3:34: use of moved-out variable 'i'` — guard MIR (`:2822` `ex_ident`, `:3144` `ex_call`,
+`mark_moved_out` `:2244`) là nơi duy nhất bắt được.
 
-Trong `unsafe`, MIR vừa không track vừa không báo: guard chỉ chạy khi `unsafe_depth_ == 0`
-(hoặc khi `audit_ != 0`), và `mark_moved_out` (`:2244`) nằm trong cùng nhánh, nên
+**0.7.0**: trong `unsafe`, MIR vừa không track vừa không báo — guard chỉ chạy khi
+`unsafe_depth_ == 0` (hoặc `audit_ != 0`) — nên
 
 ```vyn
 void f() {
@@ -464,16 +471,30 @@ void f() {
 }
 ```
 
-biên dịch được trong `unsafe`; dưới `--audit-unsafe` nó bị từ chối ở `3:28`. Ở O3, `unverified`
-giữ C1 nên **siết** góc này chứ không nới: cùng chương trình đặt move trong `unverified { }` bị
-từ chối ở `3:28` (fixture `mir/lifetime/o3_move_c1_rejected.vyn`). Hai guard C1 giữ nguyên,
-không bị gỡ như B1/B2, và vẫn bị tắt trong `unsafe`.
+biên dịch được trong `unsafe` (dưới `--audit-unsafe` mới bị từ chối ở `3:28` qua nhánh
+audit). Ở O3, `unverified` giữ C1 nên **siết** góc này chứ không nới: cùng chương trình đặt
+move trong `unverified { }` bị từ chối ở `3:28`.
 
-Phép đo 29 lần của `--audit-mir-after-hir-error` (chạy MIR trên unit HIR **đã từ chối**) không
-kết luận được gì về unit HIR chấp nhận: 29 dòng `C1` trên **26** fixture (ba fixture 2 lần:
-`hir/move/09_move_twice.vyn`, `18_assign_rhs_is_checked.vyn`,
-`52_move_for_var_in_body.vyn`), và cả 26 đều đã có diagnostic HIR. Số C1 quan sát được
-**trong** `unsafe` trên corpus là 0; đó là "chưa có site", không phải "guard chết".
+**0.7.1 (I3b, issue 0002, phương án A)**: bỏ điều kiện `unsafe_depth_ == 0 || audit_ != 0` ở
+cả hai guard C1 (`:2822`, `:3144`) và bỏ nhánh `audit_site("C1", ...)` riêng trong
+`unsafe`. Guard giờ chạy như nhau trong `safe`, `unverified` và `unsafe`; `unsafe` không
+còn là đường vòng move-state. Chương trình trên bị từ chối ở `3:28: use of moved-out variable
+'i'` trong mọi cách đặt block, và `--audit-unsafe` cũng từ chối thay vì ghi site `C1`. Fixture
+`mir/lifetime/o3_move_c1_rejected.vyn` pin cả hai dạng: `f()` với `unverified { move(i); }`
+(lỗi `7:28`) và `g()` với `unsafe { move(j); }` (lỗi `13:28`). Gán lại biến moved-out trong
+`unsafe` vẫn re-initialize (`hir/move/47_unsafe_assign_reinitializes.vyn`), như safe code.
+`check_store` (`:2476`, guard `:2477`) vẫn giữ bypass `unsafe` — nợ `I4`, không phải C1.
+
+Phép đo của `--audit-mir-after-hir-error` (chạy MIR trên unit HIR **đã từ chối**) không kết
+luận được gì về unit HIR chấp nhận; nó chỉ là control: trên 0.7.1, 1 211 input corpus cho 35
+hit `C1` trên **32** fixture (ba fixture 2 lần: `hir/move/09_move_twice.vyn`,
+`18_assign_rhs_is_checked.vyn`, `52_move_for_var_in_body.vyn`; 0.7.0 là 29 hit / 26 fixture
+trên 1 169 input), tất cả trên unit HIR đã bị từ chối, kể cả bốn fixture move trong `unsafe`
+(`hir/move/45_unsafe_no_bypass.vyn` `6:19`, `46_unsafe_no_bypass_then_read.vyn` `7:15`,
+`negative/n6_use_after_move_unsafe.vyn` `9:19`, `mir/lifetime/o3_move_hir_rejected.vyn`
+`7:19`). `--audit-unsafe` trên cùng corpus (0.7.1, 1 211 input): `sites=447` (A=426, B1=31,
+B2=0, C1=0, C2=4) — `C1=0` **theo cấu trúc** vì trong `unsafe` nó giờ là diagnostic thật,
+không còn suppression site để audit ghi nhận.
 
 ### 7.5. C2: nợ kỹ thuật có tên
 
@@ -551,6 +572,7 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 |---|---|---|---|
 | 0.7.0 | I2 | `--audit-unsafe` (phân loại A/B1/B2/C1/C2 theo entry point) + `--audit-mir-after-hir-error` | không đổi ngôn ngữ |
 | 0.7.0 | I3 + I3b | `unverified { }` + fixture âm/dương + tài liệu; **breaking**: `unsafe` mất B1/B2 | không đổi codegen, không đụng C2 |
+| 0.7.1 | I3b (issue 0002) | MIR move guard `C1` chạy cả trong `unsafe`; **breaking** với code dựa vào lỗ cũ, fixture `o3_move_c1_rejected.vyn` pin thêm dạng `unsafe` | không đổi cú pháp, không đụng C2 |
 | 0.7.1 | I7 | `unverified fn` **nếu** có nhu cầu API public/FFI thật | chưa cam kết |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
 | 0.7.2 | I8 | provenance side-table theo whitelist §7.6 + lint opt-in `--warn-unverified-escape` | chưa có summary callee |
@@ -578,7 +600,7 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 ### 0.7.0 — I2: đo trước khi sửa
 
 - [x] `--audit-unsafe`: phân loại từng site theo **các lớp áp dụng** (một site có thể mang nhiều lớp: A, B1, B2, C1, C2) theo **entry point**, không theo caller; đo ở `I_NOTES.md`.
-- [x] `--audit-mir-after-hir-error`: chạy MIR trên unit HIR đã từ chối (qua `main.vyn`, `mirdrive` không nằm trong build): 29 hit trên 26 fixture, **tất cả** trên unit đã bị từ chối — đúng theo cấu trúc, nên chỉ là control; kết luận C1 dựa trên probe `for` increment (§7.4).
+- [x] `--audit-mir-after-hir-error`: chạy MIR trên unit HIR đã từ chối (qua `main.vyn`, `mirdrive` không nằm trong build): 29 hit trên 26 fixture, **tất cả** trên unit đã bị từ chối — đúng theo cấu trúc, nên chỉ là control; kết luận C1 dựa trên probe `for` increment (§7.4). (0.7.1: 35 hit / 32 fixture trên 1 211 input, vẫn toàn unit bị HIR từ chối — xem §7.4.)
 - [x] Fixture pin C2: array tĩnh trong `unsafe` không phát bounds check (`emitter.vyn:1276`), đo ở `I2`.
 
 ### 0.7.0 - I3 / I3b: `unverified { }`
@@ -588,6 +610,12 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] Fixture: escape hợp lệ trong arena; escape bị reject nhưng suppress; accounting không âm sau block.
 - [x] `I3b`: bỏ early-return B1/B2 khỏi `unsafe`; cập nhật `docs/Ownership/Unsafe_vs_Unverified.md` sang *shipped*.
 - [x] Slot effect trên `AFn` cho `unverified fn`: **không áp dụng** — không có `AFn` trong code; `unverified fn` vẫn ở 0.7.1/I7 (parser báo lỗi sạch trỏ 0.7.1/I7).
+
+### 0.7.1 — I3b (issue 0002): C1 trong `unsafe`
+
+- [x] `mir_builder.vyn`: bỏ điều kiện `unsafe_depth_ == 0 || audit_ != 0` ở hai guard C1 (`:2822`, `:3144`) và nhánh audit-in-unsafe; C1 chạy như trong `unverified`.
+- [x] Fixture `mir/lifetime/o3_move_c1_rejected.vyn`: thêm hàm `g()` với `unsafe { move(j); }` trong `for` (cả hai bị từ chối ở `3:28`/`7:28`/`13:28`).
+- [x] Cập nhật golden win64 + mirror linux, `spec/ownership.md`, `docs/Ownership/Unsafe_vs_Unverified.md`, `PLAN.md`, `CHANGELOG.md`, `I_NOTES.md`.
 
 ### 0.7.1 — I7: chỉ khi có nhu cầu thật
 

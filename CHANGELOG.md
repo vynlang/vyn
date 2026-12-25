@@ -287,3 +287,34 @@ sang `0.6.0`, không đổi hành vi ngôn ngữ nào — gate giữ nguyên s�
   còn `new` (`:7774-7810`), `delete` (`:7814-7828`) và `->` (`:5835-5841`) chưa có
   gate nào — nên `safe` vẫn dựng và lái được con trỏ. Quyết định giữ `static_cast`
   như C++ (`PLAN.md` mục 1) vì thế đứng trên ngữ nghĩa, không trên lập luận `safe`.
+
+## 0.7.1 — chưa phát hành (nhánh `0.7.1`)
+
+Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản này chưa bump
+`--version` cho tới khi phát hành.
+
+### Breaking
+
+#### MIR move guard `C1` chạy cả trong `unsafe` (issue 0002, `I3b`)
+
+- **Cũ (0.7.0)**: hai guard move-state ở MIR (`selfhost/mir/mir_builder.vyn:2822`,
+  `:3144`) bị tắt khi `unsafe_depth_ > 0` (`unsafe` không track, không báo), nên
+  ```vyn
+  void f() {
+      int32 i = 0;
+      for (i = 0; i < 3; i = i + 1) { unsafe { move(i); } }
+  }
+  ```
+  biên dịch được trong `unsafe` (dù HIR vẫn từ chối use-after-move trong block).
+- **Mới (0.7.1)**: `C1` chạy cả trong `unsafe` (như `unverified` từ O3): chương trình
+  trên bị từ chối ở `3:28: use of moved-out variable 'i'`; `--audit-unsafe` không
+  còn ghi nhận site `C1` nào trong `unsafe` (vì đó là diagnostic thật). `unsafe` giờ
+  đúng là **A + C2** — quyền thao tác thô + nợ bounds check tĩnh có tên.
+- **Migrate**: không cần đổi cú pháp. Nếu code dựa vào việc move trong `unsafe` lọt qua
+  guard: sửa thứ tự move/đọc hoặc gán lại biến trước khi đọc (gán lại vẫn
+  re-initialize như cũ, `hir/move/47_unsafe_assign_reinitializes.vyn`).
+- **Fixture / golden**: mở rộng `selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn`
+  (thêm `g()` dùng `unsafe { move(j); }` trong `for`); golden win64 và linux cập nhật
+  cùng record, số fixture/check không đổi.
+- **Không đổi**: HIR check, `unverified`, C2 (`emitter.vyn:1276`); `check_store` vẫn
+  giữ bypass `unsafe` (`mir_builder.vyn:2477`, nợ `I4`).

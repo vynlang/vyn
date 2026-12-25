@@ -636,7 +636,8 @@ Golden re-bless (all provenance lines `expected:O3`):
 - C2 (fixed-array bounds-check suppression in `unsafe`) is untouched
   (`emitter.vyn:958`, `:960`, `:2579`; `I10`).
 - C1 move guards stay in `mir_builder.vyn` and remain off inside `unsafe`;
-  `unverified` runs them (tightening for migrated code).
+  `unverified` runs them (tightening for migrated code).  *(0.7.1 / issue 0002:
+  C1 now runs inside `unsafe` too — see `I_NOTES.md`, "I3b in 0.7.1".)*
 - `check_store` keeps its `unsafe_depth_` guard (`:1860`, I4).
 - `unverified fn`, provenance notes and `--warn-unverified-escape` are not
   shipped (0.7.1/I7, 0.7.2/I8).

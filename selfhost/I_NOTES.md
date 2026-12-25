@@ -1295,4 +1295,54 @@ off on purpose.
 - Under `--audit-unsafe` the move check runs everywhere, including inside the
   block, and records `C1` without rejecting; `unverified` will reject.  A
   recorded `C1` inside `unsafe` is therefore a migration failure, not a
-  suppression site.
+  suppression site.  *(Historical: since 0.7.1 / issue 0002 `C1` is a real
+  diagnostic inside `unsafe` too; `--audit-unsafe` no longer records it there
+  and rejects the input instead.  See the I3b section at the end.)*
+
+---
+
+## I3b in 0.7.1 — issue 0002: MIR move guard (C1) inside `unsafe`
+
+Branch `0.7.1` (from `main` `c2914b2`, tag `0.7.0` = `3cb3c78` unchanged).  Decision on
+issue 0002: option **A** — close the hole in `unsafe`, do not touch 0.7.0.  `unsafe`
+becomes exactly **A + C2**; no keyword reproduces the old move-state bypass.
+
+### Code
+
+- `selfhost/mir/mir_builder.vyn`: `ex_ident` (`:2822`) and `ex_call` (`:3144`) no
+  longer test `(unsafe_depth_ == 0 || audit_ != 0)`; the `audit_site("C1", ...)`
+  branch that existed only for `unsafe` is removed.  The remaining `audit_mir_` site
+  (`--audit-mir-after-hir-error`) is unchanged.  `st_unverified` comment updated.
+- HIR check, `unverified`, `C2` (`emitter.vyn:1276`) and `check_store` (`:2477`)
+  are unchanged.
+
+### Fixture / golden
+
+- `selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn` extended with `g()` using
+  `unsafe { move(j); }` inside `for` (keeps the fixture count: 1 195 win64 / 1 211
+  linux).  Both functions are rejected at MIR: `7:28` (`i`, `unverified`) and
+  `13:28` (`j`, `unsafe`).
+- Golden win64 updated with `update_golden.ps1 -Reason I3b` (8 records + manifest
+  provenance `expected:I3b`); linux records mirrored from win64 (identical: the
+  fixture is rejected at MIR before codegen, platform-independent).
+- `check_golden.ps1` on the 0.7.1 stage 1: **GOLDEN CHECK PASS (1195 fixtures)**,
+  `checks: 14143, failures: 0` (win64).
+
+### Measured (stage 1 at 0.7.1 code, ~`c2914b2` + patch)
+
+- `--audit-unsafe` over the 1 211 corpus inputs: `mode=audit-unsafe sites=447
+  files=1211 failed=433 diagnostics=433 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0
+  C2=4`.  `C1=0` by construction: inside `unsafe` the guard is a real diagnostic
+  now, not an audited suppression.
+- `--audit-mir-after-hir-error -AllowEmpty` over the same inputs: `sites=35
+  files=1211 failed=433 ... C1=35` — 35 hits on 32 fixtures (3 fixtures twice: `09`,
+  `18`, `52`), all on HIR-rejected units (control only).  Includes C1 firing inside
+  `unsafe` for `hir/move/45_unsafe_no_bypass.vyn:6:19`,
+  `46_unsafe_no_bypass_then_read.vyn:7:15`,
+  `negative/n6_use_after_move_unsafe.vyn:9:19` and
+  `mir/lifetime/o3_move_hir_rejected.vyn:7:19`.  (0.7.0 baseline: 29 hits / 26
+  fixtures on 1 169 inputs.)
+- Probe (stage 1): `for (...) { unsafe { move(i); } }` → `3:28: error: use of
+  moved-out variable 'i'`, exit 1, with or without `--audit-unsafe`; re-assignment
+  in `unsafe` still passes; `move(x); int32 y = x;` in `unsafe` is rejected by HIR
+  at `5:19`.

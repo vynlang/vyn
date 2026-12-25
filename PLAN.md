@@ -876,6 +876,13 @@ báo **0** site còn tắt B1/B2 qua `unsafe`; selfhost + std biên dịch sạc
 **Rủi ro**: đây là mục có thể phình to nhất. Nếu wave vượt dự toán, chia commit nhỏ hơn —
 **không** đẩy sang bản sau (để muộn thì breaking càng đau) và **không** âm thầm giữ lại guard nào.
 
+> **Cập nhật 0.7.1 (issue 0002, phương án A):** người dùng chốt đóng nốt lỗ C1 — hai guard
+> move-state ở MIR (`mir_builder.vyn:2822`, `:3144`) cũng bỏ điều kiện `unsafe_depth_`, nên
+> `C1` chạy cả trong `unsafe` như trong `unverified`. Từ đây `unsafe` = **A + C2** đúng nghĩa,
+> không còn ngoại lệ move-state. Fixture `o3_move_c1_rejected.vyn` pin thêm dạng `unsafe`;
+> `0.7.0` (tag `3cb3c78`) giữ nguyên hành vi cũ. Đây là thay đổi **breaking** với code dựa vào
+> lỗ này — xem `CHANGELOG.md` mục 0.7.1.
+
 ### I4 — Chốt ba lỗ hổng (pin hành vi, không sửa)
 
 0.7.1 **pin** hành vi hiện tại; sửa ở `I9`/`I10` (§8). Mỗi mục: fixture + một dòng spec.

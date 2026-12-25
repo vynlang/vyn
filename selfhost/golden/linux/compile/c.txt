@@ -2107,8 +2107,9 @@ selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:7:9: error: cannot create a 
 selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:14:5: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
 selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:20:5: error: cannot assign to 'x' — it is mutably borrowed
 selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:26:5: error: cannot assign to 'x' — it is immutably borrowed
-@@ selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn 96 1
-selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn:6:28: error: use of moved-out variable 'i'
+@@ selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn 193 1
+selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn:7:28: error: use of moved-out variable 'i'
+selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn:13:28: error: use of moved-out variable 'j'
 @@ selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn 97 1
 selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn:7:19: error: use of moved-out variable 'x'
 @@ selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn 322 1

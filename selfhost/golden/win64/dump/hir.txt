@@ -24135,7 +24135,7 @@ selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:7:9: error: cannot create a 
 selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:14:5: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
 selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:20:5: error: cannot assign to 'x' — it is mutably borrowed
 selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn:26:5: error: cannot assign to 'x' — it is immutably borrowed
-@@ selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn 531 1
+@@ selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn 1059 1
 function f
   return void()
   block
@@ -24161,7 +24161,33 @@ function f
               call 'move' : int32_t
                 ident i
 
-selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn:6:28: error: use of moved-out variable 'i'
+function g
+  return void()
+  block
+    decl int32_t j =
+      int 0
+    for
+      expr
+        assign '=' : int32_t
+          ident j
+          int 0
+      binary '<' : bool
+        ident j
+        int 3
+      assign '=' : int32_t
+        ident j
+        binary '+' : int32_t
+          ident j
+          int 1
+      block
+        unsafe
+          block
+            expr
+              call 'move' : int32_t
+                ident j
+
+selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn:7:28: error: use of moved-out variable 'i'
+selfhost/corpus/mir/lifetime/o3_move_c1_rejected.vyn:13:28: error: use of moved-out variable 'j'
 @@ selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn 97 1
 selfhost/corpus/mir/lifetime/o3_move_hir_rejected.vyn:7:19: error: use of moved-out variable 'x'
 @@ selfhost/corpus/mir/lifetime/o3_no_a_rejected.vyn 322 1

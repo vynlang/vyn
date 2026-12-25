@@ -2808,8 +2808,9 @@ export struct MirBuilder {
 
     int64 ex_ident(int64 idx) {
         // B3: reading a moved-out variable is an error, unless the read is the
-        // left-hand side of an assignment (which re-initializes it) or inside
-        // an unsafe block.
+        // left-hand side of an assignment (which re-initializes it).  The check
+        // runs inside unsafe too (0.7.1 / issue 0002): unsafe grants raw ops
+        // (A) and C2 only, not a move-state bypass.
         int64 nm = 0;
         int64 line = 0;
         int64 col = 0;
@@ -2818,17 +2819,12 @@ export struct MirBuilder {
             line = this.ep[idx].line;
             col = this.ep[idx].col;
         }
-        if (this.in_assign_lhs_ == 0 &&
-            (this.unsafe_depth_ == 0 || this.audit_ != 0)) {
+        if (this.in_assign_lhs_ == 0) {
             bool moved = false;
             unsafe {
                 moved = this.is_moved_out(reinterpret_cast<const char*>(nm));
             }
-            if (moved && this.unsafe_depth_ > 0) {
-                if (this.audit_ != 0) {
-                    this.audit_site("C1", line, col, "use of a moved-out variable");
-                }
-            } else if (moved) {
+            if (moved) {
                 if (this.audit_mir_ != 0) {
                     this.audit_site("C1", line, col,
                                     "MIR move guard, HIR already reported");
@@ -3138,24 +3134,19 @@ export struct MirBuilder {
                     this.lt_name_ = this.mu.exprs[ai].ltname;
                 }
                 // B3: the operand is moved out (only a bare identifier is
-                // tracked; unsafe bypasses the check).
+                // tracked).  The check runs in unsafe too (0.7.1 / issue 0002).
                 int64 ak = 0;
                 int64 anm = 0;
                 unsafe {
                     ak = this.mu.exprs[ai].kind;
                     anm = (int64) this.mu.exprs[ai].sval;
                 }
-                if (ak == 6 && (this.unsafe_depth_ == 0 || this.audit_ != 0)) {
+                if (ak == 6) {
                     bool moved = false;
                     unsafe {
                         moved = this.is_moved_out(reinterpret_cast<const char*>(anm));
                     }
-                    if (moved && this.unsafe_depth_ > 0) {
-                        if (this.audit_ != 0) {
-                            this.audit_site("C1", eline, ecol,
-                                            "moved-out operand passed by value");
-                        }
-                    } else if (moved) {
+                    if (moved) {
                         if (this.audit_mir_ != 0) {
                             this.audit_site("C1", eline, ecol,
                                             "MIR move guard, HIR already reported");
@@ -3826,8 +3817,8 @@ export struct MirBuilder {
     }
 
     // O3 (I3): `unverified { ... }`.  Only the B1 message suppression reads
-    // `in_unverified()`; A, C1 and C2 are untouched (the body still has to be
-    // inside `unsafe` for those).
+    // `in_unverified()`; A, C1 and C2 are untouched (A still needs `unsafe`;
+    // C1 runs in `unverified` and, since 0.7.1, in `unsafe` too).
     void st_unverified(int64 idx) {
         int64 body = -1;
         unsafe {

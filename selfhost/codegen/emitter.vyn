@@ -340,6 +340,10 @@ export struct Emitter {
     // O6b-M3: 1 while mangling the deleting destructor (D0) of a virtual
     // destructor; 0 emits the complete-object destructor (D2).
     int64 it_dtor_kind_;
+    // A3 (L-F4): Linux destructor bodies call their direct bases' D2.
+    // `cur_dtor_si_` is the receiver struct index, or -1 outside a destructor.
+    int64 cur_dtor_si_;
+    const char* cur_dtor_this_;
     // A2: SysV x86-64 (Linux) aggregate classification state.  `sy_*` is the
     // scratch result of classifying one struct; `call_ret_*` is the ABI of
     // the call/declaration/function being emitted; `cur_ret_*` is the ABI of
@@ -520,6 +524,8 @@ export struct Emitter {
             this.num_buf_ = (void*) this.arena_.alloc_bytes(64);
             this.mangle_buf_ = (void*) this.arena_.alloc_bytes(1024);
             this.it_dtor_kind_ = 0;
+            this.cur_dtor_si_ = -1;
+            this.cur_dtor_this_ = "";
             this.dcl_names_ = (void*) this.arena_.alloc_bytes(this.dcl_cap_ * 8);
             // O6a: vtable/RTTI table allocations.  Every per-struct array is
             // indexed by struct index and has room for the module's structs.
@@ -8556,6 +8562,7 @@ export struct Emitter {
                 this.emit_val(c);
                 this.nl();
             } else {
+                this.emit_dtor_base_calls();
                 this.pl("ret void");
             }
             return;
@@ -8667,6 +8674,7 @@ export struct Emitter {
         }
         if (last_kind != 3 && last_kind != 4 && last_kind != 5 && last_kind != 6) {
             if (this.cur_is_void_ != 0) {
+                this.emit_dtor_base_calls();
                 this.pl("ret void");
             } else {
                 this.pl("unreachable");
@@ -8675,6 +8683,76 @@ export struct Emitter {
     }
 
     // --- function lowering ------------------------------------------------
+
+    // A3 (L-F4): index of the destructor function of struct `si`, or -1.
+    int64 find_struct_dtor(int64 si) {
+        unsafe {
+            const char* sname = this.mu->structs[si].name;
+            int64 i = 0;
+            int64 found = -1;
+            while (i < this.mu->fn_n) {
+                MFunction f = this.mu->fns[i];
+                int64 np = this.name_part_count(f.name);
+                if (np >= 1) {
+                    int64 loff = this.name_part_off(f.name, np - 1);
+                    if (this.it_ch(f.name, loff) == '~' &&
+                        this.istruct_is_special_fn(f.name, sname)) {
+                        if (f.has_body != 0) {
+                            return i;
+                        }
+                        if (found < 0) { found = i; }
+                    }
+                }
+                i = i + 1;
+            }
+            return found;
+        }
+        return -1;
+    }
+
+    // A3 (L-F4): call the direct bases' destructors at the end of a derived
+    // destructor body (Linux only, Itanium D2).  C++ destroys direct bases in
+    // reverse declaration order.
+    void emit_dtor_base_calls() {
+        if (this.platform_ != 1) { return; }
+        int64 si = this.cur_dtor_si_;
+        if (si < 0) { return; }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        if (s.nbases <= 0) { return; }
+        int64 slot = this.find_var_bid(-2);
+        if (slot < 0) { return; }
+        VRef th = this.new_temp();
+        this.emit_val(th);
+        this.ps(" = load ptr, ptr ");
+        this.emit_slot(this.cur_dtor_this_, slot);
+        this.nl();
+        int64 k = s.nbases - 1;
+        while (k >= 0) {
+            int64 bi = this.mstruct_base_index(s, k);
+            if (bi >= 0) {
+                int64 dfi = this.find_struct_dtor(bi);
+                if (dfi >= 0) {
+                    unsafe {
+                        const char* sname = this.mu->structs[si].name;
+                        const char* bname = this.mu->structs[bi].name;
+                        VRef bp = this.vt_adjust_ptr(th, sname, bname);
+                        MFunction df = this.mu->fns[dfi];
+                        this.ps("call void @");
+                        this.it_dtor_kind_ = 0;
+                        this.emit_fn_symbol(df.name, df.is_extern_c, dfi, 0, 0);
+                        this.ps("(ptr ");
+                        this.emit_val(bp);
+                        this.ps(")");
+                        this.nl();
+                    }
+                }
+            }
+            k = k - 1;
+        }
+    }
 
     void lower_function(int64 fi) {
         MFunction func;
@@ -8692,6 +8770,25 @@ export struct Emitter {
         this.cur_fi_ = fi;
         this.cur_block_start_ = func.block_start;
         this.cur_block_n_ = func.block_n;
+        this.cur_dtor_si_ = -1;
+        this.cur_dtor_this_ = "";
+        if (this.platform_ == 1 && func.has_body != 0 && func.pn >= 1) {
+            int64 np = this.name_part_count(func.name);
+            if (np >= 1) {
+                int64 loff = this.name_part_off(func.name, np - 1);
+                if (this.it_ch(func.name, loff) == '~') {
+                    MParam p0;
+                    unsafe {
+                        p0 = this.mu->params[func.pstart];
+                    }
+                    int64 dsi = this.find_struct(p0.type.base);
+                    if (dsi >= 0) {
+                        this.cur_dtor_si_ = dsi;
+                        this.cur_dtor_this_ = p0.name;
+                    }
+                }
+            }
+        }
         if (this.platform_ == 1) {
             this.sysv_begin_ret(func.ret);
             this.sysv_set_cur_ret();
@@ -8964,6 +9061,7 @@ export struct Emitter {
             this.pl("br label %bb0");
         } else if (this.cur_is_void_ != 0) {
             this.cap_phase_ = 2;
+            this.emit_dtor_base_calls();
             this.pl("ret void");
         } else {
             this.cap_phase_ = 2;

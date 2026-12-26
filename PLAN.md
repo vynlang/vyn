@@ -120,20 +120,20 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 ## 3. Hiện trạng (chốt 2026-12-26)
 
-Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc) và `A2` (ABI struct by-value SysV Linux).
+Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux) và `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux).
 `0.7.0` giữ nguyên tag `3cb3c78`, chỉ đọc.
 
 | Số liệu | Giá trị | Lệnh/nguồn |
 |---|---|---|
 | Golden win64 | **1 196 fixture / 14 157 check / 0 lỗi** | `check_golden.ps1` |
 | Golden linux | **1 212 fixture / 14 341 check / 0 lỗi** | `check_golden.sh` (WSL) |
-| Coverage | **57.84 %** (`logical=49052`, `unsafe_lines=20682`, `unverified_lines=1063`; std 45.16 %, selfhost 58.28 %) | `o0_audit.ps1 -Check` (gate ≥ 56.57 %) |
+| Coverage | **57.83 %** (`logical=49142`, `unsafe_lines=20724`, `unverified_lines=1063`; std 45.16 %, selfhost 58.27 %) | `o0_audit.ps1 -Check` (gate ≥ 56.57 %) |
 | Corpus âm | 12 file: 6 accepted / 6 rejected / 0 wrong | `o0_audit.ps1` |
 | Audit unsafe (corpus) | `sites=447` / 1 212 input: A=426, B1=31, B2=0, C1=0, C2=4 | `audit_unsafe.ps1` |
 | Audit MIR sau HIR lỗi | 35 C1 hit / 32 fixture / 1 212 input (toàn unit HIR từ chối) | `audit_unsafe.ps1 -MirAfterHir -AllowEmpty` |
 | O6a ABI / interop | **87/87** · **13/13** | `o6a_abi.ps1`, `o6a_interop.ps1` |
 | O6b Linux | M1 PASS (40/11), M3 PASS (62/29/61/3/17+20) | `o6b_m1.ps1`, `o6b_m3.ps1` |
-| Tái lập | **REPRO PASS** — 91 artifact, stage1 SHA `5C761167…`, 27 494 912 B | `check_repro.ps1` |
+| Tái lập | **REPRO PASS** — 91 artifact, stage1 SHA `8A13F468…`, 27 497 984 B | `check_repro.ps1` |
 | Runtime Win64 | `bin/rt.obj` `DAFD7D23…` (11 743 B, không đổi) | manifest golden |
 
 ### 3.1. Đã xong trong 0.7.1
@@ -152,6 +152,13 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
   **30/30**; giữ `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS; golden
   win64 giữ nguyên, golden linux re-bless `expected:A2`; seed Linux refresh
   (`abbb3971…`), F2 PASS. (`CHANGELOG.md` mục 0.7.1.)
+- **A3 / L-F4**: D2 của lớp dẫn xuất trên Linux gọi D2 của các base trực tiếp
+  (`emitter.vyn`: `cur_dtor_si_`/`cur_dtor_this_`, `find_struct_dtor`,
+  `emit_dtor_base_calls`, hook tại mọi `ret void` của thân dtor); `abi_l2_linux.py`
+  **21/21** (giữ 19 kiểm còn lại); giữ `abi_fixtures_linux` 30/30,
+  `abi_crosslink_linux` 30/30, `o6a_abi` 87/87, `o6a_interop` 13/13,
+  `o6b_m1`/`o6b_m3` PASS; golden win64 giữ nguyên, golden linux re-bless 6 fixture
+  `235`–`240` `expected:A3`; seed giữ nguyên, F2 PASS. (`CHANGELOG.md` mục 0.7.1.)
 
 ### 3.2. Bàn giao đã đóng băng
 
@@ -185,7 +192,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `I3b` ✅ | C1 trong `unsafe` (issue 0002) | `493eac2`, `4f45937`, `14f7020` | có (đã ghi changelog) |
 | **0.7.1** | `A1` ✅ | S-F1: `sizeof` phụ thuộc thứ tự `import`, field `Arena` = 0 B | `hir_builder.vyn` layout theo phụ thuộc (`slay_`/`ensure_layout`); `std8_layout.py --expect fixed` **123/123**; `--expect bug` đỏ đúng 6 dòng `sf1:*` trên bản sửa; fixture `279_a1_import_order_layout.vyn`; seed refresh; golden win64/linux `expected:A1` | có (đã ghi changelog) |
 | **0.7.1** | `A2` ✅ | L-F1 + L-F2: IR struct by-value thiếu `byval`/`sret`/`coerce`/`inalloca`; `U24` hỏng khi link | `emitter.vyn` phân loại SysV x86-64 (Linux); `abi_fixtures_linux.py` **30/30**; `abi_crosslink_linux.py` **30/30** (giữ 13/15 hình dạng); golden linux `expected:A2`; seed Linux refresh | có (ABI Linux; đã ghi changelog) |
-| 0.7.1 | **A3** | L-F4: D2 của lớp dẫn xuất không gọi dtor base | `abi_l2_linux.py` **21/21** (giữ 19 kiểm còn lại) | sửa lỗi ABI Linux |
+| **0.7.1** | `A3` ✅ | L-F4: D2 của lớp dẫn xuất không gọi dtor base | `emitter.vyn` chèn lời gọi D2 base trước `ret void` của thân dtor (Linux); `abi_l2_linux.py` **21/21** (giữ 19 kiểm còn lại); golden linux `expected:A3` (6 fixture `235`–`240`); golden win64 giữ nguyên; seed giữ nguyên | sửa lỗi ABI Linux (đã ghi changelog) |
 | 0.7.1 | **A4** | S-F2: `slice<T>` mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | Win `--llvm` exit 0 + có `define`; Linux không `declare` trùng + clang biên dịch được; `slice<int32>` asm trực tiếp | sửa lỗi mangling |
 | 0.7.1 | **I4** | Pin 3 lỗ: `has_mutable` boolean, `check_store` chết, C2 nợ có tên | 2 fixture mới + 1 dòng spec mỗi mục | không |
 | 0.7.1 | **I5** | Std ↔ tài liệu khớp | 14 module ↔ 9 trang + ghi chú 4 module chưa có trang (`alloc`, `arena`, `rt`, `start`); hai trang ownership link hai chiều | không |
@@ -260,13 +267,31 @@ struct rỗng zero-init; `sret` cấp slot + load lại giá trị struct.
 - **Không làm**: không sửa `abi_fixtures.py` Win64 (A1/A2 ngoài phạm vi — giữ cổng chặn
   hồi quy); không đổi mangle; không đổi HIR/parser.
 
-### A3 — L-F4 (P0)
+### A3 ✅ — L-F4 (P0)
 
-- **Vấn đề**: D2 của lớp dẫn xuất (`_ZN2DBD2Ev`) không gọi dtor base (`_ZN2DAD2Ev`) →
-  `abi_l2_linux.py` 20/21 (`dtor_base` SAI got=0 want=1). D0 và slot D2/D1 đúng.
-- **Việc**: sửa emission thân D2 để gọi dtor base đúng thứ tự; khoan store vptr trong D2
-  (ghi chú phụ, không phải cổng).
-- **Nghiệm thu**: `abi_l2_linux.py` **21/21**, giữ 19 kiểm còn lại.
+Đã xong: `selfhost/codegen/emitter.vyn` (chỉ Linux, `platform_ == 1`; nhánh
+Win64 giữ nguyên) thêm field `cur_dtor_si_`/`cur_dtor_this_` (reset mỗi
+function), nhận diện thân destructor trong `lower_function` (phần cuối tên bắt
+đầu `~` + tham số receiver `p0` là struct qua `find_struct`), helper
+`find_struct_dtor(si)` (ưu tiên bản có thân) và `emit_dtor_base_calls()` chèn
+trước mọi `ret void` của thân destructor (return tường minh nhánh `inst.kind ==
+3`, fallthrough `lower_block`, thân rỗng). Base duyệt ngược thứ tự khai báo,
+con trỏ `this` chỉnh qua `vt_adjust_ptr`, gọi symbol D2
+(`it_dtor_kind_ = 0`).
+
+- **Đo**: `abi_l2_linux.py` **21/21**, 0 đỏ (`dtor_base OK got=1 want=1`; giữ
+  19 kiểm còn lại). `abi_fixtures_linux.py` **30/30**,
+  `abi_crosslink_linux.py` **30/30**; `o6a_abi` 87/87, `o6a_interop` 13/13,
+  `o6b_m1`/`o6b_m3` PASS.
+- **Golden**: golden linux re-bless 6 fixture `235`–`240` (`inherit_*`:
+  `--llvm`, `-c`, `link/stdout` của 235) `provenance=expected:A3`; full pass
+  **1 212 fixture / 14 341 check / 0 lỗi**. Golden win64 **1 196 fixture /
+  14 157 check / 0 lỗi** (giữ nguyên).
+- **Seed / tái lập**: seed giữ nguyên (Win64 `92122FE9…`; Linux `abbb3971…`
+  vẫn cho `stage1 == stage2` SHA `76248913…`, 1 739 320 B); `build.ps1`
+  stage1 `8A13F468…` (27 497 984 B); `check_repro.ps1` **REPRO PASS** (91
+  artifact). `o0_audit.ps1 -Check` OK, coverage **57.83 %**; `audit_unsafe.ps1`
+  `sites=447` (A=426, B1=31, C2=4), không đổi.
 - **Không làm**: không làm D3/base ảo, không đổi thứ tự dtor field, không store vptr trong D2.
 
 ### A4 — S-F2 (P1)
@@ -425,7 +450,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G4 | ABI Win64 | `selfhost/o6a_abi.ps1` (87/87), `selfhost/o6a_interop.ps1` (13/13) | PASS |
 | G4b | ABI Linux | `selfhost/o6b_m1.ps1`, `selfhost/o6b_m3.ps1` | PASS |
 | G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | `fixed` **123/123**; `bug` pin hành vi 0.7.0 nên đỏ đúng 6 dòng `sf1:*` trên compiler đã sửa (117/123); trên 0.7.0: `bug` 123/123, `fixed` 117/123 |
-| G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | A2 xong 30/30 + 30/30; chờ A3 (21/21) |
+| G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | A2 xong 30/30 + 30/30; A3 xong 21/21 |
 | G5c | Iris — Win64 (chặn hồi quy) | `abi_fixtures.py` | 0/30 là baseline đã biết (A1/A2 ngoài phạm vi), không được tệ hơn |
 | G6 | Audit unsafe | `selfhost/audit_unsafe.ps1` (corpus; selfhost; std) | corpus **447 site** / 1 212 input (A=426, B1=31, B2=0, C1=0, C2=4); C1=0 trong `unsafe`; không crash |
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash |

@@ -8619,7 +8619,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 @.str.2 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 5)\00"
 @.str.3 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 8)\00"
 declare void @__vyn_panic(ptr, i32)
-@@ selfhost/corpus/codegen/235_inherit_virtual_dtor.vyn 3474 0
+@@ selfhost/corpus/codegen/235_inherit_virtual_dtor.vyn 3543 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -8671,6 +8671,8 @@ br label %bb0
 bb0:
 %tmp.0 = getelementptr i8, ptr @.str.1, i64 0
 %tmp.1 = call i32 @printf(ptr %tmp.0)
+%tmp.2 = load ptr, ptr %this.0
+call void @"_ZN4BaseD2Ev"(ptr %tmp.2)
 ret void
 }
 
@@ -8714,7 +8716,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [11 x i8] c"base dtor\0A\00"
 @.str.1 = private unnamed_addr constant [14 x i8] c"derived dtor\0A\00"
-@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 4080 0
+@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 4150 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -8779,6 +8781,8 @@ define void @"_ZN6SquareD2Ev"(ptr %arg0) {
 store ptr %arg0, ptr %this.0
 br label %bb0
 bb0:
+%tmp.0 = load ptr, ptr %this.0
+call void @"_ZN5ShapeD2Ev"(ptr %tmp.0)
 ret void
 }
 
@@ -8831,7 +8835,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [4 x i8] c"%d\0A\00"
-@@ selfhost/corpus/codegen/237_inherit_extra_slot.vyn 4115 0
+@@ selfhost/corpus/codegen/237_inherit_extra_slot.vyn 4184 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -8899,6 +8903,8 @@ define void @"_ZN7DerivedD2Ev"(ptr %arg0) {
 store ptr %arg0, ptr %this.0
 br label %bb0
 bb0:
+%tmp.0 = load ptr, ptr %this.0
+call void @"_ZN4BaseD2Ev"(ptr %tmp.0)
 ret void
 }
 
@@ -8952,7 +8958,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [11 x i8] c"base only\0A\00"
 @.str.1 = private unnamed_addr constant [7 x i8] c"extra\0A\00"
-@@ selfhost/corpus/codegen/238_inherit_virtual_args.vyn 4428 0
+@@ selfhost/corpus/codegen/238_inherit_virtual_args.vyn 4497 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -9034,6 +9040,8 @@ define void @"_ZN7DerivedD2Ev"(ptr %arg0) {
 store ptr %arg0, ptr %this.0
 br label %bb0
 bb0:
+%tmp.0 = load ptr, ptr %this.0
+call void @"_ZN4BaseD2Ev"(ptr %tmp.0)
 ret void
 }
 
@@ -9086,7 +9094,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [4 x i8] c"%d\0A\00"
-@@ selfhost/corpus/codegen/239_inherit_multiple.vyn 6457 0
+@@ selfhost/corpus/codegen/239_inherit_multiple.vyn 6604 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -9213,6 +9221,10 @@ define void @"_ZN1CD2Ev"(ptr %arg0) {
 store ptr %arg0, ptr %this.0
 br label %bb0
 bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr i8, ptr %tmp.0, i64 16
+call void @"_ZN1BD2Ev"(ptr %tmp.1)
+call void @"_ZN1AD2Ev"(ptr %tmp.0)
 ret void
 }
 
@@ -9350,7 +9362,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 @.str.1 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 4)\00"
 @.str.2 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 5)\00"
 declare void @__vyn_panic(ptr, i32)
-@@ selfhost/corpus/codegen/240_inherit_base_method.vyn 4098 0
+@@ selfhost/corpus/codegen/240_inherit_base_method.vyn 4167 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -9431,6 +9443,8 @@ define void @"_ZN7DerivedD2Ev"(ptr %arg0) {
 store ptr %arg0, ptr %this.0
 br label %bb0
 bb0:
+%tmp.0 = load ptr, ptr %this.0
+call void @"_ZN4BaseD2Ev"(ptr %tmp.0)
 ret void
 }
 

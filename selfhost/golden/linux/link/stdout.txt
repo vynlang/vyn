@@ -242,9 +242,10 @@ b	"q"\endAA@@ selfhost/corpus/codegen/230_range_for_break_continue.vyn 0 7
 8 10
 @@ selfhost/corpus/codegen/233_range_for_struct_elem.vyn 0 60
 @@ selfhost/corpus/codegen/234_range_for_float.vyn 0 1
-@@ selfhost/corpus/codegen/235_inherit_virtual_dtor.vyn 23 0
+@@ selfhost/corpus/codegen/235_inherit_virtual_dtor.vyn 33 0
 base dtor
 derived dtor
+base dtor
 @@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 3 0
 25
 @@ selfhost/corpus/codegen/237_inherit_extra_slot.vyn 16 0

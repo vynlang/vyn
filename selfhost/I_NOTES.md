@@ -1491,3 +1491,57 @@ Itanium symbols 30/30; `U24` actually broke when linked and called from C++,
 - Win64 `check_repro.ps1`: **REPRO PASS** — 91 artifacts (46 object, 42 .vym,
   3 executable), stage 1 SHA `5C761167…`, 27 494 912 bytes; stage 1 == stage 2 ==
   self-link.
+## A3 in 0.7.1 — L-F4: derived destructor (D2) calls base destructors on Linux
+
+Branch `0.7.1` (from `main` `c2914b2`; tag `0.7.0` = `3cb3c78` unchanged).
+Iris' L-F4: on Linux (Itanium C++ ABI) the complete-object destructor D2 of a
+derived class (`_ZN2DBD2Ev`) did not call its base's destructor
+(`_ZN2DAD2Ev`), so destroying a derived object ran only the derived body;
+`abi_l2_linux.py` was 20/21 (`dtor_base` got=0 want=1).  D0 and the D2/D1
+vtable slots were already right.
+
+### Code
+
+- `selfhost/codegen/emitter.vyn`, Linux lane only (`platform_ == 1`; Win64
+  IR untouched):
+  - fields `cur_dtor_si_` (receiver struct index or -1) and `cur_dtor_this_`
+    (receiver parameter name), reset per function and in `setup`.
+  - `find_struct_dtor(si)`: scans `mu->fns` for a destructor of struct `si`
+    (last name part starts with `~`, `istruct_is_special_fn`), preferring the
+    body-bearing entry.
+  - `emit_dtor_base_calls()`: walks the direct bases in reverse declaration
+    order, loads `this` via `find_var_bid(-2)`, adjusts the pointer with
+    `vt_adjust_ptr`, and emits a call to each base's D2 symbol
+    (`it_dtor_kind_ = 0`).
+  - `lower_function` recognises a destructor body (last name part starts with
+    `~` and receiver parameter `p0` is a struct via `find_struct`); the base
+    calls are hooked before every `ret void` of the body: explicit return
+    (`inst.kind == 3`, `inst.a < 0`), fallthrough in `lower_block`, and the
+    empty-body path in `lower_function`.
+- No seed refresh: the A2 seed still reproduces `stage1 == stage2` at SHA
+  `762489133CC905EB78404B13D769B1ABDF418E501ADEAA1667E171D58118D923`
+  (1 739 320 bytes); `rt.o` stays `89D366E4…` (13 744 B).  Win64 seed
+  unchanged (`92122FE9…`); Win64 `build.ps1` gives stage 1
+  `8A13F468FA98A743011477684B19CE62CA23458CF83E0D9875A4DDE656B6FB02`
+  (27 497 984 bytes), stage 1 == stage 2 == self-link.
+
+### Measured
+
+- `theory/abi_l2_linux.py`: **21/21** rows OK, 0 red (`dtor_base OK got=1
+  want=1`; the other 19 checks unchanged).
+- `abi_fixtures_linux.py` **30/30**, `abi_crosslink_linux.py` **30/30**;
+  `o6a_abi.ps1` 87/87, `o6a_interop.ps1` 13/13, `o6b_m1.ps1` PASS,
+  `o6b_m3.ps1` PASS.
+- Golden linux: 6 fixtures `235`–`240` (`inherit_*`) re-blessed in
+  `--llvm` and `-c`, plus `link/stdout.txt` of `235_inherit_virtual_dtor.vyn`
+  (same 6 fixtures), with `provenance=expected:A3`; full pass **1 212
+  fixtures / 14 341 checks / 0 failures** (`GOLDEN CHECK PASS`).
+- Golden win64 unchanged: **1 196 fixtures / 14 157 checks / 0 failures**.
+- `check_repro.ps1`: **REPRO PASS** — 91 artifacts (46 object, 42 .vym,
+  3 executable), stage 1 SHA `8A13F468…`, 27 497 984 bytes; stage 1 ==
+  stage 2 == self-link.
+- `o0_audit.ps1 -Check`: CHECK OK; coverage **57.83 %** (`logical=49142`,
+  `unsafe_lines=20724`, `unverified_lines=1063`; std 45.16 %, selfhost
+  58.27 %).
+- `audit_unsafe.ps1` (corpus, no `-VymDir`): `sites=447 files=1212 failed=434
+  diagnostics=434 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=4` — unchanged.

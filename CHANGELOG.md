@@ -380,3 +380,28 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   (`abbb3971…`, 1 735 112 B) để ABI mới có ở thế hệ seed; `stage1 == stage2`;
   seed Win64 giữ nguyên (`92122FE9…`).
 - **Không đổi**: mangle Itanium, Win64 MSVC ABI, HIR/parser, `std` API.
+
+#### ABI Linux: D2 của lớp dẫn xuất gọi destructor base (`L-F4`, `A3`)
+
+- **Cũ (0.7.0)**: thân destructor hoàn tất (D2) của lớp dẫn xuất trên Linux
+  (`_ZN2DBD2Ev`) không gọi destructor của base (`_ZN2DAD2Ev`): huỷ object
+  có base chỉ chạy thân dtor dẫn xuất → `abi_l2_linux.py` 20/21
+  (`dtor_base` SAI got=0 want=1). D0 và slot D2/D1 vẫn đúng.
+- **Mới (0.7.1)**: `selfhost/codegen/emitter.vyn` (chỉ Linux,
+  `platform_ == 1`) nhận diện thân destructor trong `lower_function` (phần
+  cuối tên bắt đầu `~` + tham số receiver là struct) và chèn lời gọi D2 của
+  các base trực tiếp trước mọi `ret void` của thân (return tường minh nhánh
+  `inst.kind == 3`, fallthrough `lower_block`, thân rỗng); base duyệt ngược
+  thứ tự khai báo, con trỏ `this` chỉnh qua subobject offset, symbol D2
+  (`it_dtor_kind_ = 0`). Không làm D3/base ảo, không đổi thứ tự dtor field,
+  không store vptr trong D2. Win64 không đổi.
+- **Migrate**: cú pháp không đổi. Object/executable Linux sinh bởi 0.7.0 có
+  destructor lớp dẫn xuất không huỷ base; biên dịch lại toàn bộ object Linux
+  bằng 0.7.1. Win64 không đổi.
+- **Fixture / golden**: golden linux re-bless 6 fixture `235`–`240`
+  (`inherit_*`: `--llvm`, `-c`, và `link/stdout` của 235) với
+  `provenance=expected:A3`; golden win64 giữ nguyên (IR Win64 không đổi).
+- **Seed**: giữ nguyên (seed Linux A2 `abbb3971…` vẫn sinh
+  `stage1 == stage2` SHA `76248913…`, 1 739 320 B; seed Win64
+  `92122FE9…`; `build.ps1` cho stage1 `8A13F468…`, 27 497 984 B).
+- **Không đổi**: HIR/parser, mangle Itanium, Win64 MSVC ABI, `std` API.

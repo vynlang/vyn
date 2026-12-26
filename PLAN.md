@@ -120,7 +120,7 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 ## 3. Hiện trạng (chốt 2026-12-26)
 
-Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux) và `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux).
+Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux), `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux) và `A4` (reader `.vym` tiêu thụ marker `#p`/`#r`; `slice<int32>` Win64/Linux sạch).
 `0.7.0` giữ nguyên tag `3cb3c78`, chỉ đọc.
 
 | Số liệu | Giá trị | Lệnh/nguồn |
@@ -159,6 +159,11 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
   `abi_crosslink_linux` 30/30, `o6a_abi` 87/87, `o6a_interop` 13/13,
   `o6b_m1`/`o6b_m3` PASS; golden win64 giữ nguyên, golden linux re-bless 6 fixture
   `235`–`240` `expected:A3`; seed giữ nguyên, F2 PASS. (`CHANGELOG.md` mục 0.7.1.)
+- **A4 / S-F2**: reader `.vym` tiêu thụ đúng marker `#p`/`#r` hậu tố method
+  (`module_io.vyn`: `ModLine::take_method_access`); `slice<int32>` Win64 `--llvm`
+  exit 0 + đủ `define`, Linux 0 `declare` trùng + clang biên dịch, asm trực tiếp;
+  golden giữ nguyên; seed giữ nguyên, F2 PASS. Iris `std8_layout.py` chưa có
+  `fixed` cho `sf2:*` (chờ phía Iris). (`CHANGELOG.md` mục 0.7.1.)
 
 ### 3.2. Bàn giao đã đóng băng
 
@@ -193,7 +198,8 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `A1` ✅ | S-F1: `sizeof` phụ thuộc thứ tự `import`, field `Arena` = 0 B | `hir_builder.vyn` layout theo phụ thuộc (`slay_`/`ensure_layout`); `std8_layout.py --expect fixed` **123/123**; `--expect bug` đỏ đúng 6 dòng `sf1:*` trên bản sửa; fixture `279_a1_import_order_layout.vyn`; seed refresh; golden win64/linux `expected:A1` | có (đã ghi changelog) |
 | **0.7.1** | `A2` ✅ | L-F1 + L-F2: IR struct by-value thiếu `byval`/`sret`/`coerce`/`inalloca`; `U24` hỏng khi link | `emitter.vyn` phân loại SysV x86-64 (Linux); `abi_fixtures_linux.py` **30/30**; `abi_crosslink_linux.py` **30/30** (giữ 13/15 hình dạng); golden linux `expected:A2`; seed Linux refresh | có (ABI Linux; đã ghi changelog) |
 | **0.7.1** | `A3` ✅ | L-F4: D2 của lớp dẫn xuất không gọi dtor base | `emitter.vyn` chèn lời gọi D2 base trước `ret void` của thân dtor (Linux); `abi_l2_linux.py` **21/21** (giữ 19 kiểm còn lại); golden linux `expected:A3` (6 fixture `235`–`240`); golden win64 giữ nguyên; seed giữ nguyên | sửa lỗi ABI Linux (đã ghi changelog) |
-| 0.7.1 | **A4** | S-F2: `slice<T>` mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | Win `--llvm` exit 0 + có `define`; Linux không `declare` trùng + clang biên dịch được; `slice<int32>` asm trực tiếp | sửa lỗi mangling |
+| **0.7.1** | `A4` ✅ | S-F2: `slice<T>` mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | reader `.vym` tiêu thụ marker `#p`/`#r` (`module_io.vyn`: `take_method_access`, bỏ `strip_method_access`); Win `--llvm` exit 0 + 10 `define`; Linux 0 `declare` trùng + clang OK; `slice<int32>` asm trực tiếp; golden giữ nguyên; seed giữ nguyên | sửa lỗi đọc `.vym` (đã ghi changelog) |
+| 0.7.1 | **A4b** | Đổi tên `slice<T>` → `span<T>` (sau A4): `std/slice.vyn` → `std/span.vyn`, module `span`, người dùng C++ hiểu ngay là `std::span<T>` | đổi file/module/tên kiểu + fixture `e_72`/`e_73` + changelog *cũ → mới*; Iris cập nhật `std8_layout.py` (`span`, `fixed`) | có (đổi tên kiểu/std) |
 | 0.7.1 | **I4** | Pin 3 lỗ: `has_mutable` boolean, `check_store` chết, C2 nợ có tên | 2 fixture mới + 1 dòng spec mỗi mục | không |
 | 0.7.1 | **I5** | Std ↔ tài liệu khớp | 14 module ↔ 9 trang + ghi chú 4 module chưa có trang (`alloc`, `arena`, `rt`, `start`); hai trang ownership link hai chiều | không |
 | 0.7.1 | **L1** | Chạy 56 fixture Loki trên 0.7.1 | kết quả từng fixture (pass/fail/chẩn đoán), gửi lại Loki | — |
@@ -209,7 +215,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | 0.7.10 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
 | 0.7.11 | **X1** | Chốt 0.7.x: link trực tiếp C++ (C tuỳ chọn) + bảng so sánh Vyn/Rust/Zig – C++ | fixture link hai chiều C++/C (Win64 + Linux) xanh; `docs/BENCHMARKS.md` có số đo thật 3 cặp, ô chưa đo ghi `chưa đo` | không (bổ sung khả năng) |
 
-Thứ tự trong 0.7.1: **A1 → A2 → A3 → A4 → I4 → I5 → L1 → I6** (A1–A4 là P0/P1 của Iris,
+Thứ tự trong 0.7.1: **A1 → A2 → A3 → A4 → A4b → I4 → I5 → L1 → I6** (A1–A4 là P0/P1 của Iris,
 làm trước để có ABI nền sạch; I4/I5 là tài liệu/pin; L1 sau I4/I5; I6 cuối).
 Thứ tự sau 0.7.1 (§6) có thể xoay quanh tùy nhu cầu, nhưng **mỗi bản chỉ mở một gói** và
 `B0` phải xong trước `B1`/`B2` (MIR target/layout + `AbiModel` là điều kiện chung).
@@ -294,17 +300,61 @@ con trỏ `this` chỉnh qua `vt_adjust_ptr`, gọi symbol D2
   `sites=447` (A=426, B1=31, C2=4), không đổi.
 - **Không làm**: không làm D3/base ảo, không đổi thứ tự dtor field, không store vptr trong D2.
 
-### A4 — S-F2 (P1)
+### A4 ✅ — S-F2 (P1)
 
-- **Vấn đề**: `slice<T>`: Win64 lỗi H6.2b `type mangling is out of scope for H6.2b`
-  (`emitter.vyn:4464`), IR một phần không `define`; Linux exit 0 nhưng `declare` trùng
-  (`_ZN5sliceIiE10Ev` ×2, `_ZN5sliceIiE10E2[]` ×2) → clang `invalid redefinition of function`.
-- **Việc**: sửa `vt_emit_spec_value`/`emit_mangle_type` cho `slice<int32>` (và specialization
-  nói chung khi mangling); chống phát `declare` trùng; bổ sung chế độ `fixed` cho `sf2:*`
-  trong `theory/std8_layout.py`.
-- **Nghiệm thu**: Win `--llvm` exit 0 + có `define`; Linux không `declare` trùng + clang
-  biên dịch được; `slice<int32>` dùng asm trực tiếp (bỏ cần mirror `slicep`).
-- **Không làm**: không đổi mangle primitive (L-F3 giữ `l`/`m`); không đổi tên mangled đã chốt.
+Đã xong: gốc lỗi ở **reader `.vym`** chứ không phải emitter mangling. `VymBuf::method`
+ghi nhãn `private:`/`protected:` thành `#p`/`#r` sau 2 dấu cách; `ModLine::tok()` chỉ
+tiêu thụ 1 dấu cách nên byte dôi ra bị đọc thành token kế tiếp → lệch record các
+method sau (tên/tham số method bị hỏng), khiến Win64 báo H6.2b khi mangle
+`slice<int32>` và Linux phát `declare` trùng.
+
+- `selfhost/parsing/module_io.vyn`: thêm `ModLine::take_method_access()` (sau
+  `more_on_line()`): nếu còn dấu tách dôi ra và token kế đúng `#p`/`#r` (có boundary)
+  thì tiêu thụ, trả 1/2; `read_method` gọi sau khi đọc `op`/`op_symbol` để set
+  `is_private`/`is_protected`; bỏ khối `strip_method_access` cũ và hàm chết này.
+  Writer `.vym` không đổi → định dạng không đổi.
+- **Đo**: Win64 `--llvm` trên `slice<int32>` exit 0, đủ 10 `define` method MSVC
+  (`?0slice_int32_t_@…`, `?len@…`, `?operator[]@…`, `?subslice@…`) + `takes`/`makes`/
+  `slen`/`sub`; Linux exit 0, 10 `define` Itanium (`_ZN5sliceIiEC2Ev`, `...E3lenEv`,
+  `...EixEm`, `_ZNK5sliceIiEixEm`, `...E8subsliceEmm`), **0** `declare` trùng; clang
+  `-c` cả hai nền exit 0; asm `-O2` Linux `takes` đọc len `%rsi`, `makes` trả
+  `%rax`/`%rdx`, `slen` trả `%rsi` → `slice<int32>` dùng asm trực tiếp, không cần
+  mirror `slicep`.
+- **Iris `std8_layout.py`** (chạy từ `theory/`): `--expect fixed` **110/123** (13 đỏ:
+  10 dòng Linux ABI + 3 `sf2:*`); 3 dòng `sf2:*` đã đổi hành vi đúng (Win exit 0 +
+  define; Linux 0 `declare` trùng; clang không còn `invalid redefinition`). Iris cần
+  thêm chế độ `fixed` cho `sf2:*` (không sửa từ repo này — ghi chú bàn giao; A4b đổi
+  tiếp probe sang `span<int32>`).
+- **Golden**: win64 **1 196 fixture / 14 157 check / 0 lỗi**; linux **1 212 fixture /
+  14 341 check / 0 lỗi** (giữ nguyên). `e_72`/`e_73` vẫn báo `module 'slice' not found`
+  (không có `slice.vym` trong include path).
+- **Seed / tái lập**: seed giữ nguyên (Win64 `92122FE9…`, Linux `abbb3971…`);
+  `build.ps1` stage1 `558F7C67…` (27 497 984 B); `build.sh` stage1 `C6612A73…`
+  (1 739 312 B); stage1 == stage2; `rt.obj`/`rt.o` không đổi; `check_repro.ps1`
+  REPRO PASS.
+- **Cổng**: `abi_fixtures_linux.py` 30/30, `abi_crosslink_linux.py` 30/30,
+  `abi_l2_linux.py` 21/21, `abi_fixtures.py` (Win64 baseline) 0/30 không đổi,
+  `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS, `o0_audit.ps1 -Check` OK
+  (coverage **57.82 %**), `audit_unsafe.ps1` `sites=447` (A=426, B1=31, C2=4), không đổi.
+- **Không làm**: không đổi mangle primitive (L-F3 giữ `l`/`m`); không đổi tên mangled đã
+  chốt; không đổi HIR/parser/cú pháp/`std` API.
+
+### A4b — Đổi `slice<T>` → `span<T>` (sau A4)
+
+- **Lý do**: Iris bản cũ ghi `span<T>`; `std8_layout.py`/`STD8-ABI.md` đang giữ `slice<T>`
+  nhưng người C++ hiểu `std::slice` là bộ mô tả chỉ số `<valarray>`, còn `{ptr, len}`
+  tương đương là `std::span<T>` (C++20). Tên `slice<T>` gây nhầm khi đọc PLAN/code.
+- **Việc**: `std/slice.vyn` → `std/span.vyn`, module `slice` → `span`, template
+  `struct slice` → `struct span`, `slice<T>` → `span<T>` trong code/docs/chú thích;
+  cập nhật fixture `e_72`/`e_73` (`import slice;` → `import span;`) và mọi nhắc
+  `std/slice`/`slice<T>` trong `PLAN.md`/`CHANGELOG.md`/`I_NOTES.md`; `.vym`/`.obj`
+  sinh lại; golden liên quan re-bless (`expected:A4b`). Phía Iris: `std8_layout.py`
+  thêm `fixed` cho `sf2:*` và đổi probe `slice<int32>` → `span<int32>` (không sửa
+  Iris từ repo này — ghi chú bàn giao).
+- **Gate**: không còn module/kiểu `slice` trong `std/`; probe `span<int32>` Win `--llvm`
+  exit 0 + `define`, Linux không `declare` trùng + clang biên dịch được; golden xanh.
+- **Không làm**: không thêm alias `slice` (tránh hai tên cùng một kiểu) — ghi rõ trong
+  changelog *cũ → mới* kèm migrate `import slice;` → `import span;`.
 
 ### I4 — Chốt ba lỗ hổng (pin hành vi, không sửa)
 
@@ -449,7 +499,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G3 | Coverage/audit | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` | CHECK OK; coverage ≥ **56.57 %**; corpus âm nhất quán |
 | G4 | ABI Win64 | `selfhost/o6a_abi.ps1` (87/87), `selfhost/o6a_interop.ps1` (13/13) | PASS |
 | G4b | ABI Linux | `selfhost/o6b_m1.ps1`, `selfhost/o6b_m3.ps1` | PASS |
-| G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | `fixed` **123/123**; `bug` pin hành vi 0.7.0 nên đỏ đúng 6 dòng `sf1:*` trên compiler đã sửa (117/123); trên 0.7.0: `bug` 123/123, `fixed` 117/123 |
+| G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | `fixed` **123/123** (A1); trên compiler A4: `fixed` 110/123 (13 đỏ: 10 dòng Linux ABI do A2 + 3 `sf2:*` chờ Iris thêm mode `fixed`); `bug` pin hành vi 0.7.0 nên đỏ đúng 6 dòng `sf1:*` + 3 `sf2:*`; trên 0.7.0: `bug` 123/123, `fixed` 117/123 |
 | G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | A2 xong 30/30 + 30/30; A3 xong 21/21 |
 | G5c | Iris — Win64 (chặn hồi quy) | `abi_fixtures.py` | 0/30 là baseline đã biết (A1/A2 ngoài phạm vi), không được tệ hơn |
 | G6 | Audit unsafe | `selfhost/audit_unsafe.ps1` (corpus; selfhost; std) | corpus **447 site** / 1 212 input (A=426, B1=31, B2=0, C1=0, C2=4); C1=0 trong `unsafe`; không crash |

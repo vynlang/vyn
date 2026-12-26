@@ -1545,3 +1545,77 @@ vtable slots were already right.
   58.27 %).
 - `audit_unsafe.ps1` (corpus, no `-VymDir`): `sites=447 files=1212 failed=434
   diagnostics=434 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=4` — unchanged.
+
+## A4 in 0.7.1 — S-F2: `.vym` reader consumes method `#p`/`#r` labels
+
+Branch `0.7.1` (from `main` `c2914b2`; tag `0.7.0` = `3cb3c78` unchanged).
+Iris' S-F2: `slice<int32>` on Win64 failed H6.2b `type mangling is out of scope
+for H6.2b` (`emitter.vyn:4464`), IR partially without `define`; Linux exited 0
+but emitted duplicate `declare`s (`_ZN5sliceIiE10Ev` x2, `_ZN5sliceIiE10E2[]`
+x2) so clang rejected the module (`invalid redefinition of function`).
+
+### Root cause
+
+Not the emitter mangling: `VymBuf::method` writes the `private:`/`protected:`
+label (`#p`/`#r`) after a doubled separator in the method record line, but
+`ModLine::tok()` consumes only the single separator after a token, so the extra
+separator byte was read as the next token.  Every method record after an access
+label was shifted: names/parameters of `slice<int32>` methods were corrupted,
+which made Win64's mangler hit its unsupported-type path (H6.2b) and made Linux
+emit `declare`s with broken names (`_ZN5sliceIiE10Ev`, `...E2[]`) next to the
+real `define`s.
+
+### Code
+
+- `selfhost/parsing/module_io.vyn`:
+  - `ModLine::take_method_access()` (after `more_on_line()`): if a stray
+    separator byte remains and the next token is exactly `#p`/`#r` (with a
+    space/tab/CR boundary), consumes it and returns 1 (private) / 2
+    (protected); otherwise returns 0 without moving.
+  - `read_method` calls it after reading `op`/`op_symbol` and sets
+    `m.is_private`/`m.is_protected`; removed the old `more_on_line() == 2` +
+    `strip_method_access` path and the dead `strip_method_access` helper.
+  - Writer `VymBuf::method` untouched: the `.vym` format is unchanged.
+- No seed refresh: the existing seeds still reproduce `stage1 == stage2`;
+  Win64 `build.ps1`: stage 1 SHA
+  `558F7C678D0A5A8CDF96BFD04B7C4DDF8C5A625F6D37452429D6D66A34A33A96`
+  (27 497 984 bytes); Linux `build.sh`: stage 1 SHA
+  `C6612A73B7C34BE31994EF29AD4AD7A8E4C7E51042D73978643B9D95820EF79A`
+  (1 739 312 bytes).
+
+### Measured
+
+- Probes (`slice<int32>`, Win64 `--llvm`): exit 0, 10 method `define`s
+  (`?0slice_int32_t_@...`, `?len@...`, `?n_secret@...`, `?n_guarded@...`,
+  `?len_revealed@...`, non-const/const `?operator[]@...`, `?subslice@...`),
+  plus `takes`/`makes`/`slen`/`sub`; clang `-c` exit 0; 0 `declare` slice.
+- Linux `--llvm`: exit 0, 10 Itanium `define`s (`_ZN5sliceIiEC2Ev`,
+  `_ZN5sliceIiEC2EPim`, `_ZN5sliceIiEC2ES0_`, `_ZN5sliceIiE3lenEv`,
+  `...E8n_secretEv`, `...E9n_guardedEv`, `...E12len_revealedEv`,
+  `_ZN5sliceIiEixEm`, `_ZNK5sliceIiEixEm`, `_ZN5sliceIiE8subsliceEmm`),
+  0 duplicate `declare`; clang `-c` exit 0; `clang++ -O2 -x ir -S` asm:
+  `takes` reads len in `%rsi`, `makes` returns `%rax`/`%rdx`, `slen`
+  returns `%rsi` — `slice<int32>` is usable directly from asm, no `slicep`
+  mirror needed.
+- `theory/std8_layout.py --expect fixed` (run from `theory/`): 110/123 (13
+  red: 10 Linux-ABI rows changed by A2 + 3 `sf2:*` rows; the 3 `sf2:*` now
+  show the fixed behaviour: Win exit 0 + defines, Linux 0 duplicate declare,
+  clang accepts; Iris needs a `fixed` mode for `sf2:*`).
+- Golden win64: 1 196 fixtures / 14 157 checks / 0 failures (unchanged).
+- Golden linux: 1 212 fixtures / 14 341 checks / 0 failures (unchanged,
+  `GOLDEN_EXIT=0`; the 4 expected segfaults stay; `e_72`/`e_73` still report
+  `module 'slice' not found`).
+- `theory/abi_fixtures_linux.py` 30/30, `abi_crosslink_linux.py` 30/30,
+  `abi_l2_linux.py` 21/21; `abi_fixtures.py` (Win64 baseline) 0/30 unchanged.
+- `o6a_abi.ps1` 87/87; `o6a_interop.ps1` 13/13; `o6b_m1.ps1` PASS;
+  `o6b_m3.ps1` PASS.
+- `o0_audit.ps1 -Check`: CHECK OK; coverage **57.82 %** (`logical=49150`,
+  `unsafe_lines=20732`, `unverified_lines=1063`; std 45.16 %, selfhost
+  58.26 %).
+- `audit_unsafe.ps1` (corpus, no `-VymDir`): `sites=447 files=1212 failed=434
+  diagnostics=434 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=4` — unchanged
+  (identical with A3 and A4 drivers). `-MirAfterHir -AllowEmpty`: `sites=35
+  files=1212 ... C1=35` — unchanged.
+- `check_repro.ps1`: **REPRO PASS** — 91 artifacts (46 object, 42 .vym,
+  3 executable), stage 1 SHA `558F7C67...`, 27 497 984 bytes; stage 1 ==
+  stage 2 == self-link.

@@ -405,3 +405,36 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   `stage1 == stage2` SHA `76248913…`, 1 739 320 B; seed Win64
   `92122FE9…`; `build.ps1` cho stage1 `8A13F468…`, 27 497 984 B).
 - **Không đổi**: HIR/parser, mangle Itanium, Win64 MSVC ABI, `std` API.
+
+#### Đọc `.vym`: tiêu thụ marker `#p`/`#r` hậu tố method (`S-F2`, `A4`)
+
+- **Cũ (0.7.0)**: `selfhost/parsing/module_io.vyn` đọc bản ghi method trong `.vym`
+  nhưng không tiêu thụ nhãn `private:`/`protected:` (`#p`/`#r`) mà `VymBuf::method`
+  ghi sau 2 dấu cách: byte dôi ra bị đọc thành token kế tiếp → lệch record các method
+  sau (tên/tham số method sai). Hệ quả với `slice<T>`: Win64 `--llvm` báo lỗi H6.2b
+  `type mangling is out of scope for H6.2b` (exit 1, IR một phần không `define`);
+  Linux exit 0 nhưng phát `declare` trùng (`_ZN5sliceIiE10Ev` ×2,
+  `_ZN5sliceIiE10E2[]` ×2) → clang `invalid redefinition of function`.
+- **Mới (0.7.1)**: `module_io.vyn` thêm `ModLine::take_method_access()` tiêu thụ
+  marker `#p`/`#r` hậu tố record (nếu có, sau dấu tách dôi ra); `read_method` gọi
+  sau khi đọc `op`/`op_symbol` để đặt `is_private`/`is_protected`; bỏ đường
+  `strip_method_access` cũ. Writer `.vym` không đổi (định dạng giữ nguyên).
+  `slice<int32>`: Win64 `--llvm` exit 0, đủ 10 `define` method
+  (`?0slice_int32_t_@…`, `?len@…`, `?operator[]@…`, `?subslice@…`) +
+  `takes`/`makes`/`slen`/`sub`; Linux exit 0, 10 `define` Itanium
+  (`_ZN5sliceIiEC2Ev`, `...E3lenEv`, `...EixEm`, `_ZNK5sliceIiEixEm`,
+  `...E8subsliceEmm`), **0** `declare` trùng; clang `-c` cả hai nền exit 0;
+  asm `-O2` Linux `takes` đọc len `%rsi`, `makes` trả `%rax`/`%rdx`, `slen`
+  trả `%rsi` → dùng `slice<int32>` trực tiếp từ asm, không cần mirror `slicep`.
+- **Migrate**: cú pháp/API không đổi. Object sinh bởi 0.7.0 từ module có method
+  `private:`/`protected:` nên biên dịch lại bằng 0.7.1 vì tên/tham số method đọc
+  từ `.vym` trước đây bị lệch; file `.vym` cũ vẫn đọc được bằng reader mới.
+- **Fixture / golden**: golden win64 giữ nguyên (1 196 fixture / 14 157 check);
+  golden linux giữ nguyên (1 212 fixture / 14 341 check) — `e_72`/`e_73` vẫn báo
+  `module 'slice' not found`. Iris `std8_layout.py` chưa có mode `fixed` cho
+  `sf2:*` (3 dòng `sf2:*` đã chuyển đúng hành vi; bàn giao phía Iris).
+- **Seed**: giữ nguyên (Win64 `92122FE9…`, Linux `abbb3971…`); `build.ps1` stage1
+  `558F7C67…` (27 497 984 B), `build.sh` stage1 `C6612A73…` (1 739 312 B),
+  stage1 == stage2, `rt.obj`/`rt.o` không đổi; `check_repro.ps1` REPRO PASS.
+- **Không đổi**: mangle primitive (L-F3 giữ `l`/`m`), tên mangled đã chốt, HIR/parser,
+  cú pháp, `std` API, định dạng `.vym`.

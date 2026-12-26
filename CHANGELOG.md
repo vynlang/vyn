@@ -350,3 +350,33 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   thế hệ seed đầu (seed cũ sinh `interpreter.obj` 64 B); `stage1 == stage2 ==
   self-link`.
 - **Không đổi**: quy tắc layout khác; `std` API.
+
+#### ABI Linux: truyền/trả struct by-value theo SysV x86-64 (`L-F1` + `L-F2`, `A2`)
+
+- **Cũ (0.7.0)**: IR Linux phát trần `%struct.*` cho tham số và giá trị trả về
+  struct by-value, không có `byval`/`sret`/`coerce` và không phân loại SysV:
+  `abi_fixtures_linux.py` **0/30** (symbol Itanium vẫn 30/30), và `U24` (24 B)
+  hỏng thật khi link + gọi từ C++ (`abi_crosslink_linux.py` 28/30). Trên Win64
+  (MSVC) IR không đổi.
+- **Mới (0.7.1)**: `selfhost/codegen/emitter.vyn` phân loại struct by-value
+  Linux theo SysV x86-64 (`platform_ == 1`):
+  - struct rỗng `E`: không tham số, trả `void` (`struct_size(E)=1`);
+  - > 16 B hoặc field unaligned/cắt qua ranh giới chunk → `MEMORY`: tham số
+    `ptr byval(%struct.X) align N`, trả về qua `void` + `ptr sret(%struct.X)
+    align N %arg0`;
+  - còn lại: tối đa 2 chunk INTEGER/SSE (INTEGER thắng), INTEGER rộng
+    `i{bytes*8}` (dùng `struct_size` nếu chunk 0 và size ≤ 8, nếu không theo
+    byte cuối thực tế), SSE `double`/`<2 x float>`/`float`; 2 chunk trả
+    `{ t0, t1 }`;
+  - call-site: thành phần `byval` lấy địa chỉ bản sao, `sret` cấp slot + load
+    lại giá trị struct, struct rỗng zero-init; thunk ảo và extern/unresolved
+    cũng đi qua cùng đường.
+- **Migrate**: cú pháp không đổi. Object/executable Linux sinh bởi 0.7.0 dùng
+  ABI struct by-value cũ (không `byval`/`sret`); biên dịch lại toàn bộ object
+  Linux bằng 0.7.1 và không trộn object cũ với object mới. Win64 không đổi.
+- **Fixture / golden**: golden linux re-bless với `provenance=expected:A2`; golden
+  win64 giữ nguyên (IR Win64 không đổi).
+- **Seed**: `selfhost/bootstrap/linux/vyn-stage0` refresh
+  (`abbb3971…`, 1 735 112 B) để ABI mới có ở thế hệ seed; `stage1 == stage2`;
+  seed Win64 giữ nguyên (`92122FE9…`).
+- **Không đổi**: mangle Itanium, Win64 MSVC ABI, HIR/parser, `std` API.

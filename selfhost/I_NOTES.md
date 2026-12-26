@@ -1420,3 +1420,74 @@ field whose struct type has no layout yet contributes 0 bytes.
   crashed=0 A=426 B1=31 B2=0 C1=0 C2=4` — sites unchanged; +1 input (fixture 279,
   fails to resolve `import arena` without `-VymDir`, contributes no site).  With
   `-VymDir`: `sites=482 files=1212 failed=428` (std imports resolve; C1=0, C2=4).
+
+## A2 in 0.7.1 — L-F1 + L-F2: SysV x86-64 struct by-value ABI on Linux
+
+Branch `0.7.1` (from `main` `c2914b2`; tag `0.7.0` = `3cb3c78` unchanged).  Iris'
+L-F1 + L-F2: the Linux LLVM IR emitted struct parameters/returns as bare
+`%struct.*` with no SysV classification/attributes (`abi_fixtures_linux.py` 0/30,
+Itanium symbols 30/30; `U24` actually broke when linked and called from C++,
+`abi_crosslink_linux.py` 28/30).
+
+### Code
+
+- `selfhost/codegen/emitter.vyn`, only the Linux lane (`platform_ == 1`); Win64
+  MSVC IR is untouched:
+  - state fields on `Emitter`: `sy_cls0_`/`sy_cls1_` (bit 0 INTEGER, bit 1 SSE),
+    `sy_end0_`/`sy_end1_`, `sy_dbl0_`/`sy_dbl1_`, `sy_nf0_`/`sy_nf1_`,
+    `sy_has_`, `sy_size_`, `sy_mem_`; `call_ret_*` (ABI of the call/declaration
+    being emitted), `cur_ret_*` (ABI of the current function body), scratch
+    stacks `cvals_`/`ctys_`/`ccap_` and cursor `cs_`; reset in `setup`.
+  - SysV classification helpers: `sysv_clear`, `sysv_is_struct_value`,
+    `sysv_align`, `sysv_sty`, `sysv_int_type`, `sysv_chunk_type`,
+    `sysv_brace2`, `sysv_ptr_attr`, `sysv_add_leaf`, `sysv_type`,
+    `sysv_struct`, `sysv_classify_struct`, `sysv_begin_ret`,
+    `sysv_set_cur_ret`, `sysv_ret_type`, `sysv_alloca_buf`,
+    `sysv_alloca_sty`, `sysv_spill`, `sysv_load_chunk`, `sysv_store_chunk`,
+    `sysv_load_struct`, `sysv_push`, `sysv_emit_cargs`,
+    `sysv_push_struct_arg`, `sysv_push_call_args`, `sysv_emit_ret_value`,
+    `sysv_finish_call_ret`, `emit_sysv_fn_params(pstart, pn, named)`.
+  - Rules: empty struct `E` → no parameter, return `void`
+    (`struct_size(E)=1`); >16 B or unaligned/cross-chunk → `MEMORY`: param
+    `ptr byval(%struct.X) align N`, return `void` + `ptr sret(%struct.X)
+    align N %arg0`; direct chunks INTEGER/SSE (INTEGER wins), INTEGER width
+    `i{bytes*8}` (`struct_size` when chunk 0 and size ≤ 8, else last byte
+    actually used), SSE `double`/`<2 x float>`/`float`; two chunks return
+    `{ t0, t1 }`.
+  - Integration points: `lower_function` setup/signature/prologue (sret slot
+    at `%arg0`, `ain` starts at 1 when `cur_ret_abi_ == 3`), `return`
+    (`sysv_emit_ret_value`), `emit_declaration`, `emit_unresolved_decl`,
+    `lower_virtual_call`, `lower_call` (constructor + normal call sites),
+    `vt_it_emit_thunks`.  Call sites spill/load struct values, take a copy's
+    address for `byval`, use an `sret` slot then load the struct value, and
+    zero-initialise `E`; a call whose LLVM type is `void` (real `void` or
+    `sret`/`E` returning `void`) emits `call void` without a result temp but
+    still runs `sysv_finish_call_ret` for the struct value.  Raw-pointer
+    locals (`const char*` types) sit inside `unsafe` blocks per Vyn rules.
+- `selfhost/bootstrap/linux/vyn-stage0` refreshed to
+  `abbb3971cd9006caeb5909b373ab9a182b75091512eef54e9ddc1b8825ba62df`
+  (1 735 112 bytes): the A1 seed built a transitional A2 stage 1, that stage 1
+  built the new stage 2, copied here; `selfhost/build.sh` now reproduces
+  `stage1 == stage2` at that SHA.  `rt.o` stays `89D366E4…` (13 744 B).
+  Win64 seed unchanged (`92122FE9…`); Win64 `build.ps1` `stage1 == stage2`
+  at stage 1 SHA `5C761167505E8EE97A49D1FB3D9C9EED68A9713752A54E2121D59A7FBCA2268E`
+  (27 494 912 bytes).
+
+### Measured
+
+- `theory/abi_fixtures_linux.py`: **30/30** rows OK, 0 red.
+- `abi_crosslink_linux.py`: **30/30** rows OK, 0 red (`fails=0`).
+- `abi_fixtures.py` (Win64 regression baseline): 0/30, unchanged (out of scope).
+- Golden win64: 1 196 fixtures / 14 157 checks / 0 failures (unchanged).
+- Golden linux: re-bless of 34 fixtures (68 records: `--llvm` + `-c`) with
+  `provenance=expected:A2`; full pass **1 212 fixtures / 14 341 checks / 0
+  failures** (`GOLDEN CHECK PASS`).
+- `o0_audit.ps1 -Check`: CHECK OK; coverage **57.84 %** (`logical=49052`,
+  `unsafe_lines=20682`, `unverified_lines=1063`; std 45.16 %, selfhost 58.28 %).
+- `audit_unsafe.ps1` (corpus, no `-VymDir`): `sites=447 files=1212 failed=434
+  diagnostics=434 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=4` — unchanged.
+- `o6a_abi.ps1` 87/87; `o6a_interop.ps1` 13/13; `o6b_m1.ps1` PASS
+  (constants=40 structs=11); `o6b_m3.ps1` PASS (62/29/61/3/17+20).
+- Win64 `check_repro.ps1`: **REPRO PASS** — 91 artifacts (46 object, 42 .vym,
+  3 executable), stage 1 SHA `5C761167…`, 27 494 912 bytes; stage 1 == stage 2 ==
+  self-link.

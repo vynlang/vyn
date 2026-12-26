@@ -340,6 +340,41 @@ export struct Emitter {
     // O6b-M3: 1 while mangling the deleting destructor (D0) of a virtual
     // destructor; 0 emits the complete-object destructor (D2).
     int64 it_dtor_kind_;
+    // A2: SysV x86-64 (Linux) aggregate classification state.  `sy_*` is the
+    // scratch result of classifying one struct; `call_ret_*` is the ABI of
+    // the call/declaration/function being emitted; `cur_ret_*` is the ABI of
+    // the function whose body is currently lowered.
+    int64 sy_cls0_;
+    int64 sy_cls1_;
+    int64 sy_end0_;
+    int64 sy_end1_;
+    int64 sy_dbl0_;
+    int64 sy_dbl1_;
+    int64 sy_nf0_;
+    int64 sy_nf1_;
+    int64 sy_has_;
+    int64 sy_size_;
+    int64 sy_mem_;
+    int64 call_ret_abi_;
+    int64 call_ret_si_;
+    int64 call_ret_nch_;
+    const char* call_ret_t0_;
+    const char* call_ret_t1_;
+    const char* call_ret_ty2_;
+    const char* call_ret_sty_;
+    int64 call_ret_align_;
+    int64 cur_ret_abi_;
+    int64 cur_ret_si_;
+    int64 cur_ret_nch_;
+    const char* cur_ret_t0_;
+    const char* cur_ret_t1_;
+    const char* cur_ret_ty2_;
+    const char* cur_ret_sty_;
+    int64 cur_ret_align_;
+    void* cvals_;
+    void* ctys_;
+    int64 ccap_;
+    int64 cs_;
 
     // --- setup / teardown -------------------------------------------------
 
@@ -415,6 +450,35 @@ export struct Emitter {
         this.vcap_ = 4096;
         this.arg_cap_ = 256;
         this.arg_sp_ = 0;
+        this.sy_cls0_ = 0;
+        this.sy_cls1_ = 0;
+        this.sy_end0_ = 0;
+        this.sy_end1_ = 0;
+        this.sy_dbl0_ = 0;
+        this.sy_dbl1_ = 0;
+        this.sy_nf0_ = 0;
+        this.sy_nf1_ = 0;
+        this.sy_has_ = 0;
+        this.sy_size_ = 0;
+        this.sy_mem_ = 0;
+        this.call_ret_abi_ = 0;
+        this.call_ret_si_ = -1;
+        this.call_ret_nch_ = 0;
+        this.call_ret_t0_ = "";
+        this.call_ret_t1_ = "";
+        this.call_ret_ty2_ = "";
+        this.call_ret_sty_ = "";
+        this.call_ret_align_ = 1;
+        this.cur_ret_abi_ = 0;
+        this.cur_ret_si_ = -1;
+        this.cur_ret_nch_ = 0;
+        this.cur_ret_t0_ = "";
+        this.cur_ret_t1_ = "";
+        this.cur_ret_ty2_ = "";
+        this.cur_ret_sty_ = "";
+        this.cur_ret_align_ = 1;
+        this.ccap_ = this.arg_cap_ * 4;
+        this.cs_ = 0;
         this.uses_io_print_ = 0;
         this.uses_vyn_print_ = 0;
         this.uses_io_read_line_ = 0;
@@ -443,6 +507,8 @@ export struct Emitter {
             this.vbids_ = (void*) this.arena_.alloc_bytes(this.vcap_ * 8);
             this.arg_vals_ = (void*) this.arena_.alloc_bytes(this.arg_cap_ * 40);
             this.arg_tys_ = (void*) this.arena_.alloc_bytes(this.arg_cap_ * 8);
+            this.cvals_ = (void*) this.arena_.alloc_bytes(this.ccap_ * 40);
+            this.ctys_ = (void*) this.arena_.alloc_bytes(this.ccap_ * 8);
             this.str_bytes_ = (void*) this.arena_.alloc_bytes(this.str_cap_ * 8);
             this.str_lens_ = (void*) this.arena_.alloc_bytes(this.str_cap_ * 8);
             this.sm_keys_ = (void*) this.arena_.alloc_bytes(this.sm_cap_ * 8);
@@ -4768,6 +4834,65 @@ export struct Emitter {
     // signature) once per definition pass, so LLVM parses the module instead
     // of rejecting an undefined value.
     void emit_unresolved_decl(MExpr e) {
+        if (this.platform_ == 1) {
+            this.sysv_begin_ret(e.type);
+            this.ps("declare ");
+            this.ps(this.sysv_ret_type(e.type));
+            this.ps(" @");
+            this.emit_unresolved_symbol(e);
+            this.ps("(");
+            int64 any = 0;
+            if (this.call_ret_abi_ == 3) {
+                this.ps(this.sysv_ptr_attr(1, this.call_ret_si_));
+                any = 1;
+            }
+            int64 ju = 0;
+            while (ju < e.an) {
+                int64 ai = -1;
+                unsafe {
+                    ai = this.mu->args[e.astart + ju];
+                }
+                if (ai >= 0) {
+                    MExpr a;
+                    unsafe {
+                        a = this.mu->exprs[ai];
+                    }
+                    if (a.type.array_size > 0) {
+                        if (any != 0) { this.ps(", "); }
+                        this.ps("ptr");
+                        any = any + 1;
+                    } else if (this.sysv_is_struct_value(a.type)) {
+                        int64 si = this.find_struct(a.type.base);
+                        int64 kind = this.sysv_classify_struct(si);
+                        if (kind == 0) {
+                            // Empty struct argument: omitted.
+                        } else if (kind == 2) {
+                            if (any != 0) { this.ps(", "); }
+                            this.ps(this.sysv_ptr_attr(0, si));
+                            any = any + 1;
+                        } else {
+                            int64 nch = 1;
+                            if (this.sy_cls1_ != 0) { nch = 2; }
+                            if (any != 0) { this.ps(", "); }
+                            this.ps(this.sysv_chunk_type(0));
+                            if (nch == 2) {
+                                this.ps(", ");
+                                this.ps(this.sysv_chunk_type(1));
+                            }
+                            any = any + 1;
+                        }
+                    } else {
+                        if (any != 0) { this.ps(", "); }
+                        this.ps(this.llvm_type(a.type, 1));
+                        any = any + 1;
+                    }
+                }
+                ju = ju + 1;
+            }
+            this.ps(")");
+            this.nl();
+            return;
+        }
         this.ps("declare ");
         this.ps(this.llvm_type(e.type, 0));
         this.ps(" @");
@@ -5796,6 +5921,64 @@ export struct Emitter {
         this.ps(" = load ptr, ptr ");
         this.emit_val(fpa);
         this.nl();
+        if (this.platform_ == 1) {
+            int64 cb = this.cs_;
+            this.sysv_begin_ret(e.type);
+            VRef sretslot = this.empty_ref();
+            if (this.call_ret_abi_ == 3) {
+                sretslot = this.sysv_alloca_sty(this.call_ret_si_);
+                this.sysv_push("ptr", sretslot);
+            }
+            this.sysv_push_call_args(e, base, an, 1, callee, 0);
+            if (this.streq(this.llvm_type(e.type, 0), "void")) {
+                this.ps("call void ");
+                this.emit_val(fnp);
+                this.ps("(");
+                this.sysv_emit_cargs(cb);
+                this.ps(")");
+                this.nl();
+                this.cs_ = cb;
+                this.arg_sp_ = base;
+                return this.empty_ref();
+            }
+            VRef t = this.empty_ref();
+            if (this.call_ret_abi_ != 0 &&
+                this.streq(this.sysv_ret_type(e.type), "void")) {
+                // sret / empty struct: the call itself returns void, the
+                // struct value is loaded from the sret slot below.
+                this.ps("call void ");
+                this.emit_val(fnp);
+                this.ps("(");
+                this.sysv_emit_cargs(cb);
+                this.ps(")");
+                this.nl();
+            } else {
+                t = this.new_temp();
+                this.emit_val(t);
+                this.ps(" = call ");
+                this.ps(this.sysv_ret_type(e.type));
+                this.ps(" ");
+                this.emit_val(fnp);
+                this.ps("(");
+                this.sysv_emit_cargs(cb);
+                this.ps(")");
+                this.nl();
+            }
+            this.cs_ = cb;
+            this.arg_sp_ = base;
+            VRef outv = this.sysv_finish_call_ret(t, sretslot);
+            if (e.type.is_ref != 0 && this.suppress_ref_load_ == 0) {
+                VRef loaded = this.new_temp();
+                this.emit_val(loaded);
+                this.ps(" = load ");
+                this.ps(this.llvm_type(e.type, 1));
+                this.ps(", ptr ");
+                this.emit_val(outv);
+                this.nl();
+                return loaded;
+            }
+            return outv;
+        }
         if (this.streq(this.llvm_type(e.type, 0), "void")) {
             this.ps("call void ");
             this.emit_val(fnp);
@@ -5998,16 +6181,30 @@ export struct Emitter {
                 this.ps(rt2);
                 this.nl();
                 this.cap_phase_ = 2;
-                this.ps("call void @");
-                this.emit_fn_symbol(e.sval, callee.is_extern_c, fi, e.line, e.col);
-                this.ps("(ptr ");
-                this.emit_val(slot);
-                if (an > 0) {
-                    this.ps(", ");
-                    this.emit_call_args(base, an);
+                if (this.platform_ == 1) {
+                    int64 cb = this.cs_;
+                    this.sysv_begin_ret(callee.ret);
+                    this.sysv_push("ptr", slot);
+                    this.sysv_push_call_args(e, base, an, 1, callee, 1);
+                    this.ps("call void @");
+                    this.emit_fn_symbol(e.sval, callee.is_extern_c, fi, e.line, e.col);
+                    this.ps("(");
+                    this.sysv_emit_cargs(cb);
+                    this.ps(")");
+                    this.nl();
+                    this.cs_ = cb;
+                } else {
+                    this.ps("call void @");
+                    this.emit_fn_symbol(e.sval, callee.is_extern_c, fi, e.line, e.col);
+                    this.ps("(ptr ");
+                    this.emit_val(slot);
+                    if (an > 0) {
+                        this.ps(", ");
+                        this.emit_call_args(base, an);
+                    }
+                    this.ps(")");
+                    this.nl();
                 }
-                this.ps(")");
-                this.nl();
                 this.arg_sp_ = base;
                 VRef loaded = this.new_temp();
                 this.emit_val(loaded);
@@ -6018,6 +6215,78 @@ export struct Emitter {
                 this.nl();
                 return loaded;
             }
+        }
+        if (this.platform_ == 1) {
+            int64 cb = this.cs_;
+            this.sysv_begin_ret(e.type);
+            VRef sretslot = this.empty_ref();
+            if (this.call_ret_abi_ == 3) {
+                sretslot = this.sysv_alloca_sty(this.call_ret_si_);
+                this.sysv_push("ptr", sretslot);
+            }
+            this.sysv_push_call_args(e, base, an, has_fn, callee, pi0);
+            if (this.streq(this.llvm_type(e.type, 0), "void")) {
+                this.ps("call void @");
+                if (has_fn == 0) {
+                    this.emit_unresolved_symbol(e);
+                } else {
+                    this.emit_fn_symbol(e.sval, callee.is_extern_c, fi, e.line, e.col);
+                }
+                this.ps("(");
+                this.sysv_emit_cargs(cb);
+                this.ps(")");
+                this.nl();
+                this.cs_ = cb;
+                this.arg_sp_ = base;
+                return this.empty_ref();
+            }
+            VRef t = this.empty_ref();
+            if (this.call_ret_abi_ != 0 &&
+                this.streq(this.sysv_ret_type(e.type), "void")) {
+                // sret / empty struct: the call itself returns void, the
+                // struct value comes from the sret slot / zero-initializer.
+                this.ps("call void @");
+                if (has_fn == 0) {
+                    this.emit_unresolved_symbol(e);
+                } else {
+                    this.emit_fn_symbol(e.sval, callee.is_extern_c, fi, e.line, e.col);
+                }
+                this.ps("(");
+                this.sysv_emit_cargs(cb);
+                this.ps(")");
+                this.nl();
+            } else {
+                t = this.new_temp();
+                this.emit_val(t);
+                this.ps(" = call ");
+                this.ps(this.sysv_ret_type(e.type));
+                this.ps(" @");
+                if (has_fn == 0) {
+                    this.emit_unresolved_symbol(e);
+                } else {
+                    this.emit_fn_symbol(e.sval, callee.is_extern_c, fi, e.line, e.col);
+                }
+                this.ps("(");
+                this.sysv_emit_cargs(cb);
+                this.ps(")");
+                this.nl();
+            }
+            this.cs_ = cb;
+            this.arg_sp_ = base;
+            VRef outv = this.sysv_finish_call_ret(t, sretslot);
+            if (e.type.is_ref != 0 && this.suppress_ref_load_ == 0) {
+                // H6.2i: a reference-returning call yields a pointer; load the
+                // value for an rvalue use (CodeGen::lowerExpr's Call branch).
+                VRef loaded = this.new_temp();
+                this.emit_val(loaded);
+                this.ps(" = load ");
+                this.ps(this.llvm_type(e.type, 1));
+                this.ps(", ptr ");
+                this.emit_val(outv);
+                this.nl();
+                return loaded;
+            }
+            return outv;
         }
         if (this.streq(this.llvm_type(e.type, 0), "void")) {
             this.ps("call void @");
@@ -6090,6 +6359,796 @@ export struct Emitter {
                 j = j + 1;
             }
         }
+    }
+
+    // --- A2: SysV x86-64 (Linux) aggregate calling convention -------------
+    //
+    // Classification mirrors the System V AMD64 psABI for structs passed and
+    // returned by value: each eightbyte is INTEGER or SSE, oversized or
+    // unaligned values go to memory (byval/sret), and empty structs vanish.
+    // Only `platform_ == 1` uses these helpers; Win64 keeps its MSVC path.
+
+    void sysv_clear() {
+        this.sy_cls0_ = 0;
+        this.sy_cls1_ = 0;
+        this.sy_end0_ = 0;
+        this.sy_end1_ = 0;
+        this.sy_dbl0_ = 0;
+        this.sy_dbl1_ = 0;
+        this.sy_nf0_ = 0;
+        this.sy_nf1_ = 0;
+        this.sy_has_ = 0;
+        this.sy_size_ = 0;
+        this.sy_mem_ = 0;
+    }
+
+    bool sysv_is_struct_value(AType t) {
+        if (this.platform_ != 1) { return false; }
+        if (t.array_size > 0 || t.ptr_depth > 0 || t.is_ref != 0) {
+            return false;
+        }
+        return this.find_struct(t.base) >= 0;
+    }
+
+    int64 sysv_align(int64 si) {
+        int64 a = this.struct_align(si);
+        if (a < 1) { a = 1; }
+        return a;
+    }
+
+    const char* sysv_sty(int64 si) {
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+            int64 p = this.make_struct_type_name(s.name);
+            return reinterpret_cast<const char*>(p);
+        }
+        return "%struct.x";
+    }
+
+    const char* sysv_int_type(int64 bytes) {
+        if (bytes <= 1) { return "i8"; }
+        if (bytes == 2) { return "i16"; }
+        if (bytes == 3) { return "i24"; }
+        if (bytes == 4) { return "i32"; }
+        if (bytes == 5) { return "i40"; }
+        if (bytes == 6) { return "i48"; }
+        if (bytes == 7) { return "i56"; }
+        return "i64";
+    }
+
+    const char* sysv_chunk_type(int64 k) {
+        int64 cls = this.sy_cls0_;
+        int64 end = this.sy_end0_;
+        int64 dbl = this.sy_dbl0_;
+        int64 nf = this.sy_nf0_;
+        if (k == 1) {
+            cls = this.sy_cls1_;
+            end = this.sy_end1_;
+            dbl = this.sy_dbl1_;
+            nf = this.sy_nf1_;
+        }
+        if (cls == 2) {
+            if (dbl != 0) { return "double"; }
+            if (nf >= 2) { return "<2 x float>"; }
+            return "float";
+        }
+        int64 bytes = 0;
+        if (k == 0 && this.sy_size_ <= 8) {
+            bytes = this.sy_size_;
+        } else if (k == 0) {
+            bytes = end;
+        } else {
+            bytes = end - 8;
+        }
+        if (bytes < 1) { bytes = 1; }
+        if (bytes > 8) { bytes = 8; }
+        return this.sysv_int_type(bytes);
+    }
+
+    const char* sysv_brace2(const char* t0, const char* t1) {
+        unsafe {
+            int64 l0 = (int64) __vyn_strlen(t0);
+            int64 l1 = (int64) __vyn_strlen(t1);
+            char* buf = (char*) this.arena_.alloc_bytes(l0 + l1 + 8);
+            int64 o = 0;
+            buf[o] = '{'; o = o + 1;
+            buf[o] = ' '; o = o + 1;
+            int64 i = 0;
+            while (i < l0) {
+                buf[o] = t0[i];
+                o = o + 1;
+                i = i + 1;
+            }
+            buf[o] = ','; o = o + 1;
+            buf[o] = ' '; o = o + 1;
+            i = 0;
+            while (i < l1) {
+                buf[o] = t1[i];
+                o = o + 1;
+                i = i + 1;
+            }
+            buf[o] = ' '; o = o + 1;
+            buf[o] = '}'; o = o + 1;
+            buf[o] = 0;
+            return reinterpret_cast<const char*>(buf);
+        }
+        return "{}";
+    }
+
+    const char* sysv_ptr_attr(int64 is_sret, int64 si) {
+        unsafe {
+            const char* sty = this.sysv_sty(si);
+            int64 sl = (int64) __vyn_strlen(sty);
+            char* buf = (char*) this.arena_.alloc_bytes(sl + 48);
+            int64 o = 0;
+            const char* p = "ptr byval(";
+            if (is_sret != 0) { p = "ptr sret("; }
+            int64 i = 0;
+            while (p[i] != 0) {
+                buf[o] = p[i];
+                o = o + 1;
+                i = i + 1;
+            }
+            i = 0;
+            while (i < sl) {
+                buf[o] = sty[i];
+                o = o + 1;
+                i = i + 1;
+            }
+            buf[o] = ')'; o = o + 1;
+            const char* al = " align ";
+            i = 0;
+            while (al[i] != 0) {
+                buf[o] = al[i];
+                o = o + 1;
+                i = i + 1;
+            }
+            o = this.put_long(buf, o, this.sysv_align(si));
+            buf[o] = 0;
+            return reinterpret_cast<const char*>(buf);
+        }
+        return "ptr";
+    }
+
+    void sysv_add_leaf(int64 pos, int64 sz, int64 is_sse, int64 fp64,
+                       int64 align) {
+        if (this.sy_mem_ != 0) { return; }
+        if (sz <= 0) { return; }
+        if (align > 1 && pos % align != 0) {
+            this.sy_mem_ = 1;
+            return;
+        }
+        if (sz > 8) {
+            this.sy_mem_ = 1;
+            return;
+        }
+        int64 ci = pos / 8;
+        if (ci > 1) {
+            this.sy_mem_ = 1;
+            return;
+        }
+        if (pos % 8 + sz > 8) {
+            this.sy_mem_ = 1;
+            return;
+        }
+        int64 cls = 1;
+        if (is_sse != 0) { cls = 2; }
+        int64 end = pos + sz;
+        if (ci == 0) {
+            if (this.sy_cls0_ == 0 || (this.sy_cls0_ == 2 && cls == 1)) {
+                this.sy_cls0_ = cls;
+            }
+            if (fp64 != 0) { this.sy_dbl0_ = 1; }
+            if (is_sse != 0) { this.sy_nf0_ = this.sy_nf0_ + 1; }
+            if (end > this.sy_end0_) { this.sy_end0_ = end; }
+        } else {
+            if (this.sy_cls1_ == 0 || (this.sy_cls1_ == 2 && cls == 1)) {
+                this.sy_cls1_ = cls;
+            }
+            if (fp64 != 0) { this.sy_dbl1_ = 1; }
+            if (is_sse != 0) { this.sy_nf1_ = this.sy_nf1_ + 1; }
+            if (end > this.sy_end1_) { this.sy_end1_ = end; }
+        }
+        this.sy_has_ = 1;
+    }
+
+    void sysv_type(AType t, int64 pos) {
+        if (this.sy_mem_ != 0) { return; }
+        if (t.array_size > 0) {
+            AType elem = t;
+            elem.array_size = 0;
+            int64 es = this.sizeof_type(elem);
+            int64 k = 0;
+            while (k < t.array_size) {
+                this.sysv_type(elem, pos + k * es);
+                if (this.sy_mem_ != 0) { return; }
+                k = k + 1;
+            }
+            return;
+        }
+        if (t.ptr_depth > 0 || t.is_ref != 0) {
+            this.sysv_add_leaf(pos, 8, 0, 0, 8);
+            return;
+        }
+        int64 si = this.find_struct(t.base);
+        if (si >= 0) {
+            if (this.elem_logical_count(si) == 0) {
+                this.sysv_add_leaf(pos, this.struct_size(si), 0, 0, 1);
+                return;
+            }
+            this.sysv_struct(si, pos);
+            return;
+        }
+        int64 en = this.find_enum(t.base);
+        if (en >= 0) {
+            AType ut;
+            unsafe {
+                ut = this.mu->enums[en].underlying;
+            }
+            this.sysv_type(ut, pos);
+            return;
+        }
+        if (this.is_float_base(t.base)) {
+            int64 sz = this.sizeof_type(t);
+            int64 fp64 = 0;
+            if (sz == 8) { fp64 = 1; }
+            this.sysv_add_leaf(pos, sz, 1, fp64, this.sizeof_align(t));
+            return;
+        }
+        this.sysv_add_leaf(pos, this.sizeof_type(t), 0, 0, this.sizeof_align(t));
+    }
+
+    void sysv_struct(int64 si, int64 off) {
+        if (this.sy_mem_ != 0) { return; }
+        MStruct s;
+        unsafe {
+            s = this.mu->structs[si];
+        }
+        int64 al = this.struct_align(si);
+        if (al > 1 && off % al != 0) {
+            this.sy_mem_ = 1;
+            return;
+        }
+        int64 ipk = this.mstruct_poly_base_k(s);
+        int64 ibase_start = 0;
+        if (s.is_poly != 0 && ipk < 0) { ibase_start = 1; }
+        int64 nbc = this.istruct_nonempty_base_count(s);
+        int64 iown0 = this.mstruct_base_fields(s);
+        int64 nlog = this.elem_logical_count(si);
+        int64 li = 0;
+        while (li < nlog) {
+            int64 eo = this.elem_offset_logical(si, li);
+            if (li < ibase_start) {
+                this.sysv_add_leaf(off + eo, 8, 0, 0, 8);
+            } else if (li < ibase_start + nbc) {
+                int64 k = this.istruct_layout_nonempty_k(s, li - ibase_start);
+                if (k >= 0) {
+                    int64 bi = this.mstruct_base_index(s, k);
+                    if (bi >= 0) {
+                        this.sysv_struct(bi, off + eo);
+                    }
+                }
+            } else {
+                int64 j = iown0 + (li - (ibase_start + nbc));
+                if (j >= 0 && j < s.nfields) {
+                    AType ft;
+                    unsafe {
+                        ft = s.fields[j].type;
+                    }
+                    this.sysv_type(ft, off + eo);
+                }
+            }
+            if (this.sy_mem_ != 0) { return; }
+            li = li + 1;
+        }
+    }
+
+    // 0 = empty (no register), 1 = direct (one or two eightbytes),
+    // 2 = memory (byval / sret).
+    int64 sysv_classify_struct(int64 si) {
+        this.sysv_clear();
+        int64 sz = this.struct_size(si);
+        this.sy_size_ = sz;
+        if (this.elem_logical_count(si) == 0) { return 0; }
+        if (sz > 16) {
+            this.sy_mem_ = 1;
+            return 2;
+        }
+        this.sysv_struct(si, 0);
+        if (this.sy_mem_ != 0) { return 2; }
+        if (this.sy_has_ == 0) { return 0; }
+        return 1;
+    }
+
+    // Classify the return type `t` of the call/declaration/function being
+    // emitted and remember the result in `call_ret_*`.
+    void sysv_begin_ret(AType t) {
+        this.call_ret_abi_ = 0;
+        this.call_ret_si_ = -1;
+        this.call_ret_nch_ = 0;
+        this.call_ret_t0_ = "";
+        this.call_ret_t1_ = "";
+        this.call_ret_ty2_ = "";
+        this.call_ret_sty_ = "";
+        this.call_ret_align_ = 1;
+        if (this.platform_ != 1) { return; }
+        if (!this.sysv_is_struct_value(t)) { return; }
+        int64 si = this.find_struct(t.base);
+        int64 kind = this.sysv_classify_struct(si);
+        this.call_ret_si_ = si;
+        this.call_ret_sty_ = this.sysv_sty(si);
+        this.call_ret_align_ = this.sysv_align(si);
+        if (kind == 0) {
+            this.call_ret_abi_ = 1;
+            return;
+        }
+        if (kind == 2) {
+            this.call_ret_abi_ = 3;
+            return;
+        }
+        this.call_ret_abi_ = 2;
+        int64 nch = 1;
+        if (this.sy_cls1_ != 0) { nch = 2; }
+        this.call_ret_nch_ = nch;
+        unsafe {
+            const char* t0 = this.sysv_chunk_type(0);
+            this.call_ret_t0_ = t0;
+            if (nch == 2) {
+                const char* t1 = this.sysv_chunk_type(1);
+                this.call_ret_t1_ = t1;
+                this.call_ret_ty2_ = this.sysv_brace2(t0, t1);
+            } else {
+                this.call_ret_ty2_ = t0;
+            }
+        }
+    }
+
+    void sysv_set_cur_ret() {
+        this.cur_ret_abi_ = this.call_ret_abi_;
+        this.cur_ret_si_ = this.call_ret_si_;
+        this.cur_ret_nch_ = this.call_ret_nch_;
+        this.cur_ret_t0_ = this.call_ret_t0_;
+        this.cur_ret_t1_ = this.call_ret_t1_;
+        this.cur_ret_ty2_ = this.call_ret_ty2_;
+        this.cur_ret_sty_ = this.call_ret_sty_;
+        this.cur_ret_align_ = this.call_ret_align_;
+    }
+
+    const char* sysv_ret_type(AType t) {
+        if (this.platform_ != 1) { return this.llvm_type(t, 0); }
+        if (this.call_ret_abi_ == 1 || this.call_ret_abi_ == 3) {
+            return "void";
+        }
+        if (this.call_ret_abi_ == 2) { return this.call_ret_ty2_; }
+        return this.llvm_type(t, 0);
+    }
+
+    // --- A2: allocation / spill helpers ------------------------------------
+
+    VRef sysv_alloca_buf(int64 align) {
+        VRef slot = this.new_temp();
+        this.cap_phase_ = 3;
+        this.emit_val(slot);
+        this.ps(" = alloca [16 x i8], align ");
+        this.out_long(align);
+        this.nl();
+        this.cap_phase_ = 2;
+        return slot;
+    }
+
+    VRef sysv_alloca_sty(int64 si) {
+        VRef slot = this.new_temp();
+        this.cap_phase_ = 3;
+        this.emit_val(slot);
+        this.ps(" = alloca ");
+        this.ps(this.sysv_sty(si));
+        this.ps(", align ");
+        this.out_long(this.sysv_align(si));
+        this.nl();
+        this.cap_phase_ = 2;
+        return slot;
+    }
+
+    VRef sysv_spill(int64 si, VRef v) {
+        VRef slot;
+        if (this.struct_size(si) <= 16) {
+            slot = this.sysv_alloca_buf(this.sysv_align(si));
+        } else {
+            slot = this.sysv_alloca_sty(si);
+        }
+        this.ps("store ");
+        this.ps(this.sysv_sty(si));
+        this.ps(" ");
+        this.emit_val(v);
+        this.ps(", ptr ");
+        this.emit_val(slot);
+        this.ps(", align ");
+        this.out_long(this.sysv_align(si));
+        this.nl();
+        return slot;
+    }
+
+    VRef sysv_load_chunk(VRef slot, int64 k, const char* ty) {
+        VRef p = slot;
+        if (k != 0) {
+            p = this.new_temp();
+            this.emit_val(p);
+            this.ps(" = getelementptr i8, ptr ");
+            this.emit_val(slot);
+            this.ps(", i64 8");
+            this.nl();
+        }
+        VRef r = this.new_temp();
+        this.emit_val(r);
+        this.ps(" = load ");
+        this.ps(ty);
+        this.ps(", ptr ");
+        this.emit_val(p);
+        this.ps(", align 1");
+        this.nl();
+        return r;
+    }
+
+    void sysv_store_chunk(VRef slot, int64 k, const char* ty, VRef val) {
+        VRef p = slot;
+        if (k != 0) {
+            p = this.new_temp();
+            this.emit_val(p);
+            this.ps(" = getelementptr i8, ptr ");
+            this.emit_val(slot);
+            this.ps(", i64 8");
+            this.nl();
+        }
+        this.ps("store ");
+        this.ps(ty);
+        this.ps(" ");
+        this.emit_val(val);
+        this.ps(", ptr ");
+        this.emit_val(p);
+        this.ps(", align 1");
+        this.nl();
+    }
+
+    VRef sysv_load_struct(VRef slot, int64 si) {
+        VRef r = this.new_temp();
+        this.emit_val(r);
+        this.ps(" = load ");
+        this.ps(this.sysv_sty(si));
+        this.ps(", ptr ");
+        this.emit_val(slot);
+        this.ps(", align ");
+        this.out_long(this.sysv_align(si));
+        this.nl();
+        return r;
+    }
+
+    // --- A2: call-site argument scratch ------------------------------------
+
+    void sysv_push(const char* ty, VRef v) {
+        unsafe {
+            int64* at = (int64*) this.ctys_;
+            VRef* av = (VRef*) this.cvals_;
+            if (this.cs_ < this.ccap_) {
+                at[this.cs_] = (int64) ty;
+                av[this.cs_] = v;
+            }
+            this.cs_ = this.cs_ + 1;
+        }
+    }
+
+    void sysv_emit_cargs(int64 cb) {
+        unsafe {
+            int64* at = (int64*) this.ctys_;
+            VRef* av = (VRef*) this.cvals_;
+            int64 j = cb;
+            while (j < this.cs_) {
+                if (j > cb) { this.ps(", "); }
+                const char* ty = reinterpret_cast<const char*>(at[j]);
+                this.ps(ty);
+                this.ps(" ");
+                VRef v = av[j];
+                this.emit_val(v);
+                j = j + 1;
+            }
+        }
+    }
+
+    void sysv_push_struct_arg(int64 si, VRef v) {
+        int64 kind = this.sysv_classify_struct(si);
+        if (kind == 0) { return; }
+        if (kind == 2) {
+            VRef slot = this.sysv_spill(si, v);
+            this.sysv_push(this.sysv_ptr_attr(0, si), slot);
+            return;
+        }
+        int64 nch = 1;
+        if (this.sy_cls1_ != 0) { nch = 2; }
+        VRef slot = this.sysv_spill(si, v);
+        unsafe {
+            const char* t0 = this.sysv_chunk_type(0);
+            VRef c0 = this.sysv_load_chunk(slot, 0, t0);
+            this.sysv_push(t0, c0);
+            if (nch == 2) {
+                const char* t1 = this.sysv_chunk_type(1);
+                VRef c1 = this.sysv_load_chunk(slot, 1, t1);
+                this.sysv_push(t1, c1);
+            }
+        }
+    }
+
+    void sysv_push_call_args(MExpr e, int64 base, int64 an, int64 has_fn,
+                             MFunction callee, int64 pi0) {
+        int64 j = 0;
+        while (j < an) {
+          unsafe {
+            VRef v;
+            const char* rty = "i8";
+            unsafe {
+                VRef* av = (VRef*) this.arg_vals_;
+                v = av[base + j];
+                int64* at = (int64*) this.arg_tys_;
+                rty = reinterpret_cast<const char*>(at[base + j]);
+            }
+            int64 pi = pi0 + j;
+            int64 pt_valid = 0;
+            MParam p;
+            if (has_fn != 0 && pi < callee.pn) {
+                unsafe {
+                    p = this.mu->params[callee.pstart + pi];
+                }
+                pt_valid = 1;
+            }
+            int64 ssi = -1;
+            if (pt_valid != 0) {
+                if (this.sysv_is_struct_value(p.type)) {
+                    ssi = this.find_struct(p.type.base);
+                }
+            } else {
+                int64 ai = -1;
+                unsafe {
+                    ai = this.mu->args[e.astart + j];
+                }
+                if (ai >= 0) {
+                    MExpr a;
+                    unsafe {
+                        a = this.mu->exprs[ai];
+                    }
+                    if (this.sysv_is_struct_value(a.type)) {
+                        ssi = this.find_struct(a.type.base);
+                    }
+                }
+            }
+            if (ssi >= 0) {
+                this.sysv_push_struct_arg(ssi, v);
+            } else if (pt_valid != 0) {
+                if (p.type.array_size > 0 && this.streq(rty, "ptr")) {
+                    this.sysv_push(rty, v);
+                } else if (this.streq(rty, "ptr") ||
+                           this.streq(rty, this.llvm_type(p.type, 1))) {
+                    this.sysv_push(rty, v);
+                } else {
+                    int64 ai2 = -1;
+                    unsafe {
+                        ai2 = this.mu->args[e.astart + j];
+                    }
+                    int64 same = 0;
+                    if (ai2 >= 0) {
+                        MExpr a2;
+                        unsafe {
+                            a2 = this.mu->exprs[ai2];
+                        }
+                        if (this.streq(rty, this.llvm_type(a2.type, 1))) {
+                            same = 1;
+                        }
+                    }
+                    if (same != 0) {
+                        this.sysv_push(this.llvm_type(p.type, 1), v);
+                    } else {
+                        this.sysv_push(rty, v);
+                    }
+                }
+            } else {
+                int64 is_arr = 0;
+                int64 ai3 = -1;
+                unsafe {
+                    ai3 = this.mu->args[e.astart + j];
+                }
+                if (ai3 >= 0) {
+                    MExpr a3;
+                    unsafe {
+                        a3 = this.mu->exprs[ai3];
+                    }
+                    if (a3.type.array_size > 0) { is_arr = 1; }
+                }
+                if (is_arr != 0) {
+                    this.sysv_push("ptr", v);
+                } else {
+                    this.sysv_push(rty, v);
+                }
+            }
+            j = j + 1;
+          }
+        }
+    }
+
+    // --- A2: return lowering -----------------------------------------------
+
+    void sysv_emit_ret_value(VRef v) {
+        if (this.cur_ret_abi_ == 1) {
+            this.pl("ret void");
+            return;
+        }
+        if (this.cur_ret_abi_ == 3) {
+            this.ps("store ");
+            this.ps(this.cur_ret_sty_);
+            this.ps(" ");
+            this.emit_val(v);
+            this.ps(", ptr %arg0, align ");
+            this.out_long(this.cur_ret_align_);
+            this.nl();
+            this.pl("ret void");
+            return;
+        }
+        VRef slot = this.sysv_spill(this.cur_ret_si_, v);
+        if (this.cur_ret_nch_ == 1) {
+            VRef c0 = this.sysv_load_chunk(slot, 0, this.cur_ret_t0_);
+            this.ps("ret ");
+            this.ps(this.cur_ret_t0_);
+            this.ps(" ");
+            this.emit_val(c0);
+            this.nl();
+            return;
+        }
+        VRef c0 = this.sysv_load_chunk(slot, 0, this.cur_ret_t0_);
+        VRef c1 = this.sysv_load_chunk(slot, 1, this.cur_ret_t1_);
+        VRef p0 = this.new_temp();
+        this.emit_val(p0);
+        this.ps(" = insertvalue ");
+        this.ps(this.cur_ret_ty2_);
+        this.ps(" undef, ");
+        this.ps(this.cur_ret_t0_);
+        this.ps(" ");
+        this.emit_val(c0);
+        this.ps(", 0");
+        this.nl();
+        VRef p1 = this.new_temp();
+        this.emit_val(p1);
+        this.ps(" = insertvalue ");
+        this.ps(this.cur_ret_ty2_);
+        this.ps(" ");
+        this.emit_val(p0);
+        this.ps(", ");
+        this.ps(this.cur_ret_t1_);
+        this.ps(" ");
+        this.emit_val(c1);
+        this.ps(", 1");
+        this.nl();
+        this.ps("ret ");
+        this.ps(this.cur_ret_ty2_);
+        this.ps(" ");
+        this.emit_val(p1);
+        this.nl();
+    }
+
+    VRef sysv_finish_call_ret(VRef callres, VRef sretslot) {
+        if (this.call_ret_abi_ == 0) { return callres; }
+        int64 si = this.call_ret_si_;
+        int64 al = this.call_ret_align_;
+        if (this.call_ret_abi_ == 1) {
+            VRef slot = this.sysv_alloca_sty(si);
+            this.ps("store ");
+            this.ps(this.call_ret_sty_);
+            this.ps(" zeroinitializer, ptr ");
+            this.emit_val(slot);
+            this.ps(", align ");
+            this.out_long(al);
+            this.nl();
+            return this.sysv_load_struct(slot, si);
+        }
+        if (this.call_ret_abi_ == 3) {
+            return this.sysv_load_struct(sretslot, si);
+        }
+        VRef slot = this.sysv_alloca_buf(al);
+        if (this.call_ret_nch_ == 2) {
+            VRef c0 = this.new_temp();
+            this.emit_val(c0);
+            this.ps(" = extractvalue ");
+            this.ps(this.call_ret_ty2_);
+            this.ps(" ");
+            this.emit_val(callres);
+            this.ps(", 0");
+            this.nl();
+            VRef c1 = this.new_temp();
+            this.emit_val(c1);
+            this.ps(" = extractvalue ");
+            this.ps(this.call_ret_ty2_);
+            this.ps(" ");
+            this.emit_val(callres);
+            this.ps(", 1");
+            this.nl();
+            this.sysv_store_chunk(slot, 0, this.call_ret_t0_, c0);
+            this.sysv_store_chunk(slot, 1, this.call_ret_t1_, c1);
+        } else {
+            this.sysv_store_chunk(slot, 0, this.call_ret_t0_, callres);
+        }
+        return this.sysv_load_struct(slot, si);
+    }
+
+    // --- A2: parameter lists -----------------------------------------------
+
+    // Emit the LLVM parameter list of a Linux function.  Returns the number
+    // of emitted LLVM arguments so a variadic `...` can follow with a comma.
+    int64 emit_sysv_fn_params(int64 pstart, int64 pn, int64 named) {
+        int64 any = 0;
+        int64 ain = 0;
+        if (this.call_ret_abi_ == 3) {
+            this.ps(this.sysv_ptr_attr(1, this.call_ret_si_));
+            if (named != 0) {
+                this.ps(" %arg0");
+            }
+            any = 1;
+            ain = 1;
+        }
+        int64 j = 0;
+        while (j < pn) {
+            MParam p;
+            unsafe {
+                p = this.mu->params[pstart + j];
+            }
+            if (this.sysv_is_struct_value(p.type)) {
+                int64 si = this.find_struct(p.type.base);
+                int64 kind = this.sysv_classify_struct(si);
+                if (kind == 0) {
+                    // Empty struct: no LLVM parameter.
+                } else if (kind == 2) {
+                    if (any != 0) { this.ps(", "); }
+                    this.ps(this.sysv_ptr_attr(0, si));
+                    if (named != 0) {
+                        this.ps(" %arg");
+                        this.out_long(ain);
+                    }
+                    ain = ain + 1;
+                    any = any + 1;
+                } else {
+                    int64 nch = 1;
+                    if (this.sy_cls1_ != 0) { nch = 2; }
+                    unsafe {
+                        const char* t0 = this.sysv_chunk_type(0);
+                        if (any != 0) { this.ps(", "); }
+                        this.ps(t0);
+                        if (named != 0) {
+                            this.ps(" %arg");
+                            this.out_long(ain);
+                        }
+                        ain = ain + 1;
+                        any = any + 1;
+                        if (nch == 2) {
+                            const char* t1 = this.sysv_chunk_type(1);
+                            this.ps(", ");
+                            this.ps(t1);
+                            if (named != 0) {
+                                this.ps(" %arg");
+                                this.out_long(ain);
+                            }
+                            ain = ain + 1;
+                            any = any + 1;
+                        }
+                    }
+                }
+            } else {
+                if (any != 0) { this.ps(", "); }
+                this.ps(this.llvm_type(p.type, 0));
+                if (named != 0) {
+                    this.ps(" %arg");
+                    this.out_long(ain);
+                }
+                ain = ain + 1;
+                any = any + 1;
+            }
+            j = j + 1;
+        }
+        return any;
     }
 
     // --- H6.2r: vyn::print* / D6 io builtins -------------------------------
@@ -7475,6 +8534,11 @@ export struct Emitter {
                     this.nl();
                     return;
                 }
+                if (this.platform_ == 1 && this.cur_ret_abi_ != 0) {
+                    VRef sv = this.lower_expr(inst.a);
+                    this.sysv_emit_ret_value(sv);
+                    return;
+                }
                 MExpr rv;
                 unsafe {
                     rv = this.mu->exprs[inst.a];
@@ -7628,8 +8692,15 @@ export struct Emitter {
         this.cur_fi_ = fi;
         this.cur_block_start_ = func.block_start;
         this.cur_block_n_ = func.block_n;
-        this.cur_ret_ty_ = this.llvm_type(func.ret, 1);
-        this.cur_is_void_ = this.streq(this.llvm_type(func.ret, 0), "void") ? 1 : 0;
+        if (this.platform_ == 1) {
+            this.sysv_begin_ret(func.ret);
+            this.sysv_set_cur_ret();
+            this.cur_ret_ty_ = this.llvm_type(func.ret, 1);
+            this.cur_is_void_ = this.streq(this.sysv_ret_type(func.ret), "void") ? 1 : 0;
+        } else {
+            this.cur_ret_ty_ = this.llvm_type(func.ret, 1);
+            this.cur_is_void_ = this.streq(this.llvm_type(func.ret, 0), "void") ? 1 : 0;
+        }
         this.cur_ret_ref_ = func.ret.is_ref != 0 ? 1 : 0;
         this.cur_ret_base_ = func.ret.base;
 
@@ -7646,49 +8717,170 @@ export struct Emitter {
         this.cap_xn_ = 0;
 
         this.ps("define ");
-        this.ps(this.llvm_type(func.ret, 0));
+        if (this.platform_ == 1) {
+            this.ps(this.sysv_ret_type(func.ret));
+        } else {
+            this.ps(this.llvm_type(func.ret, 0));
+        }
         this.ps(" @");
         this.emit_fn_symbol(func.name, func.is_extern_c, fi, 0, 0);
         this.ps("(");
         int64 i = 0;
-        while (i < func.pn) {
-            MParam p;
-            unsafe {
-                p = this.mu->params[func.pstart + i];
+        if (this.platform_ == 1) {
+            this.emit_sysv_fn_params(func.pstart, func.pn, 1);
+        } else {
+            while (i < func.pn) {
+                MParam p;
+                unsafe {
+                    p = this.mu->params[func.pstart + i];
+                }
+                if (i > 0) {
+                    this.ps(", ");
+                }
+                this.ps(this.llvm_type(p.type, 0));
+                this.out_str(" %arg");
+                this.out_long(i);
+                i = i + 1;
             }
-            if (i > 0) {
-                this.ps(", ");
-            }
-            this.ps(this.llvm_type(p.type, 0));
-            this.out_str(" %arg");
-            this.out_long(i);
-            i = i + 1;
         }
         this.ps(") {");
         this.nl();
 
         // Prologue: parameters in alloca slots.
         i = 0;
-        while (i < func.pn) {
-            MParam p;
-            unsafe {
-                p = this.mu->params[func.pstart + i];
+        if (this.platform_ == 1) {
+            int64 ain = 0;
+            if (this.cur_ret_abi_ == 3) { ain = 1; }
+            while (i < func.pn) {
+                MParam p;
+                unsafe {
+                    p = this.mu->params[func.pstart + i];
+                }
+                int64 slot = this.alloca_;
+                this.alloca_ = this.alloca_ + 1;
+                if (this.sysv_is_struct_value(p.type)) {
+                  unsafe {
+                    int64 si = this.find_struct(p.type.base);
+                    const char* sty = this.sysv_sty(si);
+                    int64 sal = this.sysv_align(si);
+                    int64 kind = this.sysv_classify_struct(si);
+                    if (kind == 0) {
+                        this.emit_slot(p.name, slot);
+                        this.ps(" = alloca ");
+                        this.ps(sty);
+                        this.ps(", align ");
+                        this.out_long(sal);
+                        this.nl();
+                        this.ps("store ");
+                        this.ps(sty);
+                        this.ps(" zeroinitializer, ptr ");
+                        this.emit_slot(p.name, slot);
+                        this.ps(", align ");
+                        this.out_long(sal);
+                        this.nl();
+                    } else if (kind == 2) {
+                        this.emit_slot(p.name, slot);
+                        this.ps(" = alloca ");
+                        this.ps(sty);
+                        this.ps(", align ");
+                        this.out_long(sal);
+                        this.nl();
+                        VRef pv = this.new_temp();
+                        this.emit_val(pv);
+                        this.ps(" = load ");
+                        this.ps(sty);
+                        this.ps(", ptr %arg");
+                        this.out_long(ain);
+                        this.ps(", align ");
+                        this.out_long(sal);
+                        this.nl();
+                        this.ps("store ");
+                        this.ps(sty);
+                        this.ps(" ");
+                        this.emit_val(pv);
+                        this.ps(", ptr ");
+                        this.emit_slot(p.name, slot);
+                        this.ps(", align ");
+                        this.out_long(sal);
+                        this.nl();
+                        ain = ain + 1;
+                    } else {
+                        int64 nch = 1;
+                        if (this.sy_cls1_ != 0) { nch = 2; }
+                        const char* t0 = this.sysv_chunk_type(0);
+                        const char* t1 = "";
+                        if (nch == 2) { t1 = this.sysv_chunk_type(1); }
+                        this.emit_slot(p.name, slot);
+                        this.ps(" = alloca [16 x i8], align ");
+                        this.out_long(sal);
+                        this.nl();
+                        this.ps("store ");
+                        this.ps(t0);
+                        this.ps(" %arg");
+                        this.out_long(ain);
+                        this.ps(", ptr ");
+                        this.emit_slot(p.name, slot);
+                        this.ps(", align 1");
+                        this.nl();
+                        ain = ain + 1;
+                        if (nch == 2) {
+                            VRef p1 = this.new_temp();
+                            this.emit_val(p1);
+                            this.ps(" = getelementptr i8, ptr ");
+                            this.emit_slot(p.name, slot);
+                            this.ps(", i64 8");
+                            this.nl();
+                            this.ps("store ");
+                            this.ps(t1);
+                            this.ps(" %arg");
+                            this.out_long(ain);
+                            this.ps(", ptr ");
+                            this.emit_val(p1);
+                            this.ps(", align 1");
+                            this.nl();
+                            ain = ain + 1;
+                        }
+                    }
+                  }
+                } else {
+                    this.emit_slot(p.name, slot);
+                    this.ps(" = alloca ");
+                    this.ps(this.llvm_type(p.type, 0));
+                    this.nl();
+                    this.ps("store ");
+                    this.ps(this.llvm_type(p.type, 0));
+                    this.ps(" %arg");
+                    this.out_long(ain);
+                    this.ps(", ptr ");
+                    this.emit_slot(p.name, slot);
+                    this.nl();
+                    ain = ain + 1;
+                }
+                this.add_var(p.name, slot, p.type.is_ref != 0 ? 1 : 0, -(i + 2));
+                i = i + 1;
             }
-            int64 slot = this.alloca_;
-            this.alloca_ = this.alloca_ + 1;
-            this.emit_slot(p.name, slot);
-            this.ps(" = alloca ");
-            this.ps(this.llvm_type(p.type, 0));
-            this.nl();
-            this.ps("store ");
-            this.ps(this.llvm_type(p.type, 0));
-            this.out_str(" %arg");
-            this.out_long(i);
-            this.ps(", ptr ");
-            this.emit_slot(p.name, slot);
-            this.nl();
-            this.add_var(p.name, slot, p.type.is_ref != 0 ? 1 : 0, -(i + 2));
-            i = i + 1;
+        } else {
+            while (i < func.pn) {
+                MParam p;
+                unsafe {
+                    p = this.mu->params[func.pstart + i];
+                }
+                int64 slot = this.alloca_;
+                this.alloca_ = this.alloca_ + 1;
+                this.emit_slot(p.name, slot);
+                this.ps(" = alloca ");
+                this.ps(this.llvm_type(p.type, 0));
+                this.nl();
+                this.ps("store ");
+                this.ps(this.llvm_type(p.type, 0));
+                this.out_str(" %arg");
+                this.out_long(i);
+                this.ps(", ptr ");
+                this.emit_slot(p.name, slot);
+                this.nl();
+                this.add_var(p.name, slot, p.type.is_ref != 0 ? 1 : 0, -(i + 2));
+                i = i + 1;
+            }
         }
 
         // Hoist every local slot to the entry block, in block/instruction
@@ -10345,39 +11537,34 @@ export struct Emitter {
             unsafe {
                 f = this.mu->fns[fi];
             }
+            this.sysv_begin_ret(f.ret);
             this.ps("define linkonce_odr dso_local ");
-            this.ps(this.llvm_type(f.ret, 0));
+            this.ps(this.sysv_ret_type(f.ret));
             this.ps(" @\"");
             this.ps(sym);
             this.ps("\"(");
-            int64 j = 0;
-            while (j < f.pn) {
-                MParam p;
-                unsafe {
-                    p = this.mu->params[f.pstart + j];
-                }
-                if (j > 0) {
-                    this.ps(", ");
-                }
-                this.ps(this.llvm_type(p.type, 0));
-                this.ps(" %arg");
-                this.out_long(j);
-                j = j + 1;
-            }
+            this.emit_sysv_fn_params(f.pstart, f.pn, 1);
             this.ps(") {");
             this.nl();
-            this.ps("  %a = getelementptr i8, ptr %arg0, i64 ");
+            int64 this_ain = 0;
+            if (this.call_ret_abi_ == 3) {
+                this_ain = 1;
+            }
+            this.ps("  %a = getelementptr i8, ptr %arg");
+            this.out_long(this_ain);
+            this.ps(", i64 ");
             this.out_long(adjust);
             this.nl();
+            const char* rt = this.sysv_ret_type(f.ret);
             int64 is_void = 0;
-            if (this.streq(this.llvm_type(f.ret, 0), "void")) {
+            if (this.streq(rt, "void")) {
                 is_void = 1;
             }
             if (is_void != 0) {
                 this.ps("  call void ");
             } else {
                 this.ps("  %r = call ");
-                this.ps(this.llvm_type(f.ret, 0));
+                this.ps(rt);
                 this.ps(" ");
             }
             int64 target_kind = kind;
@@ -10385,17 +11572,60 @@ export struct Emitter {
                 target_kind = 0;
             }
             this.vt_it_print_fn_sym(fi, target_kind);
-            this.ps("(ptr %a");
-            j = 1;
+            this.ps("(");
+            int64 any = 0;
+            if (this.call_ret_abi_ == 3) {
+                this.ps("ptr %arg0");
+                any = 1;
+            }
+            if (any != 0) {
+                this.ps(", ");
+            }
+            this.ps("ptr %a");
+            any = 1;
+            int64 in_ain = this_ain + 1;
+            int64 j = 1;
             while (j < f.pn) {
                 MParam p;
                 unsafe {
                     p = this.mu->params[f.pstart + j];
                 }
-                this.ps(", ");
-                this.ps(this.llvm_type(p.type, 0));
-                this.ps(" %arg");
-                this.out_long(j);
+                if (this.sysv_is_struct_value(p.type)) {
+                    int64 si = this.find_struct(p.type.base);
+                    int64 pk = this.sysv_classify_struct(si);
+                    if (pk == 0) {
+                        // Empty struct argument: omitted.
+                    } else if (pk == 2) {
+                        this.ps(", ");
+                        this.ps(this.sysv_ptr_attr(0, si));
+                        this.ps(" %arg");
+                        this.out_long(in_ain);
+                        in_ain = in_ain + 1;
+                    } else {
+                        int64 nch = 1;
+                        if (this.sy_cls1_ != 0) {
+                            nch = 2;
+                        }
+                        this.ps(", ");
+                        this.ps(this.sysv_chunk_type(0));
+                        this.ps(" %arg");
+                        this.out_long(in_ain);
+                        in_ain = in_ain + 1;
+                        if (nch == 2) {
+                            this.ps(", ");
+                            this.ps(this.sysv_chunk_type(1));
+                            this.ps(" %arg");
+                            this.out_long(in_ain);
+                            in_ain = in_ain + 1;
+                        }
+                    }
+                } else {
+                    this.ps(", ");
+                    this.ps(this.llvm_type(p.type, 0));
+                    this.ps(" %arg");
+                    this.out_long(in_ain);
+                    in_ain = in_ain + 1;
+                }
                 j = j + 1;
             }
             this.ps(")");
@@ -10404,7 +11634,7 @@ export struct Emitter {
                 this.pl("  ret void");
             } else {
                 this.ps("  ret ");
-                this.ps(this.llvm_type(f.ret, 0));
+                this.ps(rt);
                 this.pl(" %r");
             }
             this.pl("}");
@@ -10837,27 +12067,40 @@ export struct Emitter {
             return;
         }
         this.ps("declare ");
-        this.ps(this.llvm_type(f.ret, 0));
+        if (this.platform_ == 1) {
+            this.sysv_begin_ret(f.ret);
+            this.ps(this.sysv_ret_type(f.ret));
+        } else {
+            this.ps(this.llvm_type(f.ret, 0));
+        }
         this.ps(" @");
         this.emit_fn_symbol(f.name, f.is_extern_c, fi, 0, 0);
         this.ps("(");
-        int64 j = 0;
-        while (j < f.pn) {
-            MParam p;
-            unsafe {
-                p = this.mu->params[f.pstart + j];
+        if (this.platform_ == 1) {
+            int64 any = this.emit_sysv_fn_params(f.pstart, f.pn, 0);
+            if (f.is_variadic != 0) {
+                if (any != 0) { this.ps(", "); }
+                this.ps("...");
             }
-            if (j > 0) {
-                this.ps(", ");
+        } else {
+            int64 j = 0;
+            while (j < f.pn) {
+                MParam p;
+                unsafe {
+                    p = this.mu->params[f.pstart + j];
+                }
+                if (j > 0) {
+                    this.ps(", ");
+                }
+                this.ps(this.llvm_type(p.type, 0));
+                j = j + 1;
             }
-            this.ps(this.llvm_type(p.type, 0));
-            j = j + 1;
-        }
-        if (f.is_variadic != 0) {
-            if (f.pn > 0) {
-                this.ps(", ");
+            if (f.is_variadic != 0) {
+                if (f.pn > 0) {
+                    this.ps(", ");
+                }
+                this.ps("...");
             }
-            this.ps("...");
         }
         this.ps(")");
         this.nl();

@@ -36,18 +36,19 @@ outside the repository under `--temp-root`.
 
 The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
 pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
-format).  It is an ELF x86-64 executable built from the A1 (S-F1) sources on top
-of `7c23ec5` (Itanium mangling, LP64 polymorphic layout, vtable/RTTI/thunks):
-the previous seed was used by `selfhost/build.sh` in Debian WSL (LLVM 21) to
-build stage 1; that stage 1 was copied here and the same harness reproduces
-its SHA.
+format).  It is an ELF x86-64 executable built from the A2 (L-F1/L-F2, SysV
+x86-64 struct-by-value ABI) sources on top of A1 (S-F1) and `7c23ec5` (Itanium
+mangling, LP64 polymorphic layout, vtable/RTTI/thunks): the A1 seed was used by
+`selfhost/build.sh` in Debian WSL (LLVM 21) to build a transitional A2 stage 1;
+that stage 1 built this stage 2, which was copied here and the same harness
+reproduces its SHA (stage 1 == stage 2).
 
 | | |
 |---|---|
-| size | 1 463 152 bytes |
-| SHA-256 | `75b3982a850e12b39231387c69d6c4cd0e1730a31f3853dd9a27add1f913261f` |
-| built from | the A1 (S-F1) sources on top of `7c23ec5` (Itanium ABI on Linux) |
-| built by | `selfhost/build.sh --self-link` in WSL (Debian, LLVM 21) from a transitional A1 stage 1; stage 1 == stage 2 == self-link |
+| size | 1 735 112 bytes |
+| SHA-256 | `abbb3971cd9006caeb5909b373ab9a182b75091512eef54e9ddc1b8825ba62df` |
+| built from | the A2 (L-F1/L-F2) sources on top of A1 (S-F1) and `7c23ec5` (SysV x86-64 struct ABI on Linux) |
+| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21) from a transitional A2 stage 1; stage 1 == stage 2 |
 | runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
 | linker | `clang++ -no-pie` + `llvm-config --libs x86` + `--system-libs`, shared LLVM with `-Wl,-rpath,<libdir>`, `-lm` |
 

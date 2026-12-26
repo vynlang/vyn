@@ -120,20 +120,20 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 ## 3. Hiện trạng (chốt 2026-12-26)
 
-Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs) và `A1` (layout theo phụ thuộc).
+Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc) và `A2` (ABI struct by-value SysV Linux).
 `0.7.0` giữ nguyên tag `3cb3c78`, chỉ đọc.
 
 | Số liệu | Giá trị | Lệnh/nguồn |
 |---|---|---|
 | Golden win64 | **1 196 fixture / 14 157 check / 0 lỗi** | `check_golden.ps1` |
 | Golden linux | **1 212 fixture / 14 341 check / 0 lỗi** | `check_golden.sh` (WSL) |
-| Coverage | **57.58 %** (`logical=47871`, `unsafe_lines=20309`, `unverified_lines=1063`; std 45.16 %, selfhost 58.02 %) | `o0_audit.ps1 -Check` (gate ≥ 56.57 %) |
+| Coverage | **57.84 %** (`logical=49052`, `unsafe_lines=20682`, `unverified_lines=1063`; std 45.16 %, selfhost 58.28 %) | `o0_audit.ps1 -Check` (gate ≥ 56.57 %) |
 | Corpus âm | 12 file: 6 accepted / 6 rejected / 0 wrong | `o0_audit.ps1` |
 | Audit unsafe (corpus) | `sites=447` / 1 212 input: A=426, B1=31, B2=0, C1=0, C2=4 | `audit_unsafe.ps1` |
 | Audit MIR sau HIR lỗi | 35 C1 hit / 32 fixture / 1 212 input (toàn unit HIR từ chối) | `audit_unsafe.ps1 -MirAfterHir -AllowEmpty` |
 | O6a ABI / interop | **87/87** · **13/13** | `o6a_abi.ps1`, `o6a_interop.ps1` |
 | O6b Linux | M1 PASS (40/11), M3 PASS (62/29/61/3/17+20) | `o6b_m1.ps1`, `o6b_m3.ps1` |
-| Tái lập | **REPRO PASS** — 91 artifact, stage1 SHA `92122FE9…`, 27 453 952 B | `check_repro.ps1` |
+| Tái lập | **REPRO PASS** — 91 artifact, stage1 SHA `5C761167…`, 27 494 912 B | `check_repro.ps1` |
 | Runtime Win64 | `bin/rt.obj` `DAFD7D23…` (11 743 B, không đổi) | manifest golden |
 
 ### 3.1. Đã xong trong 0.7.1
@@ -146,6 +146,12 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
   `ensure_layout`/`ensure_layout_deps`); `std8_layout.py --expect fixed` 123/123; fixture
   `279_a1_import_order_layout.vyn`; seed Win64/Linux refresh; golden `expected:A1` xanh
   1 196/14 157 (win64), 1 212/14 341 (linux). (`CHANGELOG.md` mục 0.7.1.)
+- **A2 / L-F1 + L-F2**: ABI SysV x86-64 cho struct by-value trên Linux
+  (`emitter.vyn`: `byval`/`sret`/`coerce` chunk INTEGER/SSE, struct rỗng, call-site,
+  thunk ảo, extern); `abi_fixtures_linux.py` **30/30**, `abi_crosslink_linux.py`
+  **30/30**; giữ `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS; golden
+  win64 giữ nguyên, golden linux re-bless `expected:A2`; seed Linux refresh
+  (`abbb3971…`), F2 PASS. (`CHANGELOG.md` mục 0.7.1.)
 
 ### 3.2. Bàn giao đã đóng băng
 
@@ -178,7 +184,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 |---|---|---|---|---|
 | **0.7.1** | `I3b` ✅ | C1 trong `unsafe` (issue 0002) | `493eac2`, `4f45937`, `14f7020` | có (đã ghi changelog) |
 | **0.7.1** | `A1` ✅ | S-F1: `sizeof` phụ thuộc thứ tự `import`, field `Arena` = 0 B | `hir_builder.vyn` layout theo phụ thuộc (`slay_`/`ensure_layout`); `std8_layout.py --expect fixed` **123/123**; `--expect bug` đỏ đúng 6 dòng `sf1:*` trên bản sửa; fixture `279_a1_import_order_layout.vyn`; seed refresh; golden win64/linux `expected:A1` | có (đã ghi changelog) |
-| 0.7.1 | **A2** | L-F1 + L-F2: IR struct by-value thiếu `byval`/`sret`/`coerce`/`inalloca`; `U24` hỏng khi link | `abi_fixtures_linux.py` **30/30**; `abi_crosslink_linux.py` **30/30** (giữ 13/15 hình dạng) | sửa lỗi ABI Linux |
+| **0.7.1** | `A2` ✅ | L-F1 + L-F2: IR struct by-value thiếu `byval`/`sret`/`coerce`/`inalloca`; `U24` hỏng khi link | `emitter.vyn` phân loại SysV x86-64 (Linux); `abi_fixtures_linux.py` **30/30**; `abi_crosslink_linux.py` **30/30** (giữ 13/15 hình dạng); golden linux `expected:A2`; seed Linux refresh | có (ABI Linux; đã ghi changelog) |
 | 0.7.1 | **A3** | L-F4: D2 của lớp dẫn xuất không gọi dtor base | `abi_l2_linux.py` **21/21** (giữ 19 kiểm còn lại) | sửa lỗi ABI Linux |
 | 0.7.1 | **A4** | S-F2: `slice<T>` mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | Win `--llvm` exit 0 + có `define`; Linux không `declare` trùng + clang biên dịch được; `slice<int32>` asm trực tiếp | sửa lỗi mangling |
 | 0.7.1 | **I4** | Pin 3 lỗ: `has_mutable` boolean, `check_store` chết, C2 nợ có tên | 2 fixture mới + 1 dòng spec mỗi mục | không |
@@ -234,17 +240,25 @@ struct của module `import` được nối sau nguồn → field kiểu struct 
 - **Không làm**: không đổi quy tắc layout khác; không nới `std` API; không đổi HIR/
   parser.
 
-### A2 — L-F1 + L-F2 (P0)
+### A2 ✅ — L-F1 + L-F2 (P0)
 
-- **Vấn đề**: IR struct by-value phát trần `%struct.*`, thiếu `byval`/`sret`/`coerce`/
-  `inalloca` → `abi_fixtures_linux.py` 0/30 (symbol Itanium 30/30 OK); `U24` (24 B) hỏng
-  thật khi link + gọi g++ → `abi_crosslink_linux.py` 28/30.
-- **Việc**: bổ sung ABI attribute theo `AbiModel` (Win64 MSVC / Linux Itanium) cho tham số và
-  trả về struct by-value; xử lý phân loại `U24` đúng quy tắc SysV (coerce/register pairs).
-- **Nghiệm thu**: `abi_fixtures_linux.py` **30/30**; `abi_crosslink_linux.py` **30/30**
-  (giữ 13/15 hình dạng còn lại); `o6a_abi.ps1` vẫn 87/87.
-- **Không làm**: không sửa `abi_fixtures.py` Win64 (A1/A2 ngoài phạm vi — giữ cổng chặn hồi quy);
-  không đổi mangle.
+Đã xong: `selfhost/codegen/emitter.vyn` phân loại struct by-value theo SysV x86-64 trên
+Linux (`platform_ == 1`; nhánh Win64 giữ nguyên). Struct rỗng `E` → không tham số, trả
+`void` (`struct_size(E)=1`); >16 B hoặc unaligned/cắt qua ranh giới chunk → `MEMORY`:
+tham số `ptr byval(%struct.X) align N`, trả về `void` + `ptr sret(%struct.X) align N
+%arg0`; còn lại tối đa 2 chunk INTEGER/SSE (INTEGER thắng), INTEGER rộng `i{bytes*8}`
+(`struct_size` nếu chunk 0 và size ≤ 8, nếu không theo byte cuối thực tế), SSE
+`double`/`<2 x float>`/`float`, 2 chunk trả `{ t0, t1 }`. Call-site (thường, ctor,
+ảo, extern/unresolved), prologue, return, declaration và thunk ảo đi qua cùng đường;
+struct rỗng zero-init; `sret` cấp slot + load lại giá trị struct.
+
+- **Đo**: `abi_fixtures_linux.py` **30/30**, `abi_crosslink_linux.py` **30/30** (0 đỏ);
+  `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS; golden win64 không
+  đổi; golden linux re-bless `expected:A2` (1 212 fixture / 14 341 check / 0 lỗi).
+- **Seed**: refresh `selfhost/bootstrap/linux/vyn-stage0` (`abbb3971…`, 1 735 112 B) vì
+  A2 đổi ABI nội bộ; `stage1 == stage2` (`build.sh` PASS); seed Win64 giữ nguyên.
+- **Không làm**: không sửa `abi_fixtures.py` Win64 (A1/A2 ngoài phạm vi — giữ cổng chặn
+  hồi quy); không đổi mangle; không đổi HIR/parser.
 
 ### A3 — L-F4 (P0)
 
@@ -411,7 +425,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G4 | ABI Win64 | `selfhost/o6a_abi.ps1` (87/87), `selfhost/o6a_interop.ps1` (13/13) | PASS |
 | G4b | ABI Linux | `selfhost/o6b_m1.ps1`, `selfhost/o6b_m3.ps1` | PASS |
 | G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | `fixed` **123/123**; `bug` pin hành vi 0.7.0 nên đỏ đúng 6 dòng `sf1:*` trên compiler đã sửa (117/123); trên 0.7.0: `bug` 123/123, `fixed` 117/123 |
-| G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | sau A2/A3 |
+| G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | A2 xong 30/30 + 30/30; chờ A3 (21/21) |
 | G5c | Iris — Win64 (chặn hồi quy) | `abi_fixtures.py` | 0/30 là baseline đã biết (A1/A2 ngoài phạm vi), không được tệ hơn |
 | G6 | Audit unsafe | `selfhost/audit_unsafe.ps1` (corpus; selfhost; std) | corpus **447 site** / 1 212 input (A=426, B1=31, B2=0, C1=0, C2=4); C1=0 trong `unsafe`; không crash |
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash |

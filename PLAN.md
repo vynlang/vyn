@@ -16,7 +16,7 @@
 | **0.6** | Toàn bộ `H10` — bug-compat | ✅ 2026-11-28, đóng dấu `0.6.0` |
 | **0.7.0** | **Olympia** — trả nợ `unsafe`/`unverified`, borrow counter, ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23, tag `0.7.0` = `3cb3c78` |
 | **0.7.1** | Đóng nốt ngôn ngữ + sửa 4 finding ABI/layout của Iris + pin 3 lỗ + chạy 56 fixture Loki | 🚧 đang triển khai (`I3b` xong) |
-| **0.7.2** … **0.7.n** | Từng gói một theo §6: `I7`–`I11`, rồi `B0`–`B3` | 📋 chờ mở |
+| **0.7.2** … **0.7.n** | Từng gói một theo §6: `I7`–`I11`, `B0`–`B3`, rồi `X1` (link trực tiếp C++/C + bảng so sánh) | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
 Version trong code hiện là `0.7.0` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
@@ -46,7 +46,7 @@ vi đang được golden đóng băng, **nếu** đủ ba điều kiện:
 Golden là **lưới an toàn**, không phải hiến pháp: nó bắt hỏng ngoài ý muốn, không cấm sửa
 thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đúng chỗ là vi phạm.
 
-### 1.1. Ba thứ cần đóng cho 0.7.x
+### 1.1. Bốn thứ cần đóng cho 0.7.x
 
 1. **Bề mặt ngôn ngữ** — mỗi cấu trúc còn bị từ chối phải có quyết định *implement* hoặc
    *drop + thay thế*, kèm fixture; không còn trạng thái lửng `yet`.
@@ -54,8 +54,44 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
    trong 0.7.1), và năm cổng ABI/layout của Iris xanh trên cả Win64 lẫn Linux.
 3. **Nền tảng mở** — hợp đồng VIB v0 + `AbiModel` dùng chung + backend C11 trước khi mở
    backend ngoài; tài liệu luôn khớp compiler (không trang nào mô tả thứ chưa làm).
+4. **Kết thúc 0.7.x: link trực tiếp C++ (hoặc C) + bảng so sánh chi phí/thời gian chạy** —
+   sau khi đóng các gói `A` và `I`, Vyn phải **link trực tiếp** với C++ (hoặc C tuỳ chọn,
+   qua C ABI/C backend) mà không cần wrapper/viết lại thủ công, và có bảng đo thực tế so
+   sánh **Vyn–C++**, **Rust–C++**, **Zig–C++** về chi phí build/link và thời gian chạy
+   (chi tiết §1.2, mục `X1` §6, gate G10).
 
-### 1.2. Ngoài 0.7.x (vẫn thuộc 0.8+)
+### 1.2. Mục tiêu kết thúc: link trực tiếp C++ (hoặc C) và bảng so sánh
+
+Điều kiện kết thúc dòng `I` và `A` là **không chỉ** compiler sạch cổng, mà sản phẩm dùng
+được với C++ thật:
+
+1. **Link trực tiếp với C++** (mặc định): object/archive do Vyn sinh ra link và gọi
+   **hai chiều** với C++ (Vyn → C++, C++ → Vyn) trên **Win64 (MSVC ABI)** và **Linux x64
+   (Itanium ABI)** qua clang++/g++/MSVC, không cần thunk/mirror viết tay cho struct
+   by-value, vtable/RTTI, hàm mangled (dựa trên kết quả O6a/O6b, gói `A`, `I11`).
+2. **C tuỳ chọn**: cùng khả năng qua **C ABI** (và backend C11 `B1` nếu bật), dùng khi
+   đối tác chỉ có C hoặc muốn biên dịch bằng compiler C.
+3. **Bảng so sánh chi phí và thời gian chạy**: đo trên **cùng máy, cùng bộ
+   benchmark, cùng cờ tối ưu** (`-O2`/MSVC tương đương), ghi phiên bản compiler/linker,
+   commit và lệnh; tối thiểu 5 lần chạy/lấy median. Ba cột đối tượng:
+   **Vyn–C++** (link trực tiếp), **Rust–C++** (`extern "C"`/FFI), **Zig–C++** (`@cImport`/`extern`).
+   Đo: thời gian build+link (một lần sạch), thời gian chạy (wall/CPU trên bộ benchmark),
+   kích thước binary, và số bước/glue code phải viết tay.
+4. **Bảng hiện năng** (ghi trong `PLAN.md` §1.2 / `docs/BENCHMARKS.md` khi có số): **chỉ ghi số
+   đo thật**, ô chưa đo ghi `chưa đo` — không suy đoán, không điền số mẫu.
+
+| Cặp | Cơ chế link | Chi phí build/link | Thời gian chạy | Kích thước / glue tay | Trạng thái |
+|---|---|---|---|---|---|
+| **Vyn – C++** | trực tiếp (object/archive + C++ ABI, hai chiều) | chưa đo | chưa đo | chưa đo | 📋 chờ `X1` |
+| **Rust – C++** | FFI `extern "C"` / bindgen | chưa đo | chưa đo | chưa đo | 📋 mốc so sánh |
+| **Zig – C++** | `@cImport` / `extern` + link C++ | chưa đo | chưa đo | chưa đo | 📋 mốc so sánh |
+
+- **Gate**: fixture link hai chiều C++ + C trên 2 nền (Win64/Linux) xanh; bảng có đủ 3 cặp
+  với lệnh tái lập và số đo thật; không có giá trị nào không ghi nguồn đo.
+- **Không làm**: không hứa ABI-string/STL bitcast (`S11` để sau); không so sánh với
+  C++ thuần; không dùng số benchmark ngoài máy đo.
+
+### 1.3. Ngoài 0.7.x (vẫn thuộc 0.8+)
 
 - `S11` (`string` 32 B `{ptr,len,cap,Arena}` ≠ STL — không bitcast), export
   `rt.__vyn_file`, interop `hash_map`/`hash_set`: **để sau**, chờ quyết định của dự án.
@@ -154,6 +190,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | 0.7.8 | **B1** | Backend C (C11) built-in thứ hai | chạy bằng `--backend c`; fixture hello/struct/enum/control flow; LLVM vẫn mặc định | không (thêm lựa chọn) |
 | 0.7.9 | **B2** | Backend ngoài qua VIB — process mode | driver gọi tiến trình ngoài qua VIB + C ABI, round-trip object/asm; không cần sửa frontend | không |
 | 0.7.10 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
+| 0.7.11 | **X1** | Chốt 0.7.x: link trực tiếp C++ (C tuỳ chọn) + bảng so sánh Vyn/Rust/Zig – C++ | fixture link hai chiều C++/C (Win64 + Linux) xanh; `docs/BENCHMARKS.md` có số đo thật 3 cặp, ô chưa đo ghi `chưa đo` | không (bổ sung khả năng) |
 
 Thứ tự trong 0.7.1: **A1 → A2 → A3 → A4 → I4 → I5 → L1 → I6** (A1–A4 là P0/P1 của Iris,
 làm trước để có ABI nền sạch; I4/I5 là tài liệu/pin; L1 sau I4/I5; I6 cuối).
@@ -307,6 +344,32 @@ backend ngoài không được sửa frontend; mọi target/layout đi qua `AbiM
   object/asm/link; không cần thêm code trong frontend.
 - **B3 — Backend ngoài dylib mode**: nạp thư viện động với cùng hợp đồng VIB.
 
+### Chốt 0.7.x (`X1`)
+
+- **Mục tiêu**: sau khi `A` và `I` đóng, Vyn **link trực tiếp với C++** (mặc định; **C tuỳ chọn**
+  qua C ABI/backend C11 `B1`) và có **bảng hiện năng so sánh** chi phí build/link + thời gian
+  chạy của **Vyn–C++**, **Rust–C++**, **Zig–C++** (yêu cầu + bảng mẫu ở §1.2).
+- **Phụ thuộc**: `A1`–`A4` (layout/ABI/ICF), `I11` (ABI nguồn: vtable/RTTI/mangling),
+  `O6a`/`O6b`; phần C cần `B1` (`--backend c`) hoặc C ABI thuần. Nếu chỉ làm nhánh C++ bằng
+  LLVM thì `X1` có thể đưa lên ngay sau `I11` (ghi vào §8).
+- **Việc**:
+  1. Kiểm chứng link hai chiều **Vyn ↔ C++** trên **Win64 (MSVC ABI)** và **Linux x64
+     (Itanium ABI)**: truyền/nhận struct by-value, gọi hàm mangled/vtable, object C++ qua
+     biên giới, không cần mirror/thunk viết tay; fixture + script tự động (clang++/g++/MSVC).
+  2. Kiểm chứng **C tuỳ chọn**: cùng bộ fixture qua C ABI (và biên dịch bằng C compiler).
+  3. Dựng **bộ benchmark chung**: ít nhất một workload tính toán + một workload gọi chéo
+     C++ (struct/tight loop), cùng máy, cùng cờ `-O2` (hoặc tương đương MSVC), ghi phiên bản
+     compiler/linker, OS/CPU, commit và lệnh; chạy ≥ 5 lần, lấy median, ghi cả min/max.
+     Ba cặp: **Vyn–C++** (link trực tiếp), **Rust–C++** (`extern "C"`/FFI), **Zig–C++**
+     (`@cImport`/`extern` + link C++).
+  4. Ghi vào `docs/BENCHMARKS.md`: bảng so sánh chi phí build+link, thời gian chạy, kích thước
+     binary, số dòng glue phải viết tay; **chỉ số đo thật**, ô chưa đo ghi `chưa đo`; cập nhật
+     bảng §1.2 cùng số.
+- **Gate**: fixture link hai chiều C++ (+ C) xanh trên 2 nền; `docs/BENCHMARKS.md` đủ 3 cặp
+  với lệnh tái lập; không có ô nào điền số không có nguồn đo.
+- **Không làm**: không hứa bitcast STL/`string` (`S11` để sau); không so sánh với C++ thuần;
+  không dùng số benchmark ngoài máy đo, không bịa số.
+
 ### Chờ thiết kế / để sau
 
 - **Lambda/closure + function pointer**: chờ thiết kế trong [spec/deferred.md](spec/deferred.md);
@@ -318,9 +381,9 @@ backend ngoài không được sửa frontend; mọi target/layout đi qua `AbiM
   đợt parser/refactor riêng.
 - **L-F4 phụ**: store vptr trong thân D2, dtor field ngược thứ tự, base ảo (D3) — chỉ làm khi cần.
 
-**Điều kiện đóng 0.7.x (mở 0.8)**: §1.1 đủ ba mục; bảng §0 hết gói ở trạng thái *chờ mở* trừ
-mục "chờ thiết kế"; không cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà
-chưa có quyết định.
+**Điều kiện đóng 0.7.x (mở 0.8)**: §1.1 đủ **bốn** mục (kể cả link trực tiếp C++/C + bảng
+so sánh `X1` ở §1.2); bảng §0 hết gói ở trạng thái *chờ mở* trừ mục "chờ thiết kế"; không
+cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà chưa có quyết định.
 
 ---
 
@@ -341,6 +404,7 @@ chưa có quyết định.
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash |
 | G8 | Fixture âm + breaking | `check_golden.ps1` + review `CHANGELOG.md` | mỗi tính năng mới ≥ 1 fixture fail; mỗi thay đổi hành vi có mục changelog + diagnostic đúng chỗ |
 | G9 | Dẫn chứng/tài liệu | review tay | mọi `file:dòng` đối chiếu đúng code; trang chỉ *shipped* khi fixture xanh |
+| G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | fixture C++ (+ C) xanh 2 nền; 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ có số đo thật, lệnh tái lập rõ, ô chưa đo ghi `chưa đo` |
 
 ---
 
@@ -363,6 +427,8 @@ chưa có quyết định.
 3. `I10` — bỏ hẳn C2 (bounds check chạy trong `unsafe`) hay định nghĩa lại `unsafe` cho array?
 4. Thời điểm bump `0.7.1`, tag, push nhánh `0.7.1`.
 5. Lambda/closure — có cần thiết kế trong 0.7.x không?
+6. `X1` — phạm vi bộ benchmark (workload nào, cỡ dữ liệu), công cụ đo (hyperfine/thời gian
+   trong chương trình), và giữ `X1` cuối 0.7.x hay đưa ngay sau `I11` nếu chỉ làm nhánh C++?
 
 ---
 

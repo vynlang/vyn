@@ -528,3 +528,4 @@ A—B
 @@ selfhost/corpus/codegen/o4_expected_api.vyn 4 0
 5 9
 @@ selfhost/corpus/codegen/o4_expected_discard.vyn 0 0
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 0 0

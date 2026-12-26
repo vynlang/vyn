@@ -318,3 +318,35 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   cùng record, số fixture/check không đổi.
 - **Không đổi**: HIR check, `unverified`, C2 (`emitter.vyn:1276`); `check_store` vẫn
   giữ bypass `unsafe` (`mir_builder.vyn:2477`, nợ `I4`).
+
+#### Layout/`sizeof` không còn phụ thuộc thứ tự `import` (S-F1, `A1`)
+
+- **Cũ (0.7.0)**: `build_structs` (`selfhost/hir/hir_builder.vyn`) duyệt pool struct
+  theo thứ tự xuất hiện trong nguồn, trong khi struct của module `import` được nối
+  thêm sau nguồn. Struct khai báo field kiểu struct import (vd `Arena`, `string`,
+  `vector<T>`) được tính layout trước khi kiểu field có layout, nên field `Arena`
+  bị tính **0 B** và `sizeof` phụ thuộc thứ tự `import`: đo trên 0.7.0
+  (`std8_layout.py --expect bug`) `sf1:*` = 24/32/24/32/8/16 thay vì
+  32/32/32/32/16/16; `InterpreterControl` (có `Arena stream_arena`) tính 64 B
+  thay vì 72 B.
+- **Mới (0.7.1)**: layout được tính theo phụ thuộc (`ensure_layout` /
+  `ensure_layout_deps`, trạng thái `slay_` 0/1/2 để tránh lặp và chặn cycle), áp
+  dụng cho cả `build_structs` lẫn `layout_spec`; kiểu field/base của struct import
+  luôn được layout trước struct chứa nó. `sizeof(Arena)` = 8,
+  `sizeof(struct { Arena a; int64 x; })` = 16, `sizeof(InterpreterControl)` = 72
+  (trước 64: `alloc_raw` trong `interpreter.obj` nhận 64 → 72).
+  `std8_layout.py --expect fixed`: **123/123** trên cả Win64/Linux (kiểu `bug` pin
+  hành vi 0.7.0 nên đỏ đúng 6 dòng `sf1:*` trên compiler đã sửa).
+- **Migrate**: cú pháp không đổi. Object/biên dịch lại: object của struct chứa field
+  từ module `import` (hoặc bất kỳ struct nào được layout trước kiểu field) do 0.7.0
+  sinh ra có kích thước/offset sai; biên dịch lại toàn bộ object và không trộn
+  object cũ với 0.7.1.
+- **Fixture / golden**: thêm `selfhost/corpus/codegen/279_a1_import_order_layout.vyn`
+  pin `sizeof(Arena) = 8` và `sizeof(Holder) = 16` (0.7.0 trả về 2); golden win64
+  (1 196 fixture) và linux (1 212 fixture) cập nhật với `provenance=expected:A1`;
+  `update_golden.ps1`/`.sh` chấp nhận reason `A<n>`.
+- **Seed**: refresh `selfhost/bootstrap/vyn-stage0.exe` (`92122FE9…`) và
+  `selfhost/bootstrap/linux/vyn-stage0` (`75b3982a…`) để bản sửa layout có ngay ở
+  thế hệ seed đầu (seed cũ sinh `interpreter.obj` 64 B); `stage1 == stage2 ==
+  self-link`.
+- **Không đổi**: quy tắc layout khác; `std` API.

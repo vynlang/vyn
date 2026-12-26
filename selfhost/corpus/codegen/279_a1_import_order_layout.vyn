@@ -1,0 +1,18 @@
+// A1 (S-F1): sizeof/layout of a struct with a field from an imported module
+// must not depend on import order: the imported structs are appended after
+// the importing source, so the source struct is laid out first.
+#pragma vyn cnumber
+
+import arena;
+
+struct Holder {
+    Arena a;
+    int64 x;
+};
+
+int main() {
+    if (sizeof(Arena) != 8) { return 1; }
+    if (sizeof(Holder) != 16) { return 2; }
+    if (sizeof(Holder) % 8 != 0) { return 3; }
+    return 0;
+}

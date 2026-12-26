@@ -1346,3 +1346,77 @@ becomes exactly **A + C2**; no keyword reproduces the old move-state bypass.
   moved-out variable 'i'`, exit 1, with or without `--audit-unsafe`; re-assignment
   in `unsafe` still passes; `move(x); int32 y = x;` in `unsafe` is rejected by HIR
   at `5:19`.
+
+---
+
+## A1 in 0.7.1 — S-F1: layout computed in dependency order
+
+Branch `0.7.1` (from `main` `c2914b2`; tag `0.7.0` = `3cb3c78` unchanged).  Iris
+S-F1: `sizeof`/layout of a struct depends on `import` order because the struct pool
+lists the importing source first and imported modules are appended after it; a
+field whose struct type has no layout yet contributes 0 bytes.
+
+### Code
+
+- `selfhost/hir/hir_builder.vyn`:
+  - `HirBuilder.slay_` field (in `HirBuilder`, allocated `(nstructs + 1) * 8`,
+    zero-initialised with the other layout tables in `reset`): 0 = not computed,
+    1 = in progress, 2 = done.
+  - `ensure_layout_deps(AStruct sd)`: resolves each base (`resolve_alias`,
+    `substitute_type`, `resolve_template_struct_type`, `set_base`) and each
+    by-value field type (`ptr_depth == 0 && is_ref == 0`), then calls
+    `ensure_layout` on the resulting struct index.
+  - `ensure_layout(int64 gidx)`: marks 1, runs `ensure_layout_deps`, lays the
+    struct out with `layout_struct(gidx)`, marks 2; skips a struct already
+    computed and cuts cycles that `walk_by_value` already diagnosed.
+  - `build_structs` calls `walk_by_value(i)` then `ensure_layout(i)` (was
+    `layout_struct(i)`); `layout_spec` calls `ensure_layout_deps(sd)` before
+    saving `flat_off_`.  `layout_struct` saves/restores `flat_off_`/`flat_align_`,
+    so a nested layout is safe.
+- No HIR parser/check change, no rule change.
+
+### Measured (Win64 + Linux, new seed)
+
+- `theory/std8_layout.py --expect fixed`: **123/123, 0 failed** on both
+  platforms; all six `sf1:*` rows are 32/32/32/32/16/16 (were 24/32/24/32/8/16).
+- `theory/std8_layout.py --expect bug` on the fixed compiler: **117/123**, the
+  6 failing rows are exactly the `sf1:*` ones (mode `bug` pins the 0.7.0
+  behaviour: `sf1:win:string-only` 32 vs 24, `string-then-arena` 32 vs 24,
+  `arena-field` 16 vs 8, and the three Linux rows).  Expected, not a regression.
+- `InterpreterControl` (has `Arena stream_arena`): 64 → 72 bytes; the only
+  object diff between old seed stage 1 and new stage 2 was `interpreter.obj`
+  `alloc_raw(..., i64 64)` → `i64 72`.
+- Fixture `selfhost/corpus/codegen/279_a1_import_order_layout.vyn`: imports
+  `arena`; `sizeof(Arena) == 8`, `sizeof(Holder) == 16`, `16 % 8 == 0`.
+  The old compiler reports 2 (Holder = 8).
+- Golden re-blessed with provenance `expected:A1`; `update_golden.ps1` /
+  `update_golden.sh` accept reason `A<n>`.
+
+### Seed / self-host
+
+- Seed refreshed: Win64 `vyn-stage0.exe` `92122FE9437F5C214A8A841C9B48578BA46C2B6F8A0BC5C8A948C31BC6CFBDBD`
+  (27 453 952 bytes), Linux `vyn-stage0` `75b3982a850e12b39231387c69d6c4cd0e1730a31f3853dd9a27add1f913261f`
+  (1 463 152 bytes); `.sha256` and `bootstrap/README.md` updated; both report
+  `vyn 0.7.0 (7c23ec584d0e)`.
+- Win64: `stage1 == stage2 == self-link` at the SHA above; repeated fixed-point
+  builds converge to the same SHA.  Linux: `stage1 == stage2 == self-link`
+  (`check_repro.ps1` Win64: REPRO PASS, 91 artifacts, 46 object / 42 .vym / 3
+  executable, stage 1 SHA `92122FE9…`).
+
+### Gates
+
+- Golden win64: **GOLDEN CHECK PASS (1196 fixtures)**, checks **14157**,
+  failures **0** — no existing record changed.
+- Golden linux: **GOLDEN CHECK PASS (1212 fixtures)**, checks **14341**,
+  failures **0**.
+- `o0_audit.ps1 -Check`: CHECK OK; coverage **57.58 %** (`logical=47871`,
+  `unsafe_lines=20309`, `unverified_lines=1063`; std 45.16 %, selfhost 58.02 %).
+- `o6a_abi.ps1`: PASS 87/87.  `o6a_interop.ps1`: PASS 13/13.
+- `o6b_m1.ps1`: PASS constants=40 structs=11 elf=ok win64_default=ok.
+- `o6b_m3.ps1`: PASS layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+  interop_lines=20.
+- `audit_unsafe.ps1` over the corpus (no `-VymDir`, same conditions as the
+  447 baseline): `sites=447 files=1212 failed=434 diagnostics=434 errors=0
+  crashed=0 A=426 B1=31 B2=0 C1=0 C2=4` — sites unchanged; +1 input (fixture 279,
+  fails to resolve `import arena` without `-VymDir`, contributes no site).  With
+  `-VymDir`: `sites=482 files=1212 failed=428` (std imports resolve; C1=0, C2=4).

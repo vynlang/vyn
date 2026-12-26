@@ -32851,3 +32851,48 @@ define i32 @main() {
   ret i32 %r
 }
 
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 1042 0
+; LLVM IR emitted by vyn
+%struct.Arena = type { i64 }
+%struct.Alloc = type {}
+
+declare void @"?0Arena@@AEXAAV@Z"(ptr)
+declare i64 @"?alloc_bytes@Arena@@Y_KAAV_J@Z"(ptr, i64)
+declare void @"?arena_free_all@Arena@@YXAAV@Z"(ptr)
+declare void @"?arena_reset@Arena@@YXAAV@Z"(ptr)
+declare void @"?free_all@Arena@@YXAAV@Z"(ptr)
+declare void @"?reset@Arena@@YXAAV@Z"(ptr)
+declare i64 @"?alloc_raw@Alloc@@Y_KAAV_K@Z"(ptr, i64)
+declare void @"?free_raw@Alloc@@YXAAV_K@Z"(ptr, i64)
+define i32 @vyn_main() {
+br label %bb0
+bb0:
+%tmp.0 = sext i32 8 to i64
+%tmp.1 = icmp ne i64 8, %tmp.0
+br i1 %tmp.1, label %bb2, label %bb1
+bb1:
+%tmp.2 = sext i32 16 to i64
+%tmp.3 = icmp ne i64 16, %tmp.2
+br i1 %tmp.3, label %bb4, label %bb3
+bb2:
+ret i32 1
+bb3:
+%tmp.4 = sext i32 8 to i64
+%tmp.5 = srem i64 16, %tmp.4
+%tmp.6 = sext i32 0 to i64
+%tmp.7 = icmp ne i64 %tmp.5, %tmp.6
+br i1 %tmp.7, label %bb6, label %bb5
+bb4:
+ret i32 2
+bb5:
+ret i32 0
+bb6:
+ret i32 3
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+

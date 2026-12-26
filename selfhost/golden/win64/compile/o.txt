@@ -1252,3 +1252,4 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/codegen/277_noexcept.vyn 0 0
 @@ selfhost/corpus/parser/module/19_export_noexcept.vyn 0 0
 @@ selfhost/corpus/codegen/278_member_template_call.vyn 0 0
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 0 0

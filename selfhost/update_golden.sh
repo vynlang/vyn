@@ -39,7 +39,7 @@ usage() {
 Usage: selfhost/update_golden.sh --driver FILE --reason TAG --fixture GLOB [options]
 
   --driver FILE          compiler driver to run (required)
-  --reason TAG           provenance tag: H10.<n>, I<n>[a-z] or O<n>[.<n>][a-z]
+  --reason TAG           provenance tag: H10.<n>, I<n>[a-z], A<n> or O<n>[.<n>][a-z]
   --fixture GLOB         fixture file-name wildcard (required; alias --filter)
   --golden DIR           golden root or tree (default: selfhost/golden)
   --temp-root DIR        scratch parent directory (default: $TMPDIR or /tmp)
@@ -117,8 +117,8 @@ fi
 if [ -z "$driver" ]; then fail "--driver is required"; fi
 if [ -z "$reason" ]; then fail "--reason is required"; fi
 if [ -z "$fixture" ]; then fail "--fixture is required"; fi
-if [[ ! "$reason" =~ ^(H10\.[0-9]+|I[0-9]+[a-z]?|O[0-9]+(\.[0-9]+)?[a-z]?)$ ]]; then
-    fail "--reason must look like H10.4, I1, O1 or O5.5 (got '$reason'); provenance is a post-oracle roadmap step"
+if [[ ! "$reason" =~ ^(H10\.[0-9]+|I[0-9]+[a-z]?|A[0-9]+|O[0-9]+(\.[0-9]+)?[a-z]?)$ ]]; then
+    fail "--reason must look like H10.4, I1, A1, O1 or O5.5 (got '$reason'); provenance is a post-oracle roadmap step"
 fi
 
 if [ "$(uname -s 2>/dev/null)" != "Linux" ]; then

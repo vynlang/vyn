@@ -37794,3 +37794,60 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 selfhost/corpus/pp/predef/undef_vyn.vyn:1:8: error: cannot #undef predefined macro: __vyn__
 @@ selfhost/corpus/pp/predef/vyn.vyn 137 1
 selfhost/corpus/pp/predef/vyn.vyn:0:0: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 1451 0
+; LLVM IR emitted by vyn
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+%struct.Arena = type { i64 }
+%struct.Alloc = type { i8 }
+
+declare void @"_ZN5ArenaC2Ev"(ptr)
+declare i64 @"_ZN5Arena11alloc_bytesEl"(ptr, i64)
+declare void @"_ZN5Arena14arena_free_allEv"(ptr)
+declare void @"_ZN5Arena11arena_resetEv"(ptr)
+declare void @"_ZN5Arena8free_allEv"(ptr)
+declare void @"_ZN5Arena5resetEv"(ptr)
+declare i64 @"_ZN5Alloc9alloc_rawEm"(ptr, i64)
+declare void @"_ZN5Alloc8free_rawEm"(ptr, i64)
+define i32 @vyn_main() {
+br label %bb0
+bb0:
+%tmp.0 = sext i32 8 to i64
+%tmp.1 = icmp ne i64 8, %tmp.0
+br i1 %tmp.1, label %bb2, label %bb1
+bb1:
+%tmp.2 = sext i32 16 to i64
+%tmp.3 = icmp ne i64 16, %tmp.2
+br i1 %tmp.3, label %bb4, label %bb3
+bb2:
+ret i32 1
+bb3:
+%tmp.4 = sext i32 8 to i64
+%tmp.5 = srem i64 16, %tmp.4
+%tmp.6 = sext i32 0 to i64
+%tmp.7 = icmp ne i64 %tmp.5, %tmp.6
+br i1 %tmp.7, label %bb6, label %bb5
+bb4:
+ret i32 2
+bb5:
+ret i32 0
+bb6:
+ret i32 3
+}
+
+; C1: C entry point — calls vyn_main()
+@__vyn_argc_slot = internal global i32 0
+@__vyn_argv_slot = internal global ptr null
+define ptr @__p___argc() {
+  ret ptr @__vyn_argc_slot
+}
+define ptr @__p___argv() {
+  ret ptr @__vyn_argv_slot
+}
+define i32 @main(i32 %argc, ptr %argv) {
+  store i32 %argc, ptr @__vyn_argc_slot
+  store ptr %argv, ptr @__vyn_argv_slot
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+

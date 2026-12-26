@@ -26071,3 +26071,65 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 selfhost/corpus/pp/predef/undef_vyn.vyn:1:8: error: cannot #undef predefined macro: __vyn__
 @@ selfhost/corpus/pp/predef/vyn.vyn 137 1
 selfhost/corpus/pp/predef/vyn.vyn:0:0: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 1098 0
+function Arena::Arena
+  return void(Arena& this)
+  (declaration only)
+
+function Arena::alloc_bytes
+  return unsigned uint64_t(Arena& this, int64_t n)
+  (declaration only)
+
+function Arena::arena_free_all
+  return void(Arena& this)
+  (declaration only)
+
+function Arena::arena_reset
+  return void(Arena& this)
+  (declaration only)
+
+function Arena::free_all
+  return void(Arena& this)
+  (declaration only)
+
+function Arena::reset
+  return void(Arena& this)
+  (declaration only)
+
+function Alloc::alloc_raw
+  return unsigned uint64_t(Alloc& this, unsigned uint64_t n)
+  (declaration only)
+
+function Alloc::free_raw
+  return void(Alloc& this, unsigned uint64_t p)
+  (declaration only)
+
+function main
+  return int()
+  block
+    if
+      binary '!=' : bool
+        int 8
+        int 8
+      block
+        return
+          int 1
+    if
+      binary '!=' : bool
+        int 16
+        int 16
+      block
+        return
+          int 2
+    if
+      binary '!=' : bool
+        binary '%' : int64_t
+          int 16
+          int 8
+        int 0
+      block
+        return
+          int 3
+    return
+      int 0
+

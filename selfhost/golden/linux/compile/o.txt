@@ -1268,3 +1268,4 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/pp/predef/undef_vyn.vyn 92 1
 selfhost/corpus/pp/predef/undef_vyn.vyn:1:8: error: cannot #undef predefined macro: __vyn__
 @@ selfhost/corpus/pp/predef/vyn.vyn 0 0
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 0 0

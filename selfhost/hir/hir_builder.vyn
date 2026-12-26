@@ -95,6 +95,11 @@ export struct HirBuilder {
     int64* sdsize_;
     int64* spod_;
     int64* sempty_;
+    // S-F1 (A1): 0 = layout not computed, 1 = in progress, 2 = done.
+    // `build_structs` walks the parser struct pool in source order, which is
+    // not necessarily dependency order (imports are appended after the
+    // importing source), so a field's struct may not be laid out yet.
+    int64* slay_;
     // I1b: the size is the flattened (printed) layout, so it is
     // accumulated across the bases' fields before being stored above.
     int64 flat_off_;
@@ -496,6 +501,7 @@ export struct HirBuilder {
             this.sdsize_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
             this.spod_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
             this.sempty_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
+            this.slay_ = (int64*) this.arena_.alloc_bytes((nstructs + 1) * 8);
             // The allocator does not zero its memory: initialise the layout
             // tables so that a struct without a computed layout never reads
             // an undefined size or alignment.
@@ -508,6 +514,7 @@ export struct HirBuilder {
                     this.sdsize_[li] = 0;
                     this.spod_[li] = 0;
                     this.sempty_[li] = 0;
+                    this.slay_[li] = 0;
                 }
                 li = li + 1;
             }
@@ -2125,6 +2132,66 @@ export struct HirBuilder {
             k = k + 1;
         }
         return -1;
+    }
+
+    // S-F1 (A1): resolve the base types and lay out every by-value
+    // dependency of `sd` before its own layout reads their sizes.
+    void ensure_layout_deps(AStruct sd) {
+        int64 k = 0;
+        while (k < sd.nbases) {
+            AType rbt = this.pa.base_type_at(sd.bstart + k);
+            rbt = this.resolve_template_struct_type(
+                this.substitute_type(this.resolve_alias(rbt), this.gmap_base_),
+                sd.line, sd.col);
+            this.pa.set_base(sd.bstart + k, rbt);
+            int64 bi = this.find_struct(rbt.base);
+            if (bi >= 0 && bi < this.pa.struct_count()) {
+                this.ensure_layout(bi);
+            }
+            k = k + 1;
+        }
+        int64 i = 0;
+        while (i < sd.nfields) {
+            AField f;
+            unsafe {
+                f = sd.fields[i];
+            }
+            AType ft = this.resolve_template_struct_type(this.resolve_alias(f.type),
+                f.line, f.col);
+            if (ft.ptr_depth == 0 && ft.is_ref == 0) {
+                int64 fi = this.find_struct(ft.base);
+                if (fi >= 0 && fi < this.pa.struct_count()) {
+                    this.ensure_layout(fi);
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    // S-F1 (A1): lay out the parser struct `gidx` after its dependencies.
+    // The `slay_` state skips a struct that was already laid out as a
+    // dependency (and cuts a cycle path that `walk_by_value` diagnosed).
+    void ensure_layout(int64 gidx) {
+        int64 n = this.pa.struct_count();
+        if (gidx < 0 || gidx >= n) {
+            return;
+        }
+        int64 st = 0;
+        unsafe {
+            st = this.slay_[gidx];
+        }
+        if (st != 0) {
+            return;
+        }
+        unsafe {
+            this.slay_[gidx] = 1;
+        }
+        AStruct sd = this.get_struct(gidx);
+        this.ensure_layout_deps(sd);
+        this.layout_struct(gidx);
+        unsafe {
+            this.slay_[gidx] = 2;
+        }
     }
 
     // Compute the field layout of a struct (buildStruct in hir_builder.cpp):
@@ -4685,7 +4752,7 @@ export struct HirBuilder {
                 rbk = rbk + 1;
             }
             this.walk_by_value(i);
-            this.layout_struct(i);
+            this.ensure_layout(i);
             // H6.2e: export the definition (name + resolved field types) so
             // the MIR and the emitter can emit `%struct.Name` and resolve
             // member accesses.  Only accepted (non-template, non-duplicate)
@@ -10478,6 +10545,9 @@ export struct HirBuilder {
         // reported "identified structure type ... is recursive" instead
         // of this diagnostic.
         this.walk_by_value(gidx);
+        // S-F1 (A1): a specialization may hold an `Arena`/other parser struct
+        // declared after it in the module pool; lay those out first.
+        this.ensure_layout_deps(sd);
         // I1d-6: `add_flat_fields` walks one shared cursor, and laying a
         // specialization out from inside another (a field or base type)
         // would leave it pointing into the inner layout; save it.

@@ -14,14 +14,14 @@ knows it) or when a fix must reach the first generation.
 
 | | |
 |---|---|
-| size | 27 254 784 bytes |
-| SHA-256 | `DBF69163F16A54A1BB4974D85D5020D5E845D5C5A436EDD71F2D7CA89336C5D6` |
-| built from | the O4 (Hermes) sources — working tree on top of `41ab36d`; older seeds cannot lex `discard` or print provenance |
-| built by | `selfhost/build.ps1 -SelfLink` with a transitional O4 stage-0 compiler (previous seed `B643661C…` cannot lex `discard`); stage 1 and stage 2 agreed |
+| size | 27 453 952 bytes |
+| SHA-256 | `92122FE9437F5C214A8A841C9B48578BA46C2B6F8A0BC5C8A948C31BC6CFBDBD` |
+| built from | the A1 (S-F1) sources — working tree on top of `7c23ec5`; older seeds compute `sizeof` from import order (an imported `Arena`/`string` field can be 0 B), so the layout fix must reach the first generation |
+| built by | `selfhost/build.ps1 -SelfLink` with a transitional A1 stage-0 compiler (previous seed `DBF69163…`); stage 1, stage 2 and self-link agreed |
 | runtime | `rt.obj` from `std/rt.vyn` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86` + `--system-libs`, `-Wl,/Brepro` |
 
-The seed's `--version` reports `41ab36db7bad`, the parent commit it was built
+The seed's `--version` reports `7c23ec584d0e`, the parent commit it was built
 on: a seed cannot embed the hash of the commit that adds it.
 
 `selfhost/build.ps1` verifies the hash before using the seed
@@ -36,25 +36,25 @@ outside the repository under `--temp-root`.
 
 The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
 pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
-format).  It is an ELF x86-64 executable built from the O6b-M3 sources
-(Itanium mangling, LP64 polymorphic layout, vtable/RTTI/thunks): the previous
-M3 seed was used by `selfhost/build.sh --self-link` in Debian WSL (LLVM 21) to
+format).  It is an ELF x86-64 executable built from the A1 (S-F1) sources on top
+of `7c23ec5` (Itanium mangling, LP64 polymorphic layout, vtable/RTTI/thunks):
+the previous seed was used by `selfhost/build.sh` in Debian WSL (LLVM 21) to
 build stage 1; that stage 1 was copied here and the same harness reproduces
 its SHA.
 
 | | |
 |---|---|
-| size | 1 463 024 bytes |
-| SHA-256 | `232ca4efe98de08d9077b4361f2c935109d11fbd5af5acdc8b95eb17852a647b` |
-| built from | the O6b-M3 sources (Itanium ABI on Linux) |
-| built by | `selfhost/build.sh --self-link` in WSL (Debian, LLVM 21) from the previous M3 seed; stage 1 == stage 2 == self-link |
+| size | 1 463 152 bytes |
+| SHA-256 | `75b3982a850e12b39231387c69d6c4cd0e1730a31f3853dd9a27add1f913261f` |
+| built from | the A1 (S-F1) sources on top of `7c23ec5` (Itanium ABI on Linux) |
+| built by | `selfhost/build.sh --self-link` in WSL (Debian, LLVM 21) from a transitional A1 stage 1; stage 1 == stage 2 == self-link |
 | runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
 | linker | `clang++ -no-pie` + `llvm-config --libs x86` + `--system-libs`, shared LLVM with `-Wl,-rpath,<libdir>`, `-lm` |
 
 The checked-in Windows `vyn-stage0.exe` is a PE binary and is not accepted on
 Linux; `selfhost/build.sh` fails immediately with an explicit message naming
 the missing path when the Linux seed is absent, so a Linux run can never
-silently use the Windows seed.  The seed's `--version` reports `e000fee83526`.
+silently use the Windows seed.  The seed's `--version` reports `7c23ec584d0e`.
 
 Linux differences from the PowerShell harness:
 

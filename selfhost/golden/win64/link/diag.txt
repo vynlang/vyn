@@ -644,3 +644,5 @@ vyn: '<EXE>' generated
 vyn: '<EXE>' generated
 @@ selfhost/corpus/codegen/278_member_template_call.vyn 23 0
 vyn: '<EXE>' generated
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 23 0
+vyn: '<EXE>' generated

@@ -649,3 +649,5 @@ vyn: '<EXE>' generated
 vyn: '<EXE>' generated
 @@ selfhost/corpus/codegen/o4_expected_discard.vyn 23 0
 vyn: '<EXE>' generated
+@@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 23 0
+vyn: '<EXE>' generated

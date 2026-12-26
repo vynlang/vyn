@@ -120,20 +120,20 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 ## 3. Hiện trạng (chốt 2026-12-26)
 
-Nhánh `0.7.1` tại `14f7020` (gồm `493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs).
+Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs) và `A1` (layout theo phụ thuộc).
 `0.7.0` giữ nguyên tag `3cb3c78`, chỉ đọc.
 
 | Số liệu | Giá trị | Lệnh/nguồn |
 |---|---|---|
-| Golden win64 | **1 195 fixture / 14 143 check / 0 lỗi** | `check_golden.ps1` |
-| Golden linux | **1 211 fixture / 14 327 check / 0 lỗi** | `check_golden.sh` (WSL) |
-| Coverage | **57.55 %** (`logical=47814`, `unsafe_lines=20295`, `unverified_lines=1063`; std 45.16 %, selfhost 57.99 %) | `o0_audit.ps1 -Check` (gate ≥ 56.57 %) |
+| Golden win64 | **1 196 fixture / 14 157 check / 0 lỗi** | `check_golden.ps1` |
+| Golden linux | **1 212 fixture / 14 341 check / 0 lỗi** | `check_golden.sh` (WSL) |
+| Coverage | **57.58 %** (`logical=47871`, `unsafe_lines=20309`, `unverified_lines=1063`; std 45.16 %, selfhost 58.02 %) | `o0_audit.ps1 -Check` (gate ≥ 56.57 %) |
 | Corpus âm | 12 file: 6 accepted / 6 rejected / 0 wrong | `o0_audit.ps1` |
-| Audit unsafe (corpus) | `sites=447` / 1 211 input: A=426, B1=31, B2=0, C1=0, C2=4 | `audit_unsafe.ps1` |
-| Audit MIR sau HIR lỗi | 35 C1 hit / 32 fixture / 1 211 input (toàn unit HIR từ chối) | `audit_unsafe.ps1 -MirAfterHir -AllowEmpty` |
+| Audit unsafe (corpus) | `sites=447` / 1 212 input: A=426, B1=31, B2=0, C1=0, C2=4 | `audit_unsafe.ps1` |
+| Audit MIR sau HIR lỗi | 35 C1 hit / 32 fixture / 1 212 input (toàn unit HIR từ chối) | `audit_unsafe.ps1 -MirAfterHir -AllowEmpty` |
 | O6a ABI / interop | **87/87** · **13/13** | `o6a_abi.ps1`, `o6a_interop.ps1` |
 | O6b Linux | M1 PASS (40/11), M3 PASS (62/29/61/3/17+20) | `o6b_m1.ps1`, `o6b_m3.ps1` |
-| Tái lập | **REPRO PASS** — 91 artifact, stage1 SHA `92D4395B…`, 27 451 392 B | `check_repro.ps1` |
+| Tái lập | **REPRO PASS** — 91 artifact, stage1 SHA `92122FE9…`, 27 453 952 B | `check_repro.ps1` |
 | Runtime Win64 | `bin/rt.obj` `DAFD7D23…` (11 743 B, không đổi) | manifest golden |
 
 ### 3.1. Đã xong trong 0.7.1
@@ -142,6 +142,10 @@ Nhánh `0.7.1` tại `14f7020` (gồm `493eac2` code C1, `4f45937` fixture+golde
   `mir_builder.vyn` bỏ bypass `unsafe_depth_ == 0 || audit_ != 0` ở `ex_ident` và `ex_call`;
   fixture `mir/lifetime/o3_move_c1_rejected.vyn` pin cả `unverified` lẫn `unsafe`; golden
   win64/linux cập nhật. Từ đây `unsafe` = **A + C2** đúng nghĩa. (`CHANGELOG.md` mục 0.7.1.)
+- **A1 / S-F1**: layout/sizeof theo phụ thuộc (`hir_builder.vyn`: `slay_`,
+  `ensure_layout`/`ensure_layout_deps`); `std8_layout.py --expect fixed` 123/123; fixture
+  `279_a1_import_order_layout.vyn`; seed Win64/Linux refresh; golden `expected:A1` xanh
+  1 196/14 157 (win64), 1 212/14 341 (linux). (`CHANGELOG.md` mục 0.7.1.)
 
 ### 3.2. Bàn giao đã đóng băng
 
@@ -173,7 +177,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | Bản | Mã | Gói | Sản phẩm / nghiệm thu | Breaking? |
 |---|---|---|---|---|
 | **0.7.1** | `I3b` ✅ | C1 trong `unsafe` (issue 0002) | `493eac2`, `4f45937`, `14f7020` | có (đã ghi changelog) |
-| 0.7.1 | **A1** | S-F1: `sizeof` phụ thuộc thứ tự `import`, field `Arena` = 0 B | `std8_layout.py --expect fixed` → **123/123**; `--expect bug` vẫn 123/123 | có (layout đổi đúng kỳ vọng) |
+| **0.7.1** | `A1` ✅ | S-F1: `sizeof` phụ thuộc thứ tự `import`, field `Arena` = 0 B | `hir_builder.vyn` layout theo phụ thuộc (`slay_`/`ensure_layout`); `std8_layout.py --expect fixed` **123/123**; `--expect bug` đỏ đúng 6 dòng `sf1:*` trên bản sửa; fixture `279_a1_import_order_layout.vyn`; seed refresh; golden win64/linux `expected:A1` | có (đã ghi changelog) |
 | 0.7.1 | **A2** | L-F1 + L-F2: IR struct by-value thiếu `byval`/`sret`/`coerce`/`inalloca`; `U24` hỏng khi link | `abi_fixtures_linux.py` **30/30**; `abi_crosslink_linux.py` **30/30** (giữ 13/15 hình dạng) | sửa lỗi ABI Linux |
 | 0.7.1 | **A3** | L-F4: D2 của lớp dẫn xuất không gọi dtor base | `abi_l2_linux.py` **21/21** (giữ 19 kiểm còn lại) | sửa lỗi ABI Linux |
 | 0.7.1 | **A4** | S-F2: `slice<T>` mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | Win `--llvm` exit 0 + có `define`; Linux không `declare` trùng + clang biên dịch được; `slice<int32>` asm trực tiếp | sửa lỗi mangling |
@@ -209,17 +213,26 @@ fixture `o3_move_c1_rejected.vyn` pin cả `unverified` lẫn `unsafe`; golden w
 cập nhật; `spec/ownership.md`, `Unsafe_vs_Unverified.md`, `CHANGELOG.md`, `I_NOTES.md`,
 `O_NOTES.md` cập nhật. **Không làm**: không đổi HIR check, C2, `check_store`.
 
-### A1 — S-F1 (P0)
+### A1 ✅ — S-F1 (P0)
 
-- **Vấn đề**: `sizeof` phụ thuộc thứ tự `import`; field kiểu `Arena` đo 0 B (sai 24/32/24/32/8/16,
-  đúng 32/32/32/32/16/16 trên cả Win64/Linux). Nguyên nhân từng xác nhận tĩnh:
-  `selfhost/hir/hir_builder.vyn:505` (`ssize_[li] = 0`), `:2774-2788`, `:4640`/`:4688`;
-  **chưa vá thử**.
-- **Việc**: sửa đường tính `sizeof`/layout khi struct chưa được resolve đủ (thứ tự import);
-  thêm chế độ `fixed` cho `theory/std8_layout.py` nếu cần.
-- **Nghiệm thu**: `python theory/std8_layout.py --expect fixed` → **123/123**;
-  `--expect bug` vẫn **123/123** (đo lại cùng ngày).
-- **Không làm**: không đổi quy tắc layout khác; không nới `std` API.
+Đã xong: nguyên nhân `build_structs` duyệt pool struct theo thứ tự nguồn trong khi
+struct của module `import` được nối sau nguồn → field kiểu struct import có layout 0.
+`selfhost/hir/hir_builder.vyn`: thêm `slay_` (state 0/1/2) + `ensure_layout` /
+`ensure_layout_deps` để layout theo phụ thuộc (base và field by-value) trong cả
+`build_structs` lẫn `layout_spec`.
+
+- **Đo**: `theory/std8_layout.py --expect fixed` **123/123** (Win64 + Linux, 0 đỏ);
+  `--expect bug` trên binary đã sửa đỏ **đúng 6 dòng `sf1:*`** (24/32/24/32/8/16 so
+  với 32/32/32/32/16/16) — mode `bug` pin hành vi 0.7.0 nên đây là kỳ vọng, không
+  phải hồi quy. `InterpreterControl` 64 → 72 B (`alloc_raw` trong `interpreter.obj`
+  64 → 72).
+- **Fixture / golden**: `corpus/codegen/279_a1_import_order_layout.vyn` pin
+  `sizeof(Arena)=8`, `sizeof(Holder)=16` (0.7.0 trả 2); golden win64/linux
+  `expected:A1`; `update_golden.ps1`/`.sh` nhận reason `A<n>`.
+- **Seed**: refresh Win64 `92122FE9…` / Linux `75b3982a…`; stage1 == stage2 ==
+  self-link; `check_repro.ps1` REPRO PASS.
+- **Không làm**: không đổi quy tắc layout khác; không nới `std` API; không đổi HIR/
+  parser.
 
 ### A2 — L-F1 + L-F2 (P0)
 
@@ -391,16 +404,16 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 
 | # | Cổng | Lệnh | Điều kiện xanh |
 |---|---|---|---|
-| G1 | Self-link + golden win64 | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden` | stage1 == stage2 == self-link; **1 195 fixture / 14 143 check / 0 lỗi** |
-| G1b | Golden linux | `selfhost/check_golden.sh` trong WSL | **1 211 fixture / 14 327 check / 0 lỗi** |
+| G1 | Self-link + golden win64 | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden` | stage1 == stage2 == self-link; **1 196 fixture / 14 157 check / 0 lỗi** |
+| G1b | Golden linux | `selfhost/check_golden.sh` trong WSL | **1 212 fixture / 14 341 check / 0 lỗi** |
 | G2 | Tái lập | `pwsh -NoProfile -File selfhost/check_repro.ps1` | 91 artifact byte-identical giữa hai cây |
 | G3 | Coverage/audit | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` | CHECK OK; coverage ≥ **56.57 %**; corpus âm nhất quán |
 | G4 | ABI Win64 | `selfhost/o6a_abi.ps1` (87/87), `selfhost/o6a_interop.ps1` (13/13) | PASS |
 | G4b | ABI Linux | `selfhost/o6b_m1.ps1`, `selfhost/o6b_m3.ps1` | PASS |
-| G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | `bug` **123/123**; `fixed` **123/123** sau A1 |
+| G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | `fixed` **123/123**; `bug` pin hành vi 0.7.0 nên đỏ đúng 6 dòng `sf1:*` trên compiler đã sửa (117/123); trên 0.7.0: `bug` 123/123, `fixed` 117/123 |
 | G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | sau A2/A3 |
 | G5c | Iris — Win64 (chặn hồi quy) | `abi_fixtures.py` | 0/30 là baseline đã biết (A1/A2 ngoài phạm vi), không được tệ hơn |
-| G6 | Audit unsafe | `selfhost/audit_unsafe.ps1` (corpus; selfhost; std) | corpus **447 site** (A=426, B1=31, B2=0, C1=0, C2=4); C1=0 trong `unsafe`; không crash |
+| G6 | Audit unsafe | `selfhost/audit_unsafe.ps1` (corpus; selfhost; std) | corpus **447 site** / 1 212 input (A=426, B1=31, B2=0, C1=0, C2=4); C1=0 trong `unsafe`; không crash |
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash |
 | G8 | Fixture âm + breaking | `check_golden.ps1` + review `CHANGELOG.md` | mỗi tính năng mới ≥ 1 fixture fail; mỗi thay đổi hành vi có mục changelog + diagnostic đúng chỗ |
 | G9 | Dẫn chứng/tài liệu | review tay | mọi `file:dòng` đối chiếu đúng code; trang chỉ *shipped* khi fixture xanh |

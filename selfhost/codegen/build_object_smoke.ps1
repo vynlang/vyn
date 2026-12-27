@@ -174,8 +174,8 @@ function Show-Bytes([byte[]]$b) {
 # the search paths it gives the linker, so they are available even when this
 # script runs outside a developer prompt and `LIB` is unset.
 # ---------------------------------------------------------------------------
-$llvmLibs = @((& $llvmConfig --libs x86) -split '\s+' | Where-Object { $_ -ne "" })
-if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 returned nothing" }
+$llvmLibs = @((& $llvmConfig --libs x86 passes) -split '\s+' | Where-Object { $_ -ne "" })
+if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 passes returned nothing" }
 
 $sdkLibs = @("advapi32", "bcrypt", "comdlg32", "crypt32", "dbghelp", "gdi32",
              "imm32", "iphlpapi", "kernel32", "mpr", "mfuuid", "netapi32",

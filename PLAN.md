@@ -242,7 +242,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `I5` ✅ | Std ↔ tài liệu khớp | `std/README.md` bảng 14 module ↔ 11 trang (thêm `Alloc.md`, `Arena.md` cho `alloc`/`arena`); `rt`/`start` nội bộ ghi trong `std/README.md`; hai trang ownership link hai chiều; `Unsafe_vs_Unverified.md` §4/§9/§10 + `Expected.md` ghi 0.7.1 không có provenance note (`I8`/0.7.2); `spec/ownership.md` `std/slice` → `std/span` | không |
 | **0.7.1** | `L1` ✅ | Chạy 56 fixture Loki trên 0.7.1 | [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md): 56/56 có kết quả, 0 crash; 6 accepted (3 ok + 3 reject: 2 false-accept checker, 1 runtime-stage chưa có trap), 50 rejected (chẩn đoán 0.7.1 khác mã Loki); thời gian đo lại 2 238 ms (trung bình 40.0 ms); freeze 58/58 OK; không sửa gói Loki/golden/seed | không |
 | **0.7.1** | `I6` ✅ | Phát hành 0.7.1 | bump `0.7.1` (`buildinfo.vyn:19`, `build.ps1:52`, `build.sh:71`, docs); changelog đủ breaking; README/docs cập nhật; chạy đủ cổng §7; tag `0.7.1` | không |
-| **0.7.2** | **P1** | Codegen tối ưu: SSA/mem2reg + loop opts | bỏ `alloca`/load-store stack cho scalar vòng lặp; unroll/LICM; giữ golden 1 198/14 182/0 (win64) + 1 214/14 366/0 (linux); số đo trước/sau trong `docs/BENCHMARKS.md` | không (chất lượng mã) |
+| **0.7.2** | **P1** ✅ | Codegen tối ưu: SSA/mem2reg + loop opts | LLVM `default<O2>` qua `LLVMRunPasses` + C default argument promotions (vararg); `native_host` ngang `native_cpp` (1,006×; 0.7.1 1,829×), `host_to_cpp` 0,518×, `cpp_to_host` C++ ABI 0,976× C++ vtable; golden 1 198/14 182/0 (win64) + 1 214/14 366/0 (linux); self-link + repro xanh; số đo chi tiết ở `selfhost/I_NOTES.md`, X1 đưa vào `docs/BENCHMARKS.md`; re-bless `expected:P1` cho object/dump và các fixture UB/vararg (xem CHANGELOG) | không (chất lượng mã; có sửa hành vi UB/vararg đã ghi changelog) |
 | **0.7.2** | **I11** | ABI nguồn + binding C++ trực tiếp | mangling MSVC đúng chuẩn (`A`/`QEBA`/`QEAA`/`??0`/`??1`/`PEAU`), free function không module-qualify; `import cpp`; fixture link hai chiều Win64 (MSVC) + Linux (Itanium) gồm struct by-value, free/member/ctor/dtor, vtable/RTTI; thunks còn thiếu | có (ABI; ghi changelog + migrate) |
 | **0.7.2** | **X1** | Benchmark + bảng so sánh 0.7.x | `docs/BENCHMARKS.md`: 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable và baseline C++ vtable), median/min/max ≥5 vòng xen kẽ, phiên bản compiler/linker, lệnh tái lập, checksum; cập nhật bảng §1.2; gate G10 | không (bổ sung khả năng/tài liệu) |
 | 0.7.3 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
@@ -572,6 +572,12 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
     `extern "C"` ≤ ~1,3× direct call; `cpp_to_host` ≤ ~1,05× C++ thuần vtable; golden giữ
     **1 198/14 182/0** (win64) và **1 214/14 366/0** (linux); self-link + repro xanh.
   - **Không làm**: không đổi parser/HIR/ABI/layout, không re-bless golden hành vi.
+  - **Sai khác đã thực hiện (2026-12-27)**: phần "không re-bless golden hành vi" không giữ
+    được với `default<O2>`. Bốn fixture UB (41/42/43/172) đổi mã thoát, hai fixture
+    vararg double trên Linux (165/226) in đúng `1.5`/`2.5` thay vì `0.0`, hai fixture
+    168/171 đổi offset chẩn đoán linker. Đã re-bless đúng các record này với
+    `provenance=expected:P1`; cũ → mới và migrate ghi trong `CHANGELOG.md` mục 0.7.2,
+    số đo/lệnh tái lập ở `selfhost/I_NOTES.md`. Không đổi parser/HIR/ABI/layout.
 - **I11 — ABI nguồn + binding C++ trực tiếp**:
   1. **Mangling**: sửa MSVC đúng chuẩn clang/MSVC — calling-convention `A` (`?free@@YAHHH@Z`),
      member const/non-const `QEBAH`/`QEAAX`, ctor/dtor `??0`/`??1`, pointer-to-struct

@@ -3918,7 +3918,7 @@ define i32 @main() {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/199_operator_binary.vyn 4681 0
+@@ selfhost/corpus/codegen/199_operator_binary.vyn 4749 0
 ; LLVM IR emitted by vyn
 %struct.Vec2 = type { i32, i32 }
 
@@ -4025,13 +4025,15 @@ store %struct.Vec2 %tmp.16, ptr %d.3
 store i1 %tmp.24, ptr %eq.4
 %tmp.25 = getelementptr i8, ptr @.str.2, i64 0
 %tmp.26 = load i1, ptr %eq.4
-%tmp.27 = call i32 @printf(ptr %tmp.25, i1 %tmp.26)
-%tmp.28 = load %struct.Vec2, ptr %a.0
-%tmp.29 = call i1 @"?operator==@Vec2@@Y_NAAVH@Z"(ptr %a.0, %struct.Vec2 %tmp.28)
-store i1 %tmp.29, ptr %eq2.5
-%tmp.30 = getelementptr i8, ptr @.str.3, i64 0
-%tmp.31 = load i1, ptr %eq2.5
-%tmp.32 = call i32 @printf(ptr %tmp.30, i1 %tmp.31)
+%tmp.27 = zext i1 %tmp.26 to i32
+%tmp.28 = call i32 @printf(ptr %tmp.25, i32 %tmp.27)
+%tmp.29 = load %struct.Vec2, ptr %a.0
+%tmp.30 = call i1 @"?operator==@Vec2@@Y_NAAVH@Z"(ptr %a.0, %struct.Vec2 %tmp.29)
+store i1 %tmp.30, ptr %eq2.5
+%tmp.31 = getelementptr i8, ptr @.str.3, i64 0
+%tmp.32 = load i1, ptr %eq2.5
+%tmp.33 = zext i1 %tmp.32 to i32
+%tmp.34 = call i32 @printf(ptr %tmp.31, i32 %tmp.33)
 ret i32 0
 }
 
@@ -5635,7 +5637,7 @@ define i32 @main() {
 }
 
 @.str.0 = private unnamed_addr constant [16 x i8] c"a = %d, b = %d\0A\00"
-@@ selfhost/corpus/codegen/226_structured_binding_mixed.vyn 1465 0
+@@ selfhost/corpus/codegen/226_structured_binding_mixed.vyn 1499 0
 ; LLVM IR emitted by vyn
 %struct.Mixed = type { i32, double, i1 }
 
@@ -5670,9 +5672,10 @@ store i1 %tmp.9, ptr %b.4
 %tmp.11 = load i32, ptr %i.2
 %tmp.12 = load double, ptr %f.3
 %tmp.13 = load i1, ptr %b.4
-%tmp.14 = call i32 @printf(ptr %tmp.10, i32 %tmp.11, double %tmp.12, i1 %tmp.13)
-%tmp.15 = load i32, ptr %i.2
-ret i32 %tmp.15
+%tmp.14 = zext i1 %tmp.13 to i32
+%tmp.15 = call i32 @printf(ptr %tmp.10, i32 %tmp.11, double %tmp.12, i32 %tmp.14)
+%tmp.16 = load i32, ptr %i.2
+ret i32 %tmp.16
 }
 
 ; C1: C entry point — calls vyn_main()

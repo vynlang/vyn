@@ -147,8 +147,8 @@ Write-Output "[3/4] linking smoke executable ..."
 # H6.3: codegen.obj also contains the X86 target initializers used by ObjEmit,
 # so the link set includes the X86 target archives (`--libs x86` already pulls
 # in core/target/irreader and the codegen/asmprinter dependencies).
-$llvmLibs = @((& $llvmConfig --libs x86) -split '\s+' | Where-Object { $_ -ne "" })
-if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 returned nothing" }
+$llvmLibs = @((& $llvmConfig --libs x86 passes) -split '\s+' | Where-Object { $_ -ne "" })
+if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 passes returned nothing" }
 
 # H6.4/H9.1: codegen.obj also contains Linker (getenv/_popen/system/remove plus
 # the __vyn_* helpers), so the smoke links against the Vyn runtime.  The runtime

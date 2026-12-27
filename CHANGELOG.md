@@ -589,3 +589,78 @@ Phát hành sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). `vyn --version` �
   max 98 ms) — báo cáo L1 giữ số đo lần đầu 2 238 ms / SHA `558F7C67…`.
 - **G10**: ngoài phạm vi 0.7.1 (`X1` ở 0.7.11); bảng so sánh ghi `chưa đo`.
 - **Seed/compiler/`rt.*`**: giữ nguyên.
+
+## 0.7.2 — P1: codegen tối ưu (chưa phát hành)
+
+Phần `P1` của 0.7.2 (codegen tối ưu). Chưa bump version phát hành; tag
+`0.7.1` = `92cbc01` giữ nguyên. Không đổi parser/HIR/ABI/layout.
+
+### LLVM `default<O2>` + C vararg promotion (`P1`)
+
+- **Cũ (0.7.1)**: `ObjEmit.emit_text_for` phát IR trực tiếp sau khi đặt target
+  data layout, không chạy pass tối ưu nào; mọi biến cục bộ còn `alloca` +
+  `load`/`store`, vòng lặp chưa unroll/LICM, nên `native_host` chậm
+  ~1,83× `native_cpp` (số đo 2026-12-27, xem `selfhost/I_NOTES.md`).
+  Đối số variadic trong emitter cũng chưa promote theo C default argument
+  promotions: `i1`/`i8`/`i16`/`float` đi thẳng vào lời gọi `...`.
+- **Mới (0.7.2)**: `LlvmC.run_passes` gọi `LLVMRunPasses` với pipeline
+  `default<O2>` sau target data layout và trước
+  `LLVMTargetMachineEmitToFile` (lỗi pass trả mã thoát 7); emitter promote
+  đối số variadic sau các tham số cố định: `i1` → `i32` (zext), `i8`/
+  `i16` → `i32` (zext/sext theo tính unsigned), `float` → `double`
+  (fpext). Các build/smoke script và `Linker.collect_self_link` link thêm
+  thư viện `passes` (`llvm-config --libs x86 passes`).
+- **Migrate**: cú pháp nguồn không đổi. Biên dịch lại toàn bộ object/executable
+  bằng 0.7.2; không trộn object 0.7.1 với object 0.7.2. Harness nào tự link
+  compiler selfhost phải thêm `passes` vào danh sách thư viện LLVM.
+- **Diagnostic**: không thêm/đổi diagnostic nguồn; lỗi pipeline LLVM là lỗi nội
+  bộ (mã thoát 7). Hành vi runtime của bốn fixture UB và hai fixture vararg
+  dưới đây đổi theo, không có migrate nguồn.
+
+#### Hành vi đổi *cũ → mới* (đã re-bless `provenance=expected:P1`)
+
+- **Vararg `float64` trên Linux** — `165_printf_multi`:
+  `3 hi 0.000000` → `3 hi 1.500000`; `226_structured_binding_mixed`:
+  `7 0.00 1` → `7 2.50 1`. Win64 giữ nguyên output đã pin
+  (`0.000000`/`0.00`). Dump `llvm` của `199_operator_binary` và
+  `226_structured_binding_mixed` đổi (có `zext i1 ... to i32`); `compile/c.txt`
+  và link Win64 của hai fixture này không đổi.
+- **UB con trỏ null trong `struct` (`41/42/43_struct_arrow_*`)** —
+  Win64: mã thoát `-1073741819` (`0xC0000005`) → `-2147483645`
+  (`0x80000003`, trap); Linux: `139` (SIGSEGV, kèm
+  `timeout: the monitored command dumped core`) → `176` (dừng do trap,
+  stderr rỗng). Đây là chương trình đọc field qua con trỏ null; hành vi cũ
+  là truy cập bộ nhớ không hợp lệ, hành vi mới là trap.
+- **UB số học con trỏ null (`172_ptr_arith`)** — Win64: `-1073741819` →
+  `0`; Linux: `139` (core dumped) → `0`. Load từ null bị mem2reg/DCE loại
+  bỏ; không còn truy cập bộ nhớ không hợp lệ (UB nên không đảm bảo trap).
+- **Chẩn đoán linker Linux (`168_ptr_arg`, `171_variadic_zero`)** — chỉ
+  offset/độ dài thông báo `ld` đổi do mã đã tối ưu ngắn/khác
+  (vd `168`: `(.text+0x1b)` → `(.text+0x16)`, thêm tham chiếu trong
+  `main`; `171`: thêm tham chiếu `(.text+0x3f)` trong `main`).
+  Win64 của hai fixture này không đổi.
+
+#### Golden / seed / cổng
+
+- **Re-bless Win64**: `compile/objects.tsv` 723 record, `dump/llvm.txt`
+  cho `199`/`226`, `link` cho `41`/`42`/`43`/`172`;
+  `manifest.txt` provenance `expected:P1` (723 fixture), runtime
+  `rt.obj` `39E1BF8D…` (11 411 B). Golden đầy đủ: **1 198 fixture /
+  14 182 check / 0 lỗi**.
+- **Re-bless Linux**: `compile/objects.tsv` 767 record, `dump/llvm.txt`
+  cho `199`/`226`, `link` cho `41`/`42`/`43`/`172`,
+  `165`/`226` (stdout), `168`/`171` (diag); `manifest.txt` provenance
+  `expected:P1` (767 fixture), runtime `rt.o` `1674ba5b…` (12 368 B).
+  Golden đầy đủ: **1 214 fixture / 14 366 check / 0 lỗi**.
+- **Seed**: Win64 `selfhost/bootstrap/vyn-stage0.exe` = `B9C4FAAA…`
+  (38 891 008 B); Linux `selfhost/bootstrap/linux/vyn-stage0` =
+  `08711bb0…` (1 367 128 B); cả hai báo `vyn 0.7.1 (4f62847a2931)`.
+  `self-link` Win64 xanh (`B9C4FAAA…`); `check_repro.ps1` **REPRO PASS**
+  (91 artifact, stage 1 `B9C4FAAA…`); cổng Linux sạch
+  `build.sh --temp-root /tmp/p1_gate_final --self-link --golden` **PASS**.
+- **Số đo**: `selfhost/I_NOTES.md` mục `P1 in 0.7.2`; `X1` sẽ đưa vào
+  `docs/BENCHMARKS.md` kèm lệnh tái lập.
+- **Sai khác với PLAN §6**: dòng "không re-bless golden hành vi" không giữ
+  được hoàn toàn vì `default<O2>` đổi hành vi UB (41/42/43/172) và lộ đúng
+  bug vararg double Linux (165/226), cộng chẩn đoán linker (168/171); đã ghi
+  rõ ở trên và trong `PLAN.md`.

@@ -92,7 +92,7 @@ hello
 @@ selfhost/corpus/codegen/169_ptr_cmp.vyn 0 1
 @@ selfhost/corpus/codegen/17_print_str.vyn 2 0
 hi@@ selfhost/corpus/codegen/170_ptr_ret_void.vyn 0 0
-@@ selfhost/corpus/codegen/172_ptr_arith.vyn 0 -1073741819
+@@ selfhost/corpus/codegen/172_ptr_arith.vyn 0 0
 @@ selfhost/corpus/codegen/173_decl_only_ptr.vyn 0 0
 @@ selfhost/corpus/codegen/174_overload_count_call.vyn 0 9
 @@ selfhost/corpus/codegen/175_cstyle_numeric.vyn 0 0
@@ -264,9 +264,9 @@ unique_ptr ok
 @@ selfhost/corpus/codegen/38_struct_return.vyn 0 1
 @@ selfhost/corpus/codegen/39_struct_param_return.vyn 0 4
 @@ selfhost/corpus/codegen/40_struct_nested_param.vyn 0 3
-@@ selfhost/corpus/codegen/41_struct_arrow_nullptr.vyn 0 -1073741819
-@@ selfhost/corpus/codegen/42_struct_arrow_read.vyn 0 -1073741819
-@@ selfhost/corpus/codegen/43_struct_arrow_nested.vyn 0 -1073741819
+@@ selfhost/corpus/codegen/41_struct_arrow_nullptr.vyn 0 -2147483645
+@@ selfhost/corpus/codegen/42_struct_arrow_read.vyn 0 -2147483645
+@@ selfhost/corpus/codegen/43_struct_arrow_nested.vyn 0 -2147483645
 @@ selfhost/corpus/codegen/44_ref_param.vyn 0 2
 @@ selfhost/corpus/codegen/45_ref_swap.vyn 0 21
 @@ selfhost/corpus/codegen/46_ref_forward.vyn 0 3

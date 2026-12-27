@@ -6159,6 +6159,30 @@ export struct Emitter {
                         ty = this.llvm_type(a.type, 1);
                     }
                 }
+                // P1: C default argument promotions for variadic calls.
+                // A bool/small int passed through "..." must be widened to
+                // int (and float to double): LLVM emits the narrow type
+                // verbatim, and at -O2 the upper bits of the vararg slot are
+                // garbage (printf("%d", i1) read 778108929 in fixture 199).
+                // Fixed parameters are already cast to the declared type.
+                if (has_fn != 0 && callee.is_variadic != 0 &&
+                    pi >= callee.pn) {
+                    if (this.streq(ty, "i1")) {
+                        v = this.emit_cast(v, ty, "i32", 1,
+                                           e.line, e.col);
+                        ty = "i32";
+                    } else if (this.streq(ty, "i8") ||
+                               this.streq(ty, "i16")) {
+                        v = this.emit_cast(v, ty, "i32",
+                                           a.type.is_unsigned != 0 ? 1 : 0,
+                                           e.line, e.col);
+                        ty = "i32";
+                    } else if (this.streq(ty, "float")) {
+                        v = this.emit_cast(v, ty, "double", 0,
+                                           e.line, e.col);
+                        ty = "double";
+                    }
+                }
                 VRef* av = (VRef*) this.arg_vals_;
                 av[base + j] = v;
                 int64* at = (int64*) this.arg_tys_;

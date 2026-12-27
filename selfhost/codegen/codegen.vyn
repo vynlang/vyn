@@ -291,6 +291,24 @@ extern "C" int   LLVMTargetMachineEmitToFile(void* target_machine, void* m,
                                              const char* filename, int codegen,
                                              char** error_message);
 
+// ---------------------------------------------------------------------------
+// P1 (0.7.2): new pass manager (llvm-c/Transforms/PassBuilder.h, llvm-c/Error.h)
+//
+// The emitter produces literal stack IR (an alloca + load/store per scalar).
+// Running `default<O2>` after the module data layout is set promotes those
+// allocas to SSA (mem2reg), unrolls counted loops, hoists loop-invariant work
+// and strength-reduces, before the TargetMachine lowers the module to machine
+// code.  Linking `LLVMRunPasses` requires the `passes` component in
+// `llvm-config --libs x86 passes` (see build.ps1/build.sh/self-link).
+// ---------------------------------------------------------------------------
+
+extern "C" void* LLVMCreatePassBuilderOptions();
+extern "C" void  LLVMDisposePassBuilderOptions(void* options);
+extern "C" void* LLVMRunPasses(void* m, const char* passes, void* tm,
+                               void* options);
+extern "C" char* LLVMGetErrorMessage(void* err);
+extern "C" void  LLVMDisposeErrorMessage(char* err_msg);
+
 extern "C" void LLVMInitializeX86TargetInfo();
 extern "C" void LLVMInitializeX86Target();
 extern "C" void LLVMInitializeX86TargetMC();
@@ -516,6 +534,30 @@ export struct LlvmC {
                                                error_message);
         }
     }
+
+    // P1: run a textual pass pipeline (`default<O2>`) over `m`.  Returns the
+    // LLVMErrorRef (null on success); the caller owns it and must either
+    // consume it or read its message with error_message().
+    void* run_passes(void* m, const char* passes, void* tm) {
+        unverified { unsafe {
+            void* options = LLVMCreatePassBuilderOptions();
+            void* err = LLVMRunPasses(m, passes, tm, options);
+            LLVMDisposePassBuilderOptions(options);
+            return err;
+        } }
+    }
+
+    char* error_message(void* err) {
+        unverified {
+            return LLVMGetErrorMessage(err);
+        }
+    }
+
+    void dispose_error_message(char* msg) {
+        unsafe {
+            LLVMDisposeErrorMessage(msg);
+        }
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -625,6 +667,24 @@ export struct ObjEmit {
             void* td = api.create_target_data_layout(tm);
             api.set_module_data_layout(m, td);
             api.dispose_target_data(td);
+
+            // P1: optimize the parsed IR before lowering.  `--llvm` prints the
+            // emitter text directly and never reaches ObjEmit, so IR dumps stay
+            // unchanged; only the emitted object sees the optimized module.
+            void* pass_err = api.run_passes(m, "default<O2>", tm);
+            if (pass_err != (void*) 0) {
+                char* pmsg = api.error_message(pass_err);
+                if (pmsg != (char*) 0) {
+                    this.err_ = pmsg;
+                } else {
+                    this.err_ = "LLVM pass pipeline failed";
+                }
+                api.dispose_target_machine(tm);
+                api.module_dispose(m);
+                api.context_dispose(ctx);
+                this.code_ = 7;
+                return 7;
+            }
 
             // 7) Emit the object file (LLVMCodeGenFileType::LLVMObjectFile = 1).
             char* eerr = (char*) 0;
@@ -1355,14 +1415,14 @@ export struct Linker {
             if (this.same_text(smout, "shared")) {
                 this.add_flag("-Wl,-rpath,", libdir);
             }
-            char* cmd = this.quote_join(cfg, "--libs x86");
+            char* cmd = this.quote_join(cfg, "--libs x86 passes");
             char* out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 0);
             cmd = this.quote_join(cfg, "--system-libs");
             out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 1);
 #else
-            char* cmd = this.quote_join(cfg, "--libs x86");
+            char* cmd = this.quote_join(cfg, "--libs x86 passes");
             char* out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 0);
             cmd = this.quote_join(cfg, "--system-libs");

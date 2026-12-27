@@ -217,8 +217,8 @@ function Include-Args([string]$outDir) {
 }
 
 # --- LLVM libraries (same shape as build_object_smoke.ps1) ---------------------
-$llvmLibs = @((& $llvmConfig --libs x86) -split '\s+' | Where-Object { $_ -ne "" })
-if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 returned nothing" }
+$llvmLibs = @((& $llvmConfig --libs x86 passes) -split '\s+' | Where-Object { $_ -ne "" })
+if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 passes returned nothing" }
 
 $systemArgs = @()
 # `llvm-config --system-libs` lists two kinds of entries on Windows:

@@ -1924,3 +1924,106 @@ per-fixture table and reason groups: `selfhost/L1_LOKI_RESULTS.md`.
 - **Unchanged**: no compiler source, std, seed, golden, `rt.*`, corpus or frozen Loki pack
   change in I6; no new golden records.
 - **Release**: annotated tag `0.7.1` on the release commit (local only; not pushed).
+## P1 in 0.7.2 — LLVM `default<O2>` codegen optimisation
+
+Implementation: `selfhost/codegen/codegen.vyn` adds `LlvmC.run_passes` calling
+`LLVMRunPasses` with `default<O2>` inside `ObjEmit.emit_text_for` (after
+target data layout, before `LLVMTargetMachineEmitToFile`; a pass error returns
+exit code 7). `selfhost/codegen/emitter.vyn` promotes variadic arguments after
+the fixed parameters (C default argument promotions): `i1` -> `i32` zext,
+`i8`/`i16` -> `i32` zext/sext (unsigned), `float` -> `double` fpext.
+A narrow pipeline (`function(mem2reg,loop-mssa(licm),loop-unroll,instcombine,gvn)`)
+was tested and rejected: slower and unstable on the fixture-42 UB case under
+`llc -O2`; `default<O2>` gives parity with `native_cpp`.
+Build/link harness changes: `llvm-config --libs x86 passes` in
+`build.ps1`, `build.sh`, `bootstrap_smoke.ps1`, `build_smoke.ps1`,
+`build_object_smoke.ps1`, `build_link_smoke.ps1` and
+`Linker.collect_self_link` (both branches). `update_golden.ps1/.sh` accept
+reason `P[0-9]+[a-z]?` and `-CorpusOnly`/`--corpus-only` for scoped
+re-blessing. No parser/HIR/ABI/layout change.
+
+### Gates and golden
+
+- **Win64 toolchain**: clang/LLVM/opt/llc 21.1.6, MSVC Incremental Linker
+  14.51.36248.0. Stage 1 driver
+  `D:\AppData\Local\Temp\opencode\p1build7\h95_bootstrap_20261227_165545_909_18984\stage1\vyn_selfhost.exe`
+  SHA-256 `B9C4FAAAD643CE68A35682C98240D8136A883A377A01C6188E4D4E4C800736B2`,
+  38 891 008 B; `rt.obj` `39E1BF8D0983DD6BC925D6DEFE136A41F60234E5A7FF28A9DDAE66DA70F9391D`,
+  11 411 B.
+- **Win64 gate**:
+  `pwsh -NoProfile -File selfhost/build.ps1 -TempRoot D:\AppData\Local\Temp\opencode\p1build7 -SelfLink -Golden`
+  **PASS**: stage1 == stage2 == self-link `B9C4FAAA…`; golden **1 198 fixture
+  / 14 182 check / 0 lỗi**; `BOOTSTRAP PASS`.
+- **Win64 re-bless** (`provenance=expected:P1`, 723 fixtures marked):
+  `compile/objects.tsv` 723 records; `dump/llvm.txt` for
+  `199_operator_binary` and `226_structured_binding_mixed` (`compile/c.txt`
+  unchanged); `link` for
+  `41_struct_arrow_nullptr`, `42_struct_arrow_read`,
+  `43_struct_arrow_nested`, `172_ptr_arith`. Manifest runtime/updated fields
+  updated (`updated_reason=P1`).
+- **Win64 seed**: `selfhost/bootstrap/vyn-stage0.exe` refreshed from stage 1
+  (`B9C4FAAA…`, 38 891 008 B); `vyn-stage0.sha256` updated. Seed reports
+  `vyn 0.7.1 (4f62847a2931)`.
+- **Win64 repro**: `pwsh -NoProfile -File selfhost/check_repro.ps1 -TempRoot D:\AppData\Local\Temp\opencode\p1repro -Keep`
+  **REPRO PASS** — 91 artifacts (46 object, 42 `.vym`, 3 executable); stage 1
+  SHA-256 `B9C4FAAA…`, 38 891 008 B.
+- **Linux toolchain (WSL Debian)**: clang/LLVM 21.1.8, glibc 2.36-9+deb12u14.
+  Stage 1 driver
+  `/tmp/p1_build4/h97_bootstrap_wbpNyh/stage1/vyn_selfhost` SHA-256
+  `08711BB0E5D6AFA902F958F98919BB642F7AC4C6A830078EBA84C4D39725F130`,
+  1 367 128 B; `rt.o` `1674ba5bd9f67718be61d5a2da4145d268b73adc98fa183d935989b795fc4ef2`,
+  12 368 B.
+- **Linux gate**: `bash selfhost/build.sh --temp-root /tmp/p1_gate_final
+  --self-link --golden` **PASS**: stage1 == stage2 == self-link
+  `08711BB0…`; golden **1 214 fixture / 14 366 check / 0 lỗi**;
+  `BOOTSTRAP PASS`. (The earlier combined `--golden` run exposed the four
+  Linux records below before re-bless.)
+- **Linux re-bless** (`provenance=expected:P1`, 767 fixtures marked):
+  `compile/objects.tsv` 767 records; `dump/llvm.txt` for
+  `199`/`226` (`compile/c.txt` unchanged); `link` for `41/42/43/172`, plus `165_printf_multi` and
+  `226_structured_binding_mixed` (`stdout`), `168_ptr_arg` and
+  `171_variadic_zero` (`diag`). Manifest runtime/updated fields updated
+  (`updated_reason=P1`).
+- **Linux seed**: `selfhost/bootstrap/linux/vyn-stage0` refreshed from stage 1
+  (`08711bb0…`, 1 367 128 B); `vyn-stage0.sha256` updated; seed reports
+  `vyn 0.7.1 (4f62847a2931)`.
+- **Behaviour old -> new** (full text in `CHANGELOG.md` 0.7.2):
+  Linux `165` `3 hi 0.000000` -> `3 hi 1.500000`; Linux `226`
+  `7 0.00 1` -> `7 2.50 1`; Win64 `41/42/43` exit
+  `-1073741819` -> `-2147483645` and Linux `139` -> `176` (UB trap);
+  Win64/Linux `172` exit `-1073741819`/`139` -> `0`; Linux `168/171`
+  linker diagnostic offsets changed. No source syntax/diagnostic change.
+- **Deviation from PLAN §6**: "không re-bless golden hành vi" could not be kept
+  for the UB/vararg/linker-offset records above; all were re-blessed with
+  `expected:P1` and documented old -> new.
+
+### Benchmark (P1 before/after, Win64)
+
+Method: `D:\AppData\Local\Temp\opencode\p1bench_all.py`, 7 interleaved
+rounds (high priority), N=100 000 000 per workload, all checksums matched
+(`12750000000` for native_host/native_cpp, `12326261514825405568` for
+host_to_cpp/cpp_to_host). Compiler/linker: clang 21.1.6 target
+x86_64-pc-windows-msvc, `-O2 -std=c++17`, MSVC linker 14.51.36248.0; driver
+stage 1 `B9C4FAAA…`, `rt.obj` `39E1BF8D…`. P1 executables:
+`bench_vyn_p1.exe` `6C28BC28AE06D9DDF1F22C7C2A3C5D298F318386BC0FFAE6BF64D33102D5F75B`
+(215 040 B); `bench_vcpp_p1.exe`
+`5E30DFFCBA39F398A6AD3B28555820FAEBC5310A2DA0D6E5211A8FCFC69683A1`
+(215 552 B). Median ms (min–max in parentheses):
+
+| Arm | native_host | native_cpp | host_to_cpp | cpp_to_host | startup |
+|---|---:|---:|---:|---:|---:|
+| Vyn `extern "C"` 0.7.1 | 174,80 (171,37–177,30) | 94,43 (93,92–96,98) | 150,54 (146,03–155,19) | 55,07 (52,74–56,85) | 14,87 |
+| Vyn `extern "C"` P1 | **95,61** (94,17–96,78) | 95,63 (94,44–96,11) | **49,47** (46,50–50,33) | **49,01** (46,30–49,97) | 14,89 |
+| Vyn C++ ABI (vtable) 0.7.1 | 174,52 (169,95–175,46) | 94,70 (93,59–98,20) | 177,75 (173,34–182,68) | 111,32 (108,23–113,42) | 15,22 |
+| Vyn C++ ABI (vtable) P1 | **95,79** (93,76–97,35) | 95,25 (94,34–96,24) | **103,82** (95,83–109,47) | **102,80** (96,27–104,94) | 16,27 |
+| C++ thuần vtable baseline | 94,70 (94,36–95,73) | 94,92 (94,52–96,59) | 104,14 (100,53–106,50) | 102,74 (99,17–107,54) | 16,23 |
+
+Ratios (median of per-round ratios): P1 `extern "C"` native_host/native_cpp
+**1,0057** (target ≤ ~1,25); host_to_cpp/native_cpp **0,5182** (target ≤ ~1,3);
+Vyn C++ ABI P1 cpp_to_host / C++ pure vtable **0,9759** (target ≤ ~1,05).
+Before -> after: `native_host` 174,80 -> 95,61 ms (1,83× nhanh hơn);
+`extern "C"` `host_to_cpp` 150,54 -> 49,47 ms (3,04×); Vyn C++ ABI
+`cpp_to_host` 111,32 -> 102,80 ms (tỉ lệ so C++ vtable 1,076 -> 0,976).
+Full JSON (all 8 arms, per-round runs and SHA-256) is in the scratch temp
+`D:\AppData\Local\Temp\opencode\p1bench_final\all_final.json`; X1 will
+publish the re-measured table in `docs/BENCHMARKS.md`.

@@ -213,8 +213,8 @@ function Show-Bytes([byte[]]$b) {
 # irreader, codegen, asmprinter, ... (required by H6.3/H6.4). System libs are
 # rewritten to -l<name>; missing ones are skipped.
 # ---------------------------------------------------------------------------
-$llvmLibs = @((& $llvmConfig --libs x86) -split '\s+' | Where-Object { $_ -ne "" })
-if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 returned nothing" }
+$llvmLibs = @((& $llvmConfig --libs x86 passes) -split '\s+' | Where-Object { $_ -ne "" })
+if ($llvmLibs.Count -eq 0) { Fail "llvm-config --libs x86 passes returned nothing" }
 
 $systemArgs = @()
 $systemNames = @((& $llvmConfig --system-libs) -split '\s+' | Where-Object { $_ -ne "" })

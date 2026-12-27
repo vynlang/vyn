@@ -164,10 +164,13 @@ vyn: '<EXE>' generated
 vyn: '<EXE>' generated
 @@ selfhost/corpus/codegen/167_extern_ptr_decl.vyn 23 0
 vyn: '<EXE>' generated
-@@ selfhost/corpus/codegen/168_ptr_arg.vyn 396 1
+@@ selfhost/corpus/codegen/168_ptr_arg.vyn 566 1
 /usr/bin/ld: <OUT>/<TMPOBJ>: in function `vyn_main':
-vyn-module:(.text+0x1b): undefined reference to `use'
-/usr/bin/ld: vyn-module:(.text+0x23): undefined reference to `use'
+vyn-module:(.text+0x16): undefined reference to `use'
+/usr/bin/ld: vyn-module:(.text+0x1e): undefined reference to `use'
+/usr/bin/ld: <OUT>/<TMPOBJ>: in function `main':
+vyn-module:(.text+0x73): undefined reference to `use'
+/usr/bin/ld: vyn-module:(.text+0x7b): undefined reference to `use'
 clang++: error: linker command failed with exit code 1 (use -v to see invocation)
 selfhost/corpus/codegen/168_ptr_arg.vyn:0:0: error: linker failed (exit code 256): "<CLANG>" "<OUT>/<TMPOBJ>" -no-pie -o "<EXE>" "<RT>" -lm
 @@ selfhost/corpus/codegen/169_ptr_cmp.vyn 23 0
@@ -176,9 +179,11 @@ vyn: '<EXE>' generated
 vyn: '<EXE>' generated
 @@ selfhost/corpus/codegen/170_ptr_ret_void.vyn 23 0
 vyn: '<EXE>' generated
-@@ selfhost/corpus/codegen/171_variadic_zero.vyn 332 1
+@@ selfhost/corpus/codegen/171_variadic_zero.vyn 433 1
 /usr/bin/ld: <OUT>/<TMPOBJ>: in function `vyn_main':
 vyn-module:(.text+0x2): undefined reference to `f'
+/usr/bin/ld: <OUT>/<TMPOBJ>: in function `main':
+vyn-module:(.text+0x3f): undefined reference to `f'
 clang++: error: linker command failed with exit code 1 (use -v to see invocation)
 selfhost/corpus/codegen/171_variadic_zero.vyn:0:0: error: linker failed (exit code 256): "<CLANG>" "<OUT>/<TMPOBJ>" -no-pie -o "<EXE>" "<RT>" -lm
 @@ selfhost/corpus/codegen/172_ptr_arith.vyn 23 0

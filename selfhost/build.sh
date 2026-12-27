@@ -277,13 +277,13 @@ link_order=(diagnostic token lexer preprocessor ast parser module_io imports cli
             io buildinfo arena alloc)
 
 # --- LLVM libraries -----------------------------------------------------------
-llvm_libs_text=$("$llvm_config" --libs x86 2>/dev/null || true)
+llvm_libs_text=$("$llvm_config" --libs x86 passes 2>/dev/null || true)
 llvm_libs=()
 if [ -n "$llvm_libs_text" ]; then
     read -r -a llvm_libs <<< "$llvm_libs_text"
 fi
 if [ "${#llvm_libs[@]}" -eq 0 ]; then
-    fail "llvm-config --libs x86 returned nothing"
+    fail "llvm-config --libs x86 passes returned nothing"
 fi
 llvm_libdir=$("$llvm_config" --libdir 2>/dev/null || true)
 llvm_extra=("-no-pie")

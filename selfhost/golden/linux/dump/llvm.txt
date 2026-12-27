@@ -5310,7 +5310,7 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/199_operator_binary.vyn 6069 0
+@@ selfhost/corpus/codegen/199_operator_binary.vyn 6137 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -5391,7 +5391,7 @@ define i32 @vyn_main() {
 %tmp.24 = alloca [16 x i8], align 4
 %tmp.27 = alloca [16 x i8], align 4
 %tmp.36 = alloca [16 x i8], align 4
-%tmp.43 = alloca [16 x i8], align 4
+%tmp.44 = alloca [16 x i8], align 4
 br label %bb0
 bb0:
 store %struct.Vec2 zeroinitializer, ptr %a.0
@@ -5444,15 +5444,17 @@ store %struct.Vec2 %tmp.35, ptr %tmp.36, align 4
 store i1 %tmp.38, ptr %eq.4
 %tmp.39 = getelementptr i8, ptr @.str.2, i64 0
 %tmp.40 = load i1, ptr %eq.4
-%tmp.41 = call i32 @printf(ptr %tmp.39, i1 %tmp.40)
-%tmp.42 = load %struct.Vec2, ptr %a.0
-store %struct.Vec2 %tmp.42, ptr %tmp.43, align 4
-%tmp.44 = load i64, ptr %tmp.43, align 1
-%tmp.45 = call i1 @"_ZN4Vec2eqES_"(ptr %a.0, i64 %tmp.44)
-store i1 %tmp.45, ptr %eq2.5
-%tmp.46 = getelementptr i8, ptr @.str.3, i64 0
-%tmp.47 = load i1, ptr %eq2.5
-%tmp.48 = call i32 @printf(ptr %tmp.46, i1 %tmp.47)
+%tmp.41 = zext i1 %tmp.40 to i32
+%tmp.42 = call i32 @printf(ptr %tmp.39, i32 %tmp.41)
+%tmp.43 = load %struct.Vec2, ptr %a.0
+store %struct.Vec2 %tmp.43, ptr %tmp.44, align 4
+%tmp.45 = load i64, ptr %tmp.44, align 1
+%tmp.46 = call i1 @"_ZN4Vec2eqES_"(ptr %a.0, i64 %tmp.45)
+store i1 %tmp.46, ptr %eq2.5
+%tmp.47 = getelementptr i8, ptr @.str.3, i64 0
+%tmp.48 = load i1, ptr %eq2.5
+%tmp.49 = zext i1 %tmp.48 to i32
+%tmp.50 = call i32 @printf(ptr %tmp.47, i32 %tmp.49)
 ret i32 0
 }
 
@@ -7455,7 +7457,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 }
 
 @.str.0 = private unnamed_addr constant [16 x i8] c"a = %d, b = %d\0A\00"
-@@ selfhost/corpus/codegen/226_structured_binding_mixed.vyn 1907 0
+@@ selfhost/corpus/codegen/226_structured_binding_mixed.vyn 1941 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -7492,9 +7494,10 @@ store i1 %tmp.9, ptr %b.4
 %tmp.11 = load i32, ptr %i.2
 %tmp.12 = load double, ptr %f.3
 %tmp.13 = load i1, ptr %b.4
-%tmp.14 = call i32 @printf(ptr %tmp.10, i32 %tmp.11, double %tmp.12, i1 %tmp.13)
-%tmp.15 = load i32, ptr %i.2
-ret i32 %tmp.15
+%tmp.14 = zext i1 %tmp.13 to i32
+%tmp.15 = call i32 @printf(ptr %tmp.10, i32 %tmp.11, double %tmp.12, i32 %tmp.14)
+%tmp.16 = load i32, ptr %i.2
+ret i32 %tmp.16
 }
 
 ; C1: C entry point — calls vyn_main()

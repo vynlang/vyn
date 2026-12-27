@@ -68,6 +68,9 @@ param(
     # Fixtures run concurrently.  Default and maximum are 5: each worker
     # spawns the compiler/linker, so more does not fit an 8 GB machine.
     [int]$Parallel = 5,
+    # Restrict selection to the fixtures already listed in corpus.txt, ignoring
+    # newer files on disk (e.g. the other platform's corpus).
+    [switch]$CorpusOnly = $false,
     [switch]$DryRun
 )
 
@@ -87,8 +90,8 @@ $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
 # --- argument validation -------------------------------------------------------
-if ($Reason -notmatch '^(H10\.[0-9]+|I[0-9]+[a-z]?|A[0-9]+[a-z]?|O[0-9]+(?:\.[0-9]+)?[a-z]?)$') {
-    Fail ("-Reason must look like H10.4, I1, A1 or A4b, O1 or O5.5 (got '" + $Reason + "'); provenance is a post-oracle roadmap step")
+if ($Reason -notmatch '^(H10\.[0-9]+|I[0-9]+[a-z]?|A[0-9]+[a-z]?|O[0-9]+(?:\.[0-9]+)?[a-z]?|P[0-9]+[a-z]?)$') {
+    Fail ("-Reason must look like H10.4, I1, A1 or A4b, O1 or O5.5, or P1 (got '" + $Reason + "'); provenance is a post-oracle roadmap step")
 }
 if (-not (Test-Path -LiteralPath $Driver)) { Fail ("driver not found: " + $Driver) }
 $driverPath = (Resolve-Path -LiteralPath $Driver).Path
@@ -146,8 +149,10 @@ foreach ($rel in $onDisk) { $onDiskSet[$rel] = $true }
 # Existing fixtures come from corpus.txt (the authoritative golden list); new
 # files on disk only enter the selection if -Fixture explicitly matches them.
 $candidates = @($corpus)
-foreach ($rel in ($onDisk | Sort-Object)) {
-    if (-not $corpusSet.ContainsKey($rel)) { $candidates += $rel }
+if (-not $CorpusOnly) {
+    foreach ($rel in ($onDisk | Sort-Object)) {
+        if (-not $corpusSet.ContainsKey($rel)) { $candidates += $rel }
+    }
 }
 $selected = @($candidates | Sort-Object -Unique | Where-Object { (Split-Path $_ -Leaf) -like $Fixture })
 if ($selected.Count -eq 0) { Fail ("no fixtures matched -Fixture '" + $Fixture + "'") }

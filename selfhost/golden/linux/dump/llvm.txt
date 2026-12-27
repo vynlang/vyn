@@ -4772,7 +4772,7 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/192_ctor_dtor.vyn 2123 0
+@@ selfhost/corpus/codegen/192_ctor_dtor.vyn 2248 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -4844,9 +4844,11 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN6LoggerC1Ei" = alias void (ptr, i32), ptr @"_ZN6LoggerC2Ei"
+@"_ZN6LoggerD1Ev" = alias void (ptr), ptr @"_ZN6LoggerD2Ev"
 @.str.0 = private unnamed_addr constant [9 x i8] c"ctor %d\0A\00"
 @.str.1 = private unnamed_addr constant [9 x i8] c"dtor %d\0A\00"
-@@ selfhost/corpus/codegen/193_ctor_overload.vyn 2001 0
+@@ selfhost/corpus/codegen/193_ctor_overload.vyn 2125 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -4919,7 +4921,9 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/194_ctor_agg_bypass.vyn 1477 0
+@"_ZN4PairC1Ev" = alias void (ptr), ptr @"_ZN4PairC2Ev"
+@"_ZN4PairC1Eii" = alias void (ptr, i32, i32), ptr @"_ZN4PairC2Eii"
+@@ selfhost/corpus/codegen/194_ctor_agg_bypass.vyn 1533 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -4972,7 +4976,8 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/195_raii_break.vyn 2389 0
+@"_ZN4PairC1Ev" = alias void (ptr), ptr @"_ZN4PairC2Ev"
+@@ selfhost/corpus/codegen/195_raii_break.vyn 2514 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -5070,8 +5075,10 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN6LoggerC1Ei" = alias void (ptr, i32), ptr @"_ZN6LoggerC2Ei"
+@"_ZN6LoggerD1Ev" = alias void (ptr), ptr @"_ZN6LoggerD2Ev"
 @.str.0 = private unnamed_addr constant [9 x i8] c"dtor %d\0A\00"
-@@ selfhost/corpus/codegen/196_raii_continue.vyn 2389 0
+@@ selfhost/corpus/codegen/196_raii_continue.vyn 2514 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -5169,8 +5176,10 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN6LoggerC1Ei" = alias void (ptr, i32), ptr @"_ZN6LoggerC2Ei"
+@"_ZN6LoggerD1Ev" = alias void (ptr), ptr @"_ZN6LoggerD2Ev"
 @.str.0 = private unnamed_addr constant [9 x i8] c"dtor %d\0A\00"
-@@ selfhost/corpus/codegen/197_dtor_return_temp.vyn 1695 0
+@@ selfhost/corpus/codegen/197_dtor_return_temp.vyn 1816 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -5240,7 +5249,9 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/198_dtor_nrvo.vyn 1704 0
+@"_ZN5GuardC1Ei" = alias void (ptr, i32), ptr @"_ZN5GuardC2Ei"
+@"_ZN5GuardD1Ev" = alias void (ptr), ptr @"_ZN5GuardD2Ev"
+@@ selfhost/corpus/codegen/198_dtor_nrvo.vyn 1817 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -5310,6 +5321,8 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN3BoxC1Ei" = alias void (ptr, i32), ptr @"_ZN3BoxC2Ei"
+@"_ZN3BoxD1Ev" = alias void (ptr), ptr @"_ZN3BoxD2Ev"
 @@ selfhost/corpus/codegen/199_operator_binary.vyn 6137 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -8622,7 +8635,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 @.str.2 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 5)\00"
 @.str.3 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 8)\00"
 declare void @__vyn_panic(ptr, i32)
-@@ selfhost/corpus/codegen/235_inherit_virtual_dtor.vyn 3543 0
+@@ selfhost/corpus/codegen/235_inherit_virtual_dtor.vyn 3661 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -8716,10 +8729,12 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN4BaseD1Ev" = alias void (ptr), ptr @"_ZN4BaseD2Ev"
+@"_ZN7DerivedD1Ev" = alias void (ptr), ptr @"_ZN7DerivedD2Ev"
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [11 x i8] c"base dtor\0A\00"
 @.str.1 = private unnamed_addr constant [14 x i8] c"derived dtor\0A\00"
-@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 4150 0
+@@ selfhost/corpus/codegen/236_inherit_pure_virtual.vyn 4268 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -8836,9 +8851,11 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN5ShapeD1Ev" = alias void (ptr), ptr @"_ZN5ShapeD2Ev"
+@"_ZN6SquareD1Ev" = alias void (ptr), ptr @"_ZN6SquareD2Ev"
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [4 x i8] c"%d\0A\00"
-@@ selfhost/corpus/codegen/237_inherit_extra_slot.vyn 4184 0
+@@ selfhost/corpus/codegen/237_inherit_extra_slot.vyn 4302 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -8958,10 +8975,12 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN4BaseD1Ev" = alias void (ptr), ptr @"_ZN4BaseD2Ev"
+@"_ZN7DerivedD1Ev" = alias void (ptr), ptr @"_ZN7DerivedD2Ev"
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [11 x i8] c"base only\0A\00"
 @.str.1 = private unnamed_addr constant [7 x i8] c"extra\0A\00"
-@@ selfhost/corpus/codegen/238_inherit_virtual_args.vyn 4497 0
+@@ selfhost/corpus/codegen/238_inherit_virtual_args.vyn 4615 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -9095,9 +9114,11 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN4BaseD1Ev" = alias void (ptr), ptr @"_ZN4BaseD2Ev"
+@"_ZN7DerivedD1Ev" = alias void (ptr), ptr @"_ZN7DerivedD2Ev"
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [4 x i8] c"%d\0A\00"
-@@ selfhost/corpus/codegen/239_inherit_multiple.vyn 6604 0
+@@ selfhost/corpus/codegen/239_inherit_multiple.vyn 6754 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -9287,6 +9308,9 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN1AD1Ev" = alias void (ptr), ptr @"_ZN1AD2Ev"
+@"_ZN1BD1Ev" = alias void (ptr), ptr @"_ZN1BD2Ev"
+@"_ZN1CD1Ev" = alias void (ptr), ptr @"_ZN1CD2Ev"
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [4 x i8] c"fa\0A\00"
 @.str.1 = private unnamed_addr constant [4 x i8] c"fb\0A\00"
@@ -9365,7 +9389,7 @@ define i32 @main(i32 %argc, ptr %argv) {
 @.str.1 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 4)\00"
 @.str.2 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 5)\00"
 declare void @__vyn_panic(ptr, i32)
-@@ selfhost/corpus/codegen/240_inherit_base_method.vyn 4167 0
+@@ selfhost/corpus/codegen/240_inherit_base_method.vyn 4285 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -9485,6 +9509,8 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN4BaseD1Ev" = alias void (ptr), ptr @"_ZN4BaseD2Ev"
+@"_ZN7DerivedD1Ev" = alias void (ptr), ptr @"_ZN7DerivedD2Ev"
 declare void @__vyn_free(ptr)
 @.str.0 = private unnamed_addr constant [11 x i8] c"shared %d\0A\00"
 @.str.1 = private unnamed_addr constant [11 x i8] c"base virt\0A\00"
@@ -9846,43 +9872,43 @@ define i32 @main(i32 %argc, ptr %argv) {
 }
 
 @.str.0 = private unnamed_addr constant [7 x i8] c"%d %d\0A\00"
-@@ selfhost/corpus/codegen/247_std_math.vyn 3967 0
+@@ selfhost/corpus/codegen/247_std_math.vyn 3715 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
-declare i32 @"_ZN4math3absEi"(i32)
-declare i64 @"_ZN4math3absEl"(i64)
-declare i32 @"_ZN4math3addEii"(i32, i32)
-declare i32 @"_ZN4math3subEii"(i32, i32)
-declare i32 @"_ZN4math3mulEii"(i32, i32)
-declare i32 @"_ZN4math3minEii"(i32, i32)
-declare i32 @"_ZN4math3maxEii"(i32, i32)
-declare i64 @"_ZN4math3minEll"(i64, i64)
-declare i64 @"_ZN4math3maxEll"(i64, i64)
-declare i32 @"_ZN4math5clampEiii"(i32, i32, i32)
-declare double @"_ZN4math4sqrtEd"(double)
-declare double @"_ZN4math3sinEd"(double)
-declare double @"_ZN4math3cosEd"(double)
-declare double @"_ZN4math3tanEd"(double)
-declare double @"_ZN4math3powEdd"(double, double)
-declare double @"_ZN4math5floorEd"(double)
-declare double @"_ZN4math4ceilEd"(double)
-declare double @"_ZN4math5roundEd"(double)
-declare double @"_ZN4math5truncEd"(double)
-declare double @"_ZN4math3expEd"(double)
-declare double @"_ZN4math3logEd"(double)
-declare double @"_ZN4math4log2Ed"(double)
-declare double @"_ZN4math5log10Ed"(double)
-declare double @"_ZN4math4atanEd"(double)
-declare double @"_ZN4math4asinEd"(double)
-declare double @"_ZN4math4acosEd"(double)
-declare double @"_ZN4math5atan2Edd"(double, double)
-declare double @"_ZN4math4fmodEdd"(double, double)
-declare double @"_ZN4math4fabsEd"(double)
-declare double @"_ZN4math3absEd"(double)
-declare double @"_ZN4math3minEdd"(double, double)
-declare double @"_ZN4math3maxEdd"(double, double)
-declare double @"_ZN4math5clampEddd"(double, double, double)
+declare i32 @"_Z3absi"(i32)
+declare i64 @"_Z3absl"(i64)
+declare i32 @"_Z3addii"(i32, i32)
+declare i32 @"_Z3subii"(i32, i32)
+declare i32 @"_Z3mulii"(i32, i32)
+declare i32 @"_Z3minii"(i32, i32)
+declare i32 @"_Z3maxii"(i32, i32)
+declare i64 @"_Z3minll"(i64, i64)
+declare i64 @"_Z3maxll"(i64, i64)
+declare i32 @"_Z5clampiii"(i32, i32, i32)
+declare double @"_Z4sqrtd"(double)
+declare double @"_Z3sind"(double)
+declare double @"_Z3cosd"(double)
+declare double @"_Z3tand"(double)
+declare double @"_Z3powdd"(double, double)
+declare double @"_Z5floord"(double)
+declare double @"_Z4ceild"(double)
+declare double @"_Z5roundd"(double)
+declare double @"_Z5truncd"(double)
+declare double @"_Z3expd"(double)
+declare double @"_Z3logd"(double)
+declare double @"_Z4log2d"(double)
+declare double @"_Z5log10d"(double)
+declare double @"_Z4atand"(double)
+declare double @"_Z4asind"(double)
+declare double @"_Z4acosd"(double)
+declare double @"_Z5atan2dd"(double, double)
+declare double @"_Z4fmoddd"(double, double)
+declare double @"_Z4fabsd"(double)
+declare double @"_Z3absd"(double)
+declare double @"_Z3mindd"(double, double)
+declare double @"_Z3maxdd"(double, double)
+declare double @"_Z5clampddd"(double, double, double)
 define i32 @vyn_main() {
 %a.0 = alloca i32
 %b.1 = alloca i32
@@ -9890,11 +9916,11 @@ define i32 @vyn_main() {
 br label %bb0
 bb0:
 %tmp.0 = sub i32 0, 7
-%tmp.1 = call i32 @"_ZN4math3absEi"(i32 %tmp.0)
+%tmp.1 = call i32 @"_Z3absi"(i32 %tmp.0)
 store i32 %tmp.1, ptr %a.0
-%tmp.2 = call i32 @"_ZN4math5clampEiii"(i32 25, i32 1, i32 9)
+%tmp.2 = call i32 @"_Z5clampiii"(i32 25, i32 1, i32 9)
 store i32 %tmp.2, ptr %b.1
-%tmp.3 = call double @"_ZN4math4sqrtEd"(double 9.000000)
+%tmp.3 = call double @"_Z4sqrtd"(double 9.000000)
 store double %tmp.3, ptr %d.2
 %tmp.4 = load i32, ptr %a.0
 %tmp.5 = icmp ne i32 %tmp.4, 7
@@ -9964,7 +9990,7 @@ declare ptr @__vyn_fmt_bool(i1)
 declare void @__vyn_write_newline(i32)
 @.str.0 = private unnamed_addr constant [9 x i8] c"{} {} {}\00"
 @.str.1 = private unnamed_addr constant [2 x i8] c" \00"
-@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 11459 0
+@@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 11781 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -10320,6 +10346,10 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN10unique_ptrIiEC1Ev" = alias void (ptr), ptr @"_ZN10unique_ptrIiEC2Ev"
+@"_ZN10unique_ptrIiEC1EPi" = alias void (ptr, ptr), ptr @"_ZN10unique_ptrIiEC2EPi"
+@"_ZN10unique_ptrIiEC1ERS0_" = alias void (ptr, ptr), ptr @"_ZN10unique_ptrIiEC2ERS0_"
+@"_ZN10unique_ptrIiED1Ev" = alias void (ptr), ptr @"_ZN10unique_ptrIiED2Ev"
 declare ptr @__vyn_alloc(i64)
 declare void @__vyn_write_str(i32, ptr)
 declare void @__vyn_write_char(i32, i8)
@@ -10332,7 +10362,7 @@ declare void @__vyn_write_newline(i32)
 @.str.2 = private unnamed_addr constant [23 x i8] c"unique_ptr get of null\00"
 @.str.3 = private unnamed_addr constant [31 x i8] c"unique_ptr dereference of null\00"
 @.str.4 = private unnamed_addr constant [2 x i8] c" \00"
-@@ selfhost/corpus/codegen/249_std_vector.vyn 16450 0
+@@ selfhost/corpus/codegen/249_std_vector.vyn 16657 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -10815,6 +10845,9 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN6vectorIiEC1Ev" = alias void (ptr), ptr @"_ZN6vectorIiEC2Ev"
+@"_ZN6vectorIiEC1ES0_" = alias void (ptr, ptr), ptr @"_ZN6vectorIiEC2ES0_"
+@"_ZN6vectorIiED1Ev" = alias void (ptr), ptr @"_ZN6vectorIiED2Ev"
 declare void @__vyn_write_str(i32, ptr)
 declare void @__vyn_write_char(i32, i8)
 declare ptr @__vyn_fmt_int(i64)
@@ -14553,7 +14586,7 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/277_noexcept.vyn 8547 0
+@@ selfhost/corpus/codegen/277_noexcept.vyn 8738 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -14866,7 +14899,10 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/278_member_template_call.vyn 5552 0
+@"_ZN7CounterC1Ev" = alias void (ptr), ptr @"_ZN7CounterC2Ev"
+@"_ZN7CounterC1Ei" = alias void (ptr, i32), ptr @"_ZN7CounterC2Ei"
+@"_ZN7CounterD1Ev" = alias void (ptr), ptr @"_ZN7CounterD2Ev"
+@@ selfhost/corpus/codegen/278_member_template_call.vyn 5675 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -15078,6 +15114,8 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN4BaseC1Ev" = alias void (ptr), ptr @"_ZN4BaseC2Ev"
+@"_ZN7CounterC1Ei" = alias void (ptr, i32), ptr @"_ZN7CounterC2Ei"
 @@ selfhost/corpus/codegen/27_array_compound.vyn 2234 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -19625,7 +19663,7 @@ declare ptr @__vyn_fmt_float(double)
 declare ptr @__vyn_fmt_bool(i1)
 declare void @__vyn_write_newline(i32)
 @.str.0 = private unnamed_addr constant [3 x i8] c"{}\00"
-@@ selfhost/corpus/codegen/h10_C4_break_nested.vyn 2401 0
+@@ selfhost/corpus/codegen/h10_C4_break_nested.vyn 2506 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -19728,6 +19766,8 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN1GC1Ei" = alias void (ptr, i32), ptr @"_ZN1GC2Ei"
+@"_ZN1GD1Ev" = alias void (ptr), ptr @"_ZN1GD2Ev"
 @.str.0 = private unnamed_addr constant [8 x i8] c"bye %d\0A\00"
 @@ selfhost/corpus/codegen/h10_C5_string_dedup.vyn 1186 0
 ; LLVM IR emitted by vyn
@@ -19946,7 +19986,7 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/h10_H15_ret_type.vyn 2079 0
+@@ selfhost/corpus/codegen/h10_H15_ret_type.vyn 2200 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -20029,8 +20069,10 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN5GuardC1Ei" = alias void (ptr, i32), ptr @"_ZN5GuardC2Ei"
+@"_ZN5GuardD1Ev" = alias void (ptr), ptr @"_ZN5GuardD2Ev"
 @.str.0 = private unnamed_addr constant [10 x i8] c"guard %d\0A\00"
-@@ selfhost/corpus/codegen/h10_H16_return_local.vyn 2869 0
+@@ selfhost/corpus/codegen/h10_H16_return_local.vyn 2990 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -20137,8 +20179,10 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN5GuardC1Ei" = alias void (ptr, i32), ptr @"_ZN5GuardC2Ei"
+@"_ZN5GuardD1Ev" = alias void (ptr), ptr @"_ZN5GuardD2Ev"
 @.str.0 = private unnamed_addr constant [10 x i8] c"guard %d\0A\00"
-@@ selfhost/corpus/codegen/h10_H17_nested_return.vyn 2408 0
+@@ selfhost/corpus/codegen/h10_H17_nested_return.vyn 2521 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -20233,8 +20277,10 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN3ResC1Ei" = alias void (ptr, i32), ptr @"_ZN3ResC2Ei"
+@"_ZN3ResD1Ev" = alias void (ptr), ptr @"_ZN3ResD2Ev"
 @.str.0 = private unnamed_addr constant [9 x i8] c"dtor %d\0A\00"
-@@ selfhost/corpus/codegen/h10_H18_two_returns.vyn 2541 0
+@@ selfhost/corpus/codegen/h10_H18_two_returns.vyn 2654 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -20334,6 +20380,8 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN3BoxC1Ei" = alias void (ptr, i32), ptr @"_ZN3BoxC2Ei"
+@"_ZN3BoxD1Ev" = alias void (ptr), ptr @"_ZN3BoxD2Ev"
 @.str.0 = private unnamed_addr constant [8 x i8] c"box %d\0A\00"
 @@ selfhost/corpus/codegen/h10_H20_ast_lifetime.vyn 994 0
 ; LLVM IR emitted by vyn
@@ -20602,7 +20650,7 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
-@@ selfhost/corpus/codegen/h10_H26_agg_ctor_dtor.vyn 1923 0
+@@ selfhost/corpus/codegen/h10_H26_agg_ctor_dtor.vyn 2035 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -20668,6 +20716,8 @@ define i32 @main(i32 %argc, ptr %argv) {
   ret i32 %r
 }
 
+@"_ZN4PairC1Ev" = alias void (ptr), ptr @"_ZN4PairC2Ev"
+@"_ZN4PairD1Ev" = alias void (ptr), ptr @"_ZN4PairD2Ev"
 @.str.0 = private unnamed_addr constant [6 x i8] c"ctor\0A\00"
 @.str.1 = private unnamed_addr constant [6 x i8] c"dtor\0A\00"
 @@ selfhost/corpus/codegen/h10_H28_move_lifetime.vyn 1180 0
@@ -28714,7 +28764,7 @@ store %struct.Box_int32_t_ zeroinitializer, ptr %b.0
 ret void
 }
 
-@@ selfhost/corpus/hir/template/05_base_ctor_not_inherited.vyn 646 0
+@@ selfhost/corpus/hir/template/05_base_ctor_not_inherited.vyn 702 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -28740,6 +28790,7 @@ store %struct.Derived_int32_t_ zeroinitializer, ptr %d.0
 ret void
 }
 
+@"_ZN4BaseC1Ev" = alias void (ptr), ptr @"_ZN4BaseC2Ev"
 @@ selfhost/corpus/hir/template/05_base_dropped.vyn 407 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -28781,7 +28832,7 @@ bb0:
 ret i32 %tmp.2
 }
 
-@@ selfhost/corpus/hir/template/05_class_ctor.vyn 703 0
+@@ selfhost/corpus/hir/template/05_class_ctor.vyn 774 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -28809,6 +28860,7 @@ store i32 %tmp.2, ptr %tmp.1
 ret void
 }
 
+@"_ZN6HolderIiEC1Ei" = alias void (ptr, i32), ptr @"_ZN6HolderIiEC2Ei"
 @@ selfhost/corpus/hir/template/05_dedup.vyn 439 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -36225,7 +36277,7 @@ store i32 2, ptr %tmp.0
 ret void
 }
 
-@@ selfhost/corpus/parser/aggregate/03_ctor.vyn 649 0
+@@ selfhost/corpus/parser/aggregate/03_ctor.vyn 717 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -36253,7 +36305,8 @@ store i32 1, ptr %tmp.0
 ret void
 }
 
-@@ selfhost/corpus/parser/aggregate/04_dtor.vyn 563 0
+@"_ZN4PairC1Eii" = alias void (ptr, i32, i32), ptr @"_ZN4PairC2Eii"
+@@ selfhost/corpus/parser/aggregate/04_dtor.vyn 617 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -36278,6 +36331,7 @@ call void @"_ZN3ResD2Ev"(ptr %r.0)
 ret void
 }
 
+@"_ZN3ResD1Ev" = alias void (ptr), ptr @"_ZN3ResD2Ev"
 @@ selfhost/corpus/parser/aggregate/05_enum.vyn 266 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -36873,11 +36927,11 @@ store i32 %tmp.1, ptr %a.0
 ret i32 %tmp.0
 }
 
-@@ selfhost/corpus/parser/module/01_module_impl.vyn 237 0
+@@ selfhost/corpus/parser/module/01_module_impl.vyn 226 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
-define i32 @"_ZN8h36_impl1fEv"() {
+define i32 @"_Z1fv"() {
 br label %bb0
 bb0:
 ret i32 1
@@ -36887,12 +36941,12 @@ ret i32 1
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
-@@ selfhost/corpus/parser/module/03_export_module.vyn 521 0
+@@ selfhost/corpus/parser/module/03_export_module.vyn 509 0
 vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface.vym'
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
-define i32 @"_ZN9h36_iface3addEii"(i32 %arg0, i32 %arg1) {
+define i32 @"_Z3addii"(i32 %arg0, i32 %arg1) {
 %a.0 = alloca i32
 store i32 %arg0, ptr %a.0
 %b.1 = alloca i32
@@ -37005,22 +37059,22 @@ ret i32 1
 vyn: error: module 'ast' not found (searched .vym files in include paths)
 @@ selfhost/corpus/parser/module/14_import_module_string.vyn 74 1
 vyn: error: module 'ast' not found (searched .vym files in include paths)
-@@ selfhost/corpus/parser/module/15_mixed.vyn 238 0
+@@ selfhost/corpus/parser/module/15_mixed.vyn 226 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
-define i32 @"_ZN9h36_mixed1fEv"() {
+define i32 @"_Z1fv"() {
 br label %bb0
 bb0:
 ret i32 1
 }
 
-@@ selfhost/corpus/parser/module/16_export_module_import.vyn 406 0
+@@ selfhost/corpus/parser/module/16_export_module_import.vyn 392 0
 vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface2.vym'
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
-define i32 @"_ZN10h36_iface21fEi"(i32 %arg0) {
+define i32 @"_Z1fi"(i32 %arg0) {
 %x.0 = alloca i32
 store i32 %arg0, ptr %x.0
 br label %bb0
@@ -37029,7 +37083,7 @@ bb0:
 ret i32 %tmp.0
 }
 
-@@ selfhost/corpus/parser/module/17_export_long_long.vyn 691 0
+@@ selfhost/corpus/parser/module/17_export_long_long.vyn 677 0
 vyn: module interface written to 'selfhost/corpus/parser/module/h36_iface3.vym'
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -37047,7 +37101,7 @@ bb0:
 ret i64 %tmp.2
 }
 
-define i64 @"_ZN10h36_iface35widenEx"(i64 %arg0) {
+define i64 @"_Z5widenx"(i64 %arg0) {
 %x.0 = alloca i64
 store i64 %arg0, ptr %x.0
 br label %bb0
@@ -37069,7 +37123,7 @@ bb0:
 ret i32 %tmp.0
 }
 
-@@ selfhost/corpus/parser/module/19_export_noexcept.vyn 1478 0
+@@ selfhost/corpus/parser/module/19_export_noexcept.vyn 1502 0
 vyn: module interface written to 'selfhost/corpus/parser/module/h36_noexcept.vym'
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -37112,7 +37166,7 @@ store i32 %tmp.2, ptr %tmp.1
 ret void
 }
 
-define i32 @"_ZN12h36_noexcept5nfreeEi"(i32 %arg0) {
+define i32 @"_Z5nfreei"(i32 %arg0) {
 %x.0 = alloca i32
 store i32 %arg0, ptr %x.0
 br label %bb0
@@ -37122,7 +37176,7 @@ bb0:
 ret i32 %tmp.1
 }
 
-define i32 @"_ZN12h36_noexcept3nfnEi"(i32 %arg0) {
+define i32 @"_Z3nfni"(i32 %arg0) {
 %x.0 = alloca i32
 store i32 %arg0, ptr %x.0
 br label %bb0
@@ -37132,6 +37186,7 @@ bb0:
 ret i32 %tmp.1
 }
 
+@"_ZN4NBoxC1Ev" = alias void (ptr), ptr @"_ZN4NBoxC2Ev"
 @@ selfhost/corpus/parser/stmt/01_if.vyn 390 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -37395,7 +37450,7 @@ bb2:
 br label %bb1
 }
 
-@@ selfhost/corpus/parser/stmt/16_directinit_call_pos1.vyn 797 0
+@@ selfhost/corpus/parser/stmt/16_directinit_call_pos1.vyn 865 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -37432,7 +37487,8 @@ call void @"_ZN4PairC2Eii"(ptr %p.0, i32 1, i32 %tmp.0)
 ret void
 }
 
-@@ selfhost/corpus/parser/stmt/17_directinit_call_last.vyn 876 0
+@"_ZN4PairC1Eii" = alias void (ptr, i32, i32), ptr @"_ZN4PairC2Eii"
+@@ selfhost/corpus/parser/stmt/17_directinit_call_last.vyn 955 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -37471,7 +37527,8 @@ call void @"_ZN6TripleC2Eiii"(ptr %t.0, i32 1, i32 2, i32 %tmp.0)
 ret void
 }
 
-@@ selfhost/corpus/parser/stmt/18_directinit_nested_call.vyn 1057 0
+@"_ZN6TripleC1Eiii" = alias void (ptr, i32, i32, i32), ptr @"_ZN6TripleC2Eiii"
+@@ selfhost/corpus/parser/stmt/18_directinit_nested_call.vyn 1136 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
@@ -37520,6 +37577,7 @@ call void @"_ZN6TripleC2Eiii"(ptr %t.0, i32 1, i32 %tmp.1, i32 3)
 ret void
 }
 
+@"_ZN6TripleC1Eiii" = alias void (ptr, i32, i32, i32), ptr @"_ZN6TripleC2Eiii"
 @@ selfhost/corpus/parser/template/01_fn_typename.vyn 475 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"

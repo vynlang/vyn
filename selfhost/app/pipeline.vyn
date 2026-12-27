@@ -414,6 +414,11 @@ export struct Cg {
                         m.is_protected = mm.is_protected;
                         // O6a: an imported method keeps its `noexcept` flag.
                         m.is_noexcept = mm.is_noexcept;
+                        // I11: imported virtual/override/pure flags keep the
+                        // class's vtable shape across the module boundary.
+                        m.is_virtual = mm.is_virtual;
+                        m.is_override = mm.is_override;
+                        m.is_pure_virtual = mm.is_pure_virtual;
                         int64 mi = this.pa.push_method(m);
                         this.pa.set_method_const(mi, mm.is_const);
                         k = k + 1;

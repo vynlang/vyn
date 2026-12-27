@@ -1,0 +1,7 @@
+host_step=22
+pair=15,15
+vynnum=4,10
+exercise=1652615
+shape=42,43,64,10
+rtti=1,1,1
+binding: PASS

@@ -590,10 +590,11 @@ Phát hành sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). `vyn --version` �
 - **G10**: ngoài phạm vi 0.7.1 (`X1` ở 0.7.11); bảng so sánh ghi `chưa đo`.
 - **Seed/compiler/`rt.*`**: giữ nguyên.
 
-## 0.7.2 — P1: codegen tối ưu (chưa phát hành)
+## 0.7.2 — codegen tối ưu + ABI nguồn/binding C++ trực tiếp (chưa phát hành)
 
-Phần `P1` của 0.7.2 (codegen tối ưu). Chưa bump version phát hành; tag
-`0.7.1` = `92cbc01` giữ nguyên. Không đổi parser/HIR/ABI/layout.
+Phần `P1` và `I11` của 0.7.2. Chưa bump version phát hành; tag
+`0.7.1` = `92cbc01` giữ nguyên. `P1` không đổi parser/HIR/ABI/layout;
+`I11` mở ABI nguồn và binding C++ trực tiếp (có thay đổi hành vi/ABI, ghi dưới).
 
 ### LLVM `default<O2>` + C vararg promotion (`P1`)
 
@@ -664,3 +665,124 @@ Phần `P1` của 0.7.2 (codegen tối ưu). Chưa bump version phát hành; tag
   được hoàn toàn vì `default<O2>` đổi hành vi UB (41/42/43/172) và lộ đúng
   bug vararg double Linux (165/226), cộng chẩn đoán linker (168/171); đã ghi
   rõ ở trên và trong `PLAN.md`.
+
+### ABI nguồn + binding C++ trực tiếp (`I11`)
+
+- **Cũ (0.7.1)**:
+  - MSVC mangling chỉ là *hình dạng* MSVC: free function thiếu calling
+    convention (`?add@@YHHH@Z`), member function không có access/virtual
+    (`?bump@CppCounter@@YAHHH@Z`, const là `ABV`), constructor/destructor dùng
+    `?0@...@@AEX...`/`?1@...`, con trỏ luôn `PAV`/`AAV`, struct by-value
+    mangle `H`, không có backref tên/kiểu hay template scope chuẩn.
+  - Free function export qua `.vym` bị module-qualify khi mangle
+    (`module::fn` khác `fn` của module định nghĩa).
+  - Parser chỉ nhận `extern "C"`; `extern "foo"` báo
+    `only 'extern "C"' is supported in the Vyn subset`.
+  - Win64 truyền/trả struct by-value bằng kiểu aggregate LLVM (không theo
+    đúng ABI MSVC x64 cho struct lớn/non-trivial/đa hình); Linux Itanium
+    chưa có alias `C1`/`D1` cho constructor/destructor và chưa khai báo `D0`
+    khi import lớp có virtual destructor.
+  - `.vym` không mang cờ `virtual`/`override`/`pure`, nên lớp đa hình
+    export/import mất hình dạng vtable.
+- **Mới (0.7.2)**:
+  - **Mangling chuẩn**: MSVC x64 theo clang/MSVC (backref tên/kiểu,
+    template-id/scope, calling convention `A`: `?add@@YAHHH@Z`, member
+    `QEAA`/`QEBA`/access `Q/A/I` (public/private/protected) và virtual
+    `U/E/M`, ctor/dtor `??0Name@@QEAA@...@Z`/`??1Name@@...`, con trỏ
+    struct `PEAV` (class)/`PEAU` (struct), hậu tố `?A` khi trả aggregate
+    ẩn). Itanium x64 (`_Z...`) giữ chuẩn, thêm alias `C1`/`D1` trỏ vào
+    thân `C2`/`D2` (lớp Vyn không có virtual base) để C++ tạo/huỷ object
+    Vyn; importer khai báo `D0` cho virtual destructor được import.
+  - **Free function không module-qualify**: `module::fn` export qua `.vym`
+    mangle như `fn`, khớp symbol của module định nghĩa.
+  - **`extern "C++"`** (khối hoặc một khai báo; free function, member,
+    constructor/destructor, `struct`/`class`, `enum`, `using`): khai báo
+    C++ ngay trong nguồn Vyn; hàm chỉ có `;` phát LLVM `declare` và resolve
+    lúc link với object C++. Không cần mirror C++ cho phía Vyn, không thunk
+    tay; `extern "C"` giữ nguyên.
+  - **ABI aggregate by-value trên Win64 (MSVC x64)**: struct 1/2/4/8 byte
+    truyền/trả qua thanh ghi integer (struct chứa `float`/`double` vẫn
+    integer); struct lớn hơn trả qua hidden `ptr sret`, tham số là `ptr`
+    thẳng (không `byval`); lớp đa hình hoặc có ctor/dtor trả qua hidden
+    `ptr sret` kể cả khi ≤ 8 byte. Linux giữ phân loại SysV eightbyte cũ.
+  - **`.vym` giữ đa hình**: `ModMethod` thêm `is_virtual`/`is_override`/
+    `is_pure_virtual` (record 136 → 160 B nội bộ), writer ghi suffix
+    `#v`/`#o`/`#u` trước `#c`/`#n`, reader đọc lại; record cũ không có
+    suffix giữ nguyên byte. `pipeline.merge_unit` gán lại cờ vào `AFunction`.
+  - **Fixture chính thức** `selfhost/abi/i11_binding_vyn.vyn` +
+    `i11_binding_cpp.cpp` + `i11_binding_expected.txt`, script
+    `selfhost/i11_binding.ps1` chạy 4 toolchain (Win64 clang++, Win64 MSVC
+    `cl.exe`+`link.exe`, Linux clang++, Linux g++): hai chiều C++ ↔ Vyn với
+    free function, struct by-value, member/ctor/dtor, vtable và RTTI
+    (`typeid`), không thunk tay.
+- **Diagnostic**: `extern "X"` (X khác `C`/`C++`) và `extern` thiếu chuỗi
+  nay báo `expected 'C' or 'C++' after 'extern'` thay cho
+  `only 'extern "C"' is supported in the Vyn subset` (cùng vị trí token sau
+  `extern`); `extern "C"` và `extern "C++"` hợp lệ như cũ.
+- **Migrate**:
+  - Biên dịch lại **toàn bộ** object/executable bằng 0.7.2; không trộn object
+    0.7.1 với 0.7.2 (symbol Vyn không-`extern "C"` trên Win64 đổi tên, ví dụ
+    `?add@@YHHH@Z` → `?add@@YAHHH@Z`, `?0Logger@@AEXAAVH@Z` →
+    `??0Logger@@QEAA@H@Z`).
+  - Phía C++ khai báo đúng chữ ký chuẩn (free/member/ctor/dtor/struct); bỏ
+    thunk/mirror mangled tay cũ; với Vyn dùng `extern "C"` nếu cần boundary
+    C ổn định. Với C++ gọi vào Vyn, dùng symbol chuẩn của 0.7.2
+    (`?host_step@@YA_K_K@Z` / `_Z9host_stepm`).
+  - Khai báo C++ phía Vyn đặt trong `extern "C++" { ... }` (struct/class C++
+    khai báo lại layout đúng; hàm không có thân kết thúc `;`).
+  - Rebuild các `.vym` do module export lớp đa hình (record cũ vẫn đọc được
+    nhưng thiếu cờ `#v/#o/#u`, nên vtable hình dạng có thể sai).
+  - Test/script nào so khớp thông báo `only 'extern "C"' is supported...` cập
+    nhật sang thông báo mới.
+  - **Chưa làm** (giữ kế hoạch, không phải lỗi): tự parse header kiểu
+    `import cpp` (hiện khai báo tay bằng `extern "C++"`, namespace `cpp::`
+    vẫn là thiết kế dự kiến), layout `std::`/`S11`, `union`, overload
+    `const`, virtual base. `I1d-11` đã được sửa từ O6a (xem
+    `spec/deferred.md` §2.3).
+
+#### Hành vi đổi *cũ → mới* (đã re-bless `provenance=expected:I11`)
+
+- **Symbol Win64** — mọi hàm không-`extern "C"` đổi tên sang mangling chuẩn
+  MSVC (free/member/ctor/dtor, con trỏ struct, template scope, backref); object
+  cũ không link chung. Linux: thêm alias `C1`/`D1` và `declare` `D0`, free
+  function module import bỏ tiền tố module.
+- **`226_structured_binding_mixed` (Win64)** — trước ở
+  `golden/win64/link/nondet.txt` (không có record link vì hai lần chạy không
+  khớp); nay hai lần chạy khớp, có record link mới: stdout `7 0.00 1` (10 B,
+  exit `7`), stderr rỗng; `link/nondet.txt` rỗng (`nondet=0`). Linux
+  fixture này đã pin từ P1 và không đổi.
+- **Bảng check Win64** — 1 198 fixture / **14 182 → 14 184** check / 0 lỗi
+  (fixture không đổi; +2 check là stdout/stderr link mới của `226`).
+  Linux giữ 1 214 fixture / 14 366 check / 0 lỗi.
+
+#### Golden / seed / cổng
+
+- **Re-bless Win64** (`provenance=expected:I11`, 586 fixture):
+  `compile/objects.tsv` `+0 ~552 -0`, `dump/llvm.txt` `+0 ~584 -0`,
+  `link/stdout.txt` +1 và `link/stderr.txt` +1 (`226`),
+  `link/nondet.txt` 1 → 0; records `+2 ~1136 -0`; manifest
+  `updated_reason=I11`, `nondet=0`. Golden check **PASS**: **1 198
+  fixture / 14 184 check / 0 lỗi**.
+- **Re-bless Linux** (`provenance=expected:I11`, 38 fixture):
+  `dump/llvm.txt` `+0 ~37 -0`, `compile/objects.tsv` `+0 ~37 -0`
+  (records `+0 ~74 -0`); `c`/`o`/`run`/`link` không đổi; manifest
+  `updated_reason=I11`. Golden check **PASS**: **1 214 fixture / 14 366
+  check / 0 lỗi**.
+- **Fixed point / seed**: Win64 stage1 == stage2 == self-link
+  `B353B293ED19A0CC7AF546012B3A9B889146CA85F404CA8817F1D0730F2E01BE`
+  (38 928 896 B); Linux stage1 == stage2 == self-link
+  `43716671cb687cabb14d0a14ff52822633b034b5a7c33c56e2d90c6ccd38d4d3`
+  (1 393 032 B); seed Win64/Linux và `.sha256` đã refresh, cả hai báo
+  `vyn 0.7.1 (3e6a52ef4a07)`.
+- **Cổng**: `selfhost/i11_binding.ps1` **PASS** 4 toolchain (7 dòng
+  `binding: PASS` khớp `i11_binding_expected.txt`, `llvm-nm` kiểm hai
+  chiều); `o6a_abi` **87/87**, `o6a_interop` **13/13**, `o6b_m3` Linux
+  **PASS** (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+  interop_lines=20`); probe import module Win64+Linux **PASS**.
+- **Số đo**: `selfhost/I_NOTES.md` mục `I11 in 0.7.2`; `X1` sẽ đưa bảng
+  benchmark vào `docs/BENCHMARKS.md`.
+- **Sai khác với PLAN §6**: mục `import cpp` (tự parse header) không làm
+  trong 0.7.2; `I11` hiện thực khai báo C++ tường minh bằng `extern "C++"`
+  (không cần mirror/thunk tay); `I1d-11` đã sửa sẵn từ O6a; golden Win64
+  tăng 2 check do `226` hết nondet (ghi trên).
+

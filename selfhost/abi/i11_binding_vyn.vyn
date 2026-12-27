@@ -1,0 +1,100 @@
+// I11: two-way C++ binding fixture (Win64 MSVC ABI + Linux Itanium ABI).
+//
+// Vyn declares C++ entities in an `extern "C++"` block and calls them with
+// the standard C++ ABI: a free function, a struct returned by value, a class
+// constructor/destructor, a member function and a const member function.
+//
+// The C++ side calls Vyn's non-extern free function `host_step` (MSVC:
+// ?host_step@@YA_K_K@Z, Itanium: _Z9host_stepm), a Vyn struct returned by
+// value, a Vyn constructor/destructor, and virtual methods / RTTI of Vyn
+// polymorphic classes.  No hand-written thunk or shim is involved.
+
+#pragma vyn cnumber
+
+struct Pair {
+    int64 a;
+    int64 b;
+};
+
+extern "C++" {
+    struct CppPoint {
+        int32 x;
+        int32 y;
+    };
+    struct CppCounter {
+        int32 n;
+        CppCounter(int32 start);
+        ~CppCounter();
+        int32 bump(int32 by);
+        int32 value() const;
+    };
+    int64 cpp_step(int64 x);
+    Pair cpp_pair_add(Pair p, int64 k);
+    CppPoint cpp_point_make(int32 x, int32 y);
+}
+
+uint64 host_step(uint64 x) {
+    return x * 3 + 1;
+}
+
+Pair vyn_pair_add(Pair p, int64 k) {
+    Pair r;
+    r.a = p.a + k;
+    r.b = p.b - k;
+    return r;
+}
+
+struct VynNum {
+    int32 v;
+    VynNum() { this.v = 0; }
+    ~VynNum() { }
+    int32 add(int32 x) {
+        this.v = this.v + x;
+        return this.v;
+    }
+};
+
+struct VShape {
+    int32 x;
+    VShape() { this.x = 0; }
+    virtual int32 value() { return this.x + 1; }
+    virtual int32 extra() { return this.x + 2; }
+};
+
+struct VSquare : public VShape {
+    int32 side;
+    VSquare() { this.side = 0; }
+    int32 value() override { return this.side * this.side; }
+};
+
+extern "C" {
+    uint64 vshape_make(int32 x) {
+        unsafe {
+            VShape* s = new VShape();
+            s->x = x;
+            return (uint64) s;
+        }
+    }
+
+    uint64 vsquare_make(int32 side) {
+        unsafe {
+            VSquare* s = new VSquare();
+            s->x = side;
+            s->side = side;
+            return (uint64) s;
+        }
+    }
+
+    int64 vyn_exercise_cpp(int64 x) {
+        CppCounter c(10);
+        int32 a = c.bump(5);
+        int32 b = c.value();
+        int64 s = cpp_step(x);
+        Pair p;
+        p.a = 100;
+        p.b = 200;
+        Pair q = cpp_pair_add(p, 7);
+        CppPoint pt = cpp_point_make(8, 3);
+        return a * 100000 + b * 10000 + s * 100 + q.a + q.b + pt.x * 10 + pt.y;
+    }
+}

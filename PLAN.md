@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
 - **Trạng thái**: ✅ **0.7.1 đã phát hành** — 2026-12-27 (tag `0.7.1`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`. Đã push nhánh + tag `0.7.1` lên `origin` và tạo GitHub Release `0.7.1` (2026-12-27). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26; 0.7.1 là bản để hai bên dùng.
-- **Cập nhật**: 2026-12-27 (rev 3 — chốt phạm vi **0.7.2**: `P1` codegen tối ưu → `I11` ABI nguồn + binding C++ trực tiếp → `X1` benchmark/bảng so sánh; chi tiết §6).
+- **Cập nhật**: 2026-12-27 (rev 3 — chốt phạm vi **0.7.2**: `P1` codegen tối ưu → `I11` ABI nguồn + binding C++ trực tiếp → `X1` benchmark/bảng so sánh; chi tiết §6). 2026-12-28: `P1` ✅ (`3e6a52e`), `I11` ✅ (chưa commit), `X1` 📋.
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
 - **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2). `H`, `O` là các dải đã đóng, không dùng lại.
@@ -16,7 +16,7 @@
 | **0.6** | Toàn bộ `H10` — bug-compat | ✅ 2026-11-28, đóng dấu `0.6.0` |
 | **0.7.0** | **Olympia** — trả nợ `unsafe`/`unverified`, borrow counter, ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23, tag `0.7.0` = `3cb3c78` |
 | **0.7.1** | Đóng nốt ngôn ngữ + sửa 4 finding ABI/layout của Iris + pin 3 lỗ + chạy 56 fixture Loki | ✅ 2026-12-27, tag `0.7.1` |
-| **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | 📋 chờ mở (phạm vi đã chốt 2026-12-27) |
+| **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | 🔄 đang làm — `P1` ✅ `3e6a52e`, `I11` ✅, `X1` 📋 (phạm vi chốt 2026-12-27) |
 | **0.7.3** … **0.7.n** | Từng gói một theo §6: `I7`–`I10`, `B0`–`B3` | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
@@ -243,7 +243,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `L1` ✅ | Chạy 56 fixture Loki trên 0.7.1 | [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md): 56/56 có kết quả, 0 crash; 6 accepted (3 ok + 3 reject: 2 false-accept checker, 1 runtime-stage chưa có trap), 50 rejected (chẩn đoán 0.7.1 khác mã Loki); thời gian đo lại 2 238 ms (trung bình 40.0 ms); freeze 58/58 OK; không sửa gói Loki/golden/seed | không |
 | **0.7.1** | `I6` ✅ | Phát hành 0.7.1 | bump `0.7.1` (`buildinfo.vyn:19`, `build.ps1:52`, `build.sh:71`, docs); changelog đủ breaking; README/docs cập nhật; chạy đủ cổng §7; tag `0.7.1` | không |
 | **0.7.2** | **P1** ✅ | Codegen tối ưu: SSA/mem2reg + loop opts | LLVM `default<O2>` qua `LLVMRunPasses` + C default argument promotions (vararg); `native_host` ngang `native_cpp` (1,006×; 0.7.1 1,829×), `host_to_cpp` 0,518×, `cpp_to_host` C++ ABI 0,976× C++ vtable; golden 1 198/14 182/0 (win64) + 1 214/14 366/0 (linux); self-link + repro xanh; số đo chi tiết ở `selfhost/I_NOTES.md`, X1 đưa vào `docs/BENCHMARKS.md`; re-bless `expected:P1` cho object/dump và các fixture UB/vararg (xem CHANGELOG) | không (chất lượng mã; có sửa hành vi UB/vararg đã ghi changelog) |
-| **0.7.2** | **I11** | ABI nguồn + binding C++ trực tiếp | mangling MSVC đúng chuẩn (`A`/`QEBA`/`QEAA`/`??0`/`??1`/`PEAU`), free function không module-qualify; `import cpp`; fixture link hai chiều Win64 (MSVC) + Linux (Itanium) gồm struct by-value, free/member/ctor/dtor, vtable/RTTI; thunks còn thiếu | có (ABI; ghi changelog + migrate) |
+| **0.7.2** | **I11** ✅ | ABI nguồn + binding C++ trực tiếp | mangling MSVC đúng chuẩn (`A`/`QEBA`/`QEAA`/`??0`/`??1`/`PEAU`), free function không module-qualify; `extern "C++"` cho khai báo C++ tường minh (thay `import cpp`, xem sai khác §6); Win64 aggregate ABI + Linux `C1`/`D1`/`D0`; `.vym` giữ `#v/#o/#u`; fixture `selfhost/abi/i11_binding_*` + `selfhost/i11_binding.ps1` PASS 4 toolchain (Win64 clang++/MSVC, Linux clang++/g++), struct by-value, free/member/ctor/dtor, vtable/RTTI, không thunk tay; `o6a_abi` 87/87, `o6a_interop` 13/13; golden win64 **1 198/14 184/0**, linux **1 214/14 366/0** | có (ABI; đã ghi changelog + migrate) |
 | **0.7.2** | **X1** | Benchmark + bảng so sánh 0.7.x | `docs/BENCHMARKS.md`: 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable và baseline C++ vtable), median/min/max ≥5 vòng xen kẽ, phiên bản compiler/linker, lệnh tái lập, checksum; cập nhật bảng §1.2; gate G10 | không (bổ sung khả năng/tài liệu) |
 | 0.7.3 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
 | 0.7.4 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table theo whitelist §7.6 spec ownership + summary callee | không |
@@ -578,19 +578,30 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
     168/171 đổi offset chẩn đoán linker. Đã re-bless đúng các record này với
     `provenance=expected:P1`; cũ → mới và migrate ghi trong `CHANGELOG.md` mục 0.7.2,
     số đo/lệnh tái lập ở `selfhost/I_NOTES.md`. Không đổi parser/HIR/ABI/layout.
-- **I11 — ABI nguồn + binding C++ trực tiếp**:
-  1. **Mangling**: sửa MSVC đúng chuẩn clang/MSVC — calling-convention `A` (`?free@@YAHHH@Z`),
-     member const/non-const `QEBAH`/`QEAAX`, ctor/dtor `??0`/`??1`, pointer-to-struct
-     `PEAU`/`PEAV`, free function không module-qualify; đối chiếu Itanium trên Linux.
-  2. **`import cpp`**: parser/selfhost nhận khai báo C++ (tối thiểu free function/member/ctor/dtor
-     extern C++), không cần mirror viết tay; giữ `extern "C"` cũ.
-  3. **Thunks/RTTI còn thiếu** + `I1d-11` (mangle function của specialization + cờ constructor
-     theo cặp ngoặc).
-  4. **Fixture link hai chiều** Win64 (MSVC ABI) + Linux x64 (Itanium ABI): struct by-value,
-     free/member/ctor/dtor, vtable/RTTI; script tự động (clang++/g++/MSVC), không thunk tay.
-  - **Nghiệm thu**: probe C++ gọi `?host_step@@YA_K_K@Z` của Vyn và Vyn gọi member/free C++
-    link được; `o6a_abi` 87/87 + `o6a_interop` 13/13 giữ xanh; fixture mới xanh 2 nền.
+- **I11 — ABI nguồn + binding C++ trực tiếp** (✅ 2026-12-28):
+  1. **Mangling** ✅: MSVC đúng chuẩn clang/MSVC — calling-convention `A` (`?free@@YAHHH@Z`),
+     member const/non-const `QEBA`/`QEAA`, ctor/dtor `??0`/`??1`, pointer-to-struct
+     `PEAU`/`PEAV`, free function không module-qualify (mangle từ tên khai báo, không prefix
+     module); backref tên/kiểu, template scope, `main` → `vyn_main`; Itanium giữ chuẩn + alias
+     `C1`/`D1` + `D0` cho virtual destructor import.
+  2. **Khai báo C++ phía Vyn** ✅: `extern "C++"` khối hoặc một khai báo (free/member/ctor/dtor,
+     struct/class/enum/using), declaration-only `;` phát LLVM `declare`; `extern "C"` giữ nguyên;
+     diagnostic `extern "X"` → `expected 'C' or 'C++' after 'extern'`.
+  3. **Thunks/RTTI + `I1d-11`** ✅: vtable/RTTI hai chiều; `I1d-11` đã sửa từ O6a.
+  4. **Fixture link hai chiều** ✅: `selfhost/abi/i11_binding_vyn.vyn` + `i11_binding_cpp.cpp` +
+     `i11_binding_expected.txt` + `selfhost/i11_binding.ps1` PASS 4 toolchain (Win64
+     clang++/MSVC cl+link, Linux clang++/g++); `llvm-nm` kiểm `?host_step@@YA_K_K@Z` /
+     `_Z9host_stepm`; không thunk tay.
+  - **Nghiệm thu**: fixture PASS 4 toolchain; `o6a_abi` 87/87 + `o6a_interop` 13/13 giữ xanh;
+    `o6b_m3` Linux PASS; golden win64 **1 198/14 184/0** (`expected:I11`, 586 fixture; `226`
+    hết nondet +2 check link), linux **1 214/14 366/0** (`expected:I11`, 38 fixture); fixed point
+    2 nền + seed refresh.
   - **Không làm**: `S11`/STL bitcast, `union`, overload const, virtual base (D3).
+  - **Sai khác đã thực hiện (2026-12-28)**: mục `import cpp` (tự parse header C++) + namespace
+    `cpp::` không làm trong 0.7.2; I11 dùng khai báo tường minh `extern "C++"` (không cần
+    mirror/thunk tay) — ghi `CHANGELOG.md`/`I_NOTES.md`/`spec/deferred.md` §2.3. `I1d-11` đã
+    sửa từ O6a. Golden Win64 tăng 2 check (14 182 → 14 184) do `226_structured_binding_mixed`
+    từ `link/nondet.txt` thành deterministic (stdout `7 0.00 1`, exit 7, `nondet=0`).
 - **X1 — Benchmark + bảng so sánh (G10)**:
   1. Đưa harness + script đo vào repo (5 nhánh: Vyn `extern "C"`, Vyn C++ ABI vtable, Rust FFI,
      Rust `cxx`, Zig + baseline C++ thuần vtable) và `docs/BENCHMARKS.md`.
@@ -615,9 +626,9 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
   fixture/spec, ghi changelog (chặt hơn).
 - **I10 — C2**: `unsafe` thôi tắt bounds check array tĩnh (hoặc định nghĩa lại bằng lời nếu
   quyết định giữ — nhưng phải ghi rõ trong changelog/spec). Đổi fixture C2 đã pin ở I4.
-- **I11 — ABI nguồn + binding C++ trực tiếp**: **đã đưa vào 0.7.2** (xem chi tiết đầu §6):
-  mangling MSVC/Itanium đúng chuẩn, `import cpp`, thunks/RTTI còn thiếu + `I1d-11`, fixture
-  link hai chiều Win64/Linux.
+- **I11 — ABI nguồn + binding C++ trực tiếp**: **đã xong trong 0.7.2** (xem chi tiết đầu
+  §6): mangling MSVC/Itanium đúng chuẩn, khai báo `extern "C++"` (thay vì `import cpp` tự parse
+  header), vtable/RTTI + `I1d-11`, fixture link hai chiều Win64/Linux.
 
 ### Nhánh backend (`B`)
 

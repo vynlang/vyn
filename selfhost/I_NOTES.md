@@ -2027,3 +2027,114 @@ Before -> after: `native_host` 174,80 -> 95,61 ms (1,83× nhanh hơn);
 Full JSON (all 8 arms, per-round runs and SHA-256) is in the scratch temp
 `D:\AppData\Local\Temp\opencode\p1bench_final\all_final.json`; X1 will
 publish the re-measured table in `docs/BENCHMARKS.md`.
+
+## I11 in 0.7.2 — source-level C++ ABI and two-way C++ binding
+
+Implementation (on top of `3e6a52e`):
+
+- `selfhost/codegen/emitter.vyn`: standard MSVC mangling (name/type backref
+  tables, template-id and template-scope components, free `?f@@YA...`, member
+  access/virtual `Q/A/I` and `U/E/M`, `QEAA`/`QEBA` const, ctor/dtor
+  `??0Name@@QEAA@...@Z` / `??1Name@@...`, pointer-to-struct `PEAV`/`PEAU`,
+  hidden-return `?A`). Win64 aggregate by-value now uses the aggregate
+  classifier with platform-0 branches: 1/2/4/8-byte structs in an integer
+  register (including structs with float/double fields), larger returns via
+  hidden `ptr sret`, larger parameters as a plain `ptr`, and polymorphic or
+  ctor/dtor classes returned via hidden `ptr sret` at any size. Linux Itanium
+  keeps its sysv path and adds `C1`/`D1` aliases to the emitted `C2`/`D2`
+  bodies (`emit_itanium_ctor_dtor_aliases`, alias signature without
+  `sret/byval/align` through `emit_sysv_fn_param_types`) and `D0`
+  declarations for imported virtual destructors
+  (`emit_itanium_virtual_dtor_decls`).
+- `selfhost/parsing/parser.vyn`: `parse_extern_cpp` accepts a block or a
+  single declaration after `extern "C++"` (struct/class/enum/using/free
+  function/member/ctor/dtor; `;` declaration only becomes an LLVM `declare`).
+  Invalid `extern` now reports `expected 'C' or 'C++' after 'extern'`.
+- `selfhost/hir/hir.vyn`, `hir_builder.vyn`: `HFunction.sym_name` (a free
+  function imported as `module::name` mangles as `name`), `HStruct.is_class`;
+  pool sizes HFunction 184 -> 192, HStruct 72 -> 80.
+- `selfhost/mir/mir.vyn`, `mir_builder.vyn`: `MFunction.sym_name`,
+  `is_private`, `is_protected`, `MStruct.is_class`; MFunction 176 -> 200,
+  MStruct 88 -> 96; `mir/selfedgeprobe.vyn` updated to 200.
+- `selfhost/parsing/module_io.vyn` and `selfhost/app/pipeline.vyn`:
+  `ModMethod.is_virtual`/`is_override`/`is_pure_virtual` (record 136 -> 160,
+  suffix `#v`/`#o`/`#u` written before `#c`/`#n`, reader strips them and
+  older records keep their byte layout); `merge_unit` restores the flags.
+- Docs: `docs/Interoperability/Cpp_Interoperability.md` rewritten for the
+  0.7.2 state; `spec/deferred.md` §2.3 records I11.
+- Official fixture: `selfhost/abi/i11_binding_vyn.vyn`,
+  `i11_binding_cpp.cpp`, `i11_binding_expected.txt`, driven by
+  `selfhost/i11_binding.ps1`.
+
+Deviation from PLAN §6: automatic C++ header parsing (`import cpp`) and the
+`cpp::` namespace are not implemented; source-level binding uses explicit
+`extern "C++"` declarations (no mirror C++ file for Vyn and no hand-written
+thunk). `I1d-11` was already fixed by O6a (see `spec/deferred.md` §2.3).
+`S11`, `union`, const overloads and virtual bases remain out of scope.
+
+### Toolchains
+
+- **Win64**: clang/LLVM/opt/llc 21.1.6; MSVC `cl.exe` 19.51.36248 x64 and
+  `link.exe` 14.51.36248.0. Stage 1 driver
+  `D:\AppData\Local\Temp\opencode\i11_fp1\h95_bootstrap_20261227_231827_111_8332\stage1\vyn_selfhost.exe`
+  SHA-256 `B353B293ED19A0CC7AF546012B3A9B889146CA85F404CA8817F1D0730F2E01BE`,
+  38 928 896 B; `rt.obj`
+  `39E1BF8D0983DD6BC925D6DEFE136A41F60234E5A7FF28A9DDAE66DA70F9391D`,
+  11 411 B.
+- **Linux (WSL Debian)**: clang 21.1.8, g++ 12.2.0, glibc 2.36-9+deb12u14.
+  Stage 1 driver
+  `/mnt/d/AppData/Local/Temp/opencode/i11_fp_linux2/h97_bootstrap_W91KKY/stage1/vyn_selfhost`
+  SHA-256
+  `43716671cb687cabb14d0a14ff52822633b034b5a7c33c56e2d90c6ccd38d4d3`,
+  1 393 032 B; `rt.o`
+  `1674ba5bd9f67718be61d5a2da4145d268b73adc98fa183d935989b795fc4ef2`,
+  12 368 B.
+
+### Fixed point and seed
+
+- **Win64**: `build.ps1 -Stage0 <previous P1 seed B9C4FAAA...> -SelfLink`
+  PASS: stage1 == stage2 == self-link `B353B293...` (38 928 896 B).
+- **Linux**: the first bootstrap from the P1 seed differed only in
+  `OBJ interpreter`; using that I11 stage 1 as `--stage0` rebuilt itself:
+  stage1 == stage2 == self-link `43716671...` (1 393 032 B).
+- **Seed** refreshed from stage 1: Win64
+  `selfhost/bootstrap/vyn-stage0.exe` = `B353B293...` (38 928 896 B),
+  Linux `selfhost/bootstrap/linux/vyn-stage0` = `43716671...`
+  (1 393 032 B); both `.sha256` and `selfhost/bootstrap/README.md` updated.
+  Both seeds report `vyn 0.7.1 (3e6a52ef4a07)`.
+
+### Gates
+
+- `selfhost/i11_binding.ps1` **PASS** on `win64-clang++`, `win64-msvc`
+  (`cl.exe` + `link.exe`), `linux-clang++`, `linux-g++`: stdout matches
+  `i11_binding_expected.txt` (7 lines ending `binding: PASS`), and
+  `llvm-nm` checks both directions of the mangled symbols
+  (`?host_step@@YA_K_K@Z` on Win64, `_Z9host_stepm` on Linux).
+- Existing gates with the I11 stage 1: `o6a_abi` **PASS 87/87**,
+  `o6a_interop` **PASS 13/13**, `o6b_m3` Linux **PASS**
+  (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+  interop_lines=20`); module import probe Win64+Linux **PASS**.
+
+### Golden
+
+- **Win64 re-bless** (`provenance=expected:I11`, 586 fixtures):
+  `compile/objects.tsv` +0 ~552, `dump/llvm.txt` +0 ~584,
+  `link/stdout.txt` +1 and `link/stderr.txt` +1 (`226`),
+  `link/nondet.txt` 1 -> 0; records +2 ~1136 -0; manifest
+  `updated_reason=I11`, `nondet=0`. `check_golden.ps1` **PASS**:
+  **1 198 fixture / 14 184 check / 0 failures** (P1 had 14 182; the two new
+  checks are `226` link stdout/stderr).
+- **Linux re-bless** (`provenance=expected:I11`, 38 fixtures):
+  `dump/llvm.txt` +0 ~37, `compile/objects.tsv` +0 ~37 (records +0 ~74 -0);
+  `c`/`o`/`run`/`link` unchanged; manifest `updated_reason=I11`.
+  `check_golden.sh` **PASS**: **1 214 fixture / 14 366 check / 0 failures**.
+- **Behaviour old -> new**: all Win64 non-`extern "C"` symbols change to the
+  standard MSVC mangling (e.g. `?add@@YHHH@Z` -> `?add@@YAHHH@Z`,
+  `?0Logger@@AEXAAVH@Z` -> `??0Logger@@QEAA@H@Z`); 0.7.1 objects must be
+  rebuilt. Linux adds `C1`/`D1` aliases and `D0` declarations and drops
+  the module prefix from imported free functions. Win64
+  `226_structured_binding_mixed` was in `link/nondet.txt` and had no link
+  record; it is now deterministic with stdout `7 0.00 1`, exit 7, empty
+  stderr, and was removed from `nondet` (`nondet=0`). Full old -> new and
+  migration notes are in `CHANGELOG.md` 0.7.2.
+

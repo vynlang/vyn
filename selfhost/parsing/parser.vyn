@@ -5480,8 +5480,30 @@ export struct Parser {
                     this.mark_fn_exported(k);
                     k = k + 1;
                 }
+            } else if (this.at("string") && this.lexeme_eq(this.peek(0).off, this.peek(0).len, "\"C++\"")) {
+                this.next();
+                AAttrList a = this.parse_attrs();
+                int64 fn0 = this.fn_count();
+                int64 st0 = this.struct_count();
+                int64 en0 = this.enum_count();
+                this.parse_extern_cpp(a, etok.line, etok.col);
+                int64 k = fn0;
+                while (k < this.fn_count()) {
+                    this.mark_fn_exported(k);
+                    k = k + 1;
+                }
+                k = st0;
+                while (k < this.struct_count()) {
+                    this.mark_struct_exported(k);
+                    k = k + 1;
+                }
+                k = en0;
+                while (k < this.enum_count()) {
+                    this.mark_enum_exported(k);
+                    k = k + 1;
+                }
             } else {
-                this.error_at(this.peek(0), "only 'extern \"C\"' is supported in the Vyn subset");
+                this.error_at(this.peek(0), "expected 'C' or 'C++' after 'extern'");
                 this.synchronize();
             }
             return;
@@ -5588,6 +5610,44 @@ export struct Parser {
         this.parse_function(attrs, 1, 0, 0, this.no_tpl(), this.no_lt(), dline, dcol);
     }
 
+    // I11: `extern "C++"` declares C++-linkage functions and types.  Vyn's
+    // default linkage already mangles like C++ (MSVC on Win64, Itanium on
+    // Linux x64), so the declarations are parsed as ordinary non-extern-C
+    // declarations; a declaration-only body (`;`) becomes an LLVM `declare`
+    // resolved against the C++ object at link time.
+    void parse_extern_cpp(AAttrList attrs, int64 dline, int64 dcol) {
+        if (this.at("{")) {
+            this.next();
+            while (!this.at("}") && !this.at("eof")) {
+                if (this.kw("struct") || this.kw("class")) {
+                    this.parse_struct(this.no_tpl());
+                    continue;
+                }
+                if (this.kw("enum")) {
+                    this.parse_enum();
+                    continue;
+                }
+                if (this.kw("using")) {
+                    this.parse_using();
+                    continue;
+                }
+                Token fd = this.peek(0);
+                AAttrList f = this.parse_attrs();
+                if (this.kw("fn")) {
+                    Token fl = this.peek(0);
+                    this.next();
+                    AAttrList fa = this.parse_attrs();
+                    this.parse_fn_trailing(fa, 0, 0, 0, this.no_tpl(), this.no_lt(), fl.line, fl.col);
+                } else {
+                    this.parse_function(f, 0, 0, 0, this.no_tpl(), this.no_lt(), fd.line, fd.col);
+                }
+            }
+            this.expect("}", "expected '}' to close extern \"C++\" block");
+            return;
+        }
+        this.parse_function(attrs, 0, 0, 0, this.no_tpl(), this.no_lt(), dline, dcol);
+    }
+
     void parse_top() {
         while (!this.at("eof")) {
             // O6a: `#pragma pack` marker emitted by the preprocessor.
@@ -5612,8 +5672,12 @@ export struct Parser {
                     this.next();
                     AAttrList a = this.parse_attrs();
                     this.parse_extern_c(a, dstart.line, dstart.col);
+                } else if (this.at("string") && this.lexeme_eq(this.peek(0).off, this.peek(0).len, "\"C++\"")) {
+                    this.next();
+                    AAttrList a = this.parse_attrs();
+                    this.parse_extern_cpp(a, dstart.line, dstart.col);
                 } else {
-                    this.error_at(this.peek(0), "only 'extern \"C\"' is supported in the Vyn subset");
+                    this.error_at(this.peek(0), "expected 'C' or 'C++' after 'extern'");
                     this.synchronize();
                 }
                 continue;

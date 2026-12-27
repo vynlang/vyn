@@ -433,7 +433,7 @@ export struct HirBuilder {
             this.rfc_ = 0;
             this.module_name_ = p.module_name();
             this.u.fn_cap = ntoks + 1024;
-            this.u.fns = (HFunction*) this.arena_.alloc_bytes(this.u.fn_cap * 184);
+            this.u.fns = (HFunction*) this.arena_.alloc_bytes(this.u.fn_cap * 192);
             this.u.fn_n = 0;
             this.u.ex_cap = ntoks * 8 + 16384;
             this.u.exprs = (HExpr*) this.arena_.alloc_bytes(this.u.ex_cap * 160);
@@ -538,7 +538,7 @@ export struct HirBuilder {
                 sfi = sfi + 1;
             }
             this.u.struct_cap = nstructs + 256;
-            this.u.structs = (HStruct*) this.arena_.alloc_bytes(this.u.struct_cap * 72);
+            this.u.structs = (HStruct*) this.arena_.alloc_bytes(this.u.struct_cap * 80);
             this.u.struct_n = 0;
             this.u.fld_cap = total_fields + 256;
             this.u.fields = (HField*) this.arena_.alloc_bytes(this.u.fld_cap * 56);
@@ -4462,6 +4462,7 @@ export struct HirBuilder {
                          int64 lt_n, int64 ret_lt) {
         HFunction f;
         f.name = name;
+        f.sym_name = name;
         f.ret = ret;
         f.is_extern_c = is_ext;
         f.body = -1;
@@ -4476,6 +4477,8 @@ export struct HirBuilder {
         f.is_virtual = 0;
         f.is_pure = 0;
         f.vtable_of = "";
+        f.is_private = 0;
+        f.is_protected = 0;
         unsafe {
             f.return_lifetime = (char*)ret_lt;
         }
@@ -4515,6 +4518,22 @@ export struct HirBuilder {
             }
         }
         return false;
+    }
+
+    // I11: the mangled name of a free function never carries the module
+    // scope.  A function exported through `.vym` arrives as `module::name`;
+    // the defining module compiles it as `name`.  Both must mangle alike.
+    int64 free_sym_off(const char* name) {
+        unsafe {
+            int64 i = 0;
+            int64 last = 0;
+            while (name[i] != 0) {
+                if (name[i] == 58 && name[i + 1] == 58) { last = i + 2; }
+                i = i + 1;
+            }
+            return last;
+        }
+        return 0;
     }
 
     void set_fn_hir_name(AFunction af) {
@@ -4615,6 +4634,9 @@ export struct HirBuilder {
         if (idx < this.u.fn_n) {
             unsafe {
                 this.u.fns[idx].is_variadic = af.is_variadic;
+                // I11: a module-qualified free function mangles from its
+                // declared (unqualified) name.
+                this.u.fns[idx].sym_name = af.name + this.free_sym_off(af.name);
             }
         }
         this.finish_function(idx);
@@ -4769,6 +4791,7 @@ export struct HirBuilder {
                     this.u.structs[hsi].nbases = 0;
                     this.u.structs[hsi].bstart = this.u.bn_n;
                     this.u.structs[hsi].pack = sd.pack;
+                    this.u.structs[hsi].is_class = sd.is_class;
                 }
                 // H6.2y: export the base-class names (source order) so the
                 // MIR can flatten the inherited fields and rebuild the vtable.
@@ -11109,6 +11132,7 @@ export struct HirBuilder {
                 this.u.structs[hsi].nbases = 0;
                 this.u.structs[hsi].bstart = this.u.bn_n;
                 this.u.structs[hsi].pack = rec.pack;
+                this.u.structs[hsi].is_class = rec.is_class;
             }
             // H10.13 (T4): export the (substituted) base-class names too.
             int64 ebk = 0;

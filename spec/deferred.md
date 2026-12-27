@@ -173,6 +173,21 @@ dịch riêng, mỗi binary chỉ có **một** ABI, không trộn hai ABI:
   mangle Itanium, thunk `_ZThn`, RTTI `_ZTV`/`_ZTS`/`_ZTI`; interop C++ Linux
   20/20 dòng.
 
+- **I11 = ABI nguồn + binding C++ trực tiếp (0.7.2)**, ✅ xong: mangling chuẩn
+  MSVC (calling convention `A`, member `QEAA`/`QEBA`, ctor/dtor `??0`/`??1`,
+  pointer `PEAU`/`PEAV`, free function không module-qualify) và Itanium
+  (`_Z...`, `C1`/`D1` alias, RTTI/thunk); parser nhận `extern "C++"` cho
+  free function/member/ctor/dtor/struct; declaration-only (`;`) phát LLVM
+  `declare`; aggregate by-value MSVC x64 (1/2/4/8 byte qua thanh ghi, lớn hơn
+  hoặc non-trivial qua hidden pointer) và SysV; `.vym`/module import giữ cờ
+  `virtual`/`override`/`pure` và `sym_name` free function. Fixture hai chiều
+  chính thức `selfhost/abi/i11_binding_*` (struct by-value, free/member/ctor/
+  dtor, vtable/RTTI, `extern "C++"`, không thunk tay) xanh 4 toolchain qua
+  `selfhost/i11_binding.ps1` (Win64 clang++, Win64 MSVC `cl`/`link`, Linux
+  clang++, Linux g++). `import cpp` **tự parse header** và layout
+  `std::vector` 24 B / layout `std/` vẫn chưa làm (chờ Iris chốt; `S11`);
+  `union`, overload `const`, virtual base vẫn để sau.
+
 Nghiệm thu O6a (hình dạng đã chốt, 2026-12-22): `.cpp` biên dịch bằng MSVC
 gọi trực tiếp export `extern "C"` của Vyn không cần wrapper/shim C trên Win64,
 mirror khai layout `vector<int32>` của Vyn (32 B) và đọc field Vyn ghi, và gọi
@@ -194,10 +209,11 @@ ngoài thì đó **đã là** một quyết định ABI và thuộc về 7.x, kh
 
 ## 3. Quan hệ với 0.7 và dòng 7.x
 
-0.7.0 (Olympia) đã mở §2.3 theo hai chiến dịch O6a/O6b (xem trên); phần còn lại của
-§2.3 — binding trực tiếp member/free C++ theo mangling C++ thật, layout `std::vector`
-24 B và 8 layout `std/` — **chưa** làm và **chờ Iris** chốt (thuộc gói `I11` của
-`PLAN.md` §8). Còn §2.1/§2.2 (lambda/closure, function pointer) vẫn **chờ thiết kế**;
+0.7.0 (Olympia) đã mở §2.3 theo hai chiến dịch O6a/O6b; 0.7.2 (`I11`, xem trên) làm
+nốt mangling chuẩn hai nền và binding trực tiếp member/free/ctor/dtor bằng
+`extern "C++"`. Phần còn lại của §2.3 — tự parse header (`import cpp`), layout
+`std::vector` 24 B và 8 layout `std/`, `union`, overload `const`, virtual base —
+**chưa** làm và **chờ Iris** chốt (`S11`; `PLAN.md` §8). Còn §2.1/§2.2 (lambda/closure, function pointer) vẫn **chờ thiết kế**;
 hai mục đầu không nằm trong bảng 8 cấu trúc của `PLAN.md` `I1`
 vì parser từ chối chúng bằng lỗi chung, không có thông điệp `not supported in the Vyn subset`
 để pin. Hàng tương ứng ở `PLAN.md` §8 đánh dấu **chờ thiết kế**; mỗi mục khi được thiết kế

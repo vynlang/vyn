@@ -526,3 +526,5 @@ guard 9
 @@ selfhost/corpus/codegen/278_member_template_call.vyn 0 0
 @@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 0 0
 @@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 0 0
+@@ selfhost/corpus/codegen/226_structured_binding_mixed.vyn 10 7
+7 0.00 1

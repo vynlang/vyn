@@ -694,7 +694,7 @@ export struct MirBuilder {
             // H6.2e: the struct definitions and their field run.
             int64 nst = u.struct_n + 8;
             this.mu.st_cap = nst;
-            this.mu.structs = (MStruct*) this.arena_.alloc_bytes(nst * 88);
+            this.mu.structs = (MStruct*) this.arena_.alloc_bytes(nst * 96);
             this.mu.st_n = 0;
             // O6b-M3: every derived struct copies its bases' fields into the
             // MIR pool (push_hfields), so the flattened total can exceed the
@@ -727,7 +727,7 @@ export struct MirBuilder {
             this.mu.en_n = 0;
 
             this.mu.fn_cap = u.fn_n + 16;
-            this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 176);
+            this.mu.fns = (MFunction*) this.arena_.alloc_bytes(this.mu.fn_cap * 200);
             this.mu.fn_n = 0;
 
             int64 nsc = u.st_n * 2 + 64;
@@ -4859,6 +4859,7 @@ export struct MirBuilder {
                     this.mu.structs[mi].vtable = this.mu.vts + this.mu.vt_n;
                     this.mu.structs[mi].vn = 0;
                     this.mu.structs[mi].pack = hs.pack;
+                    this.mu.structs[mi].is_class = hs.is_class;
                 }
                 // Base-class names.
                 int64 bk = 0;
@@ -5001,6 +5002,9 @@ export struct MirBuilder {
                 this.mu.fns[fi].vtable_of =
                     reinterpret_cast<const char*>(this.hu.fns[i].vtable_of);
                 this.mu.fns[fi].is_noexcept = this.hu.fns[i].is_noexcept;
+                this.mu.fns[fi].sym_name = this.hu.fns[i].sym_name;
+                this.mu.fns[fi].is_private = this.hu.fns[i].is_private;
+                this.mu.fns[fi].is_protected = this.hu.fns[i].is_protected;
             }
             // The parameters.
             int64 j = 0;

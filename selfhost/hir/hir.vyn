@@ -115,6 +115,8 @@ export struct HStruct {
     int64 bstart;
     // O6a: effective `#pragma pack` value for the layout (0 = default).
     int64 pack;
+    // I11: 1 when declared with `class`, 0 for `struct` (mangling U/V, RTTI).
+    int64 is_class;
 };
 
 // H6.2m: an enum definition in HIR.  Only what the codegen needs survives the
@@ -136,6 +138,10 @@ export struct HEnum {
 // present but carries no name (`lt_n == 0`).
 export struct HFunction {
     const char* name;
+    // I11: the unqualified symbol name used for mangling (a free function in
+    // a module keeps its module-qualified HIR name in `name` but mangles
+    // from the declared name; methods/specs repeat their HIR name).
+    const char* sym_name;
     AType ret;
     int64 is_extern_c;
     int64 body;          // root HStmt index, or -1 for declaration only

@@ -279,6 +279,15 @@ export struct Emitter {
     // H6.2s: scratch buffer for one `::`-separated name component when the
     // MSVC mangling of a method / constructor / destructor is emitted.
     void* mangle_buf_;
+    // I11: MSVC name and argument-type backref tables of the current symbol.
+    // Names hold raw component slices (pointer + length); types hold the base
+    // name pointer and a packed flags key (ptr depth / ref / const / unsigned).
+    void* mg_names_;
+    void* mg_nlens_;
+    int64 mg_nn_;
+    void* mg_tbase_;
+    void* mg_tkey_;
+    int64 mg_tn_;
     // O6a: MSVC vtable/RTTI state.  The groups live in one growable array;
     // each struct owns a contiguous run `vt_gstart_[si] .. +vt_scnt_[si]`.
     void* vt_groups_;
@@ -338,8 +347,12 @@ export struct Emitter {
     int64 it_is_tpl_;
     int64 it_tplmode_;
     // O6b-M3: 1 while mangling the deleting destructor (D0) of a virtual
-    // destructor; 0 emits the complete-object destructor (D2).
+    // destructor, 2 for the complete-object destructor (D1); 0 emits the
+    // base-object destructor (D2).
     int64 it_dtor_kind_;
+    // I11: 1 while mangling the complete-object constructor (C1) alias;
+    // 0 emits the base-object constructor (C2).
+    int64 it_ctor_kind_;
     // A3 (L-F4): Linux destructor bodies call their direct bases' D2.
     // `cur_dtor_si_` is the receiver struct index, or -1 outside a destructor.
     int64 cur_dtor_si_;
@@ -523,7 +536,14 @@ export struct Emitter {
             this.cap_x_ = (void*) this.arena_.alloc_bytes(this.cap_xcap_);
             this.num_buf_ = (void*) this.arena_.alloc_bytes(64);
             this.mangle_buf_ = (void*) this.arena_.alloc_bytes(1024);
+            this.mg_names_ = (void*) this.arena_.alloc_bytes(128 * 8);
+            this.mg_nlens_ = (void*) this.arena_.alloc_bytes(128 * 8);
+            this.mg_nn_ = 0;
+            this.mg_tbase_ = (void*) this.arena_.alloc_bytes(128 * 8);
+            this.mg_tkey_ = (void*) this.arena_.alloc_bytes(128 * 8);
+            this.mg_tn_ = 0;
             this.it_dtor_kind_ = 0;
+            this.it_ctor_kind_ = 0;
             this.cur_dtor_si_ = -1;
             this.cur_dtor_this_ = "";
             this.dcl_names_ = (void*) this.arena_.alloc_bytes(this.dcl_cap_ * 8);
@@ -4240,7 +4260,11 @@ export struct Emitter {
             int64 last_off = comp_start;
             int64 last_len = comp_end - comp_start;
             if (is_ctor != 0) {
-                this.it_puts("C2");
+                if (this.it_ctor_kind_ == 1) {
+                    this.it_puts("C1");
+                } else {
+                    this.it_puts("C2");
+                }
             } else if (is_dtor != 0) {
                 if (this.it_dtor_kind_ == 1) {
                     this.it_puts("D0");
@@ -4271,7 +4295,11 @@ export struct Emitter {
         } else {
             // Global function.
             if (is_ctor != 0) {
-                this.it_puts("C2");
+                if (this.it_ctor_kind_ == 1) {
+                    this.it_puts("C1");
+                } else {
+                    this.it_puts("C2");
+                }
             } else if (is_dtor != 0) {
                 if (this.it_dtor_kind_ == 1) {
                     this.it_puts("D0");
@@ -4454,108 +4482,6 @@ export struct Emitter {
         }
     }
 
-    // Mirror of CodeGen::msvcMangleType for the scalar subset.  The codes
-    // were verified against the frozen oracle (P0):
-    //   bool _N  char D  short F/G  int H/I  long J/K  long long _J/_K
-    //   int8_t C  uint8_t E  int16_t F  uint16_t G  int32_t H  uint32_t I
-    //   int64_t _J  uint64_t _K  size_t _K  ptrdiff_t J  uptr_t _K
-    //   void ?A (a void *return* is spelled X by msvcMangleFunction).
-    void emit_mangle_type(AType t, int64 line, int64 col) {
-        // H6.2h: the oracle's msvcMangleType maps every pointer/reference to
-        // the same placeholder ("AAV" for a reference, "PAV" otherwise).
-        if (t.is_ref != 0) { this.ps("AAV"); return; }
-        if (t.ptr_depth > 0) { this.ps("PAV"); return; }
-        if (t.array_size > 0) {
-            // H10.6 (C10): an array parameter decays to a pointer at the call
-            // site (`ptr`), so it must mangle like a pointer.  The old code
-            // recursed on the element type, so `int32_t[4]` mangled as `H` and
-            // collided with a scalar overload.
-            this.ps("PAV");
-            return;
-        }
-        if (this.streq(t.base, "void")) { this.ps("?A"); return; }
-        if (this.streq(t.base, "bool")) { this.ps("_N"); return; }
-        if (this.streq(t.base, "char")) { this.ps("D"); return; }
-        if (this.streq(t.base, "short")) { this.ps(t.is_unsigned != 0 ? "G" : "F"); return; }
-        if (this.streq(t.base, "int")) { this.ps(t.is_unsigned != 0 ? "I" : "H"); return; }
-        if (this.streq(t.base, "long")) { this.ps(t.is_unsigned != 0 ? "K" : "J"); return; }
-        if (this.streq(t.base, "long long")) { this.ps(t.is_unsigned != 0 ? "_K" : "_J"); return; }
-        // H6.2j: MSVC floating-point codes (CodeGen::msvcMangleType).
-        if (this.streq(t.base, "float")) { this.ps("M"); return; }
-        if (this.streq(t.base, "double") || this.streq(t.base, "long double")) { this.ps("N"); return; }
-        if (this.streq(t.base, "int8_t")) { this.ps("C"); return; }
-        if (this.streq(t.base, "uint8_t")) { this.ps("E"); return; }
-        if (this.streq(t.base, "int16_t")) { this.ps("F"); return; }
-        if (this.streq(t.base, "uint16_t")) { this.ps("G"); return; }
-        if (this.streq(t.base, "int32_t")) { this.ps("H"); return; }
-        if (this.streq(t.base, "uint32_t")) { this.ps("I"); return; }
-        if (this.streq(t.base, "int64_t")) { this.ps("_J"); return; }
-        if (this.streq(t.base, "uint64_t")) { this.ps("_K"); return; }
-        if (this.streq(t.base, "int128_t") || this.streq(t.base, "uint128_t")) { this.ps("_J"); return; }
-        if (this.streq(t.base, "size_t")) { this.ps("_K"); return; }
-        if (this.streq(t.base, "ptrdiff_t")) { this.ps("J"); return; }
-        if (this.streq(t.base, "uptr_t")) { this.ps("_K"); return; }
-        if (this.streq(t.base, "float16_t") || this.streq(t.base, "float16")) { this.ps("M"); return; }
-        if (this.streq(t.base, "float32_t") || this.streq(t.base, "float32")) { this.ps("M"); return; }
-        if (this.streq(t.base, "float64_t") || this.streq(t.base, "float64")) { this.ps("N"); return; }
-        if (this.streq(t.base, "float128_t") || this.streq(t.base, "float128")) { this.ps("N"); return; }
-        if (this.streq(t.base, "bfloat16_t") || this.streq(t.base, "bfloat16")) { this.ps("M"); return; }
-        if (this.streq(t.base, "max_align_t")) { this.ps("PEAV"); return; }
-        // H6.2m: a user-defined enum (CodeGen::msvcMangleType's enum branch).
-        // An unscoped enum collapses to its underlying integer type; a scoped
-        // enum is a nested-name encoding (`W4<name>@@`, no namespace prefix in
-        // the selfhost subset).
-        int64 en = this.find_enum(t.base);
-        if (en >= 0) {
-            int64 scoped = 0;
-            AType ut;
-            unsafe {
-                scoped = this.mu->enums[en].is_scoped;
-                ut = this.mu->enums[en].underlying;
-            }
-            if (scoped != 0) {
-                this.ps("W4");
-                this.ps(t.base);
-                this.ps("@@");
-                return;
-            }
-            this.emit_mangle_type(ut, line, col);
-            return;
-        }
-        // H6.2f: the oracle's msvcMangleType falls back to "H" (int) for a
-        // type it does not know, and a plain struct by value takes that path.
-        // O6a: a template specialization by value uses the MSVC class code `U`
-        // plus its full specialization class name (`U?$Box@H@@`).
-        if (this.is_struct_type(t)) {
-            if (this.vt_emit_spec_value(t.base) != 0) {
-                return;
-            }
-            this.ps("H");
-            return;
-        }
-        this.fail(line, col, "type mangling is out of scope for H6.2b");
-    }
-
-    // O6a: emit `U<cm>` for a template specialization name (`Box<int32_t>`).
-    // Returns false for an ordinary struct name, which keeps the old `H`
-    // fallback until the whole struct-by-value mangling changes.
-    bool vt_emit_spec_value(const char* s) {
-        // O6a: scan the NUL-terminated specialization name for `<`.
-        unsafe {
-            int64 n = (int64) __vyn_strlen(s);
-            int64 i = 0;
-            while (i < n) {
-                if (s[i] == '<') {
-                    this.ps("U");
-                    this.vt_emit_class_range(s, 0, n);
-                    return true;
-                }
-                i = i + 1;
-            }
-        }
-        return false;
-    }
-
     // --- H6.2s: qualified-name helpers for method mangling -----------------
 
     // The number of `::`-separated components of a function name.
@@ -4631,10 +4557,7 @@ export struct Emitter {
     }
 
     // True when `name` is a constructor: the last `::` component equals the
-    // preceding component with any template-argument list stripped (e.g.
-    // `string::string`, `vector<int32_t>::vector`).  A destructor
-    // (`X::~X`) is not a constructor.  `MFunction` has no `is_ctor` flag, so
-    // the shape of the name is the only signal.
+    // preceding component with any template-argument list stripped.
     bool is_ctor_name(const char* name) {
         int64 np = this.name_part_count(name);
         if (np < 2) {
@@ -4664,18 +4587,70 @@ export struct Emitter {
         return false;
     }
 
-    // Print component `idx` of a qualified name.
-    void emit_name_part(const char* name, int64 idx) {
-        int64 off = this.name_part_off(name, idx);
-        int64 len = this.name_part_len(name, idx);
+    // --- I11: MSVC mangling with name/type backrefs -------------------------
+
+    void mg_reset() {
+        this.mg_nn_ = 0;
+        this.mg_tn_ = 0;
+    }
+
+    bool mg_has_str(const char* s) {
         unsafe {
+            if (s == (char*) 0) { return false; }
+            if (s[0] == 0) { return false; }
+        }
+        return true;
+    }
+
+    // Find a raw name component in the current symbol's name table, or -1.
+    int64 mg_find_name(const char* s, int64 len) {
+        unsafe {
+            int64* ptrs = (int64*) this.mg_names_;
+            int64* lens = (int64*) this.mg_nlens_;
+            int64 i = 0;
+            while (i < this.mg_nn_) {
+                if (lens[i] == len) {
+                    const char* q = reinterpret_cast<const char*>(ptrs[i]);
+                    int64 k = 0;
+                    int64 ok = 1;
+                    while (k < len) {
+                        if (q[k] != s[k]) { ok = 0; break; }
+                        k = k + 1;
+                    }
+                    if (ok != 0) { return i; }
+                }
+                i = i + 1;
+            }
+        }
+        return -1;
+    }
+
+    int64 mg_add_name(const char* s, int64 len) {
+        unsafe {
+            int64 idx = this.mg_nn_;
+            if (idx >= 128) { return idx; }
+            ((int64*) this.mg_names_)[idx] = (int64) s;
+            ((int64*) this.mg_nlens_)[idx] = len;
+            this.mg_nn_ = idx + 1;
+            return idx;
+        }
+        return 0;
+    }
+
+    // Emit one name component: a backref index, or the escaped literal plus
+    // `@` and a new table entry.
+    void mg_emit_comp(const char* s, int64 off, int64 len) {
+        unsafe {
+            int64 hi = this.mg_find_name(s + off, len);
+            if (hi >= 0) {
+                this.out_long(hi);
+                return;
+            }
+            this.mg_add_name(s + off, len);
             char* b = (char*) this.mangle_buf_;
             int64 k = 0;
-            while (k < len) {
-                // Mirror CodeGen::escapeLlvmIdent: the characters that are
-                // not allowed in an LLVM identifier become `_` (this is how
-                // `operator()` mangles to `operator__`).
-                char c = name[off + k];
+            while (k < len && k < 1000) {
+                char c = s[off + k];
                 if (c == '<' || c == '>' || c == ',' || c == ' ' ||
                     c == ':' || c == '&' || c == '*' || c == '(' ||
                     c == ')') {
@@ -4684,17 +4659,326 @@ export struct Emitter {
                 b[k] = c;
                 k = k + 1;
             }
-            b[len] = 0;
+            b[k] = 0;
             this.ps(b);
+        }
+        this.ps("@");
+    }
+
+    // I11: one component of an MSVC class/function name.  A template-id
+    // (`Box<int>` / `f<int>`) is entered in the name table as a single
+    // component (`?$Box@H@`) so later occurrences become a backref.
+    void mg_emit_class_comp(const char* s, int64 a, int64 b) {
+        int64 ang = this.vt_find_char(s, a, b, '<');
+        if (ang < 0) {
+            this.mg_emit_comp(s, a, b - a);
+            return;
+        }
+        int64 len = b - a;
+        unsafe {
+            int64 hi = this.mg_find_name(s + a, len);
+            if (hi >= 0) {
+                this.out_long(hi);
+                return;
+            }
+            this.mg_add_name(s + a, len);
+        }
+        this.ps("?$");
+        this.vt_emit_range(s, a, ang);
+        this.ps("@");
+        int64 inner_b = b;
+        unsafe {
+            if (inner_b > ang + 1 && s[inner_b - 1] == '>') {
+                inner_b = inner_b - 1;
+            }
+        }
+        this.vt_emit_tpl_args(s, ang + 1, inner_b);
+        this.ps("@");
+    }
+
+    // I11: MSVC class-name encoding with name-table backrefs and template
+    // scopes, e.g. `ns::S` -> `S@ns@@`, `ns::Box<int>` -> `?$Box@H@ns@@`.
+    // Emits the terminating `@` of the name.
+    void mg_emit_class_range(const char* s, int64 a, int64 b) {
+        a = this.vt_trim_l(s, a, b);
+        b = this.vt_trim_r(s, a, b);
+        int64 end = b;
+        while (end > a) {
+            int64 sep = -1;
+            int64 depth = 0;
+            unsafe {
+                int64 i = a;
+                while (i + 1 < end) {
+                    char c = s[i];
+                    if (c == '<') {
+                        depth = depth + 1;
+                    } else if (c == '>') {
+                        if (depth > 0) { depth = depth - 1; }
+                    } else if (depth == 0 && c == ':' && s[i + 1] == ':') {
+                        sep = i;
+                        i = i + 1;
+                    }
+                    i = i + 1;
+                }
+            }
+            int64 cs = a;
+            if (sep >= 0) { cs = sep + 2; }
+            int64 ce = this.vt_trim_r(s, cs, end);
+            cs = this.vt_trim_l(s, cs, ce);
+            this.mg_emit_class_comp(s, cs, ce);
+            if (sep < 0) { break; }
+            end = sep;
+        }
+        this.ps("@");
+    }
+
+    // Name encoding of a qualified type name (`ns::S` -> `S@ns@@`).
+    void mg_emit_qname(const char* name) {
+        int64 n = 0;
+        unsafe {
+            n = (int64) __vyn_strlen(name);
+        }
+        this.mg_emit_class_range(name, 0, n);
+    }
+
+    // Name encoding of a function: `special` is 1 for ctors/dtors, which
+    // omit the last component (the constructor name duplicates the class).
+    // A template-id in the last component (`f<int>`, `Out::take<int>`) is
+    // encoded with the template scope; a template class scope is emitted by
+    // `mg_emit_class_range`.
+    void mg_emit_fn_name(const char* name, int64 special) {
+        int64 n = 0;
+        unsafe {
+            n = (int64) __vyn_strlen(name);
+        }
+        int64 np = this.name_part_count(name);
+        if (special != 0) {
+            int64 last_off = this.name_part_off(name, np - 1);
+            int64 scope_end = last_off - 2;
+            if (scope_end < 0) { scope_end = n; }
+            this.mg_emit_class_range(name, 0, scope_end);
+            return;
+        }
+        int64 loff = this.name_part_off(name, np - 1);
+        int64 llen = this.name_part_len(name, np - 1);
+        int64 has_ang = 0;
+        unsafe {
+            int64 i = 0;
+            while (i < llen) {
+                if (name[loff + i] == '<') { has_ang = 1; break; }
+                i = i + 1;
+            }
+        }
+        if (has_ang != 0) {
+            this.mg_emit_class_range(name, 0, n);
+            return;
+        }
+        this.mg_emit_comp(name, loff, llen);
+        if (np >= 2) {
+            this.mg_emit_class_range(name, 0, loff - 2);
+        } else {
+            this.ps("@");
         }
     }
 
-    // Mirror of CodeGen::msvcMangleFunction.  A `::`-qualified name is split
-    // into components: the last one is the simple name and the preceding ones
-    // are the scopes (innermost first).  Constructors and destructors use the
-    // special `??0<Struct>@@AEX...` / `??1<Struct>@@AEX...` form; they are
-    // recognised from the name the parser produces (`Struct::Struct` and
-    // `Struct::~Struct`), which matches the oracle's isCtor/isDtor flags.
+    bool mg_emit_scalar(const char* b, int64 uns) {
+        if (this.streq(b, "void")) { this.ps("X"); return true; }
+        if (this.streq(b, "bool")) { this.ps("_N"); return true; }
+        if (this.streq(b, "char")) { this.ps("D"); return true; }
+        if (this.streq(b, "short")) { this.ps(uns != 0 ? "G" : "F"); return true; }
+        if (this.streq(b, "int")) { this.ps(uns != 0 ? "I" : "H"); return true; }
+        if (this.streq(b, "long")) { this.ps(uns != 0 ? "K" : "J"); return true; }
+        if (this.streq(b, "long long")) { this.ps(uns != 0 ? "_K" : "_J"); return true; }
+        if (this.streq(b, "float")) { this.ps("M"); return true; }
+        if (this.streq(b, "double") || this.streq(b, "long double")) { this.ps("N"); return true; }
+        if (this.streq(b, "int8_t")) { this.ps("C"); return true; }
+        if (this.streq(b, "uint8_t")) { this.ps("E"); return true; }
+        if (this.streq(b, "int16_t")) { this.ps("F"); return true; }
+        if (this.streq(b, "uint16_t")) { this.ps("G"); return true; }
+        if (this.streq(b, "int32_t")) { this.ps("H"); return true; }
+        if (this.streq(b, "uint32_t")) { this.ps("I"); return true; }
+        if (this.streq(b, "int64_t")) { this.ps("_J"); return true; }
+        if (this.streq(b, "uint64_t")) { this.ps("_K"); return true; }
+        if (this.streq(b, "int128_t") || this.streq(b, "uint128_t")) { this.ps("_J"); return true; }
+        if (this.streq(b, "size_t")) { this.ps("_K"); return true; }
+        if (this.streq(b, "ptrdiff_t")) { this.ps("J"); return true; }
+        if (this.streq(b, "uptr_t")) { this.ps("_K"); return true; }
+        if (this.streq(b, "float16_t") || this.streq(b, "float16")) { this.ps("M"); return true; }
+        if (this.streq(b, "float32_t") || this.streq(b, "float32")) { this.ps("M"); return true; }
+        if (this.streq(b, "float64_t") || this.streq(b, "float64")) { this.ps("N"); return true; }
+        if (this.streq(b, "float128_t") || this.streq(b, "float128")) { this.ps("N"); return true; }
+        if (this.streq(b, "bfloat16_t") || this.streq(b, "bfloat16")) { this.ps("M"); return true; }
+        return false;
+    }
+
+    bool mg_is_scalar(AType t) {
+        if (t.ptr_depth > 0 || t.is_ref != 0 || t.array_size > 0) { return false; }
+        unsafe {
+        const char* b = t.base;
+        if (this.streq(b, "void") || this.streq(b, "bool") || this.streq(b, "char") ||
+            this.streq(b, "short") || this.streq(b, "int") || this.streq(b, "long") ||
+            this.streq(b, "long long") || this.streq(b, "float") ||
+            this.streq(b, "double") || this.streq(b, "long double") ||
+            this.streq(b, "int8_t") || this.streq(b, "uint8_t") ||
+            this.streq(b, "int16_t") || this.streq(b, "uint16_t") ||
+            this.streq(b, "int32_t") || this.streq(b, "uint32_t") ||
+            this.streq(b, "int64_t") || this.streq(b, "uint64_t") ||
+            this.streq(b, "int128_t") || this.streq(b, "uint128_t") ||
+            this.streq(b, "size_t") || this.streq(b, "ptrdiff_t") ||
+            this.streq(b, "uptr_t") ||
+            this.streq(b, "float16_t") || this.streq(b, "float16") ||
+            this.streq(b, "float32_t") || this.streq(b, "float32") ||
+            this.streq(b, "float64_t") || this.streq(b, "float64") ||
+            this.streq(b, "float128_t") || this.streq(b, "float128") ||
+            this.streq(b, "bfloat16_t") || this.streq(b, "bfloat16")) {
+            return true;
+        }
+        }
+        return false;
+    }
+
+    bool mg_is_byval_complex(AType t) {
+        if (t.ptr_depth > 0 || t.is_ref != 0 || t.array_size > 0) { return false; }
+        if (this.mg_is_scalar(t)) { return false; }
+        return true;
+    }
+
+    void emit_mangle_base(AType t, int64 line, int64 col) {
+        if (this.mg_emit_scalar(t.base, t.is_unsigned)) { return; }
+        int64 en = this.find_enum(t.base);
+        if (en >= 0) {
+            this.ps("W4");
+            this.mg_emit_qname(t.base);
+            return;
+        }
+        if (this.streq(t.base, "max_align_t")) { this.ps("PEAV"); return; }
+        int64 si = this.find_struct(t.base);
+        if (si >= 0) {
+            int64 isc = 0;
+            unsafe {
+                isc = this.mu->structs[si].is_class;
+            }
+            this.ps(isc != 0 ? "V" : "U");
+            this.mg_emit_qname(t.base);
+            return;
+        }
+        this.fail(line, col, "type mangling is out of scope for H6.2b");
+    }
+
+    void emit_mangle_ptrs(AType t, int64 depth, int64 line, int64 col) {
+        int64 k = 1;
+        while (k < depth) {
+            this.ps("PEA");
+            k = k + 1;
+        }
+        if (t.is_const != 0) { this.ps("PEB"); } else { this.ps("PEA"); }
+        AType bt = t;
+        bt.ptr_depth = 0;
+        bt.is_const = 0;
+        bt.array_size = 0;
+        this.emit_mangle_base(bt, line, col);
+    }
+
+    void emit_mangle_type(AType t, int64 line, int64 col) {
+        if (t.is_ref != 0) {
+            this.ps(t.is_const != 0 ? "AEB" : "AEA");
+            AType pt = t;
+            pt.is_ref = 0;
+            if (pt.ptr_depth > 0) {
+                this.emit_mangle_ptrs(pt, pt.ptr_depth, line, col);
+            } else {
+                pt.is_const = 0;
+                this.emit_mangle_base(pt, line, col);
+            }
+            return;
+        }
+        int64 d = t.ptr_depth;
+        if (t.array_size > 0) { d = d + 1; }
+        if (d > 0) {
+            this.emit_mangle_ptrs(t, d, line, col);
+            return;
+        }
+        AType bt = t;
+        bt.is_const = 0;
+        this.emit_mangle_base(bt, line, col);
+    }
+
+    int64 mg_type_key(AType t) {
+        int64 key = t.ptr_depth;
+        if (t.is_ref != 0) { key = key + 1024; }
+        if (t.array_size > 0) { key = key + 2048; }
+        if (t.is_const != 0) { key = key + 4096; }
+        if (t.is_unsigned != 0) { key = key + 8192; }
+        return key;
+    }
+
+    // Emit a parameter type, or its argument-backref index when the same
+    // complex type appeared earlier in the parameter list.
+    void mg_emit_param_type(AType t, int64 line, int64 col) {
+        if (this.mg_is_scalar(t)) {
+            this.emit_mangle_type(t, line, col);
+            return;
+        }
+        int64 key = this.mg_type_key(t);
+        unsafe {
+            int64* bases = (int64*) this.mg_tbase_;
+            int64* keya = (int64*) this.mg_tkey_;
+            int64 i = 0;
+            while (i < this.mg_tn_) {
+                if (keya[i] == key) {
+                    const char* b = reinterpret_cast<const char*>(bases[i]);
+                    if (this.streq(b, t.base)) {
+                        this.out_long(i);
+                        return;
+                    }
+                }
+                i = i + 1;
+            }
+            if (this.mg_tn_ < 128) {
+                bases[this.mg_tn_] = (int64) t.base;
+                keya[this.mg_tn_] = key;
+                this.mg_tn_ = this.mg_tn_ + 1;
+            }
+        }
+        this.emit_mangle_type(t, line, col);
+    }
+
+    void mg_emit_args(MFunction f, int64 skip_this, int64 line, int64 col) {
+        int64 j = 0;
+        if (skip_this != 0) { j = 1; }
+        int64 cnt = 0;
+        while (j < f.pn) {
+            MParam p;
+            unsafe {
+                p = this.mu->params[f.pstart + j];
+            }
+            this.mg_emit_param_type(p.type, line, col);
+            j = j + 1;
+            cnt = cnt + 1;
+        }
+        if (cnt == 0) {
+            this.ps("XZ");
+            return;
+        }
+        this.ps("@Z");
+    }
+
+    // Access + virtual code of a member function: non-virtual public/private/
+    // protected = Q/A/I, virtual public/private/protected = U/E/M.
+    void mg_emit_member_access(MFunction f) {
+        if (f.is_virtual != 0) {
+            if (f.is_private != 0) { this.ps("E"); }
+            else if (f.is_protected != 0) { this.ps("M"); }
+            else { this.ps("U"); }
+        } else {
+            if (f.is_private != 0) { this.ps("A"); }
+            else if (f.is_protected != 0) { this.ps("I"); }
+            else { this.ps("Q"); }
+        }
+        this.ps("E");
+    }
+
+    // Mirror of CodeGen::msvcMangleFunction (I11: standard MSVC mangling).
     void emit_mangled_name(const char* name, int64 fi, int64 line, int64 col) {
         MFunction f;
         unsafe {
@@ -4704,9 +4988,11 @@ export struct Emitter {
             return;
         }
         if (this.platform_ == 1) {
+            if (this.mg_has_str(f.sym_name)) { name = f.sym_name; }
             this.it_emit_mangled_name(name, f);
             return;
         }
+        if (this.mg_has_str(f.sym_name)) { name = f.sym_name; }
         int64 np = this.name_part_count(name);
         int64 is_dtor = 0;
         int64 loff = this.name_part_off(name, np - 1);
@@ -4716,62 +5002,54 @@ export struct Emitter {
             }
         }
         int64 is_ctor = 0;
-        if (is_dtor == 0) {
-            if (this.is_ctor_name(name)) {
-                is_ctor = 1;
+        if (is_dtor == 0 && this.is_ctor_name(name)) {
+            is_ctor = 1;
+        }
+        int64 has_this = 0;
+        int64 this_const = 0;
+        if (f.pn >= 1) {
+            MParam p0;
+            unsafe {
+                p0 = this.mu->params[f.pstart];
+            }
+            if (this.streq(p0.name, "this")) {
+                has_this = 1;
+                if (p0.type.is_ref != 0 && p0.type.is_const != 0) {
+                    this_const = 1;
+                }
             }
         }
+        int64 is_member = 0;
+        if (is_ctor != 0 || is_dtor != 0 || has_this != 0 || np >= 2) {
+            is_member = 1;
+        }
+        this.mg_reset();
         this.ps("\"?");
         if (is_ctor != 0 || is_dtor != 0) {
+            this.ps("?");
             this.ps(is_ctor != 0 ? "0" : "1");
-            this.emit_name_part(name, np - 2);
-            this.ps("@");
-            int64 k = np - 3;
-            while (k >= 0) {
-                this.emit_name_part(name, k);
-                this.ps("@");
-                k = k - 1;
-            }
-            this.ps("@AE");
-            this.ps("X");
+            this.mg_emit_fn_name(name, 1);
+            this.mg_emit_member_access(f);
+            this.ps("AA@");
+            this.mg_emit_args(f, has_this, line, col);
         } else {
-            this.emit_name_part(name, np - 1);
-            this.ps("@");
-            int64 k = np - 2;
-            while (k >= 0) {
-                this.emit_name_part(name, k);
-                this.ps("@");
-                k = k - 1;
+            this.mg_emit_fn_name(name, 0);
+            if (is_member != 0) {
+                this.mg_emit_member_access(f);
+                this.ps(this_const != 0 ? "BA" : "AA");
+            } else {
+                this.ps("YA");
             }
-            this.ps("@Y");
-            if (this.streq(f.ret.base, "void")) {
+            if (this.streq(f.ret.base, "void") && f.ret.ptr_depth == 0 &&
+                f.ret.is_ref == 0 && f.ret.array_size == 0) {
                 this.ps("X");
             } else {
+                if (this.mg_is_byval_complex(f.ret)) { this.ps("?A"); }
                 this.emit_mangle_type(f.ret, line, col);
             }
+            this.mg_emit_args(f, has_this, line, col);
         }
-        if (f.pn == 0) {
-            this.ps("X");
-        } else {
-            int64 j = 0;
-            while (j < f.pn) {
-                MParam p;
-                unsafe {
-                    p = this.mu->params[f.pstart + j];
-                }
-                // O5-D3: the implicit receiver of a `const` method mangles
-                // apart from the non-const overload (`const S& this` is
-                // "ABV", a plain reference stays "AAV").
-                if (j == 0 && this.streq(p.name, "this") &&
-                    p.type.is_ref != 0 && p.type.is_const != 0) {
-                    this.ps("ABV");
-                } else {
-                    this.emit_mangle_type(p.type, line, col);
-                }
-                j = j + 1;
-            }
-        }
-        this.ps("@Z\"");
+        this.ps("\"");
     }
 
     // The symbol after `@`: extern "C" names are left alone (including an
@@ -4791,34 +5069,31 @@ export struct Emitter {
     }
 
     // H8.2: the symbol of a call whose callee has no MIR entry (an unresolved
-    // template-id call).  H10.6 (C11): the oracle's `mangleFunction(name,
-    // nullptr)` fell back to a fixed int-return/empty-args signature
-    // (`?TCall@@YHX@Z`), which matches no declaration.  Mangle the *call-site*
-    // signature instead, and pair the call with a `declare` (see
-    // `emit_unresolved_decl`), so the module stays well formed.
+    // template-id call).  Mangle the *call-site* signature with the same
+    // standard rules.
     void emit_unresolved_symbol(MExpr e) {
         if (this.platform_ == 1) {
             this.it_emit_unresolved_itanium(e);
             return;
         }
         int64 np = this.name_part_count(e.sval);
+        this.mg_reset();
         this.ps("\"?");
-        this.emit_name_part(e.sval, np - 1);
-        this.ps("@");
-        int64 k = np - 2;
-        while (k >= 0) {
-            this.emit_name_part(e.sval, k);
-            this.ps("@");
-            k = k - 1;
+        this.mg_emit_fn_name(e.sval, 0);
+        if (np >= 2) {
+            this.ps("QEAA");
+        } else {
+            this.ps("YA");
         }
-        this.ps("@Y");
-        if (this.streq(e.type.base, "void")) {
+        if (this.streq(e.type.base, "void") && e.type.ptr_depth == 0 &&
+            e.type.is_ref == 0 && e.type.array_size == 0) {
             this.ps("X");
         } else {
+            if (this.mg_is_byval_complex(e.type)) { this.ps("?A"); }
             this.emit_mangle_type(e.type, e.line, e.col);
         }
         if (e.an == 0) {
-            this.ps("X");
+            this.ps("XZ");
         } else {
             int64 j = 0;
             while (j < e.an) {
@@ -4826,13 +5101,14 @@ export struct Emitter {
                     int64 ai = this.mu->args[e.astart + j];
                     if (ai >= 0) {
                         MExpr a = this.mu->exprs[ai];
-                        this.emit_mangle_type(a.type, e.line, e.col);
+                        this.mg_emit_param_type(a.type, e.line, e.col);
                     }
                 }
                 j = j + 1;
             }
+            this.ps("@Z");
         }
-        this.ps("@Z\"");
+        this.ps("\"");
     }
 
     // H10.6 (C11): an unresolved call references a symbol no function
@@ -4840,7 +5116,7 @@ export struct Emitter {
     // signature) once per definition pass, so LLVM parses the module instead
     // of rejecting an undefined value.
     void emit_unresolved_decl(MExpr e) {
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             this.sysv_begin_ret(e.type);
             this.ps("declare ");
             this.ps(this.sysv_ret_type(e.type));
@@ -5927,7 +6203,7 @@ export struct Emitter {
         this.ps(" = load ptr, ptr ");
         this.emit_val(fpa);
         this.nl();
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             int64 cb = this.cs_;
             this.sysv_begin_ret(e.type);
             VRef sretslot = this.empty_ref();
@@ -6211,7 +6487,7 @@ export struct Emitter {
                 this.ps(rt2);
                 this.nl();
                 this.cap_phase_ = 2;
-                if (this.platform_ == 1) {
+                if (this.platform_ == 0 || this.platform_ == 1) {
                     int64 cb = this.cs_;
                     this.sysv_begin_ret(callee.ret);
                     this.sysv_push("ptr", slot);
@@ -6246,7 +6522,7 @@ export struct Emitter {
                 return loaded;
             }
         }
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             int64 cb = this.cs_;
             this.sysv_begin_ret(e.type);
             VRef sretslot = this.empty_ref();
@@ -6413,7 +6689,6 @@ export struct Emitter {
     }
 
     bool sysv_is_struct_value(AType t) {
-        if (this.platform_ != 1) { return false; }
         if (t.array_size > 0 || t.ptr_depth > 0 || t.is_ref != 0) {
             return false;
         }
@@ -6507,6 +6782,9 @@ export struct Emitter {
     }
 
     const char* sysv_ptr_attr(int64 is_sret, int64 si) {
+        if (this.platform_ == 0 && is_sret == 0) {
+            return "ptr";
+        }
         unsafe {
             const char* sty = this.sysv_sty(si);
             int64 sl = (int64) __vyn_strlen(sty);
@@ -6681,6 +6959,16 @@ export struct Emitter {
         int64 sz = this.struct_size(si);
         this.sy_size_ = sz;
         if (this.elem_logical_count(si) == 0) { return 0; }
+        if (this.platform_ == 0) {
+            if (sz == 1 || sz == 2 || sz == 4 || sz == 8) {
+                this.sy_cls0_ = 1;
+                this.sy_end0_ = sz;
+                this.sy_has_ = 1;
+                return 1;
+            }
+            this.sy_mem_ = 1;
+            return 2;
+        }
         if (sz > 16) {
             this.sy_mem_ = 1;
             return 2;
@@ -6702,10 +6990,16 @@ export struct Emitter {
         this.call_ret_ty2_ = "";
         this.call_ret_sty_ = "";
         this.call_ret_align_ = 1;
-        if (this.platform_ != 1) { return; }
         if (!this.sysv_is_struct_value(t)) { return; }
         int64 si = this.find_struct(t.base);
         int64 kind = this.sysv_classify_struct(si);
+        if (this.platform_ == 0 && kind != 0 && kind != 2) {
+            MStruct rs;
+            unsafe { rs = this.mu->structs[si]; }
+            if (rs.is_poly != 0 || this.istruct_has_ctor_dtor(si)) {
+                kind = 2;
+            }
+        }
         this.call_ret_si_ = si;
         this.call_ret_sty_ = this.sysv_sty(si);
         this.call_ret_align_ = this.sysv_align(si);
@@ -6746,7 +7040,6 @@ export struct Emitter {
     }
 
     const char* sysv_ret_type(AType t) {
-        if (this.platform_ != 1) { return this.llvm_type(t, 0); }
         if (this.call_ret_abi_ == 1 || this.call_ret_abi_ == 3) {
             return "void";
         }
@@ -8564,7 +8857,7 @@ export struct Emitter {
                     this.nl();
                     return;
                 }
-                if (this.platform_ == 1 && this.cur_ret_abi_ != 0) {
+                if (this.cur_ret_abi_ != 0) {
                     VRef sv = this.lower_expr(inst.a);
                     this.sysv_emit_ret_value(sv);
                     return;
@@ -8813,7 +9106,7 @@ export struct Emitter {
                 }
             }
         }
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             this.sysv_begin_ret(func.ret);
             this.sysv_set_cur_ret();
             this.cur_ret_ty_ = this.llvm_type(func.ret, 1);
@@ -8838,7 +9131,7 @@ export struct Emitter {
         this.cap_xn_ = 0;
 
         this.ps("define ");
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             this.ps(this.sysv_ret_type(func.ret));
         } else {
             this.ps(this.llvm_type(func.ret, 0));
@@ -8847,7 +9140,7 @@ export struct Emitter {
         this.emit_fn_symbol(func.name, func.is_extern_c, fi, 0, 0);
         this.ps("(");
         int64 i = 0;
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             this.emit_sysv_fn_params(func.pstart, func.pn, 1);
         } else {
             while (i < func.pn) {
@@ -8869,7 +9162,7 @@ export struct Emitter {
 
         // Prologue: parameters in alloca slots.
         i = 0;
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             int64 ain = 0;
             if (this.cur_ret_abi_ == 3) { ain = 1; }
             while (i < func.pn) {
@@ -9887,7 +10180,11 @@ export struct Emitter {
         b = this.vt_trim_r(s, a, b);
         int64 si = this.vt_find_struct_range(s, a, b);
         if (si >= 0) {
-            this.ps("U");
+            int64 isc = 0;
+            unsafe {
+                isc = this.mu->structs[si].is_class;
+            }
+            this.ps(isc != 0 ? "V" : "U");
             this.vt_emit_class_range(s, a, b);
             return;
         }
@@ -10204,8 +10501,12 @@ export struct Emitter {
     }
 
     const char* vt_td_sym(int64 si) {
+        int64 isc = 0;
+        unsafe {
+            isc = this.mu->structs[si].is_class;
+        }
         this.mb_begin();
-        this.ps("??_R0?AU");
+        this.ps(isc != 0 ? "??_R0?AV" : "??_R0?AU");
         this.ps(this.vt_class_mangle(si));
         this.ps("@8");
         int64 rp = this.mb_finish();
@@ -11178,9 +11479,11 @@ export struct Emitter {
     // O6a: the TD, CHD and R2 global of one reachable class.
     void vt_emit_td(int64 si) {
         int64 sz = 0;
+        int64 isc = 0;
         unsafe {
             int64 cmn = (int64) __vyn_strlen(this.vt_class_mangle(si));
             sz = 4 + cmn;
+            isc = this.mu->structs[si].is_class;
         }
         this.ps("@\"");
         this.ps(this.vt_td_sym(si));
@@ -11188,7 +11491,7 @@ export struct Emitter {
         this.out_long(sz);
         this.ps(" { ptr @\"??_7type_info@@6B@\", ptr null, [");
         this.out_long(sz + 1);
-        this.ps(" x i8] c\".?AU");
+        this.ps(isc != 0 ? " x i8] c\".?AV" : " x i8] c\".?AU");
         this.ps(this.vt_class_mangle(si));
         this.ps("\\00\" }, comdat");
         this.nl();
@@ -11813,6 +12116,127 @@ export struct Emitter {
         }
     }
 
+    // I11: Itanium C++ callers instantiate Vyn objects with the complete-object
+    // constructor (C1) and destroy them with the complete-object destructor
+    // (D1), while Vyn emits the base-object forms (C2/D2).  Vyn classes have no
+    // virtual bases, so the complete-object variants are aliases of the emitted
+    // bodies.  C++ virtual destructor dispatch still uses D0.
+    void emit_itanium_ctor_dtor_aliases() {
+        if (this.platform_ != 1) { return; }
+        int64 fi = 0;
+        int64 fn_n = 0;
+        unsafe { fn_n = this.mu->fn_n; }
+        while (fi < fn_n) {
+            MFunction f;
+            unsafe { f = this.mu->fns[fi]; }
+            if (f.is_extern_c == 0 && f.has_body != 0 &&
+                !this.streq(f.name, "main")) {
+                int64 np = this.name_part_count(f.name);
+                if (np >= 1) {
+                    int64 loff = this.name_part_off(f.name, np - 1);
+                    int64 is_dtor = 0;
+                    if (this.it_ch(f.name, loff) == '~') { is_dtor = 1; }
+                    int64 is_ctor = 0;
+                    if (is_dtor == 0 && this.is_ctor_name(f.name) != 0) {
+                        is_ctor = 1;
+                    }
+                    if (is_dtor != 0 || is_ctor != 0) {
+                        this.ps("@");
+                        if (is_ctor != 0) {
+                            this.it_ctor_kind_ = 1;
+                        } else {
+                            this.it_dtor_kind_ = 2;
+                        }
+                        this.emit_fn_symbol(f.name, f.is_extern_c, fi, 0, 0);
+                        this.it_ctor_kind_ = 0;
+                        this.it_dtor_kind_ = 0;
+                        this.ps(" = alias ");
+                        this.sysv_begin_ret(f.ret);
+                        this.ps(this.sysv_ret_type(f.ret));
+                        this.ps(" (");
+                        this.emit_sysv_fn_param_types(f.pstart, f.pn);
+                        this.ps("), ptr @");
+                        this.emit_fn_symbol(f.name, f.is_extern_c, fi, 0, 0);
+                        this.nl();
+                    }
+                }
+            }
+            fi = fi + 1;
+        }
+    }
+
+    // I11: parameter types of an LLVM alias function type.  Unlike a
+    // declaration or definition, an alias signature carries no parameter
+    // attributes (no sret/byval/align), only the lowered parameter types.
+    void emit_sysv_fn_param_types(int64 pstart, int64 pn) {
+        int64 any = 0;
+        if (this.call_ret_abi_ == 3) {
+            this.ps("ptr");
+            any = 1;
+        }
+        int64 j = 0;
+        while (j < pn) {
+            MParam p;
+            unsafe {
+                p = this.mu->params[pstart + j];
+            }
+            if (this.sysv_is_struct_value(p.type)) {
+                int64 si = this.find_struct(p.type.base);
+                int64 kind = this.sysv_classify_struct(si);
+                if (kind == 2) {
+                    if (any != 0) { this.ps(", "); }
+                    this.ps("ptr");
+                    any = any + 1;
+                } else if (kind != 0) {
+                    int64 nch = 1;
+                    if (this.sy_cls1_ != 0) { nch = 2; }
+                    if (any != 0) { this.ps(", "); }
+                    this.ps(this.sysv_chunk_type(0));
+                    if (nch == 2) {
+                        this.ps(", ");
+                        this.ps(this.sysv_chunk_type(1));
+                    }
+                    any = any + 1;
+                }
+            } else {
+                if (any != 0) { this.ps(", "); }
+                this.ps(this.llvm_type(p.type, 0));
+                any = any + 1;
+            }
+            j = j + 1;
+        }
+    }
+
+    // I11: the Itanium vtable of a polymorphic class carries a deleting
+    // destructor (D0) slot after D2.  When the class is imported its D0 body
+    // lives in the defining module, so the importer needs a declaration for
+    // the vtable reference to be well-formed.
+    void emit_itanium_virtual_dtor_decls() {
+        if (this.platform_ != 1) { return; }
+        int64 fn_n = 0;
+        unsafe { fn_n = this.mu->fn_n; }
+        int64 fi = 0;
+        while (fi < fn_n) {
+            MFunction f;
+            unsafe { f = this.mu->fns[fi]; }
+            if (f.is_extern_c == 0 && f.has_body == 0 && f.is_virtual != 0) {
+                int64 np = this.name_part_count(f.name);
+                if (np >= 1) {
+                    int64 loff = this.name_part_off(f.name, np - 1);
+                    if (this.it_ch(f.name, loff) == '~') {
+                        this.ps("declare void @");
+                        this.it_dtor_kind_ = 1;
+                        this.emit_fn_symbol(f.name, f.is_extern_c, fi, 0, 0);
+                        this.it_dtor_kind_ = 0;
+                        this.ps("(ptr)");
+                        this.nl();
+                    }
+                }
+            }
+            fi = fi + 1;
+        }
+    }
+
     void emit_vtables_itanium() {
         int64 any = 0;
         int64 st_n = 0;
@@ -12189,7 +12613,7 @@ export struct Emitter {
             return;
         }
         this.ps("declare ");
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             this.sysv_begin_ret(f.ret);
             this.ps(this.sysv_ret_type(f.ret));
         } else {
@@ -12198,7 +12622,7 @@ export struct Emitter {
         this.ps(" @");
         this.emit_fn_symbol(f.name, f.is_extern_c, fi, 0, 0);
         this.ps("(");
-        if (this.platform_ == 1) {
+        if (this.platform_ == 0 || this.platform_ == 1) {
             int64 any = this.emit_sysv_fn_params(f.pstart, f.pn, 0);
             if (f.is_variadic != 0) {
                 if (any != 0) { this.ps(", "); }
@@ -12297,6 +12721,7 @@ export struct Emitter {
             }
             fi = fi + 1;
         }
+        this.emit_itanium_virtual_dtor_decls();
         // H10.6 (C11): a call whose callee has no MIR entry still needs a
         // declaration.  Mangle it from the call-site signature (the same
         // helper the call uses) so the module has no undefined value.
@@ -12343,6 +12768,7 @@ export struct Emitter {
         if (this.failed_ != 0) {
             return 1;
         }
+        this.emit_itanium_ctor_dtor_aliases();
         // H6.2n: the Vyn-safe allocator declarations follow the entry point
         // and precede the io runtime (CodeGen::generate's emitIvyAllocators).
         if (this.uses_alloc_ != 0 && !this.is_declared_c("__vyn_alloc")) {

@@ -1,201 +1,198 @@
-# 🔄 C++ Interoperability (`import cpp`)
+# C++ Interoperability
 
-Vyn provides native, seamless interoperability with C++ libraries and standard headers without requiring manual FFI wrappers, C-shim glue code, or redundant function re-declarations.
-
----
-
-### 1. The `import cpp` Syntax
-
-Vyn allows direct importation of C++ standard libraries and header files using the `import cpp` directive:
-
-```vyn
-// Importing C++ standard library headers
-import cpp <vector>;
-import cpp <string>;
-
-// Importing local C++ header files
-import cpp "graphics/renderer.hpp";
-import cpp "legacy_library.h";
-```
-
----
-
-### 2. Zero-Cost Binary Compatibility: Why No FFI Is Needed
-
-> **Trạng thái ABI (0.7.1): CHƯA tương thích C++.** Vyn sinh vtable mang *hình dạng* tên Itanium (`_ZTV<struct>`) nhưng mangle hàm thành viên theo kiểu MSVC, không có RTTI, không có thunk điều chỉnh `this`, và `max_align_t` theo LLVM (16) chứ không theo MSVC (8). Truyền class đa hình hoặc gọi ảo xuyên biên giới Vyn ↔ C++ **hôm nay không hoạt động**. Xem [spec/deferred.md](../../spec/deferred.md) §2.3 — đó là nguồn đúng, mục này chỉ tóm tắt.
+> **Status (0.7.2 / I11).** Vyn links and calls C++ directly through the platform
+> C++ ABI on **Win64 (MSVC ABI)** and **Linux x64 (Itanium ABI)**:
 >
-> Kế hoạch trả nợ [OLYMPIA_PLAN.md](../../OLYMPIA_PLAN.md) (`O0`–`O5`) **không mở ABI**. Tài liệu ánh xạ ABI Vyn ↔ C++ là phạm vi của dự án **Iris**, khoá ở 7.x.
-
-Vyn khởi đầu là một subset an toàn của C++, và **giữ cú pháp C++** (không theo Rust: tham chiếu viết `T&` / `const T&`). Nhưng **cú pháp giống** không phải **ABI giống** — 0.7 mới chỉ đúng ở phần kiểu nguyên thuỷ và `extern "C"`, chưa đúng ở phần vtable/RTTI/mangle.
-
-Phần **đã** đúng ở mức máy:
-- **`extern "C"` hoạt động:** khai báo không có thân hàm, không mangle, link trực tiếp với UCRT/LLVM-C — đây là đường FFI duy nhất đang dùng thật trong `selfhost/` (`codegen.vyn`) và `std/rt.vyn`.
-- **Kiểu nguyên thuỷ khớp kích thước:** `int8`…`int64`, `float32`/`float64` theo bảng [spec/types.md](../../spec/types.md) §2.1.
-- **Struct thuần (không hàm ảo) khớp layout** nếu không có `#pragma pack` — xem giới hạn ở `deferred.md` §2.3.
-- **No Redundant Declarations:** Because Vyn uses C++ ABI natively, you do **not** need to re-declare functions from imported C++ headers in your `.vyn` file, and you do **not** need `extern "C"` wrappers. The C++ header's function signatures are directly callable from Vyn code.
-- **Auxiliary Compiler Pipeline:** Vyn does not ship with a built-in C++ compiler. When downloading Vyn, users can optionally bundle Clang. If Clang is not bundled, Vyn automatically discovers an existing C++ compiler available on the host machine (e.g. Clang, GCC, MSVC `cl.exe`) to compile C++ source/headers into compatible object files, and the linker directly joins them together seamlessly.
+> - declare C++ entities in an `extern "C++"` block (free functions, member
+>   functions, constructors/destructors, structs/classes passed and returned by
+>   value); Vyn mangles them with the standard MSVC / Itanium scheme, so they
+>   match objects produced by `clang++`, `g++`, `cl` and `link`;
+> - C++ can call Vyn's non-`extern` functions, structs by value, class
+>   constructors/destructors/members, virtual methods through Vyn's vtables and
+>   Vyn's RTTI, with no hand-written thunk or C shim.
+>
+> **Not implemented yet:** automatic C++ header parsing (`import cpp <header>`),
+> the `cpp::` virtual namespace, source-level `std::` layout / STL bitcast
+> (`S11`), `union`, `const`-overloaded methods and virtual bases. The
+> `import cpp` form and the `cpp::` namespace below are the target design, not
+> current syntax. See [spec/deferred.md](../../spec/deferred.md) §2.3 for the
+> normative status.
+>
+> The acceptance fixture is `selfhost/abi/i11_binding_vyn.vyn` +
+> `i11_binding_cpp.cpp` + `i11_binding_expected.txt`, driven by
+> `selfhost/i11_binding.ps1` over four toolchains (Win64 clang++, Win64 MSVC
+> `cl.exe` + `link.exe`, Linux clang++, Linux g++).
 
 ---
 
-### 3. The `cpp::` Virtual Namespace
+### 1. Binding C++ declarations: `extern "C++"`
 
-All symbols imported via `import cpp` are placed into the **`cpp::` virtual namespace**. This means:
-- C++ functions and types are accessible via the `cpp::` prefix.
-- Không cần `extern "C"` cho **hàm tự do không mang kiểu class**; linker resolve symbol mang kiểu C++ trực tiếp. **Không** áp dụng cho hàm ảo, template specialization, hay class truyền by-value — xem ghi chú ABI ở đầu mục 2.
-- No function re-declaration is needed in the `.vyn` file — the header's declarations are used as-is.
+Today Vyn binds C++ declarations written explicitly in the `.vyn` source, in an
+`extern "C++"` block. No mirror C++ file is needed for the Vyn side; the C++
+side simply defines the same entities with the same signatures.
 
 ```vyn
-import cpp "math/geometry.hpp";
+struct Pair {
+    int64 a;
+    int64 b;
+};
 
-void main() {
-    // Call C++ function directly via cpp:: namespace
-    double area = cpp::circle_area(5.0);
-
-    // Use C++ types directly
-    cpp::Point p;
-    p.x = 3.0;
-    p.y = 4.0;
+extern "C++" {
+    struct CppPoint {
+        int32 x;
+        int32 y;
+    };
+    struct CppCounter {
+        int32 n;
+        CppCounter(int32 start);
+        ~CppCounter();
+        int32 bump(int32 by);
+        int32 value() const;
+    };
+    int64 cpp_step(int64 x);
+    Pair cpp_pair_add(Pair p, int64 k);
+    CppPoint cpp_point_make(int32 x, int32 y);
 }
 ```
 
-> **Contrast with `import c`:** C headers use a different ABI (C calling convention, no name mangling). Because of this ABI mismatch, `import c` **requires** explicit `extern "C"` declarations in the `.vyn` file and does **not** use the `cpp::` namespace. See [C_Interoperability.md](./C_Interoperability.md) for details.
+- **Mangling** is the platform standard: `?cpp_step@@YA_J_J@Z` and
+  `??0CppCounter@@QEAA@H@Z` on Win64; `_Z8cpp_stepl` and
+  `_ZN10CppCounterC1Ei` on Linux. Free functions are **not** module-qualified.
+- **Structs by value** follow the platform ABI (MSVC: 1/2/4/8-byte aggregates in
+  an integer register, larger or non-trivial aggregates via a hidden pointer;
+  Itanium: eightbyte classification, `byval`/`sret` for memory class).
+- **Classes**: constructors (`C1`/`C2`, `??0`), destructors (`D0`/`D1`/`D2`,
+  `??1`), `const` and non-`const` member functions, virtual methods and vtable
+  dispatch all use the standard ABI.
+- **Existing `extern "C"`** declarations and calls keep working unchanged and
+  are still the right choice for C APIs or for a stable plain-C boundary.
+- **Planned (not in 0.7.2)**: `import cpp <header>;` / `import cpp "file.hpp";`
+  would parse headers automatically and expose their declarations in the
+  `cpp::` namespace. Until then, declarations are copied into the `.vyn`
+  file as above; no C shim or hand-written thunk is required.
 
 ---
 
-### 4. Safety Classification of C++ APIs
+### 2. Zero-Cost Binary Compatibility
 
-Because C++ does not enforce Vyn's compile-time memory safety and lifetime guarantees, Vyn classifies imported C++ APIs into three distinct safety tiers:
+Vyn uses one ABI per target, matching the host C++ toolchain:
+
+| Target | ABI | `int64_t` mangled as | Vtable / RTTI |
+|---|---|---|---|
+| Win64 (`--target msvc`, default) | MSVC x64 | `_J` | Complete/Object locators, `??_R*`, `??_7` |
+| Linux x64 (`--platform linux-x64`) | Itanium x64 | `l` | `_ZTV`/`_ZTS`/`_ZTI`, `_ZThn` thunks |
+
+- **Primitive types** match C/C++ sizes and alignments on each target
+  ([spec/types.md](../../spec/types.md) §2.1).
+- **Plain structs** (no virtual functions, no `#pragma pack`) have the same
+  byte layout as the equivalent C++ `struct`.
+- **Polymorphic classes**: Vyn emits the platform vtable and RTTI records, so
+  `typeid` and virtual dispatch from C++ work on Vyn objects (and Vyn calls
+  through C++ vtables).
+- **No auxiliary C++ compiler is invoked by Vyn.** The user compiles the C++
+  source with `clang++`, `g++` or `cl.exe` and links the objects with the
+  Vyn object (see the fixture script for the exact commands).
 
 ---
+
+### 3. The `cpp::` Virtual Namespace (planned)
+
+With header parsing (`import cpp`, not yet implemented), imported C++ symbols
+would live in a `cpp::` namespace so that C++ functions and types are called as
+`cpp::name(...)`. In 0.7.2 the declarations are written directly (section 1),
+so no prefix is needed.
+
+> **Contrast with C headers:** C headers use the C ABI (no name mangling).
+> Vyn declares those with `extern "C"`. See
+> [C_Interoperability.md](./C_Interoperability.md).
+
+---
+
+### 4. Safety Classification of C++ APIs (planned)
+
+The safety tiers below describe the intended treatment once automatic header
+import exists. In 0.7.2 the compiler does **not** classify imported C++
+declarations automatically: as with any foreign call, raw pointers and
+ownership crossing the boundary stay behind `unsafe { ... }` and remain the
+programmer's responsibility.
 
 #### Tier 1: Safe C++ APIs
-Encapsulated types, value types, and member functions without raw pointer exposure can be used directly in safe Vyn code.
-
-```vyn
-import cpp "geometry/vector.hpp";
-
-void main() {
-    // Vector manages its own memory safely via RAII
-    cpp::Vector v;
-    v.push_back(42); // ✅ Safe: direct execution
-}
-```
-> **Rule:** Originating from C++ does not automatically mean unsafe. High-level, well-encapsulated C++ types remain safe to use in Vyn.
-
----
+Encapsulated types, value types and member functions without raw pointer
+exposure could be used directly in safe Vyn code.
 
 #### Tier 2: Unsafe / Raw Pointer APIs
-C++ APIs that consume or manipulate raw pointers (`T*`), raw buffers, or unchecked memory addresses require manual verification.
-
-```vyn
-// C++ declaration: void write_data(int32* ptr, size n);
-import cpp "lowlevel/io.hpp";
-
-void execute(int32* buffer, size length) {
-    unsafe {
-        // Compiler cannot guarantee pointer validity or bounds
-        cpp::write_data(buffer, length);
-    }
-}
-```
-> **Rule:** Vyn compiler cannot verify pointer validity across foreign boundaries. All raw pointer invocations must be enclosed within `unsafe { ... }`.
-
----
+C++ APIs that consume or produce raw pointers (`T*`), raw buffers or unchecked
+memory addresses require `unsafe { ... }`.
 
 #### Tier 3: Ambiguous Ownership & Lifetimes
-C++ functions that return raw pointers without explicit lifetime annotations or known ownership semantics are treated as unsafe by default.
-
-```vyn
-// C++ declaration: const char* get_name();
-import cpp "system/info.hpp";
-
-void retrieveInfo() {
-    unsafe {
-        // Unknown lifetime: pointer might be static, heap-allocated, or transient
-        auto name = cpp::get_name();
-    }
-}
-```
-
-```text
-[Importer Declaration Metadata]
-cpp::get_name:
-    return: const char*
-    lifetime: unknown
-    safety: unsafe
-```
-
-> **Rule:** When lifetime or ownership cannot be formally modeled by Vyn's Borrow Checker, the compiler conservatively flags the API as `unsafe`.
+C++ functions returning raw pointers without explicit lifetime annotations
+would be conservatively treated as unsafe.
 
 ---
 
 ### 5. Reverse Interoperability: Calling Vyn from C++
 
-> **Chưa hỗ trợ ở 0.7.0–0.7.1.** Mục này mô tả **đích** của 7.x, không phải trạng thái hiện tại — xem ghi chú ABI ở đầu mục 2.
+Supported in 0.7.2 (I11). Vyn emits the standard C++ symbols and vtable/RTTI
+records, so C++ sees a normal C++ module:
 
-Khi ABI được khoá ở 7.x, C++ sẽ dùng được module Vyn trực tiếp. Điều đúng **hôm nay**:
+```vyn
+// host.vyn (no extern "C": mangled with the platform C++ ABI)
+uint64 host_step(uint64 x) {
+    return x * 3 + 1;
+}
 
-1. **Struct thuần khớp layout** với C++ khi không có hàm ảo và không có `#pragma pack`; `Point` của Vyn và `struct Point` của C++ cùng byte layout.
-2. **Hàm tự do mangle theo kiểu C++** và linker resolve được; **hàm ảo thì không** — vtable Vyn thiếu RTTI và thunk `this`.
-3. **`const T&` / `T&` truyền được** sang C++ với zero-copy, vì cả hai đều là con trỏ ở máy (xem `spec/ownership.md` §3: `T&` ≡ `&mut T`, `const T&` ≡ `&T`).
+struct Pair {
+    int64 a;
+    int64 b;
+};
 
-#### Workflow:
+Pair vyn_pair_add(Pair p, int64 k) {
+    Pair r;
+    r.a = p.a + k;
+    r.b = p.b - k;
+    return r;
+}
 
-1. **Write Vyn code with `export`:**
-   ```vyn
-   // math_ops.vyn
-   export module math_ops;
+struct VShape {
+    int32 x;
+    VShape() { this.x = 0; }
+    virtual int32 value() { return this.x + 1; }
+    virtual int32 extra() { return this.x + 2; }
+};
+```
 
-   export struct Vector3 {
-       float32 x;
-       float32 y;
-       float32 z;
+```cpp
+// mirror declarations on the C++ side; no hand-written thunk
+uint64_t host_step(uint64_t x);            // ?host_step@@YA_K_K@Z / _Z9host_stepm
+struct Pair { int64_t a; int64_t b; };
+Pair vyn_pair_add(Pair p, int64_t k);
 
-       float32 lengthSquared() const {
-           return this.x * this.x + this.y * this.y + this.z * this.z;
-       }
-   };
+struct ShapeMirror {
+    int32_t x;
+    virtual int32_t value();
+    virtual int32_t extra();
+};
+// typeid(*shape) works through Vyn's RTTI; call through the Vyn vtable
+```
 
-   export int32 compute(int32 a, int32 b) {
-       return a * b + 42;
-   }
-   ```
+Compile and link (Win64 clang++ example; the fixture script covers MSVC and
+Linux clang++/g++ too):
 
-2. **C++ Header Declaration (`math_ops.hpp`):**
-   `vyn` can emit a matching C++ header or you can declare matching signatures directly in C++:
-   ```cpp
-   // math_ops.hpp
-   #pragma once
-   #include <cstdint>
+```bash
+vyn -c host.vyn -o host.obj --target msvc
+clang++ -target x86_64-pc-windows-msvc -std=c++17 -c main.cpp -o main.obj
+clang++ -target x86_64-pc-windows-msvc -std=c++17 main.obj host.obj rt.obj -o app.exe
+```
 
-   struct Vector3 {
-       float x;
-       float y;
-       float z;
+On Linux:
 
-       float lengthSquared() const;
-   };
+```bash
+vyn --platform linux-x64 -c host.vyn -o host.o
+clang++ -std=c++17 -c main.cpp -o main.o
+clang++ -no-pie main.o host.o rt.o -lm -o app
+```
 
-   int32_t compute(int32_t a, int32_t b);
-   ```
-
-3. **Include and Call from C++:**
-   ```cpp
-   // main.cpp
-   #include <iostream>
-   #include "math_ops.hpp"
-
-   int main() {
-       Vector3 v{1.0f, 2.0f, 3.0f};
-       std::cout << "Len sq: " << v.lengthSquared() << "\n";
-       std::cout << "Compute: " << compute(10, 5) << "\n";
-       return 0;
-   }
-   ```
-
-4. **Compile and Link:**
-   ```bash
-   vyn -c math_ops.vyn -o math_ops.obj
-   clang++ main.cpp math_ops.obj -o app
-   ```
-
+Vyn's `export module` also works: an exported module's free functions and
+polymorphic classes can be imported from another Vyn file and linked against
+other objects (exported symbols use the same standard mangling; see
+`selfhost/I_NOTES.md`).

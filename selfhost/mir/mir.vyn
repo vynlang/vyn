@@ -113,9 +113,11 @@ export struct MLifetime {
 
 // A MIR function.
 //
-// sizeof(MFunction) is 176 bytes: sixteen 8-byte fields plus the 48-byte AType.
+// sizeof(MFunction) is 200 bytes: the 48-byte AType plus 8-byte fields.
 export struct MFunction {
     const char* name;    // the qualified name ("math::abs", "Counter::get")
+    // I11: unqualified name used for symbol mangling.
+    const char* sym_name;
     AType ret;           // the return type
     int64 is_extern_c;    // `extern "C"`
     int64 pstart;         // the first parameter index
@@ -137,6 +139,9 @@ export struct MFunction {
     const char* vtable_of;
     // O6a: trailing `noexcept` specification of the declaration.
     int64 is_noexcept;
+    // I11: access labels for the MSVC member access code (A/I/Q).
+    int64 is_private;
+    int64 is_protected;
 };
 
 // H6.2e: a struct field in MIR.  The type is already alias/template resolved
@@ -173,6 +178,8 @@ export struct MStruct {
     int64 vn;
     // O6a: effective `#pragma pack` value for the layout (0 = default).
     int64 pack;
+    // I11: 1 when declared with `class` (mangling V, RTTI).
+    int64 is_class;
 };
 
 // H6.2m: an enum definition in MIR.  Mirrors `mir::EnumInfo`: the name, the

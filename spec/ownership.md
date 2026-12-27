@@ -665,7 +665,7 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 
 - [x] NLL-lite conservative: release active ref khai báo tại lần dùng cuối trong cùng statement-list (`lu_at > decl_stmt`); ref không dùng lại vẫn reject (§3.3.1).
 - [x] Reborrow ngầm qua tham số `T&` và call trả `T&`/`const T&` (method accessor); reborrow shared khi nguồn shared/`const` (§3.3.2).
-- [x] `std/unique_ptr`, `std/vector`, `std/slice`, `std/hash_map` chuyển accessor sang `T&` / `const T&` cùng cặp: `get`/`cget`, `operator*`/`cref`, `operator[]`/`at`, `has_value`, `get`/`cget`/`at`, `find_slot` nội bộ (không còn `V*`/`T*` trả ra cho truy cập thường).
+- [x] `std/unique_ptr`, `std/vector`, `std/span` (tên cũ `std/slice` trước A4b), `std/hash_map` chuyển accessor sang `T&` / `const T&` cùng cặp: `get`/`cget`, `operator*`/`cref`, `operator[]`/`at`, `has_value`, `get`/`cget`/`at`, `find_slot` nội bộ (không còn `V*`/`T*` trả ra cho truy cập thường).
 - [x] Giữ `T*` ở ranh giới ownership/FFI: `unique_ptr::release()`/`reset(T*)`/ctor `T*`, `arena_alloc`/`arena_alloc_array`, `string::cstr()`, các file `import c` của compiler.
 - [x] Fixture `o5_nll_release`, `o5_reborrow_ref`, `o5_const_shared` (full-mode, `expected:O5`) + gate `selfhost/o5_borrow.ps1`.
 - [x] L11: `std/` không còn accessor trả `T*` ngoài 4 allowlist; mỗi `T&` có ít nhất một `const T&` đi kèm.

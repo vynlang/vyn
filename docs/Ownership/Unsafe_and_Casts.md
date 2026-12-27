@@ -26,6 +26,9 @@ void rawMemoryExample() {
 - Type-punning and non-trivial pointer casting (`reinterpret_cast`).
 - Bypassing const correctness (`const_cast`).
 
+For what `unsafe` still protects after 0.7.0, when `unverified { }` is the right tool instead,
+and the full capability table, see [`unsafe` vs `unverified`](Unsafe_vs_Unverified.md).
+
 ---
 
 ### 2. Cast Operators

@@ -1,6 +1,6 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: 🚧 **0.7.1 đang triển khai** — 0.7.0 (Olympia) đã phát hành 2026-12-23 (tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4` (còn `I5` → `I6`). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26 và không mở finding mới.
+- **Trạng thái**: 🚧 **0.7.1 đang triển khai** — 0.7.0 (Olympia) đã phát hành 2026-12-23 (tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5` (còn `L1` → `I6`). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26 và không mở finding mới.
 - **Cập nhật**: 2026-12-26 (rev 1 — viết lại toàn bộ cho dòng 0.7.x: gộp kết quả bàn giao Iris/Loki, các mục còn lại của 0.7.1, lộ trình 0.7.2+ gồm ngôn ngữ, ABI nguồn và backend C11/VIB).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
@@ -120,7 +120,7 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 ## 3. Hiện trạng (chốt 2026-12-26)
 
-Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux), `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux), `A4` (reader `.vym` tiêu thụ marker `#p`/`#r`; `slice<int32>` Win64/Linux sạch) `A4b` (đổi `slice<T>` → `span<T>`: `std/span.vyn`, module `span`; `span<int32>` Win64/Linux sạch) và `I4` (pin nested mutable, `check_store`, C2; không đổi compiler).
+Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux), `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux), `A4` (reader `.vym` tiêu thụ marker `#p`/`#r`; `slice<int32>` Win64/Linux sạch) `A4b` (đổi `slice<T>` → `span<T>`: `std/span.vyn`, module `span`; `span<int32>` Win64/Linux sạch) `I4` (pin nested mutable, `check_store`, C2; không đổi compiler) và `I5` (bản đồ std ↔ tài liệu, hai trang ownership link hai chiều).
 `0.7.0` giữ nguyên tag `3cb3c78`, chỉ đọc.
 
 | Số liệu | Giá trị | Lệnh/nguồn |
@@ -182,6 +182,14 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
   `audit_unsafe.ps1` corpus `sites=448` (A=426, B1=31, B2=0, C1=0, C2=5 — C2 +1 do
   fixture mới), `-MirAfterHir -AllowEmpty` `sites=35 C1=35`; coverage **57.82 %** giữ nguyên;
   seed/compiler/`rt.*` giữ nguyên. (`CHANGELOG.md` mục 0.7.1, `I_NOTES.md` I4.)
+- **I5 / tài liệu std ↔ module**: thêm `std/README.md` (bảng 14 module: 12 module có trang
+  gồm 2 trang mới `docs/Standard_Modules/Alloc.md`, `Arena.md`; `rt`/`start` nội bộ runtime
+  ghi rõ tại đây, không thêm trang); `Unsafe_and_Casts.md` ↔ `Unsafe_vs_Unverified.md` link
+  hai chiều; `Unsafe_vs_Unverified.md` §4 đánh dấu **sau 0.7.1 (`I8`/0.7.2)**, §9 tách hàng
+  0.7.0 / 0.7.1 shipped kèm số gate / 0.7.2 / later / 0.8, §10 thêm `check_store` I4 + link;
+  `Expected.md` ghi rõ provenance note cho `unverified` không có trong 0.7.1; `spec/ownership.md`
+  `std/slice` → `std/span` (tên cũ trước A4b). Không đổi module/API std; seed/compiler/`rt.*`
+  giữ nguyên. (`CHANGELOG.md` mục 0.7.1, `I_NOTES.md` I5.)
 
 ### 3.2. Bàn giao đã đóng băng
 
@@ -219,7 +227,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `A4` ✅ | S-F2: `slice<T>` (nay `span<T>`) mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | reader `.vym` tiêu thụ marker `#p`/`#r` (`module_io.vyn`: `take_method_access`, bỏ `strip_method_access`); Win `--llvm` exit 0 + 10 `define`; Linux 0 `declare` trùng + clang OK; `slice<int32>` (nay `span<int32>`) asm trực tiếp; golden giữ nguyên; seed giữ nguyên | sửa lỗi đọc `.vym` (đã ghi changelog) |
 | **0.7.1** | `A4b` ✅ | Đổi tên `slice<T>` → `span<T>` (sau A4): `std/slice.vyn` → `std/span.vyn`, module `span`, người dùng C++ hiểu ngay là `std::span<T>` | `std/span.vyn` module `span` (giữ `subslice`, không alias `slice`); fixture `e_72`/`e_73` + docs `Span.md`/`Vector.md`/`test_d3_span.vyn`; golden linux re-bless 2 fixture `expected:A4b` (16 record), golden win64 giữ nguyên; probe `span<int32>` Win exit 0 + 10 `define`, Linux 0 `declare` trùng + clang OK + asm trực tiếp; `update_golden` nhận `A<n>[a-z]`; seed/compiler giữ nguyên; Iris cần cập nhật `std8_layout.py` (`slice`→`span`, probe `span<int32>`, mode `fixed`) | có (đã ghi changelog *cũ → mới* + migrate) |
 | **0.7.1** | `I4` ✅ | Pin 3 lỗ: nested mutable khác binding vẫn reject, `check_store` giữ có chủ đích, C2 nợ có tên | 2 fixture `i4_nested_mutable_pin.vyn`/`i4_c2_bounds_pin.vyn` + spec §7.1/§7.5; golden `expected:I4`; không đổi compiler | không |
-| 0.7.1 | **I5** | Std ↔ tài liệu khớp | 14 module ↔ 9 trang + ghi chú 4 module chưa có trang (`alloc`, `arena`, `rt`, `start`); hai trang ownership link hai chiều | không |
+| **0.7.1** | `I5` ✅ | Std ↔ tài liệu khớp | `std/README.md` bảng 14 module ↔ 11 trang (thêm `Alloc.md`, `Arena.md` cho `alloc`/`arena`); `rt`/`start` nội bộ ghi trong `std/README.md`; hai trang ownership link hai chiều; `Unsafe_vs_Unverified.md` §4/§9/§10 + `Expected.md` ghi 0.7.1 không có provenance note (`I8`/0.7.2); `spec/ownership.md` `std/slice` → `std/span` | không |
 | 0.7.1 | **L1** | Chạy 56 fixture Loki trên 0.7.1 | kết quả từng fixture (pass/fail/chẩn đoán), gửi lại Loki | — |
 | 0.7.1 | **I6** | Phát hành 0.7.1 | bump `0.7.1`, changelog đủ breaking, README/docs, chạy cổng §7, tag `0.7.1` (khi user yêu cầu) | — |
 | 0.7.2 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
@@ -439,7 +447,7 @@ cho khớp `std::span<T>` (C++20).
   `provenance=expected:I4`, `updated_reason=I4`; các record cũ không đổi.
 - **Không làm**: không đổi counter, không sửa `emitter.vyn` bounds check, không thêm kiểm tra mới.
 
-### I5 — Std ↔ tài liệu khớp
+### I5 ✅ — Std ↔ tài liệu khớp
 
 `std/` 14 module: `alloc`, `arena`, `expected`, `hash_map`, `hash_set`, `io`, `math`,
 `optional`, `rt`, `span`, `start`, `string`, `unique_ptr`, `vector` —
@@ -453,6 +461,18 @@ cho khớp `std::span<T>` (C++20).
 
 - **Gate**: không module nào vừa không có trang vừa không có ghi chú nội bộ; hai trang ownership
   link hai chiều; không trang nào hứa provenance trong 0.7.1.
+- **Đã làm (I5)**: `std/README.md` bảng 14 module ↔ 11 trang: 9 trang cũ + `Alloc.md`
+  (`alloc`, API người dùng mức thấp) + `Arena.md` (`arena`, API người dùng); `rt` và `start`
+  quyết định **nội bộ runtime** — ghi chú tại `std/README.md`, không thêm trang. Hai trang
+  ownership link hai chiều (`Unsafe_and_Casts.md` §1 → `Unsafe_vs_Unverified.md`;
+  `Unsafe_vs_Unverified.md` §10 → `Unsafe_and_Casts.md`). `Unsafe_vs_Unverified.md`: §4 tiêu
+  đề/section đánh dấu **sau 0.7.1 (0.7.2 / `I8`)**; status + §9 tách hàng 0.7.0 / 0.7.1
+  (shipped, số gate win64 1 198/14 182/0, linux 1 214/14 366/0, audit `sites=448`) / 0.7.2 /
+  later / 0.8; §10 thêm `check_store` (I4 giữ cho interpreter) + link `std/README.md`.
+  `Expected.md` ghi rõ provenance note cho `unverified` là 0.7.2, không có trong 0.7.1;
+  `spec/ownership.md` `std/slice` → `std/span` (ghi tên cũ trước A4b). Gate I5: 14/14 module
+  có trang hoặc ghi chú nội bộ, hai link hai chiều, không trang nào hứa provenance trong
+  0.7.1. Không đổi module/API std, seed/compiler/`rt.*` giữ nguyên.
 - **Không làm**: không viết module mới, không đổi API std.
 
 ### L1 — Chạy 56 fixture Loki trên 0.7.1

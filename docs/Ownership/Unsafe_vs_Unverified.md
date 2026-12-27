@@ -6,8 +6,14 @@
 > 0002) closed the last hole: the MIR move guard (`C1`) now runs inside `unsafe` too, so
 > `unsafe` no longer skips use-after-move checks anywhere. Provenance notes and
 > `--warn-unverified-escape` land later, in **0.7.2** (`I8`); `unverified fn` is not shipped
-> (planned for 0.7.1 / `I7`) — §4 and the release table in §9 are the only parts of this page
+> (not committed; `I7`) — §4 and the release table in §9 are the only parts of this page
 > that are not shipped.
+>
+> **Shipped checks (0.7.1, I4):** golden Win64 **1 198 fixtures / 14 182 checks / 0 failures**,
+> golden Linux **1 214 fixtures / 14 366 checks / 0 failures**; audit corpus `sites=448`
+> (`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR `sites=35` (`C1=35`). The three
+> remaining holes are pinned by fixtures and named in `spec/ownership.md` §7.1, §7.5.1, §7.5.2
+> (nested mutable borrow; `check_store` guard kept for the interpreter; C2 bounds-check debt).
 >
 > **Versions on one page.** Every table column marked **0.6 (before O3)** describes the
 > compiler before Olympia/O3. Columns marked **O3** describe the behaviour that shipped in
@@ -182,14 +188,14 @@ Do not rely on `unsafe` to make a move check lenient: in 0.7.1+ it does not. `un
 
 ---
 
-## 4. The provenance note (not in 0.7.0)
+## 4. The provenance note (after 0.7.1 — 0.7.2 / `I8`)
 
-> **Not in 0.7.0.** `unverified { }` ships in 0.7.0 with suppression only. The note described
-> here is **0.7.2** (`I8`): 7.x opens one language package per release, and provenance is not
-> one of the three closures 0.7.0 must ship. Its first version covers only paths it can prove
-> **directly**, inside one function; paths through calls need callee summaries, which come
-> after it, not before. If you are on 0.7.0, this whole section does not apply to you — §2
-> already told you the cost.
+> **Not in 0.7.0 and not in 0.7.1.** `unverified { }` ships in 0.7.0 with suppression only,
+> and 0.7.1 adds the `C1` fix only. The note described here is **0.7.2** (`I8`): 7.x opens one
+> language package per release, and provenance is not one of the closures 0.7.0 must ship. Its
+> first version covers only paths it can prove **directly**, inside one function; paths
+> through calls need callee summaries, which come after it, not before. If you are on 0.7.0 or
+> 0.7.1, this whole section does not apply to you — §2 already told you the cost.
 
 ### What the compiler gives back
 
@@ -420,13 +426,17 @@ is the only thing they can check against.
 
 ## 9. What to expect, and when
 
-| Version | What you get |
-| :--- | :--- |
-| **0.7.0** | `--audit-unsafe` classification and `--audit-mir-after-hir-error`; `unverified { }` blocks, suppression limited to `B1`; **breaking**: `unsafe` loses `B1`/`B2`; this page goes *shipped* |
-| **0.7.1** (issue 0002 + `I7`) | MIR move guard (`C1`) now runs inside `unsafe` too — **breaking** for code relying on the old hole; `unverified fn` — only if real public-API/FFI demand appears; not committed |
-| **0.7.2** (`I8`) | provenance notes for provable paths, `--warn-unverified-escape` |
-| **later 0.7.x** | provenance through callee summaries, wider path shapes |
-| **0.8** | libraries only: no new syntax, no language design changes |
+| Version | Status | What you get |
+| :--- | :--- | :--- |
+| **0.7.0** | shipped | `--audit-unsafe` classification and `--audit-mir-after-hir-error`; `unverified { }` blocks, suppression limited to `B1`; **breaking**: `unsafe` loses `B1`/`B2`; this page goes *shipped* |
+| **0.7.1** (issue 0002 = `I3b`; `A1`–`A4b`, `I4` on the same branch) | **shipped** | MIR move guard (`C1`) now runs inside `unsafe` too — **breaking** for code relying on the old hole; three remaining holes pinned by fixtures as named limits in `spec/ownership.md` §7.1/§7.5, compiler unchanged by `I4`; `unverified fn` (`I7`) is **not** shipped and not committed |
+| **0.7.2** (`I8`) | planned | provenance notes for provable paths, `--warn-unverified-escape` |
+| **later 0.7.x** | planned | provenance through callee summaries, wider path shapes |
+| **0.8** | planned | libraries only: no new syntax, no language design changes |
+
+Shipped gates on 0.7.1: golden Win64 **1 198 fixtures / 14 182 checks / 0 failures**, golden
+Linux **1 214 fixtures / 14 366 checks / 0 failures**; `audit_unsafe` corpus `sites=448`
+(`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR error `sites=35` (`C1=35`).
 
 Two honest caveats:
 
@@ -451,6 +461,10 @@ Two honest caveats:
   `:1537` `register_borrower` (no guard), `:1572` `release_borrows_in_scope` — the bookkeeping;
   `:2822` (`ex_ident`) and `:3144` (`ex_call`) — MIR move guards, `mark_moved_out` `:2244`, with
   the HIR check at `hir_builder.vyn:6317-6318` (mark `:3528`); `:2476` `check_store` (guard
-  `:2477`, `I4`); `codegen/emitter.vyn:1276` (`C2`, guard `:1278`), single call `:5017`
-  (branch `:5015`).
-- `docs/Ownership/Unsafe_and_Casts.md` — what counts as a raw operation (`A`).
+  `:2477`, `I4`: kept on purpose for the interpreter's `mir/interpreter.vyn:348-350`, dead by
+  construction for programs that reach MIR); `codegen/emitter.vyn:1276` (`C2`, guard `:1278`),
+  single call `:5017` (branch `:5015`).
+- [`docs/Ownership/Unsafe_and_Casts.md`](Unsafe_and_Casts.md) — what counts as a raw operation
+  (`A`).
+- [`std/README.md`](../../std/README.md) — module ↔ docs map (14 modules, 11 pages + `rt`/`start`
+  internal).

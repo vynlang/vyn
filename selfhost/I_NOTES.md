@@ -1756,3 +1756,61 @@ runtime.
 - Seed/compiler/`rt.*` unchanged (Win64 `92122FE9...`, Linux
   `abbb3971...`; `rt.obj` `DAFD7D23...` 11 743 B, `rt.o` `89D366E4...`
   13 744 B); no rebuild/repro run needed.
+
+## I5 in 0.7.1 — std ↔ docs map (docs only)
+
+Documentation and notes only; no module, API, compiler, seed or runtime change.
+
+### Decisions
+
+- **`alloc` and `arena` are user-facing** -> new pages
+  `docs/Standard_Modules/Alloc.md` and `docs/Standard_Modules/Arena.md`
+  (method tables taken from `std/alloc.vyn` and `std/arena.vyn`; the examples
+  use the real short import `import alloc;` / `import arena;`).
+- **`rt` and `start` are internal runtime** -> no page; documented as such in
+  the new `std/README.md` map.  `std/rt.vyn` is the Vyn port of
+  `lib/vynrt.c` (`__vyn_*` symbols; built to `rt.obj`/`rt.o`), and
+  `std/start.vyn` provides the C `main()` forwarding to `vyn_main()`.
+  Declaring them internal avoids turning them into a public API promise.
+- **`std/README.md`** carries the 14-module table: 12 modules covered by 11
+  pages (9 existing + Alloc + Arena; `hash_map` and `hash_set` share
+  `HashMap_HashSet.md`), `rt`/`start` internal notes.  It also warns that
+  the import spelling is `import span;`, not `import vyn.span;` (the
+  `vyn.` prefix is not a module path in this parser).
+
+### Ownership pages
+
+- `docs/Ownership/Unsafe_and_Casts.md` section 1 now links to
+  `Unsafe_vs_Unverified.md` in one sentence.
+- `docs/Ownership/Unsafe_vs_Unverified.md` links back to
+  `Unsafe_and_Casts.md` (section 10, also a Markdown link) and to
+  `std/README.md`, so the two pages link in both directions.
+- `Unsafe_vs_Unverified.md`:
+  - status header notes 0.7.1 shipped gates: golden Win64 1 198 fixtures /
+    14 182 checks / 0 failures, Linux 1 214 / 14 366 / 0; audit corpus
+    `sites=448` (`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR
+    `sites=35` (`C1=35`); the three I4 pinned limits.
+  - section 4 heading/body: provenance note is **after 0.7.1** (0.7.2 / I8),
+    not in 0.7.0 or 0.7.1.
+  - section 9 table split into Version / Status / What you get: 0.7.0
+    shipped; 0.7.1 shipped (I3b `C1` breaking, A1–A4b + I4, `unverified fn`
+    I7 not shipped and not committed); 0.7.2 planned; later 0.7.x planned;
+    0.8 planned; shipped gate numbers repeated below the table.
+  - section 10: `check_store` (guard `:2477`, I4 kept on purpose for
+    `mir/interpreter.vyn:348-350`, dead by construction), Markdown links to
+    `Unsafe_and_Casts.md` and `std/README.md`.
+- `docs/Standard_Modules/Expected.md` section 5b clarifies that the
+  provenance note for values through `unverified { }` is 0.7.2 / I8, not
+  0.7.1 (the shipped `discard` provenance side-table is 0.7.0 and unchanged).
+- `spec/ownership.md` O5 checklist: `std/slice` -> `std/span` (noting the
+  old name predates A4b).
+
+### Measured / gates
+
+- No build gate needed (docs/README only; `std/*.vyn` untouched).
+- Checklist by inspection: 14/14 modules have a page or internal note;
+  both ownership pages link each other; no page promises provenance notes
+  in 0.7.1; `git diff --check` clean for the touched docs (no trailing
+  whitespace added).
+- Seed/compiler/`rt.*` unchanged (`std/rt.vyn` and `std/start.vyn` were not
+  edited on purpose).

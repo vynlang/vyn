@@ -488,6 +488,22 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
 
 ### Không breaking
 
+#### Tài liệu std ↔ module khớp (`I5`)
+
+- **Bản đồ 14 module ↔ tài liệu**: thêm [`std/README.md`](std/README.md) — 12 module có
+  trang (9 trang cũ + 2 trang mới [`docs/Standard_Modules/Alloc.md`](docs/Standard_Modules/Alloc.md)
+  cho `alloc` và [`docs/Standard_Modules/Arena.md`](docs/Standard_Modules/Arena.md) cho
+  `arena`), hai module `rt`/`start` là **nội bộ runtime** ghi chú tại `std/README.md`
+  (không thành API công khai). Không viết module mới, không đổi API std.
+- **Hai trang ownership link hai chiều**: `Unsafe_and_Casts.md` §1 trỏ sang
+  `Unsafe_vs_Unverified.md`; `Unsafe_vs_Unverified.md` §10 trỏ ngược lại và trỏ `std/README.md`.
+- **Không hứa provenance trong 0.7.1**: `Unsafe_vs_Unverified.md` §4 đánh dấu **sau 0.7.1
+  (0.7.2 / `I8`)**; `Expected.md` ghi rõ provenance note cho `unverified { }` là 0.7.2;
+  §9 tách hàng 0.7.0 / 0.7.1 (shipped, kèm gate win64 1 198/14 182/0, linux 1 214/14 366/0,
+  audit `sites=448`) / 0.7.2 / later / 0.8; §10 ghi `check_store` I4 giữ guard cho
+  interpreter. `spec/ownership.md` đổi `std/slice` → `std/span` (ghi chú tên cũ trước A4b).
+- **Seed/compiler/`rt.*`**: giữ nguyên.
+
 #### Pin ba lỗ hổng bằng fixture + tài liệu (`I4`)
 
 - **Không đổi hành vi biên dịch**: chương trình compile được trước I4 vẫn compile như cũ;

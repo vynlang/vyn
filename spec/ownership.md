@@ -6,6 +6,7 @@
 - **Cập nhật**: 2026-11-28 — §7 `unsafe` vs `unverified` (design 0.7.0); sửa lại §2.6 (HIR không bypass move-state)
 - **Cập nhật**: 2026-11-30 — bảng §7.1 tách cột *hôm nay* / *0.7*; lịch §7.7 + §8 theo `I2`/`I3`/`I3b`/`I7`/`I8`; ghi đánh đổi zero-cost của provenance (§7.6); hàng use-after-move trong `Unsafe_vs_Unverified.md` §3 đổi sang **HIR** (C1 là nhãn audit của MIR guard)
 - **Cập nhật**: 2026-12-20 — Olympia/O3 đã ship: `unverified { }` là keyword (`unverified_depth_` / `in_unverified()`); `unsafe` = **A + C2**, không còn tắt B1/B2; bảng §7.1, cơ chế §7.2, quyết định không early-return §7.3, anchor §6.2 và checklist §8 cập nhật theo code
+- **Cập nhật**: 2026-12-27 — I4 (0.7.1): pin ba lỗ hổng không sửa — `mutable_depth` vẫn reject nested mutable khác binding (§7.5.1, sửa `I9`), `check_store` giữ guard `unsafe` có chủ đích cho interpreter (§7.1), C2 có fixture pin (§7.5.2, sửa `I10`)
 
 ---
 
@@ -336,9 +337,10 @@ std::vector<std::unordered_map<std::string_view, MoveState>> moveStates_;
 - **`inAssignLhs_`**: flag bypass use-after-move check cho lhs của assignment.
 - **`unsafeDepth_`**: từ O3 **không** còn tắt 4 diagnostic borrow/lifetime (`B1`) — xem §7.1;
   từ 0.7.1 (I3b, issue 0002) nó cũng **không** còn tắt guard move-state ở MIR (`:2822`, `:3144`,
-  C1) — guard chạy cả trong `unsafe`. Nó vẫn tắt `check_store` (`:2476`, guard `:2477`) và **không**
-  tắt move-state check ở HIR (§2.6). Guard move-state trong MIR là check **thật**, không phải
-  parity: nó bắt được use ở increment của `for`, thứ HIR bỏ qua (§7.4).
+  C1) — guard chạy cả trong `unsafe`. Nó vẫn tắt `check_store` (`:2476`, guard `:2477`) — I4 giữ
+  guard này có chủ đích cho interpreter, xem §7.1 — và **không** tắt move-state check ở HIR (§2.6).
+  Guard move-state trong MIR là check **thật**, không phải parity: nó bắt được use ở increment
+  của `for`, thứ HIR bỏ qua (§7.4).
 - **`unverifiedDepth_`**: đếm block `unverified { }` đang lồng (tăng/giảm ở `st_unverified`,
   `mir_builder.vyn:3822`; reset theo hàm ở `:829-830`, `:4521-4522` như `unsafeDepth_`). `in_unverified()`
   (`:1358`) chỉ đọc `unverifiedDepth_ > 0`; nó chỉ tắt **thông điệp** B1, không tắt check C1/C2,
@@ -383,10 +385,13 @@ không còn tắt `C1` (bảng trên) — move guard chạy cả trong `unsafe` 
 §7.4). `unverified` chạy C1 và không tắt C2.
 
 `check_store` (`mir_builder.vyn:2476`, guard `:2477`) không tính vào B1 và O3 giữ nguyên guard
-`unsafe_depth_` đó: nó bị bypass **trong** `unsafe` có chủ đích, và hình dạng chạm tới nó là
-store `&<local>` của interpreter (`mir/interpreter.vyn`), thuộc `I4` (pin hành vi) chứ không
-phải diagnostic borrow thứ năm. B1 là **4** diagnostic sống; `register_borrower:1537` là hook
-state, không phát `diag`.
+`unsafe_depth_` đó: nó bị bypass **trong** `unsafe` có chủ đích. Hình dạng chạm tới nó là store
+`&<local>` ở out-parameter của interpreter (`mir/interpreter.vyn:348-350`, `lenptr.p = &dec_len;`
+trong `unsafe`), nên **I4 quyết định giữ guard và không làm nó "tới được"** trong 0.7.1: bỏ guard
+sẽ từ chối chính runtime, còn bỏ `check_store` không đổi hành vi chương trình nào tới được MIR
+(*dead by construction*, chi tiết ở `selfhost/I_NOTES.md` mục I4). `I9` mới xét lại.
+`check_store` không phải diagnostic borrow thứ năm. B1 là **4** diagnostic sống;
+`register_borrower:1537` là hook state, không phát `diag`.
 
 `st_unsafe` (`mir_builder.vyn:3809`) là nơi `unsafe_depth_` được tăng/giảm; `st_unverified`
 (`:3822`) là nơi `unverified_depth_` được tăng/giảm. Cả hai chỉ có tác dụng ở MIR — HIR đã
@@ -483,7 +488,8 @@ còn là đường vòng move-state. Chương trình trên bị từ chối ở 
 `mir/lifetime/o3_move_c1_rejected.vyn` pin cả hai dạng: `f()` với `unverified { move(i); }`
 (lỗi `7:28`) và `g()` với `unsafe { move(j); }` (lỗi `13:28`). Gán lại biến moved-out trong
 `unsafe` vẫn re-initialize (`hir/move/47_unsafe_assign_reinitializes.vyn`), như safe code.
-`check_store` (`:2476`, guard `:2477`) vẫn giữ bypass `unsafe` — nợ `I4`, không phải C1.
+`check_store` (`:2476`, guard `:2477`) vẫn giữ bypass `unsafe` — I4 giữ guard có chủ đích cho
+interpreter (§7.1), không phải C1.
 
 Phép đo của `--audit-mir-after-hir-error` (chạy MIR trên unit HIR **đã từ chối**) không kết
 luận được gì về unit HIR chấp nhận; nó chỉ là control: trên 0.7.1, 1 211 input corpus cho 35
@@ -496,14 +502,30 @@ trên 1 169 input), tất cả trên unit HIR đã bị từ chối, kể cả b
 B2=0, C1=0, C2=4) — `C1=0` **theo cấu trúc** vì trong `unsafe` nó giờ là diagnostic thật,
 không còn suppression site để audit ghi nhận.
 
-### 7.5. C2: nợ kỹ thuật có tên
+### 7.5. Hai nợ kỹ thuật có tên (I4 pin hành vi, không sửa trong 0.7.1)
+
+#### 7.5.1. Mutable borrow lồng nhau (`mutable_depth`)
+
+O2 đổi `has_mutable` **boolean** thành counter `mutable_depth` (`mir_builder.vyn:48`, `+= 1`/
+`-= 1`), nhưng B1 vẫn chỉ so `> 0` (`:1412`) tại mỗi binding: hai mutable borrow cùng sống của
+cùng biến qua **hai binding khác nhau** (`int32& a = x; { int32& b = x; }`) vẫn bị từ chối
+(`cannot create a second mutable reference to 'x'`). `mutable_depth` chỉ đạt > 1 qua **reborrow**
+của O5 (`reborrow_into` `:1728`, `mutable_depth = mut + 1` ở `:1764`): reborrow qua `T&` đang
+sống là cùng một exclusive borrow, được chấp nhận và outer borrow còn sống sau block. Đây là
+**giới hạn có tên** của 0.7.1, không phải ngữ nghĩa borrow mong muốn: fixture
+`mir/lifetime/i4_nested_mutable_pin.vyn` pin cả hai hành vi (nested khác binding bị reject;
+reborrow depth hai được nhận); `I9` (0.7.4) mới thay bằng borrow graph thật.
+
+#### 7.5.2. C2: bounds check của array tĩnh trong `unsafe`
 
 `unsafe` đang tắt bounds check runtime của **array tĩnh** (`emitter.vyn:1276` khai báo, `:1278`
 trả sớm khi `cur_in_unsafe_ != 0`; call site duy nhất `:5017`, trong nhánh
 `base.type.array_size > 0` ở `:5015`). Đây là hành vi của codegen, **không** phải một phần định
-nghĩa của `unsafe`, và 0.7.0 không sửa nó (`I10` mới sửa). O3 giữ nguyên C2: `unverified` không
-tắt bounds check (chỉ `unsafe` mới tắt). Cần một fixture pin hành vi này để lần sửa sau không âm
-thầm đổi ngữ nghĩa, và cần ghi rõ trong tài liệu người dùng rằng không được dựa vào nó.
+nghĩa của `unsafe`, và 0.7.1 không sửa nó (`I10`, 0.7.5, mới sửa). O3 giữ nguyên C2: `unverified`
+không tắt bounds check (chỉ `unsafe` mới tắt). Fixture pin (I4):
+`codegen/i4_c2_bounds_pin.vyn` — cùng file, `safe_read` có `icmp` + `__vyn_panic` cho từng index
+còn `unsafe_write` trong `unsafe` không có bounds check; `codegen/26_array_unsafe.vyn` là dạng tối
+thiểu. Tài liệu người dùng phải ghi rõ không được dựa vào C2.
 
 ### 7.6. Provenance note
 
@@ -573,6 +595,9 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.0 | I2 | `--audit-unsafe` (phân loại A/B1/B2/C1/C2 theo entry point) + `--audit-mir-after-hir-error` | không đổi ngôn ngữ |
 | 0.7.0 | I3 + I3b | `unverified { }` + fixture âm/dương + tài liệu; **breaking**: `unsafe` mất B1/B2 | không đổi codegen, không đụng C2 |
 | 0.7.1 | I3b (issue 0002) | MIR move guard `C1` chạy cả trong `unsafe`; **breaking** với code dựa vào lỗ cũ, fixture `o3_move_c1_rejected.vyn` pin thêm dạng `unsafe` | không đổi cú pháp, không đụng C2 |
+| 0.7.1 | I4 | Pin ba lỗ hổng (không sửa): nested mutable §7.5.1, `check_store` giữ cho interpreter §7.1, C2 §7.5.2; fixture `i4_nested_mutable_pin.vyn`, `i4_c2_bounds_pin.vyn` | không đổi compiler/codegen |
+| 0.7.4 | I9 | `mutable_depth` → borrow graph: chấp nhận nested mutable khác binding đúng nghĩa | không đụng C2 |
+| 0.7.5 | I10 | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời); fixture C2 đổi kỳ vọng | không đổi cú pháp |
 | 0.7.1 | I7 | `unverified fn` **nếu** có nhu cầu API public/FFI thật | chưa cam kết |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
 | 0.7.2 | I8 | provenance side-table theo whitelist §7.6 + lint opt-in `--warn-unverified-escape` | chưa có summary callee |
@@ -616,6 +641,13 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] `mir_builder.vyn`: bỏ điều kiện `unsafe_depth_ == 0 || audit_ != 0` ở hai guard C1 (`:2822`, `:3144`) và nhánh audit-in-unsafe; C1 chạy như trong `unverified`.
 - [x] Fixture `mir/lifetime/o3_move_c1_rejected.vyn`: thêm hàm `g()` với `unsafe { move(j); }` trong `for` (cả hai bị từ chối ở `3:28`/`7:28`/`13:28`).
 - [x] Cập nhật golden win64 + mirror linux, `spec/ownership.md`, `docs/Ownership/Unsafe_vs_Unverified.md`, `PLAN.md`, `CHANGELOG.md`, `I_NOTES.md`.
+
+### 0.7.1 — I4: pin ba lỗ hổng
+
+- [x] Nested mutable khác binding vẫn bị B1 từ chối; `mutable_depth` chỉ > 1 qua reborrow O5 (§7.5.1). Fixture `mir/lifetime/i4_nested_mutable_pin.vyn`.
+- [x] `check_store` giữ guard `unsafe_depth_` vì `mir/interpreter.vyn:348-350` (`lenptr.p = &dec_len;` trong `unsafe`); dead by construction, không làm tới được (§7.1, `I_NOTES.md` I4).
+- [x] C2 nợ có tên §7.5.2 + fixture `codegen/i4_c2_bounds_pin.vyn` (safe có `icmp`+`__vyn_panic`, `unsafe` không).
+- [x] Golden win64/linux thêm 2 fixture `expected:I4`; `PLAN.md`, `CHANGELOG.md`, `I_NOTES.md` cập nhật.
 
 ### 0.7.1 — I7: chỉ khi có nhu cầu thật
 

@@ -1691,3 +1691,68 @@ descriptor).  No `slice` alias is kept.
   `AB9CE28F...` (1 739 312 B).  These hashes differ from A4's
   `558F7C67...`/`C6612A73...` because A4's build was stamped `-GitHash
   e2b4fe7` while this build stamps HEAD `b6d238a`; `rt.obj`/`rt.o` unchanged.
+
+## I4 in 0.7.1 — pin three holes (no compiler change)
+
+Branch `0.7.1`.  I4 records the three holes left after I3b/A4b as named
+limits with fixtures; it does not change the compiler, codegen, seed or
+runtime.
+
+### Decisions
+
+- **Nested mutable borrow through a different binding stays rejected**
+  (`spec/ownership.md` §7.5.1).  O2 replaced the `has_mutable` boolean with
+  the counter `mutable_depth` (`mir_builder.vyn:48`), but B1 at each
+  binding still compares `> 0` (`:1412`): `int32& a = x; { int32& b = x; }`
+  is refused with `cannot create a second mutable reference to 'x'`.
+  `mutable_depth` only reaches 2 through an O5 reborrow
+  (`reborrow_into:1728`, `mutable_depth = mut + 1` at `:1764`), which is
+  the same exclusive borrow and is accepted.  Fixture
+  `mir/lifetime/i4_nested_mutable_pin.vyn` pins both.  Real borrow graph
+  is `I9` (0.7.4).
+- **`check_store` keeps its `unsafe` guard on purpose**
+  (`spec/ownership.md` §7.1).  `mir_builder.vyn:2476` (guard `:2477`) is
+  bypassed inside `unsafe`.  The only reachable shape is the interpreter's
+  out-parameter store `mir/interpreter.vyn:348-350` (`lenptr.p = &dec_len;`
+  inside `unsafe`); removing the guard would reject the runtime itself,
+  while `check_store` is dead by construction for any program that reaches
+  MIR (`mir_builder.vyn:2469-2476`).  Kept; not made reachable in 0.7.1;
+  `I9` reconsiders.
+- **C2 stays a named debt** (`spec/ownership.md` §7.5.2): `unsafe` still
+  turns off the fixed-array bounds check (`codegen/emitter.vyn:1276`,
+  guard `:1278`, call `:5017`).  Fixture `codegen/i4_c2_bounds_pin.vyn`:
+  `safe_read` has `icmp uge` + `__vyn_panic` for every index, while
+  `unsafe_write` (array store inside `unsafe`) has none.  The driver
+  links it and the binary exits 0 (`safe_read(1) - 20 = 0`).  Fix in
+  `I10` (0.7.5).
+
+### Fixtures / golden
+
+- New fixtures: `selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn`,
+  `selfhost/corpus/codegen/i4_c2_bounds_pin.vyn`.
+- Golden win64: `records: +23`, `corpus.txt: +2 fixture(s)`,
+  `manifest.txt: provenance -> expected:I4`, `updated_reason=I4`; diff only
+  adds records (no old record edited).
+- Golden linux: same `+23` records added, `GOLDEN UPDATED (2 fixture(s), I4)`.
+- Diagnostic measured directly on the nested fixture:
+  `i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable
+  reference to 'x' — only one mutable borrow at a time`.
+
+### Measured
+
+- Golden win64: **1 198 fixtures / 14 182 checks / 0 failures**
+  (`CHECK_GOLDEN_EXIT=0`).
+- Golden linux: **1 214 fixtures / 14 366 checks / 0 failures**
+  (`GOLDEN_EXIT=0`; 4 expected link segfaults unchanged).
+- `audit_unsafe.ps1` (corpus): `sites=448 files=1214 failed=435
+  diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5` (C2 went
+  4 -> 5 from the new `unsafe_write` fixture; all other classes unchanged).
+- `audit_unsafe.ps1 -MirAfterHir -AllowEmpty`: `sites=35 files=1214
+  failed=435 diagnostics=435 errors=0 crashed=0 A=0 B1=0 B2=0 C1=35 C2=0`
+  (unchanged count).
+- `o0_audit.ps1 -Check`: CHECK OK; coverage **57.82 %** (`logical=49150`,
+  `unsafe_lines=20732`, `unverified_lines=1063`; std 45.16 %, selfhost
+  58.26 %) — unchanged.
+- Seed/compiler/`rt.*` unchanged (Win64 `92122FE9...`, Linux
+  `abbb3971...`; `rt.obj` `DAFD7D23...` 11 743 B, `rt.o` `89D366E4...`
+  13 744 B); no rebuild/repro run needed.

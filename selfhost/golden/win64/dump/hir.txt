@@ -25893,3 +25893,98 @@ function main
     return
       int 0
 
+@@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 934 0
+function safe_read
+  return int32_t(int32_t i)
+  block
+    decl int32_t a
+    expr
+      assign '=' : int32_t
+        index : int32_t
+          ident a
+          int 0
+        int 10
+    expr
+      assign '=' : int32_t
+        index : int32_t
+          ident a
+          int 1
+        int 20
+    expr
+      assign '=' : int32_t
+        index : int32_t
+          ident a
+          int 2
+        int 30
+    return
+      index : int32_t
+        ident a
+        ident i
+
+function unsafe_write
+  return void(int32_t i)
+  block
+    decl int32_t a
+    unsafe
+      block
+        expr
+          assign '=' : int32_t
+            index : int32_t
+              ident a
+              ident i
+            int 7
+
+function main
+  return int32_t()
+  block
+    decl int32_t v =
+      call 'safe_read' : int32_t
+        int 1
+    expr
+      call 'unsafe_write' : void
+        int 1
+    return
+      binary '-' : int32_t
+        ident v
+        int 20
+
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 783 1
+function nested_mut_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    block
+      decl int32_t& b =
+        ident x
+      expr
+        assign '=' : int32_t&
+          ident b
+          int 2
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 3
+
+function reborrow_depth_two
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    block
+      decl int32_t& s =
+        ident a
+      expr
+        assign '=' : int32_t&
+          ident s
+          int 2
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 3
+
+selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time

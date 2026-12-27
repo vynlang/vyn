@@ -1210,3 +1210,5 @@ selfhost/corpus/pp/predef/undef_line.vyn	-	0
 selfhost/corpus/pp/predef/undef_vyn.vyn	-	0
 selfhost/corpus/pp/predef/vyn.vyn	859BFBC51EBCD89658B84F04F8425A44780994079A46150FE8FEB81584170F0F	9
 selfhost/corpus/codegen/279_a1_import_order_layout.vyn	9267A6EBDA81857BC21DF68BECC31A381BB016BCCF9531FBD69446571BC7BE40	247
+selfhost/corpus/codegen/i4_c2_bounds_pin.vyn	32D83EC3A3AF1ADECD62D19C1AFCC6CB7F9A7DB3A5BE303017B21CE5AD72736C	301
+selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn	0A45D442994888092E6DF5826559404DB35D02C27380B10A7C3FEDCF4C5FFBD0	235

@@ -530,3 +530,4 @@ A—B
 5 9
 @@ selfhost/corpus/codegen/o4_expected_discard.vyn 0 0
 @@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 0 0
+@@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 0 0

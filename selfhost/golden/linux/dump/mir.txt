@@ -25139,3 +25139,54 @@ function main
     ret
       int 3
 
+@@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 737 0
+function safe_read
+  return int32_t(int32_t i)
+  block 0
+    alloca int32_t a
+    store
+      index : int32_t
+        ident a
+        int 0
+      int 10
+    store
+      index : int32_t
+        ident a
+        int 1
+      int 20
+    store
+      index : int32_t
+        ident a
+        int 2
+      int 30
+    ret
+      index : int32_t
+        ident a
+        ident i
+
+function unsafe_write
+  return void(int32_t i)
+  block 0
+    alloca int32_t a
+    store [unsafe]
+      index : int32_t
+        ident a
+        ident i
+      int 7
+
+function main
+  return int32_t()
+  block 0
+    alloca int32_t v
+      call : int32_t
+        int 1
+    eval
+      call : void
+        int 1
+    ret
+      binary '-' : int32_t
+        ident v
+        int 20
+
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 154 1
+selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time

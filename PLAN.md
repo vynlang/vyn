@@ -1,6 +1,6 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: 🚧 **0.7.1 đang triển khai** — 0.7.0 (Olympia) đã phát hành 2026-12-23 (tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b` (còn `I4` → `I6`). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26 và không mở finding mới.
+- **Trạng thái**: 🚧 **0.7.1 đang triển khai** — 0.7.0 (Olympia) đã phát hành 2026-12-23 (tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4` (còn `I5` → `I6`). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26 và không mở finding mới.
 - **Cập nhật**: 2026-12-26 (rev 1 — viết lại toàn bộ cho dòng 0.7.x: gộp kết quả bàn giao Iris/Loki, các mục còn lại của 0.7.1, lộ trình 0.7.2+ gồm ngôn ngữ, ABI nguồn và backend C11/VIB).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
@@ -120,17 +120,17 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 ## 3. Hiện trạng (chốt 2026-12-26)
 
-Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux), `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux), `A4` (reader `.vym` tiêu thụ marker `#p`/`#r`; `slice<int32>` Win64/Linux sạch) và `A4b` (đổi `slice<T>` → `span<T>`: `std/span.vyn`, module `span`; `span<int32>` Win64/Linux sạch).
+Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux), `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux), `A4` (reader `.vym` tiêu thụ marker `#p`/`#r`; `slice<int32>` Win64/Linux sạch) `A4b` (đổi `slice<T>` → `span<T>`: `std/span.vyn`, module `span`; `span<int32>` Win64/Linux sạch) và `I4` (pin nested mutable, `check_store`, C2; không đổi compiler).
 `0.7.0` giữ nguyên tag `3cb3c78`, chỉ đọc.
 
 | Số liệu | Giá trị | Lệnh/nguồn |
 |---|---|---|
-| Golden win64 | **1 196 fixture / 14 157 check / 0 lỗi** | `check_golden.ps1` |
-| Golden linux | **1 212 fixture / 14 341 check / 0 lỗi** | `check_golden.sh` (WSL) |
+| Golden win64 | **1 198 fixture / 14 182 check / 0 lỗi** | `check_golden.ps1` |
+| Golden linux | **1 214 fixture / 14 366 check / 0 lỗi** | `check_golden.sh` (WSL) |
 | Coverage | **57.82 %** (`logical=49150`, `unsafe_lines=20732`, `unverified_lines=1063`; std 45.16 %, selfhost 58.26 %) | `o0_audit.ps1 -Check` (gate ≥ 56.57 %) |
 | Corpus âm | 12 file: 6 accepted / 6 rejected / 0 wrong | `o0_audit.ps1` |
-| Audit unsafe (corpus) | `sites=447` / 1 212 input: A=426, B1=31, B2=0, C1=0, C2=4 | `audit_unsafe.ps1` |
-| Audit MIR sau HIR lỗi | 35 C1 hit / 32 fixture / 1 212 input (toàn unit HIR từ chối) | `audit_unsafe.ps1 -MirAfterHir -AllowEmpty` |
+| Audit unsafe (corpus) | `sites=448` / 1 214 input: A=426, B1=31, B2=0, C1=0, C2=5 | `audit_unsafe.ps1` |
+| Audit MIR sau HIR lỗi | 35 C1 hit / 32 fixture / 1 214 input (toàn unit HIR từ chối) | `audit_unsafe.ps1 -MirAfterHir -AllowEmpty` |
 | O6a ABI / interop | **87/87** · **13/13** | `o6a_abi.ps1`, `o6a_interop.ps1` |
 | O6b Linux | M1 PASS (40/11), M3 PASS (62/29/61/3/17+20) | `o6b_m1.ps1`, `o6b_m3.ps1` |
 | Tái lập | **REPRO PASS** — 91 artifact, stage1 SHA `C817AB32…`, 27 497 984 B | `check_repro.ps1` |
@@ -172,6 +172,16 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
   `expected:A4b`; seed/compiler giữ nguyên. Iris `std8_layout.py` dừng ở bước build module
   (`MODULES` còn `slice`) → cần cập nhật `span` + probe `span<int32>` + mode `fixed`
   cho `sf2:*`. (`CHANGELOG.md` mục 0.7.1.)
+- **I4 / pin ba lỗ hổng**: không đổi compiler. `spec/ownership.md` §7.5.1 ghi giới hạn nested
+  mutable khác binding (counter `mutable_depth` từ O2, chỉ > 1 qua reborrow O5; `I9` sửa),
+  fixture `mir/lifetime/i4_nested_mutable_pin.vyn`; §7.1 giữ `check_store` + guard
+  `unsafe_depth_` có chủ đích vì `mir/interpreter.vyn:348-350` (`lenptr.p = &dec_len;`),
+  *dead by construction*; §7.5.2 C2 + fixture `codegen/i4_c2_bounds_pin.vyn` (`safe_read` có
+  `icmp`+`__vyn_panic`, `unsafe_write` không). Golden win64 **1 198 fixture / 14 182 check /
+  0 lỗi**, linux **1 214 fixture / 14 366 check / 0 lỗi** (thêm 2 fixture `expected:I4`);
+  `audit_unsafe.ps1` corpus `sites=448` (A=426, B1=31, B2=0, C1=0, C2=5 — C2 +1 do
+  fixture mới), `-MirAfterHir -AllowEmpty` `sites=35 C1=35`; coverage **57.82 %** giữ nguyên;
+  seed/compiler/`rt.*` giữ nguyên. (`CHANGELOG.md` mục 0.7.1, `I_NOTES.md` I4.)
 
 ### 3.2. Bàn giao đã đóng băng
 
@@ -208,7 +218,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `A3` ✅ | L-F4: D2 của lớp dẫn xuất không gọi dtor base | `emitter.vyn` chèn lời gọi D2 base trước `ret void` của thân dtor (Linux); `abi_l2_linux.py` **21/21** (giữ 19 kiểm còn lại); golden linux `expected:A3` (6 fixture `235`–`240`); golden win64 giữ nguyên; seed giữ nguyên | sửa lỗi ABI Linux (đã ghi changelog) |
 | **0.7.1** | `A4` ✅ | S-F2: `slice<T>` (nay `span<T>`) mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | reader `.vym` tiêu thụ marker `#p`/`#r` (`module_io.vyn`: `take_method_access`, bỏ `strip_method_access`); Win `--llvm` exit 0 + 10 `define`; Linux 0 `declare` trùng + clang OK; `slice<int32>` (nay `span<int32>`) asm trực tiếp; golden giữ nguyên; seed giữ nguyên | sửa lỗi đọc `.vym` (đã ghi changelog) |
 | **0.7.1** | `A4b` ✅ | Đổi tên `slice<T>` → `span<T>` (sau A4): `std/slice.vyn` → `std/span.vyn`, module `span`, người dùng C++ hiểu ngay là `std::span<T>` | `std/span.vyn` module `span` (giữ `subslice`, không alias `slice`); fixture `e_72`/`e_73` + docs `Span.md`/`Vector.md`/`test_d3_span.vyn`; golden linux re-bless 2 fixture `expected:A4b` (16 record), golden win64 giữ nguyên; probe `span<int32>` Win exit 0 + 10 `define`, Linux 0 `declare` trùng + clang OK + asm trực tiếp; `update_golden` nhận `A<n>[a-z]`; seed/compiler giữ nguyên; Iris cần cập nhật `std8_layout.py` (`slice`→`span`, probe `span<int32>`, mode `fixed`) | có (đã ghi changelog *cũ → mới* + migrate) |
-| 0.7.1 | **I4** | Pin 3 lỗ: `has_mutable` boolean, `check_store` chết, C2 nợ có tên | 2 fixture mới + 1 dòng spec mỗi mục | không |
+| **0.7.1** | `I4` ✅ | Pin 3 lỗ: nested mutable khác binding vẫn reject, `check_store` giữ có chủ đích, C2 nợ có tên | 2 fixture `i4_nested_mutable_pin.vyn`/`i4_c2_bounds_pin.vyn` + spec §7.1/§7.5; golden `expected:I4`; không đổi compiler | không |
 | 0.7.1 | **I5** | Std ↔ tài liệu khớp | 14 module ↔ 9 trang + ghi chú 4 module chưa có trang (`alloc`, `arena`, `rt`, `start`); hai trang ownership link hai chiều | không |
 | 0.7.1 | **L1** | Chạy 56 fixture Loki trên 0.7.1 | kết quả từng fixture (pass/fail/chẩn đoán), gửi lại Loki | — |
 | 0.7.1 | **I6** | Phát hành 0.7.1 | bump `0.7.1`, changelog đủ breaking, README/docs, chạy cổng §7, tag `0.7.1` (khi user yêu cầu) | — |
@@ -406,18 +416,27 @@ cho khớp `std::span<T>` (C++20).
 - **Không làm**: không thêm alias `slice`; không đổi tên method `subslice`; không đổi
   HIR/parser/cú pháp/API khác của `std/`; không bump version/tag (`I6`).
 
-### I4 — Chốt ba lỗ hổng (pin hành vi, không sửa)
+### I4 ✅ — Chốt ba lỗ hổng (pin hành vi, không sửa)
 
-0.7.1 **pin** hành vi hiện tại; sửa ở `I9`/`I10`:
+0.7.1 **pin** hành vi hiện tại; sửa ở `I9`/`I10`. Không đổi compiler/codegen:
 
-1. **`has_mutable` là boolean** — không mô hình hoá hai mutable borrow lồng nhau: ghi thành
-   **giới hạn có tên** trong `spec/ownership.md` + fixture pin. Không đổi counter (`I9`).
-2. **`check_store` chết** — xoá cùng guard `unsafe_depth_` (hoặc giữ nếu cần cho interpreter;
-   quyết định khi đọc lại `mir/interpreter.vyn`), ghi lý do (*dead by construction*) vào
-   `I_NOTES.md`. Không làm nó "tới được" trong 0.7.1.
-3. **C2 thành nợ có tên** — `spec/ownership.md` §7.5 + fixture pin từ I2; ghi rõ sửa ở `I10`.
+1. **Nested mutable khác binding vẫn reject** — `has_mutable` boolean đã thành counter
+   `mutable_depth` từ O2, nhưng B1 vẫn so `> 0` tại mỗi binding; `mutable_depth` chỉ > 1 qua
+   reborrow O5 (một exclusive borrow dùng chung). Ghi **giới hạn có tên**
+   `spec/ownership.md` §7.5.1, fixture `mir/lifetime/i4_nested_mutable_pin.vyn` pin cả hai
+   (nested `int32& b = x` bị reject `cannot create a second mutable reference to 'x'`;
+   reborrow `int32& s = a` được nhận). Sửa ở `I9`.
+2. **`check_store` giữ có chủ đích** — đọc lại `mir/interpreter.vyn:348-350`
+   (`lenptr.p = &dec_len;` trong `unsafe`): bỏ guard sẽ từ chối chính runtime; còn `check_store`
+   là *dead by construction* với chương trình tới được MIR (`mir_builder.vyn:2469-2476`). Quyết
+   định **giữ** guard + hàm, không làm nó tới được; ghi `spec/ownership.md` §7.1 và
+   `selfhost/I_NOTES.md` mục I4. `I9` xét lại.
+3. **C2 nợ có tên** — `spec/ownership.md` §7.5.2; fixture
+   `codegen/i4_c2_bounds_pin.vyn`: `safe_read` có `icmp` + `__vyn_panic`, `unsafe_write` trong
+   `unsafe` không có bounds check; sửa ở `I10`.
 
-- **Gate**: 2 fixture mới (nested mutable, C2) + 1 dòng spec cho mỗi mục.
+- **Golden**: thêm 2 fixture vào win64/linux (`corpus.txt`, record đầy đủ 10 mode),
+  `provenance=expected:I4`, `updated_reason=I4`; các record cũ không đổi.
 - **Không làm**: không đổi counter, không sửa `emitter.vyn` bounds check, không thêm kiểm tra mới.
 
 ### I5 — Std ↔ tài liệu khớp

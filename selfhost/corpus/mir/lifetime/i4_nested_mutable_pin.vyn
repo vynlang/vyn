@@ -1,0 +1,28 @@
+// I4: named limitation - nested mutable borrows and `mutable_depth`
+// (spec/ownership.md 7.5, fixed in I9).
+//
+// O2 turned `has_mutable` into a counter and O5 lets a mutable reborrow
+// through an active `T&` raise it above 1, but B1 still rejects a second
+// mutable binding of the same variable reached by a different path.  This
+// fixture pins that conservative rejection; 0.7.1 does not relax it.
+void nested_mut_rejected() {
+    int32 x = 1;
+    int32& a = x;
+    {
+        int32& b = x;
+        b = 2;
+    }
+    a = 3;
+}
+
+// Only a reborrow chain (s from active a) reaches depth 2: a and s share
+// one exclusive borrow, so the outer reference stays live after the block.
+void reborrow_depth_two() {
+    int32 x = 1;
+    int32& a = x;
+    {
+        int32& s = a;
+        s = 2;
+    }
+    a = 3;
+}

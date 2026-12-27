@@ -317,7 +317,8 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   (thêm `g()` dùng `unsafe { move(j); }` trong `for`); golden win64 và linux cập nhật
   cùng record, số fixture/check không đổi.
 - **Không đổi**: HIR check, `unverified`, C2 (`emitter.vyn:1276`); `check_store` vẫn
-  giữ bypass `unsafe` (`mir_builder.vyn:2477`, nợ `I4`).
+  giữ bypass `unsafe` (`mir_builder.vyn:2477`; I4 giữ guard có chủ đích cho interpreter —
+  xem `spec/ownership.md` §7.1 và `I_NOTES.md` mục I4).
 
 #### Layout/`sizeof` không còn phụ thuộc thứ tự `import` (S-F1, `A1`)
 
@@ -484,3 +485,34 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   ở bước build 10 module; bàn giao phía Iris đổi `span`/`fixed`.
 - **Không đổi**: cú pháp/HIR/parser, mangle primitive (L-F3 giữ `l`/`m`), định dạng
   `.vym`, API method (`len`, `operator[]`, `operator[] const`, `subslice`).
+
+### Không breaking
+
+#### Pin ba lỗ hổng bằng fixture + tài liệu (`I4`)
+
+- **Không đổi hành vi biên dịch**: chương trình compile được trước I4 vẫn compile như cũ;
+  chỉ thêm 2 fixture golden và một dòng/spec cho mỗi mục (§7.1, §7.5.1, §7.5.2).
+- **Nested mutable khác binding vẫn bị từ chối** (§7.5.1, sửa ở `I9`): O2 đã đổi
+  `has_mutable` boolean thành counter `mutable_depth`, nhưng B1 vẫn so `> 0` tại mỗi
+  binding; chỉ reborrow của O5 (`int32& s = a` từ `T&` đang sống) đẩy depth lên 2 và được
+  nhận là **một** exclusive borrow dùng chung. Fixture
+  `mir/lifetime/i4_nested_mutable_pin.vyn` pin cả hai: nested `int32& b = x` báo
+  `cannot create a second mutable reference to 'x'`, reborrow được nhận và outer borrow còn
+  sống sau block.
+- **`check_store` giữ guard `unsafe` có chủ đích** (§7.1): hình dạng chạm tới nó là store
+  `&<local>` của interpreter (`mir/interpreter.vyn:348-350`, `lenptr.p = &dec_len;` trong
+  `unsafe`); bỏ guard sẽ từ chối chính runtime, còn `check_store` là *dead by construction*
+  với chương trình tới được MIR. Không làm nó tới được; `I9` xét lại.
+- **C2 nợ có tên** (§7.5.2, sửa ở `I10`): `unsafe` vẫn tắt bounds check của array tĩnh.
+  Fixture `codegen/i4_c2_bounds_pin.vyn` pin: `safe_read` (safe) có `icmp` +
+  `__vyn_panic`, `unsafe_write` (trong `unsafe`) không có; tài liệu người dùng vẫn phải nói
+  rõ không được dựa vào hành vi này.
+- **Fixture / golden**: thêm 2 fixture vào danh sách win64/linux (đủ 10 mode);
+  `manifest.txt` `provenance=expected:I4`, `updated_reason=I4`; không record cũ nào đổi.
+  Golden win64 **1 198 fixture / 14 182 check / 0 lỗi**, golden linux **1 214 fixture /
+  14 366 check / 0 lỗi**; `audit_unsafe.ps1` corpus `sites=448 files=1 214 failed=435
+  diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5` (C2 +1 do fixture mới),
+  `-MirAfterHir -AllowEmpty` `sites=35 files=1 214 failed=435 ... C1=35`; coverage
+  **57.82 %** giữ nguyên (`logical=49150`, `unsafe_lines=20732`, `unverified_lines=1063`).
+- **Seed**: giữ nguyên (Win64 `92122FE9…`, Linux `abbb3971…`); `rt.obj`/`rt.o` và
+  compiler source không đổi.

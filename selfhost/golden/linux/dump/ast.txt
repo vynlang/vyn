@@ -20445,3 +20445,66 @@ function
         return
           int 3    return
       int 0
+@@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 814 0
+function 
+  return int32_t safe_read(int32_t i)
+  block
+    decl int32_t a
+    expr
+      assign =
+        index
+          ident a          int 0        int 10    expr
+      assign =
+        index
+          ident a          int 1        int 20    expr
+      assign =
+        index
+          ident a          int 2        int 30    return
+      index
+        ident a        ident i
+function 
+  return void unsafe_write(int32_t i)
+  block
+    decl int32_t a
+    unsafe
+      block
+        expr
+          assign =
+            index
+              ident a              ident i            int 7
+function 
+  return int32_t main()
+  block
+    decl int32_t v =
+      call
+        ident safe_read        int 1    expr
+      call
+        ident unsafe_write        int 1    return
+      binary -
+        ident v        int 20
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 715 1
+function 
+  return void nested_mut_rejected()
+  block
+    decl int32_t x =
+      int 1    decl int32_t a =
+      ident x    block
+      decl int32_t b =
+        ident x      expr
+        assign =
+          ident b          int 2    expr
+      assign =
+        ident a        int 3
+function 
+  return void reborrow_depth_two()
+  block
+    decl int32_t x =
+      int 1    decl int32_t a =
+      ident x    block
+      decl int32_t s =
+        ident a      expr
+        assign =
+          ident s          int 2    expr
+      assign =
+        ident a        int 3
+selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time

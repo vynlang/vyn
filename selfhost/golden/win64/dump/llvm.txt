@@ -32896,3 +32896,94 @@ define i32 @main() {
   ret i32 %r
 }
 
+@@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 2501 0
+; LLVM IR emitted by vyn
+define i32 @"?safe_read@@YHH@Z"(i32 %arg0) {
+%i.0 = alloca i32
+store i32 %arg0, ptr %i.0
+%a.1 = alloca [3 x i32]
+br label %bb0
+bb0:
+store [3 x i32] zeroinitializer, ptr %a.1
+%tmp.1 = sext i32 0 to i64
+%tmp.2 = icmp uge i64 %tmp.1, 3
+br i1 %tmp.2, label %bb.i0, label %bb.i1
+bb.i0:
+%tmp.3 = getelementptr i8, ptr @.str.0, i64 0
+call void @__vyn_panic(ptr %tmp.3, i32 8)
+unreachable
+bb.i1:
+%tmp.0 = getelementptr [3 x i32], ptr %a.1, i32 0, i32 0
+store i32 10, ptr %tmp.0
+%tmp.5 = sext i32 1 to i64
+%tmp.6 = icmp uge i64 %tmp.5, 3
+br i1 %tmp.6, label %bb.i2, label %bb.i3
+bb.i2:
+%tmp.7 = getelementptr i8, ptr @.str.1, i64 0
+call void @__vyn_panic(ptr %tmp.7, i32 9)
+unreachable
+bb.i3:
+%tmp.4 = getelementptr [3 x i32], ptr %a.1, i32 0, i32 1
+store i32 20, ptr %tmp.4
+%tmp.9 = sext i32 2 to i64
+%tmp.10 = icmp uge i64 %tmp.9, 3
+br i1 %tmp.10, label %bb.i4, label %bb.i5
+bb.i4:
+%tmp.11 = getelementptr i8, ptr @.str.2, i64 0
+call void @__vyn_panic(ptr %tmp.11, i32 10)
+unreachable
+bb.i5:
+%tmp.8 = getelementptr [3 x i32], ptr %a.1, i32 0, i32 2
+store i32 30, ptr %tmp.8
+%tmp.12 = load i32, ptr %i.0
+%tmp.14 = sext i32 %tmp.12 to i64
+%tmp.15 = icmp uge i64 %tmp.14, 3
+br i1 %tmp.15, label %bb.i6, label %bb.i7
+bb.i6:
+%tmp.16 = getelementptr i8, ptr @.str.3, i64 0
+call void @__vyn_panic(ptr %tmp.16, i32 11)
+unreachable
+bb.i7:
+%tmp.13 = getelementptr [3 x i32], ptr %a.1, i32 0, i32 %tmp.12
+%tmp.17 = load i32, ptr %tmp.13
+ret i32 %tmp.17
+}
+
+define void @"?unsafe_write@@YXH@Z"(i32 %arg0) {
+%i.0 = alloca i32
+store i32 %arg0, ptr %i.0
+%a.1 = alloca [3 x i32]
+br label %bb0
+bb0:
+store [3 x i32] zeroinitializer, ptr %a.1
+%tmp.0 = load i32, ptr %i.0
+%tmp.1 = getelementptr [3 x i32], ptr %a.1, i32 0, i32 %tmp.0
+store i32 7, ptr %tmp.1
+ret void
+}
+
+define i32 @vyn_main() {
+%v.0 = alloca i32
+br label %bb0
+bb0:
+%tmp.0 = call i32 @"?safe_read@@YHH@Z"(i32 1)
+store i32 %tmp.0, ptr %v.0
+call void @"?unsafe_write@@YXH@Z"(i32 1)
+%tmp.1 = load i32, ptr %v.0
+%tmp.2 = sub i32 %tmp.1, 20
+ret i32 %tmp.2
+}
+
+; C1: C entry point — calls vyn_main()
+define i32 @main() {
+  %r = call i32 @vyn_main()
+  ret i32 %r
+}
+
+@.str.0 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 8)\00"
+@.str.1 = private unnamed_addr constant [29 x i8] c"index out of bounds (line 9)\00"
+@.str.2 = private unnamed_addr constant [30 x i8] c"index out of bounds (line 10)\00"
+@.str.3 = private unnamed_addr constant [30 x i8] c"index out of bounds (line 11)\00"
+declare void @__vyn_panic(ptr, i32)
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 154 1
+selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time

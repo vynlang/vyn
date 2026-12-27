@@ -2729,3 +2729,7 @@ vyn: '<OUT>/<OBJ>' generated
 vyn: '<OUT>/<OBJ>' generated
 @@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 29 0
 vyn: '<OUT>/<OBJ>' generated
+@@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 29 0
+vyn: '<OUT>/<OBJ>' generated
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 154 1
+selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time

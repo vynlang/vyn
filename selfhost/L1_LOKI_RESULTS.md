@@ -1,7 +1,7 @@
 # L1 — Loki proposed-upstream pack on Vyn 0.7.1
 
 Evaluation of the frozen Loki M7 fixture pack
-`D:/project/vyn/fixtures/proposed-upstream/` against the 0.7.1 selfhost
+[`D:/project/vyn/fixtures/proposed-upstream/`](../../../vyn/fixtures/proposed-upstream/) against the 0.7.1 selfhost
 driver. The pack itself was **not modified**. The 56 `.vyn` files, the
 manifest and `FREEZE.sha256` live read-only outside this repo; execution
 used copies under the workspace temp directory.
@@ -14,7 +14,7 @@ used copies under the workspace temp directory.
   and one `bad` per delta).
   - `ok`: 28 (24 checker, 3 runtime, 1 lowering).
   - `reject`: 28 (24 checker, 3 runtime, 1 lowering).
-- Driver: 0.7.1 stage1 Win64 `vyn_selfhost.exe` (SHA `C817AB32…`,
+- Driver: 0.7.1 stage1 Win64 `vyn_selfhost.exe` (SHA `558F7C67…`,
   27 497 984 B), with `-I <temp pack copy> -I <std copy with span>`.
 - For each fixture:
   1. `--mir` (compile through MIR; exit 0 means accepted);
@@ -23,6 +23,19 @@ used copies under the workspace temp directory.
 - Source of the table: `results.tsv` produced by the L1 driver run in the
   temp directory; each row records `--mir`, `--llvm`, `-c`, object
   existence and the first diagnostic line.
+
+## Runtime
+
+- Measured re-run: **2 238 ms total wall-clock for all 56 fixtures** (average
+  **40.0 ms**/fixture, max **140 ms**), started 2026-12-27 13:06:31 +07:00 on
+  the same 0.7.1 stage1 Win64 driver (full SHA-256
+  `558F7C678D0A5A8CDF96BFD04B7C4DDF8C5A625F6D37452429D6D66A34A33A96`).
+  This covers per fixture `--mir`, plus `--llvm` and `-c -o <temp>.obj` for
+  the 6 accepted fixtures; process startup is included, `--run` is not.
+  The result fields (exit codes, object existence, diagnostics) were identical
+  to the first L1 run for all 56 rows.
+- Slowest five: `D-M1-1_bad` 140 ms, `D-M1-2_ok` 133 ms, `D-M5-3_bad`
+  128 ms, `D-M5-3_ok` 102 ms, `D-M3-5_bad` 99 ms.
 
 ## Summary
 
@@ -97,65 +110,64 @@ Columns: fixture, delta, manifest expectation / stage, expected error code,
 exit 0 with object; `rejected` = `--mir` exit 1), and first 0.7.1
 diagnostic (without the path prefix).
 
-| Fixture | Delta | Expect / stage | Expected code | 0.7.1 | Diagnostic |
-|---|---|---|---|---|---|
-| D-M1-1_bad.vyn | D-M1-1 | reject / checker | L0120 | rejected | binding a reference to a temporary value (dangling reference) |
-| D-M1-1_ok.vyn | D-M1-1 | ok / checker |  | rejected | binding a reference to a temporary value (dangling reference) |
-| D-M1-2_bad.vyn | D-M1-2 | reject / checker | L0120 | rejected | binding a reference to a temporary value (dangling reference) |
-| D-M1-2_ok.vyn | D-M1-2 | ok / checker |  | accepted |  |
-| D-M1-3_bad.vyn | D-M1-3 | reject / checker | L0140 | rejected | returning a reference to a local variable (dangling reference) |
-| D-M1-3_ok.vyn | D-M1-3 | ok / checker |  | rejected | binding a reference to a temporary value (dangling reference) |
-| D-M1-4_bad.vyn | D-M1-4 | reject / checker | L0150 | rejected | undeclared identifier 'v8' |
-| D-M1-4_ok.vyn | D-M1-4 | ok / checker |  | rejected | undeclared identifier 'v8' |
-| D-M2-1_bad.vyn | D-M2-1 | reject / checker | L0101 | accepted |  |
-| D-M2-1_ok.vyn | D-M2-1 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M2-2_bad.vyn | D-M2-2 | reject / checker | L0101 | rejected | undeclared identifier 'make' |
-| D-M2-2_ok.vyn | D-M2-2 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M2-3_bad.vyn | D-M2-3 | reject / checker | L0101 | rejected | undeclared identifier 'make' |
-| D-M2-3_ok.vyn | D-M2-3 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M2-4_bad.vyn | D-M2-4 | reject / checker | L0101 | rejected | undeclared identifier 'make' |
-| D-M2-4_ok.vyn | D-M2-4 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M2-5_bad.vyn | D-M2-5 | reject / checker | L0120 | rejected | undeclared identifier 'make' |
-| D-M2-5_ok.vyn | D-M2-5 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M2-6_bad.vyn | D-M2-6 | reject / checker | L0101 | rejected | undeclared identifier 'make' |
-| D-M2-6_ok.vyn | D-M2-6 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M2-7_bad.vyn | D-M2-7 | reject / checker | L0101 | rejected | undeclared identifier 'make' |
-| D-M2-7_ok.vyn | D-M2-7 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M3-1_bad.vyn | D-M3-1 | reject / checker | L0120 | rejected | undeclared identifier 'make' |
-| D-M3-1_ok.vyn | D-M3-1 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M3-2_bad.vyn | D-M3-2 | reject / checker | L0120 | rejected | binding a reference to a temporary value (dangling reference) |
-| D-M3-2_ok.vyn | D-M3-2 | ok / checker |  | rejected | undeclared identifier 'use' |
-| D-M3-3_bad.vyn | D-M3-3 | reject / checker | L0140 | rejected | unknown Vyn attribute 'vyn::outlives' in this position |
-| D-M3-3_ok.vyn | D-M3-3 | ok / checker |  | rejected | unknown Vyn attribute 'vyn::outlives' in this position |
-| D-M3-4_bad.vyn | D-M3-4 | reject / checker | L0120 | rejected | undeclared identifier 'make' |
-| D-M3-4_ok.vyn | D-M3-4 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M3-5_bad.vyn | D-M3-5 | reject / checker | L0140 | accepted |  |
-| D-M3-5_ok.vyn | D-M3-5 | ok / checker |  | accepted |  |
-| D-M4-1_bad.vyn | D-M4-1 | reject / checker | L0181 | rejected | unknown Vyn attribute 'vyn::requires' in this position |
-| D-M4-1_ok.vyn | D-M4-1 | ok / checker |  | rejected | expected ',' in attribute argument list |
-| D-M4-2_bad.vyn | D-M4-2 | reject / checker | L0180 | rejected | expected ',' in attribute argument list |
-| D-M4-2_ok.vyn | D-M4-2 | ok / checker |  | rejected | expected ',' in attribute argument list |
-| D-M4-3_bad.vyn | D-M4-3 | reject / checker | L0181 | rejected | expected ',' in attribute argument list |
-| D-M4-3_ok.vyn | D-M4-3 | ok / checker |  | rejected | expected ',' in attribute argument list |
-| D-M4-4_bad.vyn | D-M4-4 | reject / runtime | L0183 | rejected | expected ',' in attribute argument list |
-| D-M4-4_ok.vyn | D-M4-4 | ok / runtime |  | rejected | expected ',' in attribute argument list |
-| D-M4-5_bad.vyn | D-M4-5 | reject / checker | L0182 | rejected | expected field or method declaration in struct body |
-| D-M4-5_ok.vyn | D-M4-5 | ok / checker |  | rejected | expected field or method declaration in struct body |
-| D-M4-6_bad.vyn | D-M4-6 | reject / checker | L0120 | rejected | expected field or method declaration in struct body |
-| D-M4-6_ok.vyn | D-M4-6 | ok / checker |  | rejected | expected field or method declaration in struct body |
-| D-M4-7_bad.vyn | D-M4-7 | reject / checker | L0181 | rejected | expected ',' in attribute argument list |
-| D-M4-7_ok.vyn | D-M4-7 | ok / checker |  | rejected | expected ',' in attribute argument list |
-| D-M5-1_bad.vyn | D-M5-1 | reject / checker | L0101 | rejected | expected ';' after expression |
-| D-M5-1_ok.vyn | D-M5-1 | ok / checker |  | rejected | expected ';' after expression |
-| D-M5-2_bad.vyn | D-M5-2 | reject / runtime | L0190 | rejected | undeclared identifier 'use' |
-| D-M5-2_ok.vyn | D-M5-2 | ok / runtime |  | rejected | undeclared identifier 'use' |
-| D-M5-3_bad.vyn | D-M5-3 | reject / runtime | L0190 | accepted |  |
-| D-M5-3_ok.vyn | D-M5-3 | ok / runtime |  | accepted |  |
-| D-M5-4_bad.vyn | D-M5-4 | reject / checker | L0101 | rejected | undeclared identifier 'make' |
-| D-M5-4_ok.vyn | D-M5-4 | ok / checker |  | rejected | undeclared identifier 'make' |
-| D-M5-5_bad.vyn | D-M5-5 | reject / lowering | UnsupportedFeature | rejected | undeclared identifier 'unknown_fn' |
-| D-M5-5_ok.vyn | D-M5-5 | ok / lowering |  | rejected | expected field or method name |
-
+| Fixture | Delta | Expect / stage | Expected code | 0.7.1 | ms | Diagnostic |
+|---|---|---|---|---|---:|---|
+| D-M1-1_bad.vyn | D-M1-1 | reject / checker | L0120 | rejected | 140 | binding a reference to a temporary value (dangling reference) |
+| D-M1-1_ok.vyn | D-M1-1 | ok / checker |  | rejected | 21 | binding a reference to a temporary value (dangling reference) |
+| D-M1-2_bad.vyn | D-M1-2 | reject / checker | L0120 | rejected | 29 | binding a reference to a temporary value (dangling reference) |
+| D-M1-2_ok.vyn | D-M1-2 | ok / checker |  | accepted | 133 |  |
+| D-M1-3_bad.vyn | D-M1-3 | reject / checker | L0140 | rejected | 19 | returning a reference to a local variable (dangling reference) |
+| D-M1-3_ok.vyn | D-M1-3 | ok / checker |  | rejected | 22 | binding a reference to a temporary value (dangling reference) |
+| D-M1-4_bad.vyn | D-M1-4 | reject / checker | L0150 | rejected | 24 | undeclared identifier 'v8' |
+| D-M1-4_ok.vyn | D-M1-4 | ok / checker |  | rejected | 19 | undeclared identifier 'v8' |
+| D-M2-1_bad.vyn | D-M2-1 | reject / checker | L0101 | accepted | 66 |  |
+| D-M2-1_ok.vyn | D-M2-1 | ok / checker |  | rejected | 19 | undeclared identifier 'make' |
+| D-M2-2_bad.vyn | D-M2-2 | reject / checker | L0101 | rejected | 17 | undeclared identifier 'make' |
+| D-M2-2_ok.vyn | D-M2-2 | ok / checker |  | rejected | 19 | undeclared identifier 'make' |
+| D-M2-3_bad.vyn | D-M2-3 | reject / checker | L0101 | rejected | 23 | undeclared identifier 'make' |
+| D-M2-3_ok.vyn | D-M2-3 | ok / checker |  | rejected | 24 | undeclared identifier 'make' |
+| D-M2-4_bad.vyn | D-M2-4 | reject / checker | L0101 | rejected | 20 | undeclared identifier 'make' |
+| D-M2-4_ok.vyn | D-M2-4 | ok / checker |  | rejected | 18 | undeclared identifier 'make' |
+| D-M2-5_bad.vyn | D-M2-5 | reject / checker | L0120 | rejected | 26 | undeclared identifier 'make' |
+| D-M2-5_ok.vyn | D-M2-5 | ok / checker |  | rejected | 31 | undeclared identifier 'make' |
+| D-M2-6_bad.vyn | D-M2-6 | reject / checker | L0101 | rejected | 26 | undeclared identifier 'make' |
+| D-M2-6_ok.vyn | D-M2-6 | ok / checker |  | rejected | 23 | undeclared identifier 'make' |
+| D-M2-7_bad.vyn | D-M2-7 | reject / checker | L0101 | rejected | 27 | undeclared identifier 'make' |
+| D-M2-7_ok.vyn | D-M2-7 | ok / checker |  | rejected | 22 | undeclared identifier 'make' |
+| D-M3-1_bad.vyn | D-M3-1 | reject / checker | L0120 | rejected | 34 | undeclared identifier 'make' |
+| D-M3-1_ok.vyn | D-M3-1 | ok / checker |  | rejected | 92 | undeclared identifier 'make' |
+| D-M3-2_bad.vyn | D-M3-2 | reject / checker | L0120 | rejected | 36 | binding a reference to a temporary value (dangling reference) |
+| D-M3-2_ok.vyn | D-M3-2 | ok / checker |  | rejected | 28 | undeclared identifier 'use' |
+| D-M3-3_bad.vyn | D-M3-3 | reject / checker | L0140 | rejected | 41 | unknown Vyn attribute 'vyn::outlives' in this position |
+| D-M3-3_ok.vyn | D-M3-3 | ok / checker |  | rejected | 29 | unknown Vyn attribute 'vyn::outlives' in this position |
+| D-M3-4_bad.vyn | D-M3-4 | reject / checker | L0120 | rejected | 21 | undeclared identifier 'make' |
+| D-M3-4_ok.vyn | D-M3-4 | ok / checker |  | rejected | 27 | undeclared identifier 'make' |
+| D-M3-5_bad.vyn | D-M3-5 | reject / checker | L0140 | accepted | 99 |  |
+| D-M3-5_ok.vyn | D-M3-5 | ok / checker |  | accepted | 73 |  |
+| D-M4-1_bad.vyn | D-M4-1 | reject / checker | L0181 | rejected | 27 | unknown Vyn attribute 'vyn::requires' in this position |
+| D-M4-1_ok.vyn | D-M4-1 | ok / checker |  | rejected | 28 | expected ',' in attribute argument list |
+| D-M4-2_bad.vyn | D-M4-2 | reject / checker | L0180 | rejected | 35 | expected ',' in attribute argument list |
+| D-M4-2_ok.vyn | D-M4-2 | ok / checker |  | rejected | 23 | expected ',' in attribute argument list |
+| D-M4-3_bad.vyn | D-M4-3 | reject / checker | L0181 | rejected | 42 | expected ',' in attribute argument list |
+| D-M4-3_ok.vyn | D-M4-3 | ok / checker |  | rejected | 27 | expected ',' in attribute argument list |
+| D-M4-4_bad.vyn | D-M4-4 | reject / runtime | L0183 | rejected | 36 | expected ',' in attribute argument list |
+| D-M4-4_ok.vyn | D-M4-4 | ok / runtime |  | rejected | 30 | expected ',' in attribute argument list |
+| D-M4-5_bad.vyn | D-M4-5 | reject / checker | L0182 | rejected | 28 | expected field or method declaration in struct body |
+| D-M4-5_ok.vyn | D-M4-5 | ok / checker |  | rejected | 29 | expected field or method declaration in struct body |
+| D-M4-6_bad.vyn | D-M4-6 | reject / checker | L0120 | rejected | 31 | expected field or method declaration in struct body |
+| D-M4-6_ok.vyn | D-M4-6 | ok / checker |  | rejected | 26 | expected field or method declaration in struct body |
+| D-M4-7_bad.vyn | D-M4-7 | reject / checker | L0181 | rejected | 29 | expected ',' in attribute argument list |
+| D-M4-7_ok.vyn | D-M4-7 | ok / checker |  | rejected | 32 | expected ',' in attribute argument list |
+| D-M5-1_bad.vyn | D-M5-1 | reject / checker | L0101 | rejected | 35 | expected ';' after expression |
+| D-M5-1_ok.vyn | D-M5-1 | ok / checker |  | rejected | 37 | expected ';' after expression |
+| D-M5-2_bad.vyn | D-M5-2 | reject / runtime | L0190 | rejected | 36 | undeclared identifier 'use' |
+| D-M5-2_ok.vyn | D-M5-2 | ok / runtime |  | rejected | 37 | undeclared identifier 'use' |
+| D-M5-3_bad.vyn | D-M5-3 | reject / runtime | L0190 | accepted | 128 |  |
+| D-M5-3_ok.vyn | D-M5-3 | ok / runtime |  | accepted | 102 |  |
+| D-M5-4_bad.vyn | D-M5-4 | reject / checker | L0101 | rejected | 30 | undeclared identifier 'make' |
+| D-M5-4_ok.vyn | D-M5-4 | ok / checker |  | rejected | 30 | undeclared identifier 'make' |
+| D-M5-5_bad.vyn | D-M5-5 | reject / lowering | UnsupportedFeature | rejected | 35 | undeclared identifier 'unknown_fn' |
+| D-M5-5_ok.vyn | D-M5-5 | ok / lowering |  | rejected | 34 | expected field or method name |
 ## What this does and does not establish
 
 - Establishes: the 0.7.1 driver accepts/rejects all 56 fixtures

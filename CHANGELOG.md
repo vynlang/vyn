@@ -544,6 +544,9 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   fixture không có `main` và 0.7.1 chưa có trap `L0190`. Cả 6 accepted đều `--mir`/
   `--llvm`/`-c` exit 0, có object; `--run` trên 4 file accepted báo
   `VynInterpret v0.2: function 'main' not found`.
+- **Thời gian chạy**: đo lại 56 fixture bằng driver stage1 Win64: **2 238 ms** tổng
+  (trung bình **40.0 ms**/fixture, max **140 ms**; gồm `--mir` và `--llvm`/`-c` cho 6
+  accepted, không gồm `--run`); kết quả trùng khít lần chạy đầu.
 - **Rejected (50)**: chẩn đoán của 0.7.1 (không có mã `Lxxxx`, `LOKI-TRAP` hay
   `UnsupportedFeature` trong 0.7.1). Nhóm chính: `undeclared identifier 'make'` (19),
   `expected ',' in attribute argument list` (9), `binding a reference to a temporary value` (5),

@@ -1837,7 +1837,11 @@ per-fixture table and reason groups: `selfhost/L1_LOKI_RESULTS.md`.
 ### Result
 
 - **56/56 fixtures produced a result; 0 crashes, 0 timeouts, 0 harness
-  errors.** All exits were 0 or 1.
+  errors.** All exits were 0 or 1. Measured re-run: **2 238 ms total**
+  (average 40.0 ms/fixture, max 140 ms; driver stage1 Win64 SHA-256
+  `558F7C67…`, started 2026-12-27 13:06:31 +07:00); includes `--mir` plus
+  `--llvm`/`-c` for the 6 accepted fixtures, excludes `--run`. Result fields
+  were identical to the first run.
 - **Accepted: 6** — `D-M1-2_ok`, `D-M3-5_ok`, `D-M5-3_ok` (expected ok) and
   `D-M2-1_bad`, `D-M3-5_bad`, `D-M5-3_bad` (expected reject). All six exit 0
   for `--mir`, `--llvm` and `-c`, and produce an object.

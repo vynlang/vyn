@@ -120,7 +120,7 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 ## 3. Hiện trạng (chốt 2026-12-27)
 
-Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux), `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux), `A4` (reader `.vym` tiêu thụ marker `#p`/`#r`; `slice<int32>` Win64/Linux sạch) `A4b` (đổi `slice<T>` → `span<T>`: `std/span.vyn`, module `span`; `span<int32>` Win64/Linux sạch) `I4` (pin nested mutable, `check_store`, C2; không đổi compiler) `I5` (bản đồ std ↔ tài liệu, hai trang ownership link hai chiều) và `L1` (chạy 56 fixture Loki trên 0.7.1: 56/56 có kết quả, 0 crash; báo cáo `selfhost/L1_LOKI_RESULTS.md`).
+Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f7020` docs), `A1` (layout theo phụ thuộc), `A2` (ABI struct by-value SysV Linux), `A3` (D2 lớp dẫn xuất gọi dtor base trên Linux), `A4` (reader `.vym` tiêu thụ marker `#p`/`#r`; `slice<int32>` Win64/Linux sạch) `A4b` (đổi `slice<T>` → `span<T>`: `std/span.vyn`, module `span`; `span<int32>` Win64/Linux sạch) `I4` (pin nested mutable, `check_store`, C2; không đổi compiler) `I5` (bản đồ std ↔ tài liệu, hai trang ownership link hai chiều) và `L1` (chạy 56 fixture Loki trên 0.7.1: 56/56 có kết quả, 0 crash; đo lại 2 238 ms; báo cáo [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md)).
 `0.7.0` giữ nguyên tag `3cb3c78`, chỉ đọc.
 
 | Số liệu | Giá trị | Lệnh/nguồn |
@@ -198,7 +198,9 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
   runtime-stage (`D-M5-3_bad` L0190) chưa quan sát được trap (không có `main`, 0.7.1 chưa có
   `L0183`/`L0190`/`UnsupportedFeature`/mã `Lxxxx` của Loki); 4/4 file accepted thử `--run`
   báo `function 'main' not found`. Không sửa gói Loki; seed/compiler/golden/`rt.*` giữ nguyên.
-  Báo cáo chi tiết: `selfhost/L1_LOKI_RESULTS.md`. (`CHANGELOG.md` mục 0.7.1, `I_NOTES.md` L1.)
+  Thời gian đo lại: **2 238 ms** cho 56 fixture (trung bình 40.0 ms/fixture, max 140 ms; gồm
+  `--mir` + `--llvm`/`-c` cho 6 accepted, không gồm `--run`). Báo cáo chi tiết:
+  [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md). (`CHANGELOG.md` mục 0.7.1, `I_NOTES.md` L1.)
 
 ### 3.2. Bàn giao đã đóng băng
 
@@ -214,7 +216,7 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
   gói 56 fixture `fixtures/proposed-upstream/` đã đóng băng:
   manifest `f273a148…`, aggregate `47719a94…`, `FREEZE.sha256` 58/58 khớp.
   Issue 0001/0002 RESOLVED, 0003 ACKNOWLEDGED/FROZEN — không còn issue mở.
-  56 fixture đã chạy trên 0.7.1 ở mục `L1` — xem `selfhost/L1_LOKI_RESULTS.md`.
+  56 fixture đã chạy trên 0.7.1 ở mục `L1` — xem [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md).
 
 ### 3.3. Mốc 0.7.0 đã ship (tham chiếu)
 
@@ -237,7 +239,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `A4b` ✅ | Đổi tên `slice<T>` → `span<T>` (sau A4): `std/slice.vyn` → `std/span.vyn`, module `span`, người dùng C++ hiểu ngay là `std::span<T>` | `std/span.vyn` module `span` (giữ `subslice`, không alias `slice`); fixture `e_72`/`e_73` + docs `Span.md`/`Vector.md`/`test_d3_span.vyn`; golden linux re-bless 2 fixture `expected:A4b` (16 record), golden win64 giữ nguyên; probe `span<int32>` Win exit 0 + 10 `define`, Linux 0 `declare` trùng + clang OK + asm trực tiếp; `update_golden` nhận `A<n>[a-z]`; seed/compiler giữ nguyên; Iris cần cập nhật `std8_layout.py` (`slice`→`span`, probe `span<int32>`, mode `fixed`) | có (đã ghi changelog *cũ → mới* + migrate) |
 | **0.7.1** | `I4` ✅ | Pin 3 lỗ: nested mutable khác binding vẫn reject, `check_store` giữ có chủ đích, C2 nợ có tên | 2 fixture `i4_nested_mutable_pin.vyn`/`i4_c2_bounds_pin.vyn` + spec §7.1/§7.5; golden `expected:I4`; không đổi compiler | không |
 | **0.7.1** | `I5` ✅ | Std ↔ tài liệu khớp | `std/README.md` bảng 14 module ↔ 11 trang (thêm `Alloc.md`, `Arena.md` cho `alloc`/`arena`); `rt`/`start` nội bộ ghi trong `std/README.md`; hai trang ownership link hai chiều; `Unsafe_vs_Unverified.md` §4/§9/§10 + `Expected.md` ghi 0.7.1 không có provenance note (`I8`/0.7.2); `spec/ownership.md` `std/slice` → `std/span` | không |
-| **0.7.1** | `L1` ✅ | Chạy 56 fixture Loki trên 0.7.1 | `selfhost/L1_LOKI_RESULTS.md`: 56/56 có kết quả, 0 crash; 6 accepted (3 ok + 3 reject: 2 false-accept checker, 1 runtime-stage chưa có trap), 50 rejected (chẩn đoán 0.7.1 khác mã Loki); freeze 58/58 OK; không sửa gói Loki/golden/seed | không |
+| **0.7.1** | `L1` ✅ | Chạy 56 fixture Loki trên 0.7.1 | [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md): 56/56 có kết quả, 0 crash; 6 accepted (3 ok + 3 reject: 2 false-accept checker, 1 runtime-stage chưa có trap), 50 rejected (chẩn đoán 0.7.1 khác mã Loki); thời gian đo lại 2 238 ms (trung bình 40.0 ms); freeze 58/58 OK; không sửa gói Loki/golden/seed | không |
 | 0.7.1 | **I6** | Phát hành 0.7.1 | bump `0.7.1`, changelog đủ breaking, README/docs, chạy cổng §7, tag `0.7.1` (khi user yêu cầu) | — |
 | 0.7.2 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
 | 0.7.3 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table theo whitelist §7.6 spec ownership + summary callee | không |
@@ -492,11 +494,12 @@ cho khớp `std::span<T>` (C++20).
   kỳ vọng ghi trong manifest/SPEC-DELTA; phân loại pass/fail/crash; gửi kết quả lại Loki.
 - **Gate**: 56/56 có kết quả, không crash; khác biệt kỳ vọng ghi rõ lý do (sửa trong 0.7.1 nếu
   thuộc phạm vi, còn lại ghi "để sau").
-- **Đã làm (L1)**: xem `selfhost/L1_LOKI_RESULTS.md`. Freeze **58/58 OK**; 56/56 chạy xong,
+- **Đã làm (L1)**: xem [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md). Freeze **58/58 OK**; 56/56 chạy xong,
   **0 crash**; 6 accepted (3 `ok` + 3 `reject`), 50 rejected (chẩn đoán 0.7.1, không mã
   `Lxxxx`). False-accept checker: `D-M2-1_bad` (L0101), `D-M3-5_bad` (L0140); runtime-stage
   `D-M5-3_bad` (L0190) accepted nhưng trap chưa quan sát được vì fixture không có `main` và
-  0.7.1 chưa có `L0183`/`L0190`/`UnsupportedFeature`. Không sửa gói Loki; không đổi
+  0.7.1 chưa có `L0183`/`L0190`/`UnsupportedFeature`. Đo lại toàn bộ 56 fixture: **2 238 ms**
+  (trung bình 40.0 ms/fixture, max 140 ms). Không sửa gói Loki; không đổi
   seed/compiler/golden/`rt.*`.
 - **Không làm**: không sửa gói fixture đã đóng băng; không tự thêm fixture từ đề xuất Loki.
 

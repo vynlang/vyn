@@ -1814,3 +1814,62 @@ Documentation and notes only; no module, API, compiler, seed or runtime change.
   whitespace added).
 - Seed/compiler/`rt.*` unchanged (`std/rt.vyn` and `std/start.vyn` were not
   edited on purpose).
+
+## L1 in 0.7.1 — run the 56-fixture Loki pack
+
+Evaluation only: the frozen pack at `D:/project/vyn/fixtures/proposed-upstream/`
+was not modified, and no fixture was copied into `selfhost/corpus/`. Full
+per-fixture table and reason groups: `selfhost/L1_LOKI_RESULTS.md`.
+
+### Inputs and method
+
+- `FREEZE.sha256` verified in WSL: **58/58 OK** (56 fixtures + manifest +
+  README). Pack: 56 fixtures / 28 delta IDs; 28 `ok` (24 checker, 3 runtime,
+  1 lowering) and 28 `reject` (24 checker, 3 runtime, 1 lowering).
+- Copied the pack into the workspace temp directory; ran the 0.7.1 stage1
+  Win64 driver (`--mir`, then `--llvm` and `-c -o <temp>.obj` when accepted)
+  with `-I <temp copy> -I <std copy with span>`.
+- `--run` was tried on four accepted fixtures; all report
+  `VynInterpret v0.2: function 'main' not found`, because none of the fixtures
+  defines `main` (the Loki README already notes a runtime harness needs an
+  entry point).
+
+### Result
+
+- **56/56 fixtures produced a result; 0 crashes, 0 timeouts, 0 harness
+  errors.** All exits were 0 or 1.
+- **Accepted: 6** — `D-M1-2_ok`, `D-M3-5_ok`, `D-M5-3_ok` (expected ok) and
+  `D-M2-1_bad`, `D-M3-5_bad`, `D-M5-3_bad` (expected reject). All six exit 0
+  for `--mir`, `--llvm` and `-c`, and produce an object.
+- **Rejected: 50** — every reject is a 0.7.1 diagnostic. No Loki `Lxxxx`
+  code, `LOKI-TRAP` message or `UnsupportedFeature` lowering error exists
+  in 0.7.1, so a rejection is a 0.7.1 result, not a pass on the fixture's
+  expected error code.
+- Breakdown: ok 28 -> 3 accepted / 25 rejected (checker 2/22, runtime 1/2,
+  lowering 0/1); reject 28 -> 3 accepted / 25 rejected (checker 2/22,
+  runtime 1/2, lowering 0/1).
+
+### Findings to carry back to Loki
+
+- `D-M2-1_bad` (checker, `L0101`): accepted — missing checker rejection on
+  0.7.1.
+- `D-M3-5_bad` (checker, `L0140`): accepted — `unverified { return x; }`
+  still suppresses the dangling-reference rejection on 0.7.1.
+- `D-M5-3_bad` (runtime, `L0190`): accepted and compiled; the runtime
+  trap cannot be observed because the fixture has no `main` and 0.7.1 has no
+  `L0190` runtime abort.
+- Rejection groups (50): `undeclared identifier 'make'` 19; `expected ',' in
+  attribute argument list` 9; `binding a reference to a temporary value
+  (dangling reference)` 5; `expected field or method declaration in struct
+  body` 4; `undeclared identifier 'use'` 3; `undeclared identifier 'v8'` 2;
+  unknown attribute `vyn::outlives` 2; `expected ';' after expression` 2; and
+  one each for return-local reference, unknown attribute `vyn::requires`,
+  `unknown_fn`, and `expected field or method name`.
+
+### Gates / unchanged
+
+- No compiler, std, seed, golden or `rt.*` change; no build gate needed.
+- Frozen Loki pack untouched; all copies/objects stayed under the temp
+  directory.
+- Report committed as `selfhost/L1_LOKI_RESULTS.md`; `PLAN.md` and
+  `CHANGELOG.md` updated for L1.

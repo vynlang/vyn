@@ -532,3 +532,23 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   **57.82 %** giữ nguyên (`logical=49150`, `unsafe_lines=20732`, `unverified_lines=1063`).
 - **Seed**: giữ nguyên (Win64 `92122FE9…`, Linux `abbb3971…`); `rt.obj`/`rt.o` và
   compiler source không đổi.
+
+#### Chạy 56 fixture Loki trên 0.7.1 (`L1`)
+
+- **Kết quả gửi Loki**: [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md) —
+  56/56 fixture chạy xong, **0 crash**; **6 accepted** (3 `ok` + 3 `reject`), **50 rejected**.
+  Freeze `FREEZE.sha256` xác minh **58/58 OK**; gói Loki không bị sửa.
+- **Accepted**: `D-M1-2_ok`, `D-M3-5_ok`, `D-M5-3_ok` (đúng `ok`); `D-M2-1_bad`
+  (`L0101`), `D-M3-5_bad` (`L0140`) là **false-accept checker** — 0.7.1 không từ chối;
+  `D-M5-3_bad` (`L0190`, runtime) accepted và compile được nhưng chưa quan sát được trap vì
+  fixture không có `main` và 0.7.1 chưa có trap `L0190`. Cả 6 accepted đều `--mir`/
+  `--llvm`/`-c` exit 0, có object; `--run` trên 4 file accepted báo
+  `VynInterpret v0.2: function 'main' not found`.
+- **Rejected (50)**: chẩn đoán của 0.7.1 (không có mã `Lxxxx`, `LOKI-TRAP` hay
+  `UnsupportedFeature` trong 0.7.1). Nhóm chính: `undeclared identifier 'make'` (19),
+  `expected ',' in attribute argument list` (9), `binding a reference to a temporary value` (5),
+  `expected field or method declaration in struct body` (4), `undeclared identifier 'use'` (3),
+  các nhóm nhỏ khác (10). Phần lớn là khoảng cách giữa đề xuất M1–M5 và phạm vi 0.7.1,
+  không phải hồi quy.
+- **Không đổi**: không sửa gói fixture Loki, `selfhost/corpus/`, golden, seed/compiler hay
+  `rt.*`. Không cần chạy lại build gate.

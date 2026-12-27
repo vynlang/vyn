@@ -1,10 +1,10 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: ✅ **0.7.1 đã phát hành** — 2026-12-27 (tag `0.7.1`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`. Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26; 0.7.1 là bản để hai bên dùng.
-- **Cập nhật**: 2026-12-27 (rev 2 — chốt phát hành 0.7.1: bump version, chạy đủ cổng §7, tag `0.7.1`; lộ trình 0.7.2+ giữ nguyên).
+- **Trạng thái**: ✅ **0.7.1 đã phát hành** — 2026-12-27 (tag `0.7.1`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`. Đã push nhánh + tag `0.7.1` lên `origin` và tạo GitHub Release `0.7.1` (2026-12-27). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26; 0.7.1 là bản để hai bên dùng.
+- **Cập nhật**: 2026-12-27 (rev 3 — chốt phạm vi **0.7.2**: `P1` codegen tối ưu → `I11` ABI nguồn + binding C++ trực tiếp → `X1` benchmark/bảng so sánh; chi tiết §6).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
-- **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB). `H`, `O` là các dải đã đóng, không dùng lại.
+- **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2). `H`, `O` là các dải đã đóng, không dùng lại.
 
 ---
 
@@ -16,7 +16,8 @@
 | **0.6** | Toàn bộ `H10` — bug-compat | ✅ 2026-11-28, đóng dấu `0.6.0` |
 | **0.7.0** | **Olympia** — trả nợ `unsafe`/`unverified`, borrow counter, ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23, tag `0.7.0` = `3cb3c78` |
 | **0.7.1** | Đóng nốt ngôn ngữ + sửa 4 finding ABI/layout của Iris + pin 3 lỗ + chạy 56 fixture Loki | ✅ 2026-12-27, tag `0.7.1` |
-| **0.7.2** … **0.7.n** | Từng gói một theo §6: `I7`–`I11`, `B0`–`B3`, rồi `X1` (link trực tiếp C++/C + bảng so sánh) | 📋 chờ mở |
+| **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | 📋 chờ mở (phạm vi đã chốt 2026-12-27) |
+| **0.7.3** … **0.7.n** | Từng gói một theo §6: `I7`–`I10`, `B0`–`B3` | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
 Version trong code hiện là `0.7.1` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
@@ -82,7 +83,7 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 | Cặp | Cơ chế link | Chi phí build/link | Thời gian chạy | Kích thước / glue tay | Trạng thái |
 |---|---|---|---|---|---|
-| **Vyn – C++** | trực tiếp (object/archive + C++ ABI, hai chiều) | chưa đo | chưa đo | chưa đo | 📋 chờ `X1` |
+| **Vyn – C++** | trực tiếp (object/archive + C++ ABI, hai chiều) | chưa đo | chưa đo | chưa đo | 📋 chờ `X1` (0.7.2) |
 | **Rust – C++** | FFI `extern "C"` / bindgen | chưa đo | chưa đo | chưa đo | 📋 mốc so sánh |
 | **Zig – C++** | `@cImport` / `extern` + link C++ | chưa đo | chưa đo | chưa đo | 📋 mốc so sánh |
 
@@ -241,21 +242,21 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `I5` ✅ | Std ↔ tài liệu khớp | `std/README.md` bảng 14 module ↔ 11 trang (thêm `Alloc.md`, `Arena.md` cho `alloc`/`arena`); `rt`/`start` nội bộ ghi trong `std/README.md`; hai trang ownership link hai chiều; `Unsafe_vs_Unverified.md` §4/§9/§10 + `Expected.md` ghi 0.7.1 không có provenance note (`I8`/0.7.2); `spec/ownership.md` `std/slice` → `std/span` | không |
 | **0.7.1** | `L1` ✅ | Chạy 56 fixture Loki trên 0.7.1 | [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md): 56/56 có kết quả, 0 crash; 6 accepted (3 ok + 3 reject: 2 false-accept checker, 1 runtime-stage chưa có trap), 50 rejected (chẩn đoán 0.7.1 khác mã Loki); thời gian đo lại 2 238 ms (trung bình 40.0 ms); freeze 58/58 OK; không sửa gói Loki/golden/seed | không |
 | **0.7.1** | `I6` ✅ | Phát hành 0.7.1 | bump `0.7.1` (`buildinfo.vyn:19`, `build.ps1:52`, `build.sh:71`, docs); changelog đủ breaking; README/docs cập nhật; chạy đủ cổng §7; tag `0.7.1` | không |
-| 0.7.2 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
-| 0.7.3 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table theo whitelist §7.6 spec ownership + summary callee | không |
-| 0.7.4 | **I9** | `has_mutable` → counter | borrow mutable lồng nhau đúng nghĩa | có (chặt hơn) |
-| 0.7.5 | **I10** | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời) | fixture C2 đổi kỳ vọng, ghi changelog | có |
-| 0.7.6 | **I11** | ABI nguồn: vtable/RTTI/mangling theo một chuẩn (Itanium ứng viên) + `I1d-11` | fixture ABI; object C++ đa hình qua biên giới | có |
+| **0.7.2** | **P1** | Codegen tối ưu: SSA/mem2reg + loop opts | bỏ `alloca`/load-store stack cho scalar vòng lặp; unroll/LICM; giữ golden 1 198/14 182/0 (win64) + 1 214/14 366/0 (linux); số đo trước/sau trong `docs/BENCHMARKS.md` | không (chất lượng mã) |
+| **0.7.2** | **I11** | ABI nguồn + binding C++ trực tiếp | mangling MSVC đúng chuẩn (`A`/`QEBA`/`QEAA`/`??0`/`??1`/`PEAU`), free function không module-qualify; `import cpp`; fixture link hai chiều Win64 (MSVC) + Linux (Itanium) gồm struct by-value, free/member/ctor/dtor, vtable/RTTI; thunks còn thiếu | có (ABI; ghi changelog + migrate) |
+| **0.7.2** | **X1** | Benchmark + bảng so sánh 0.7.x | `docs/BENCHMARKS.md`: 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable và baseline C++ vtable), median/min/max ≥5 vòng xen kẽ, phiên bản compiler/linker, lệnh tái lập, checksum; cập nhật bảng §1.2; gate G10 | không (bổ sung khả năng/tài liệu) |
+| 0.7.3 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
+| 0.7.4 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table theo whitelist §7.6 spec ownership + summary callee | không |
+| 0.7.5 | **I9** | `has_mutable` → counter | borrow mutable lồng nhau đúng nghĩa | có (chặt hơn) |
+| 0.7.6 | **I10** | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời) | fixture C2 đổi kỳ vọng, ghi changelog | có |
 | 0.7.7 | **B0** | MIR target/layout + hợp đồng VIB v0 | `MUnit` mang target, dump ghi target, `AbiModel` dùng chung; đặc tả `VIB` (process mode) + C ABI; `codegen_cpp.vyn` tách thành dự án ngoài | không (nội bộ) |
 | 0.7.8 | **B1** | Backend C (C11) built-in thứ hai | chạy bằng `--backend c`; fixture hello/struct/enum/control flow; LLVM vẫn mặc định | không (thêm lựa chọn) |
 | 0.7.9 | **B2** | Backend ngoài qua VIB — process mode | driver gọi tiến trình ngoài qua VIB + C ABI, round-trip object/asm; không cần sửa frontend | không |
 | 0.7.10 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
-| 0.7.11 | **X1** | Chốt 0.7.x: link trực tiếp C++ (C tuỳ chọn) + bảng so sánh Vyn/Rust/Zig – C++ | fixture link hai chiều C++/C (Win64 + Linux) xanh; `docs/BENCHMARKS.md` có số đo thật 3 cặp, ô chưa đo ghi `chưa đo` | không (bổ sung khả năng) |
 
 Thứ tự trong 0.7.1: **A1 → A2 → A3 → A4 → A4b → I4 → I5 → L1 → I6** (A1–A4 là P0/P1 của Iris,
 làm trước để có ABI nền sạch; I4/I5 là tài liệu/pin; L1 sau I4/I5; I6 cuối).
-Thứ tự sau 0.7.1 (§6) có thể xoay quanh tùy nhu cầu, nhưng **mỗi bản chỉ mở một gói** và
-`B0` phải xong trước `B1`/`B2` (MIR target/layout + `AbiModel` là điều kiện chung).
+Thứ tự **0.7.2** đã chốt (§6): **P1 → I11 → X1** (ba gói con, mỗi gói một commit/đợt; cùng đích 0.7.2 vì cả ba là điều kiện của G10/§1.2). Từ 0.7.3 trở đi có thể xoay quanh tùy nhu cầu, mỗi bản mở một gói; `B0` phải xong trước `B1`/`B2` (MIR target/layout + `AbiModel` là điều kiện chung).
 
 ---
 
@@ -529,7 +530,73 @@ cho khớp `std::span<T>` (C++20).
 ## 6. Lộ trình 0.7.x (sau 0.7.1)
 
 Mỗi bản mở **đúng một gói** với cùng kỷ luật §1.0; số thứ tự bản có thể dời nếu có gói chen
-ngang (ghi vào bảng này, không nhét vào bản đang chạy).
+ngang (ghi vào bảng này, không nhét vào bản đang chạy). Ngoại lệ có chủ đích: **0.7.2** gồm ba
+gói con theo thứ tự **P1 → I11 → X1** (mỗi gói một commit/đợt, cùng đích 0.7.2) vì cả ba là điều
+kiện của G10/§1.2.
+
+### 0.7.2 — hoàn thiện phần quan trọng (chốt 2026-12-27)
+
+**Lý do**: đo sơ bộ ngày 2026-12-27 (ngoài repo, thư mục tạm
+`D:\AppData\Local\Temp\opencode\i6bench\perf\`; **chưa phải số chính thức của X1**) cho thấy
+Vyn 0.7.1 đúng về ABI C++ (C++ gọi ảo vào Vyn ~1,16× C++ thuần gọi ảo) nhưng chậm vì **codegen**
+(`alloca` + load/store stack mỗi vòng, chưa unroll) và **binding C++ trực tiếp còn thiếu**
+(mangling MSVC thiếu calling-convention `A`, free function bị module-qualify, `import cpp` chưa
+có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đóng đúng ba khoảng này.
+
+**Mốc đo sơ bộ (tham khảo, ngoài repo)** — Win64, clang/clang-cl 21.1.6, MSVC linker
+14.51.36231, rustc/cargo 1.97.1, cxx 1.0.206, Zig 0.13.0, driver Vyn 0.7.1 `46ea1107a9c5`;
+100M vòng/workload, median 7 vòng xen kẽ (ms); checksum khớp `12750000000` / `12326261514825405568`:
+
+| Nhánh | native_host | native_cpp | host_to_cpp | cpp_to_host | build host (median) | exe |
+|---|---:|---:|---:|---:|---:|---:|
+| Vyn `extern "C"` | 213,35 | 115,87 | 186,78 | 66,35 | 42,5 ms | 215 552 B |
+| Vyn C++ ABI (vtable) | 211,24 | 114,74 | 211,99 | 134,04 | 67,6 ms | 215 552 B |
+| Rust FFI (`extern "C"`) | 115,37 | 113,58 | 58,41 | 59,35 | 163,3 ms | 144 896 B |
+| Rust `cxx` | 114,69 | 114,60 | 59,51 | 59,52 | chưa đo riêng (clean cargo ~19,5 s; incr 2 014,6 ms) | 137 216 B |
+| Zig `@cImport` | 143,62 | 116,29 | 58,24 | 59,32 | 184,9 ms | 144 896 B |
+| C++ thuần vtable (baseline) | 116,90 | 117,27 | 123,96 | 121,58 | — | — |
+
+(Startup wall ~21,5–24,6 ms mọi nhánh; clean build Vyn 786,1 ms / Vyn C++ ABI 840,4 ms / Rust FFI
+932,4 ms / Zig 950,7 ms; incremental 184,7 / 213,7 / 315,0 / 327,7 ms.)
+
+**Gói con (thứ tự bắt buộc P1 → I11 → X1; mỗi gói một commit)**:
+
+- **P1 — Codegen tối ưu** (mã mới `P`):
+  1. **P1a SSA/mem2reg**: bỏ `alloca` + load/store stack cho scalar cục bộ (promote trước/sinh
+     SSA trực tiếp); IR vòng lặp không còn `load/store` biến `x`/`sum`/`i`.
+  2. **P1b loop opts**: unroll (`-O2`-tương đương, tối thiểu 4× cho vòng đếm được), LICM,
+     strength reduction — làm trong emitter hoặc pass LLVM trước khi sinh object.
+  3. **P1c thân hàm gọi ảo**: `host_step` không spill prologue; giữ đường gọi vtable không
+     wrapper để `cpp_to_host` bám C++ vtable.
+  - **Nghiệm thu (mục tiêu)**: `native_host` ≤ ~1,25× `native_cpp`; `host_to_cpp` Vyn
+    `extern "C"` ≤ ~1,3× direct call; `cpp_to_host` ≤ ~1,05× C++ thuần vtable; golden giữ
+    **1 198/14 182/0** (win64) và **1 214/14 366/0** (linux); self-link + repro xanh.
+  - **Không làm**: không đổi parser/HIR/ABI/layout, không re-bless golden hành vi.
+- **I11 — ABI nguồn + binding C++ trực tiếp**:
+  1. **Mangling**: sửa MSVC đúng chuẩn clang/MSVC — calling-convention `A` (`?free@@YAHHH@Z`),
+     member const/non-const `QEBAH`/`QEAAX`, ctor/dtor `??0`/`??1`, pointer-to-struct
+     `PEAU`/`PEAV`, free function không module-qualify; đối chiếu Itanium trên Linux.
+  2. **`import cpp`**: parser/selfhost nhận khai báo C++ (tối thiểu free function/member/ctor/dtor
+     extern C++), không cần mirror viết tay; giữ `extern "C"` cũ.
+  3. **Thunks/RTTI còn thiếu** + `I1d-11` (mangle function của specialization + cờ constructor
+     theo cặp ngoặc).
+  4. **Fixture link hai chiều** Win64 (MSVC ABI) + Linux x64 (Itanium ABI): struct by-value,
+     free/member/ctor/dtor, vtable/RTTI; script tự động (clang++/g++/MSVC), không thunk tay.
+  - **Nghiệm thu**: probe C++ gọi `?host_step@@YA_K_K@Z` của Vyn và Vyn gọi member/free C++
+    link được; `o6a_abi` 87/87 + `o6a_interop` 13/13 giữ xanh; fixture mới xanh 2 nền.
+  - **Không làm**: `S11`/STL bitcast, `union`, overload const, virtual base (D3).
+- **X1 — Benchmark + bảng so sánh (G10)**:
+  1. Đưa harness + script đo vào repo (5 nhánh: Vyn `extern "C"`, Vyn C++ ABI vtable, Rust FFI,
+     Rust `cxx`, Zig + baseline C++ thuần vtable) và `docs/BENCHMARKS.md`.
+  2. Đo lại **sau khi P1/I11 xong** và ghi cả mốc trước/sau: `-O2` tương đương, 5–7 vòng xen
+     kẽ, median + min/max, checksum, phiên bản compiler/linker, OS/CPU, commit, lệnh tái lập.
+  3. Cập nhật bảng §1.2 bằng số thật; ô chưa đo (vd Linux/Itanium) giữ `chưa đo`.
+  - **Gate G10**: fixture link hai chiều C++ (+ C) xanh 2 nền; 3 cặp Vyn–C++ / Rust–C++ /
+    Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật, lệnh tái lập rõ; không ô nào không nguồn.
+  - **Không làm**: không bịa số, không so sánh với C++ thuần như một cặp chính (chỉ baseline
+    nội bộ, ghi rõ nếu đưa vào docs).
+
+**Ngoài 0.7.2**: `I7`, `I8`, `I9`, `I10`, `B0`–`B3` giữ ở 0.7.3–0.7.10 (bảng §4).
 
 ### Nhánh ngôn ngữ/an toàn
 
@@ -542,9 +609,9 @@ ngang (ghi vào bảng này, không nhét vào bản đang chạy).
   fixture/spec, ghi changelog (chặt hơn).
 - **I10 — C2**: `unsafe` thôi tắt bounds check array tĩnh (hoặc định nghĩa lại bằng lời nếu
   quyết định giữ — nhưng phải ghi rõ trong changelog/spec). Đổi fixture C2 đã pin ở I4.
-- **I11 — ABI nguồn**: vtable/RTTI/tên mangled theo **một** chuẩn (Itanium là ứng viên) +
-  fixture ABI; gồm `I1d-11` (mangle function của specialization + cờ constructor so theo cặp
-  ngoặc). Điều kiện vào: có object C++ đa hình đi qua biên giới.
+- **I11 — ABI nguồn + binding C++ trực tiếp**: **đã đưa vào 0.7.2** (xem chi tiết đầu §6):
+  mangling MSVC/Itanium đúng chuẩn, `import cpp`, thunks/RTTI còn thiếu + `I1d-11`, fixture
+  link hai chiều Win64/Linux.
 
 ### Nhánh backend (`B`)
 
@@ -567,8 +634,8 @@ backend ngoài không được sửa frontend; mọi target/layout đi qua `AbiM
   qua C ABI/backend C11 `B1`) và có **bảng hiện năng so sánh** chi phí build/link + thời gian
   chạy của **Vyn–C++**, **Rust–C++**, **Zig–C++** (yêu cầu + bảng mẫu ở §1.2).
 - **Phụ thuộc**: `A1`–`A4` (layout/ABI/ICF), `I11` (ABI nguồn: vtable/RTTI/mangling),
-  `O6a`/`O6b`; phần C cần `B1` (`--backend c`) hoặc C ABI thuần. Nếu chỉ làm nhánh C++ bằng
-  LLVM thì `X1` có thể đưa lên ngay sau `I11` (ghi vào §8).
+  `O6a`/`O6b`; phần C cần `B1` (`--backend c`) hoặc C ABI thuần. **Đã chốt (2026-12-27)**: `X1`
+  nằm trong 0.7.2, ngay sau `P1` → `I11` (xem đầu §6).
 - **Việc**:
   1. Kiểm chứng link hai chiều **Vyn ↔ C++** trên **Win64 (MSVC ABI)** và **Linux x64
      (Itanium ABI)**: truyền/nhận struct by-value, gọi hàm mangled/vtable, object C++ qua
@@ -621,7 +688,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash; báo cáo [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md) (đo lại 2 238 ms) |
 | G8 | Fixture âm + breaking | `check_golden.ps1` + review `CHANGELOG.md` | mỗi tính năng mới ≥ 1 fixture fail; mỗi thay đổi hành vi có mục changelog + diagnostic đúng chỗ |
 | G9 | Dẫn chứng/tài liệu | review tay | mọi `file:dòng` đối chiếu đúng code; trang chỉ *shipped* khi fixture xanh |
-| G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | ngoài phạm vi 0.7.1 (`X1` ở 0.7.11); bảng so sánh ghi `chưa đo`; fixture C++ (+ C) xanh 2 nền; 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ có số đo thật, lệnh tái lập rõ |
+| G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | **0.7.1: ngoài phạm vi** (bảng so sánh ghi `chưa đo`); **0.7.2 (`X1`)**: fixture link hai chiều C++ (+ C) xanh 2 nền; 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật, lệnh tái lập rõ |
 
 ---
 
@@ -636,16 +703,20 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 - Backend — LLVM mặc định, C11 built-in thứ hai, `codegen_cpp.vyn` độc lập qua VIB + C ABI,
   process mode trước dylib; `MUnit`/`AbiModel`/VIB v0 trước khi mở backend ngoài.
 - Breaking 0.7.x — theo §1.0 (changelog + diagnostic đúng chỗ + migrate sạch).
-- Phát hành 0.7.1 — bump/tag local ngày 2026-12-27; **chưa push** (push nhánh/tag khi user yêu cầu).
+- Phát hành 0.7.1 — bump/tag ngày 2026-12-27; **đã push** nhánh + tag lên `origin` và tạo GitHub Release `0.7.1` ngày 2026-12-27 (https://github.com/vynlang/vyn/releases/tag/0.7.1).
+- **0.7.2 — ba gói quan trọng**: `P1` codegen tối ưu (SSA/mem2reg + loop opts) → `I11` ABI nguồn + binding C++ trực tiếp (mangling MSVC/Itanium, `import cpp`, fixture link hai chiều) → `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10); `I7`–`I10`, `B0`–`B3` dời 0.7.3+. Chi tiết §6, mốc đo sơ bộ ngoài repo ngày 2026-12-27.
 
 **Còn mở (hỏi khi tới bản đó)**:
 
 1. `I7` — có mở `unverified fn` không, hay tiếp tục để parser báo lỗi sạch?
-2. Thứ tự 0.7.2+ — ưu tiên nhánh ngôn ngữ (`I7`–`I11`) hay backend (`B0`–`B3`) trước?
-3. `I10` — bỏ hẳn C2 (bounds check chạy trong `unsafe`) hay định nghĩa lại `unsafe` cho array?
-4. Lambda/closure — có cần thiết kế trong 0.7.x không?
-5. `X1` — phạm vi bộ benchmark (workload nào, cỡ dữ liệu), công cụ đo (hyperfine/thời gian
-   trong chương trình), và giữ `X1` cuối 0.7.x hay đưa ngay sau `I11` nếu chỉ làm nhánh C++?
+2. `I10` — bỏ hẳn C2 (bounds check chạy trong `unsafe`) hay định nghĩa lại `unsafe` cho array?
+3. Lambda/closure — có cần thiết kế trong 0.7.x không?
+4. `X1` — chốt công cụ đo (đề xuất: thời gian trong chương trình + 5–7 vòng xen kẽ như bản đo
+   sơ bộ) và có đưa baseline C++ thuần vtable vào `docs/BENCHMARKS.md` không (chỉ là baseline
+   nội bộ hay cột phụ)?
+
+**Đã trả lời (2026-12-27)**: thứ tự 0.7.2 — `P1` → `I11` → `X1`; `X1` nằm trong 0.7.2 (không
+đợi cuối 0.7.x).
 
 ---
 

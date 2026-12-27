@@ -1877,3 +1877,50 @@ per-fixture table and reason groups: `selfhost/L1_LOKI_RESULTS.md`.
   directory.
 - Report committed as `selfhost/L1_LOKI_RESULTS.md`; `PLAN.md` and
   `CHANGELOG.md` updated for L1.
+
+## I6 in 0.7.1 — release 0.7.1
+
+- **Version bump**: `selfhost/app/buildinfo.vyn:19` → `"0.7.1"`; `selfhost/build.ps1:52`
+  default `-Version = "0.7.1"` (comments `:23`/`:40`); `selfhost/build.sh:71`
+  `version="0.7.1"` (help `:56`); `selfhost/bootstrap/README.md:133`.  Driver reports
+  `vyn 0.7.1 (46ea1107a9c5)`.
+- **Docs**: `CHANGELOG.md` section 0.7.1 (release 2026-12-27, breaking old→new + migrate
+  for I3b/C1, A1, A2, A3, A4, A4b, release gate numbers); `README.md` (golden 1 198/14 182
+  Win64, 1 214/14 366 Linux; 0.7.1 hand-off; status and 0.7.2+ roadmap);
+  `docs/Interoperability/Cpp_Interoperability.md` (0.7.1 still not C++-compatible);
+  `PLAN.md` (status, §3–§9).
+- **Gates run on the 0.7.1 working tree (HEAD `46ea110`, GitHash `46ea1107a9c5`)**:
+  - G1 Win64: `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden` **PASS**;
+    stage1 == stage2 == self-link SHA-256
+    `945516B954C5F4993113E5008096D92D191B9B2E31EF27B009B8E83C2A922A70`, 27 497 984 B;
+    golden **1 198 fixtures / 14 182 checks / 0 failures**; `BOOTSTRAP PASS`.
+  - G1b Linux (WSL Debian): `selfhost/build.sh --temp-root /tmp/i6_g1b --self-link --golden`
+    **PASS**; stage1 == stage2 == self-link SHA-256
+    `F579A399CBB51031A82D2B5F8778195CA9AE3D9AC7652A0531377389AED29A94`, 1 739 312 B;
+    golden **1 214 fixtures / 14 366 checks / 0 failures** (same 4 expected link segfaults);
+    `BOOTSTRAP PASS`.
+  - G2 repro: `check_repro.ps1` **REPRO PASS** — 91 artifacts (46 object, 42 `.vym`,
+    3 executable), stage 1 SHA `945516B9…`, 27 497 984 B.
+  - G3: `o0_audit.ps1 -Check` **CHECK OK**; coverage **57.82%** (`logical=49150`,
+    `unsafe_lines=20732`, `unverified_lines=1063`; std 45.16%, selfhost 58.26%);
+    negative corpus `listed=12 accepted=6 rejected=6 rejected-wrong=0`.
+  - G4: `o6a_abi.ps1` PASS **87/87** `mismatches=0`; `o6a_interop.ps1` PASS **13/13**.
+  - G4b: `o6b_m1.ps1` PASS `constants=40 structs=11 triple=x86_64-unknown-linux-gnu
+    elf=ok win64_default=ok`; `o6b_m3.ps1` PASS `layout_constants=62 structs=29 globals=61
+    thunks=3 mangle=17 interop_lines=20`.
+  - G5: Iris `std8_layout.py --expect bug` and `--expect fixed` exit 2 at the module build
+    step (Iris still has `MODULES` `slice`; read-only, hand-off).  G5b:
+    `abi_fixtures_linux.py` **30/30**, `abi_crosslink_linux.py` **30/30**,
+    `abi_l2_linux.py` **21/21**.  G5c: `abi_fixtures.py` **0/30** (known baseline).
+  - G6: `audit_unsafe.ps1` corpus (no `-VymDir`): `sites=448 files=1214 failed=435
+    diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5`; `-MirAfterHir
+    -AllowEmpty`: `sites=35 files=1214 failed=435 diagnostics=435 errors=0 crashed=0 A=0
+    B1=0 B2=0 C1=35 C2=0`.
+  - G7: L1 56/56, 0 crash; recheck with the 0.7.1 release driver (SHA `945516B9…`) gives the
+    same classification and the same 6 accepted; timing **1 554 ms** total / 27.8 ms avg /
+    98 ms max.  `selfhost/L1_LOKI_RESULTS.md` keeps its first measurement (driver SHA
+    `558F7C67…`, 2 238 ms / 40.0 ms avg / 140 ms max).
+  - G10: outside 0.7.1 (`X1` at 0.7.11); comparison table rows remain `chưa đo`.
+- **Unchanged**: no compiler source, std, seed, golden, `rt.*`, corpus or frozen Loki pack
+  change in I6; no new golden records.
+- **Release**: annotated tag `0.7.1` on the release commit (local only; not pushed).

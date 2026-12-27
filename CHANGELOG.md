@@ -288,10 +288,10 @@ sang `0.6.0`, không đổi hành vi ngôn ngữ nào — gate giữ nguyên s�
   gate nào — nên `safe` vẫn dựng và lái được con trỏ. Quyết định giữ `static_cast`
   như C++ (`PLAN.md` mục 1) vì thế đứng trên ngữ nghĩa, không trên lập luận `safe`.
 
-## 0.7.1 — chưa phát hành (nhánh `0.7.1`)
+## 0.7.1 — 2026-12-27 (tag `0.7.1`)
 
-Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản này chưa bump
-`--version` cho tới khi phát hành.
+Phát hành sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). `vyn --version` →
+`0.7.1`. Gồm `I3b`, `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1` và `I6`.
 
 ### Breaking
 
@@ -555,3 +555,37 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   không phải hồi quy.
 - **Không đổi**: không sửa gói fixture Loki, `selfhost/corpus/`, golden, seed/compiler hay
   `rt.*`. Không cần chạy lại build gate.
+
+#### Cổng phát hành 0.7.1 (`I6`)
+
+- **Bump**: `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` (và comment `:23`/`:40`),
+  `selfhost/build.sh:71` (help `:56`), `selfhost/bootstrap/README.md:133`; driver báo
+  `vyn 0.7.1 (46ea1107a9c5)`.
+- **G1 — Win64 self-link + golden**: `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden`
+  PASS; stage1 == stage2 == self-link SHA-256 `945516B954C5F4993113E5008096D92D191B9B2E31EF27B009B8E83C2A922A70`,
+  27 497 984 B; golden **1 198 fixture / 14 182 check / 0 lỗi**; `BOOTSTRAP PASS`.
+- **G1b — Linux (WSL) self-link + golden**: `selfhost/build.sh --temp-root /tmp/i6_g1b --self-link --golden`
+  PASS; stage1 == stage2 == self-link SHA-256 `F579A399CBB51031A82D2B5F8778195CA9AE3D9AC7652A0531377389AED29A94`,
+  1 739 312 B; golden **1 214 fixture / 14 366 check / 0 lỗi** (4 link fixture segfault expected
+  giữ nguyên); `BOOTSTRAP PASS`.
+- **G2 — tái lập**: `check_repro.ps1` **REPRO PASS** — 91 artifact (46 object, 42 `.vym`,
+  3 executable), stage1 SHA `945516B9…`, 27 497 984 B.
+- **G3 — `o0_audit.ps1 -Check`**: **CHECK OK**; coverage **57.82 %** (`logical=49150`,
+  `unsafe_lines=20732`, `unverified_lines=1063`; std 45.16 %, selfhost 58.26 %); negative
+  corpus `listed=12 accepted=6 rejected=6 rejected-wrong=0`.
+- **G4/G4b — ABI**: `o6a_abi.ps1` PASS **87/87** (`mismatches=0`); `o6a_interop.ps1` PASS
+  **13/13**; `o6b_m1.ps1` PASS (`constants=40 structs=11 triple=x86_64-unknown-linux-gnu
+  elf=ok win64_default=ok`); `o6b_m3.ps1` PASS (`layout_constants=62 structs=29 globals=61
+  thunks=3 mangle=17 interop_lines=20`).
+- **G5/G5b/G5c — Iris**: `std8_layout.py --expect bug` và `--expect fixed` đều exit 2 ở bước
+  build module (Iris còn `MODULES` `slice`; chỉ đọc, bàn giao); `abi_fixtures_linux.py` **30/30**,
+  `abi_crosslink_linux.py` **30/30**, `abi_l2_linux.py` **21/21**; `abi_fixtures.py` **0/30**
+  (baseline đã biết).
+- **G6 — `audit_unsafe.ps1`**: corpus (không `-VymDir`) `sites=448 files=1214 failed=435
+  diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5`; `-MirAfterHir -AllowEmpty`
+  `sites=35 files=1214 failed=435 ... C1=35`.
+- **G7 — L1**: 56/56 fixture, 0 crash; 6 accepted / 50 rejected giữ nguyên khi đối chiếu lại
+  bằng driver 0.7.1 phát hành (SHA `945516B9…`); đo lại **1 554 ms** (trung bình 27.8 ms,
+  max 98 ms) — báo cáo L1 giữ số đo lần đầu 2 238 ms / SHA `558F7C67…`.
+- **G10**: ngoài phạm vi 0.7.1 (`X1` ở 0.7.11); bảng so sánh ghi `chưa đo`.
+- **Seed/compiler/`rt.*`**: giữ nguyên.

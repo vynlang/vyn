@@ -22,7 +22,7 @@ import cpp "legacy_library.h";
 
 ### 2. Zero-Cost Binary Compatibility: Why No FFI Is Needed
 
-> **Trạng thái ABI (0.7.0): CHƯA tương thích C++.** Vyn sinh vtable mang *hình dạng* tên Itanium (`_ZTV<struct>`) nhưng mangle hàm thành viên theo kiểu MSVC, không có RTTI, không có thunk điều chỉnh `this`, và `max_align_t` theo LLVM (16) chứ không theo MSVC (8). Truyền class đa hình hoặc gọi ảo xuyên biên giới Vyn ↔ C++ **hôm nay không hoạt động**. Xem [spec/deferred.md](../../spec/deferred.md) §2.3 — đó là nguồn đúng, mục này chỉ tóm tắt.
+> **Trạng thái ABI (0.7.1): CHƯA tương thích C++.** Vyn sinh vtable mang *hình dạng* tên Itanium (`_ZTV<struct>`) nhưng mangle hàm thành viên theo kiểu MSVC, không có RTTI, không có thunk điều chỉnh `this`, và `max_align_t` theo LLVM (16) chứ không theo MSVC (8). Truyền class đa hình hoặc gọi ảo xuyên biên giới Vyn ↔ C++ **hôm nay không hoạt động**. Xem [spec/deferred.md](../../spec/deferred.md) §2.3 — đó là nguồn đúng, mục này chỉ tóm tắt.
 >
 > Kế hoạch trả nợ [OLYMPIA_PLAN.md](../../OLYMPIA_PLAN.md) (`O0`–`O5`) **không mở ABI**. Tài liệu ánh xạ ABI Vyn ↔ C++ là phạm vi của dự án **Iris**, khoá ở 7.x.
 
@@ -131,7 +131,7 @@ cpp::get_name:
 
 ### 5. Reverse Interoperability: Calling Vyn from C++
 
-> **Chưa hỗ trợ ở 0.7.0.** Mục này mô tả **đích** của 7.x, không phải trạng thái hiện tại — xem ghi chú ABI ở đầu mục 2.
+> **Chưa hỗ trợ ở 0.7.0–0.7.1.** Mục này mô tả **đích** của 7.x, không phải trạng thái hiện tại — xem ghi chú ABI ở đầu mục 2.
 
 Khi ABI được khoá ở 7.x, C++ sẽ dùng được module Vyn trực tiếp. Điều đúng **hôm nay**:
 

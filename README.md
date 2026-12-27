@@ -18,8 +18,8 @@
 > models in the DeepSeek family.** The compiler, runtime, standard library,
 > tooling and tests were all produced this way; no part of the codebase was
 > written by hand. Judge the project by what it does: the bootstrap chain
-> reproduces byte-identical objects, the golden suite pins 1 195 fixtures
-> across 10 modes on Win64 (14 143 checks) and 1 211 fixtures / 14 327 checks on
+> reproduces byte-identical objects, the golden suite pins 1 198 fixtures
+> across 10 modes on Win64 (14 182 checks) and 1 214 fixtures / 14 366 checks on
 > Linux, and every known compiler bug is written down in
 > [`selfhost/ORACLE_BUGS.md`](selfhost/ORACLE_BUGS.md) as either fixed
 > (`fixed`) or deliberately kept (`accepted`) rather than quietly forgotten.
@@ -52,7 +52,7 @@ If C3 is a modern C, Vyn is a modern C++.
   the C ABI + layout + vtable interop gate (13/13); Linux Itanium/LP64 is also
   gated under O6b (LP64 layout/IR, runtime/link driver, Itanium
   mangling/vtable/RTTI/thunks and Linux C++ interop, plus a platform-keyed
-  golden tree at **1 211 fixtures / 14 327 checks / 0 failures**); see
+  golden tree at **1 214 fixtures / 14 366 checks / 0 failures**); see
   [ABI compatibility status](#abi-compatibility-status). This is not yet full
   C++ ABI coverage: direct C++ member/free symbol mangling and the 24-byte
   `std::vector` layout are deferred, and 8 `std/` types wait on Iris. The
@@ -86,45 +86,37 @@ trees are in circulation.
 
 ---
 
-## Hand-off notice (0.7.0)
+## Hand-off notice (0.7.1)
 
-**0.7.0 is the Olympia release and the hand-off version.** Feature work is
-paused while two dependent projects continue:
+**0.7.1 is the current release** and the version the dependent projects build
+against:
 
-- **Loki** — continues **safety research**.
-- **Iris** — continues **ABI** work (the Vyn ↔ C++ ABI map).
+- **Loki** — **safety research**. The frozen 56-fixture pack was run on 0.7.1:
+  56/56 produced a result with no crashes (6 accepted, 50 rejected); see
+  [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md).
+- **Iris** ([vynlang/Iris](https://github.com/vynlang/Iris)) — **ABI** work (the
+  Vyn ↔ C++ ABI map). A1/A2/A3/A4/A4b from Iris' report are fixed in 0.7.1;
+  `std8_layout.py` still needs the `slice` → `span` update on the Iris side.
 
-**Both Loki and Iris are allowed to use this version (Vyn 0.7.0).** Build and
-test against 0.7.0 and report findings against it. No new language features are
-opened during the pause.
+**Both Loki and Iris are allowed to use this version (Vyn 0.7.1).** Build and
+test against 0.7.1 and report findings against it.
 
 ---
 
 ## Where the project is right now
 
-**0.7.0 is shipped and stamped** (`vyn --version` → `0.7.0`, tag `0.7.0`,
-2026-12-23). It is **[Olympia](OLYMPIA_PLAN.md)** — the debt-payment campaign
-run after 0.6.0: `O0` audit baseline, `O1` arena, `O2` borrow counter, `O3`
-`unsafe` vs `unverified`, `O4` `expected`/`discard`, `O5` `T&` accessors, `O5.5`
-platform-keyed golden + Linux harness, `O6a` Win64 MSVC ABI (**87/87** layout,
-**13/13** interop), and `O6b` Linux Itanium/LP64 ABI (M1–M4, including
-`selfhost/golden/linux/` at **1 211 fixtures / 14 327 checks / 0 failures**).
+**0.7.1 is shipped and stamped** (`vyn --version` → `0.7.1`, tag `0.7.1`,
+2026-12-27). It completes the language/ABI work that followed **[Olympia](OLYMPIA_PLAN.md)**
+(0.7.0, tag `0.7.0` = `3cb3c78`, 2026-12-23): `I3b` (MIR move guard C1 runs
+inside `unsafe` too), `A1` (layout in dependency order), `A2` (SysV x86-64
+struct by-value ABI on Linux), `A3` (base destructors called on Linux), `A4`
+(`.vym` access markers), `A4b` (`slice<T>` renamed to `span<T>`), `I4` (three
+pinned holes), `I5` (std ↔ docs map), and `L1` (56-fixture Loki pack).
 
-**The project is paused and handed off:**
-
-- **Loki** continues **safety research**.
-- **Iris** ([vynlang/Iris](https://github.com/vynlang/Iris)) continues **ABI**
-  work — the Vyn ↔ C++ ABI map and its gaps (see
-  [`spec/deferred.md` §2.3](spec/deferred.md)).
-- **Both are allowed to use this version — Vyn 0.7.0.** They should build
-  against 0.7.0 and report findings against it; no new language feature is
-  opened while the pause is in effect.
-
-The language-completion plan (previously labelled 0.7.0) is shifted in
-[PLAN.md](PLAN.md): the old 0.7.0 work is now **0.7.1**, 0.7.1 → **0.7.2**,
-and so on. It remains paused before `I3b` (`I0`–`I2` and `I1d` are done; `I3`'s
-`unverified { }` shipped via `O3` in 0.7.0); when work resumes, the campaign rules
-(no feature before the safety/ABI hand-off closes) still apply.
+- **Golden:** Win64 **1 198 fixtures / 14 182 checks / 0 failures**; Linux
+  **1 214 fixtures / 14 366 checks / 0 failures**.
+- **Next:** the remaining 0.7.x work (`I7`–`I11`, `B0`–`B3`, `X1`) follows
+  [PLAN.md](PLAN.md) one package per release starting at **0.7.2**.
 
 ---
 
@@ -139,7 +131,7 @@ measured values (Win64 and Linux, stage 1 built from `selfhost/`):
 | C++ interop at the C ABI boundary + matching MSVC layout + vtable virtual dispatch | `selfhost/o6a_interop.ps1` — 13 checks; C++ compiled for `x86_64-pc-windows-msvc` and linked with Vyn objects | **13 / 13 = 100%** |
 | Linux x86_64 LP64 layout + IR: `long`, `max_align_t`, plain aggregates, `#pragma pack`, exact triple/data layout | `selfhost/o6b_m1.ps1` — 40 sizeof/alignof constants + 11 normalized structs vs. `clang++ -target x86_64-unknown-linux-gnu -std=c++17` (+ ELF `-c` check) | **M1 PASS** |
 | Linux Itanium ABI: layout constants, base/vptr/EBO/tail layout, mangling, vtable/RTTI/thunks | `selfhost/o6b_m3.ps1` — 62 layout constants, 29 structs, 61 globals, 3 thunks, 17 mangled symbols vs. `clang++ -target x86_64-unknown-linux-gnu`; Linux C++ interop fixture | **M3 PASS** (interop 20/20 lines) |
-| Linux platform-keyed golden baseline | `selfhost/check_golden.sh` / `selfhost/build.sh --golden` against `selfhost/golden/linux/` (`platform=linux`) | **PASS 1 211 fixtures / 14 327 checks / 0 failures** |
+| Linux platform-keyed golden baseline | `selfhost/check_golden.sh` / `selfhost/build.sh --golden` against `selfhost/golden/linux/` (`platform=linux`) | **PASS 1 214 fixtures / 14 366 checks / 0 failures** |
 | Full C++ ABI: direct free/member symbol mangling, `std::vector` 24-byte layout, all 8 `std/` ABI types | no gate yet — explicitly deferred after the O6a/O6b scope locks | **not yet matched** |
 
 So the gated Windows/MSVC ABI surface is **100/100 checks (100%)** across the two
@@ -149,8 +141,8 @@ still uses its frozen subset (not full C++ `?name@@...` with
 access/calling-convention codes), direct C++ member/free name binding and
 source-level `std::vector` compatibility are deferred, and 8 `std/` layouts wait
 on Iris. Linux golden `selfhost/golden/linux/` is keyed `platform=linux`
-(1 211 fixtures / 14 327 checks); the Win64 baseline stays untouched at
-**1 195 fixtures / 14 143 checks / 0 failures**.
+(1 214 fixtures / 14 366 checks); the Win64 baseline is at
+**1 198 fixtures / 14 182 checks / 0 failures**.
 
 ---
 
@@ -233,19 +225,20 @@ pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden
 
 Vyn is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
 
-- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.0**
-  (Olympia) shipped and stamped; language plan **0.7.1** (formerly 0.7.0) paused
-  before `I3b` (`I0`–`I2` and `I1d` done; `I3` shipped via `O3`). Project paused
-  and handed off: **Loki** continues safety research,
-  **Iris** continues ABI work; both are allowed to use **0.7.0**.
+- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.1**
+  shipped and stamped (tag `0.7.1`, 2026-12-27), after **0.7.0** (Olympia).
+  It carries `I3b`, `A1`–`A4b`, `I4`, `I5` and the Loki pack run (`L1`);
+  next work (`I7`–`I11`, `B0`–`B3`, `X1`) starts at 0.7.2 in
+  [PLAN.md](PLAN.md). **Loki** continues safety research and
+  **Iris** continues ABI work; both may use **0.7.1**.
 - **Campaign shipped:** [Olympia](OLYMPIA_PLAN.md) is **0.7.0** — `O0`–`O5`
   done, `O5.5` Hecate (platform-keyed golden + Linux harness) done, `O6a`
   Demeter (Win64 MSVC ABI) done with **87/87** layout and **13/13**
-  interop checks, `O6b` Persephone (Linux Itanium/LP64) M1–M4 done with
-  `selfhost/golden/linux/` **1 211 / 14 327 / 0**; no new language feature is
-  opened during the hand-off.
+  interop checks, `O6b` Persephone (Linux Itanium/LP64) M1–M4 done.
+  **0.7.1** fixes the Iris layout/ABI findings and runs the Loki pack; golden
+  is **1 198 / 14 182 / 0** (Win64) and **1 214 / 14 366 / 0** (Linux).
 - **ABI Redesign:** [vynlang/Iris](https://github.com/vynlang/Iris) — the Vyn ↔ C++
-  ABI map, continuing on **0.7.0**. On Windows/MSVC the gated layout + vtable +
+  ABI map, continuing on **0.7.1**. On Windows/MSVC the gated layout + vtable +
   C ABI surface is **100%** (100/100 checks); Linux Itanium/LP64 is gated under
   O6b (M1–M4 plus Linux C++ interop 20/20); full C++ symbol mangling, the
   24-byte `std::vector` layout and 8 `std/` ABI layouts are not there yet. See

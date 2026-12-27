@@ -70,8 +70,8 @@ Linux differences from the PowerShell harness:
   driver;
 - `--golden` builds the std interfaces with stage 1 and runs
   `selfhost/check_golden.sh` (the Bash port of `check_golden.ps1`) against
-  `selfhost/golden/linux/`.  That tree is checked in (1 211 fixtures,
-  `platform=linux`, 14 327 checks passing); the checker fails clearly when the
+  `selfhost/golden/linux/`.  That tree is checked in (1 214 fixtures,
+  `platform=linux`, 14 366 checks passing); the checker fails clearly when the
   host platform tree or its `platform=linux` manifest is missing.
   `check_golden.sh` uses `python3` (stdlib only) to decode the
   length-prefixed golden records; the harness itself is Bash + coreutils +
@@ -130,7 +130,7 @@ stages, so the rebuilt compiler answers:
 
 ```powershell
 > .\vyn.exe --version
-vyn 0.7.0 (<short git hash>)
+vyn 0.7.1 (<short git hash>)
 ```
 
 The checked-in `selfhost/app/buildinfo.vyn` is the fallback (`unknown`), used

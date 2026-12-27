@@ -779,10 +779,47 @@ Phần `P1` và `I11` của 0.7.2. Chưa bump version phát hành; tag
   chiều); `o6a_abi` **87/87**, `o6a_interop` **13/13**, `o6b_m3` Linux
   **PASS** (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
   interop_lines=20`); probe import module Win64+Linux **PASS**.
-- **Số đo**: `selfhost/I_NOTES.md` mục `I11 in 0.7.2`; `X1` sẽ đưa bảng
-  benchmark vào `docs/BENCHMARKS.md`.
+- **Số đo**: `selfhost/I_NOTES.md` mục `I11 in 0.7.2`; bảng
+  benchmark nằm trong `docs/BENCHMARKS.md` (mục `X1` dưới).
 - **Sai khác với PLAN §6**: mục `import cpp` (tự parse header) không làm
   trong 0.7.2; `I11` hiện thực khai báo C++ tường minh bằng `extern "C++"`
   (không cần mirror/thunk tay); `I1d-11` đã sửa sẵn từ O6a; golden Win64
   tăng 2 check do `226` hết nondet (ghi trên).
+
+### Benchmark + bảng so sánh (`X1`)
+
+- **Thêm vào repo**: `bench/` — nguồn 6 nhánh (Vyn `extern "C"`, Vyn C++ ABI
+  vtable, C++ thuần vtable baseline nội bộ, Rust FFI `extern "C"`, Rust `cxx`
+  1.0.206, Zig `@cImport`) + harness C++ dùng chung + `bench/run_bench.py`
+  (build/đo trong thư mục `--work`, mặc định temp; không ghi vào repo).
+  `docs/BENCHMARKS.md` ghi môi trường, phương pháp, số đo, glue code, lệnh tái
+  lập, checksum.
+- **Đo trên cây đã commit** (`be244a5`, `vyn 0.7.1 (be244a5e22aa)`; stage 1
+  `BEFFF9E7…`, `rt.obj` `39E1BF8D…`; Win11 10.0.26300, i3-1215U, clang++
+  21.1.6 + MSVC linker 14.51.36248.0, rustc/cargo 1.97.1, Zig 0.13.0), 7 vòng
+  xen kẽ, `n = 100 000 000`, median (ms):
+  - Vyn `extern "C"`: `native_host` **93,503** (0,99× `native_cpp`),
+    `host_to_cpp` **50,100**, `cpp_to_host` **49,902**; clean 589,0 ms / incr
+    145,3 ms; exe 215 040 B.
+  - Vyn C++ ABI vtable: 97,488 / 104,444 / 102,833; clean 622,6 ms / incr 164,3 ms;
+    `cpp_to_host` **0,996×**, `host_to_cpp` **0,997×** C++ vtable; exe 215 552 B.
+  - Rust FFI: 94,230 / 47,926 / 48,220; clean 648,1 ms / incr 231,0 ms; exe
+    144 896 B. Rust `cxx`: 94,814 / 50,393 / 50,655; cargo clean 14 128,4 ms,
+    incr 1 329,2 ms; exe 137 216 B.
+  - Zig: 117,614 / 48,772 / 48,980; clean 873,2 ms / incr 277,3 ms; exe 144 896 B.
+  - C++ thuần vtable (baseline nội bộ, không phải cặp chính): 94,346 / 101,778 /
+    101,137.
+  - Checksum cả 6 nhánh, cả 7 vòng: `12750000000` (`native_*`) và
+    `12326261514825405568` (gọi chéo).
+- **Đã làm**: cập nhật bảng §1.2 trong `PLAN.md` bằng số Win64 (Linux ghi
+  `chưa đo`); thêm bảng build/link, glue code, trước/sau (P1, mốc sơ bộ 0.7.1)
+  trong `docs/BENCHMARKS.md`; `bench/rust_cxx/src/main.rs` bỏ 3 dòng comment
+  `// incr` sót từ lần chạy nháp; sửa `run_bench.py` tìm exe trong thư mục arm.
+- **Không breaking**: không đổi compiler, parser, HIR/MIR, ABI hay ngôn ngữ;
+  golden/seed/`rt.*` giữ nguyên.
+- **Sai khác / giới hạn**: chỉ đo Win64; Linux x64 (Itanium) giữ `chưa đo`.
+  Lần chạy đầu của nhánh rustc (`rust_ffi`) và Zig bị cold (5 796,5 / 3 629,8 ms)
+  — median không bị ảnh hưởng, có ghi trong doc. `rust_cxx` clean là một
+  `cargo build --release --offline` nên không tách bước link; Rust `cxx` không
+  nằm trong bảng 3 cặp của §1.2 (chỉ là nhánh phụ trong `docs/BENCHMARKS.md`).
 

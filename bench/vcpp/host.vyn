@@ -1,0 +1,55 @@
+#pragma vyn cnumber
+export module vcpp;
+
+export struct StepIface {
+    virtual uint64 cpp_step(uint64 x) = 0;
+};
+
+export struct Host {
+    uint64 seed;
+    StepIface* iface;
+    Host() { this.seed = 1; }
+
+    virtual uint64 host_step(uint64 x) {
+        return x * 3 + 1;
+    }
+
+    virtual uint64 host_native(uint64 n) {
+        uint64 x = 1;
+        uint64 sum = 0;
+        uint64 i = 0;
+        while (i < n) {
+            x = (x * 1103515245 + 12345) & 2147483647;
+            sum = sum + (x & 255);
+            i = i + 1;
+        }
+        return sum;
+    }
+
+    virtual uint64 host_bench_h2c(uint64 n) {
+        uint64 x = 1;
+        uint64 sum = 0;
+        uint64 i = 0;
+        while (i < n) {
+            x = this.iface->cpp_step(x);
+            sum = sum + x;
+            i = i + 1;
+        }
+        return sum;
+    }
+};
+
+export extern "C" uint64 host_make(uint64 cpp_addr) {
+    unsafe {
+        Host* h = new Host();
+        h->iface = (StepIface*) cpp_addr;
+        return (uint64) h;
+    }
+}
+
+export extern "C" void host_drop(uint64 addr) {
+    unsafe {
+        Host* h = (Host*) addr;
+        delete h;
+    }
+}

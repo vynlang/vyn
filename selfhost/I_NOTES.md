@@ -2138,3 +2138,58 @@ thunk). `I1d-11` was already fixed by O6a (see `spec/deferred.md` §2.3).
   stderr, and was removed from `nondet` (`nondet=0`). Full old -> new and
   migration notes are in `CHANGELOG.md` 0.7.2.
 
+## X1 in 0.7.2 — benchmark harness and comparison table (Win64)
+
+Harness added under `bench/` (sources for six arms + `bench/run_bench.py`);
+everything it builds goes to `--work` (default temp). The published table is
+`docs/BENCHMARKS.md`; the numbers below are the single official run of
+`bench/run_bench.py --rounds 7 --n 100000000` on the committed tree
+`be244a5` (`vyn 0.7.1 (be244a5e22aa)`).
+
+- **Driver / runtime**: stage 1
+  `D:\\AppData\\Local\\Temp\\opencode\\i11_final_win\\h95_bootstrap_20261228_002232_631_28084\\stage1\\vyn_selfhost.exe`
+  SHA-256 `BEFFF9E7F804A8768E704092752F127302D7C40D8D048FE26F151A090F2000CA`;
+  `rt.obj` SHA-256 `39E1BF8D0983DD6BC925D6DEFE136A41F60234E5A7FF28A9DDAE66DA70F9391D`.
+- **Machine / toolchains**: Windows 11 Home Single Language 10.0.26300, Intel
+  Core i3-1215U (6 C / 8 T, 1.20 GHz); clang++ 21.1.6 (`-target
+  x86_64-pc-windows-msvc -O2 -std=c++17`), MSVC `link.exe` 14.51.36248.0;
+  rustc/cargo 1.97.1, `cxx`/`cxx-build` 1.0.206 (offline); Zig 0.13.0; Python
+  3.15.0. Full JSON in the scratch temp
+  `D:\\AppData\\Local\\Temp\\opencode\\x1_bench.json` (not committed).
+- **Runtime medians (ms, 7 interleaved rounds, n = 100M; min/max in
+  `docs/BENCHMARKS.md`)**:
+  - Vyn `extern "C"`: `native_host` 93.503, `native_cpp` 94.354,
+    `host_to_cpp` 50.100, `cpp_to_host` 49.902; ratios 0.9942 / 0.5248.
+  - Vyn C++ ABI vtable: 97.488 / 92.462 / 104.444 / 102.833; ratios 1.0261 /
+    1.1213; cross 0.9964 (`cpp_to_host` vs C++ vtable) and 0.9975
+    (`host_to_cpp`).
+  - C++ pure vtable (internal baseline): 94.346 / 93.496 / 101.778 / 101.137.
+  - Rust FFI: 94.230 / 93.619 / 47.926 / 48.220 (ratios 0.9937 / 0.5142;
+    `host_to_cpp` / Vyn C 0.9656).
+  - Rust `cxx`: 94.814 / 94.698 / 50.393 / 50.655 (ratios 1.0113 / 0.5386).
+  - Zig: 117.614 / 94.123 / 48.772 / 48.980 (ratios 1.2297 / 0.5095;
+    `host_to_cpp` / Vyn C 0.9672).
+  - Startup wall median: 19.0–22.4 ms across arms.
+  - Checksums identical on all arms and rounds: `12750000000` and
+    `12326261514825405568`.
+- **Build + link (ms, median of 5 unless noted; exe bytes)**:
+  Vyn `extern "C"` 589.0 clean / 145.3 incr / 97.8 link / 215 040 B;
+  Vyn C++ ABI vtable 622.6 / 164.3 / 102.9 / 215 552 B;
+  C++ vtable 582.7 / 165.2 / 103.5 / 145 408 B;
+  Rust FFI 648.1 / 231.0 / 99.7 / 144 896 B (first clean run cold 5 796.5 ms);
+  Rust `cxx` 14 128.4 (one `cargo build --release --offline`) / 1 329.2 incr /
+  no separate link step / 137 216 B;
+  Zig 873.2 / 277.3 / 107.4 / 144 896 B (first clean run cold 3 629.8 ms).
+- **Glue**: Vyn `extern "C"` 4 lines (1 `extern "C"` declaration + 3 exports);
+  Vyn C++ ABI 3-line interface + 5-line C++ mirror + 2 `extern "C"` shims;
+  Rust FFI 3 `#[no_mangle] extern "C"` exports + 1 `extern "C"` block;
+  Rust `cxx` 13-line bridge + 14-line `build.rs`; Zig `@cImport` 3 lines + 3
+  `callconv(.C)` exports + 14-line header.
+- **Not measured**: Linux x64 / Itanium columns stay `chưa đo`. The C++ pure
+  vtable arm is an internal baseline, not a PLAN.md §1.2 pair. The preliminary
+  0.7.1 numbers in PLAN.md §6 are out-of-tree context only.
+- **Code changes during X1**: `bench/run_bench.py` `exe_path` now resolves the
+  executable inside the arm's work directory (it was one level too high), and
+  three leftover `// incr` comment lines were removed from
+  `bench/rust_cxx/src/main.rs`.
+

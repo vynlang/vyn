@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
 - **Trạng thái**: ✅ **0.7.1 đã phát hành** — 2026-12-27 (tag `0.7.1`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`. Đã push nhánh + tag `0.7.1` lên `origin` và tạo GitHub Release `0.7.1` (2026-12-27). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26; 0.7.1 là bản để hai bên dùng.
-- **Cập nhật**: 2026-12-27 (rev 3 — chốt phạm vi **0.7.2**: `P1` codegen tối ưu → `I11` ABI nguồn + binding C++ trực tiếp → `X1` benchmark/bảng so sánh; chi tiết §6). 2026-12-28: `P1` ✅ (`3e6a52e`), `I11` ✅ (chưa commit), `X1` 📋.
+- **Cập nhật**: 2026-12-27 (rev 3 — chốt phạm vi **0.7.2**: `P1` codegen tối ưu → `I11` ABI nguồn + binding C++ trực tiếp → `X1` benchmark/bảng so sánh; chi tiết §6). 2026-12-28: `P1` ✅ (`3e6a52e`), `I11` ✅ (`be244a5`), `X1` ✅ (số Win64 trong `docs/BENCHMARKS.md`; Linux `chưa đo`).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
 - **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2). `H`, `O` là các dải đã đóng, không dùng lại.
@@ -16,7 +16,7 @@
 | **0.6** | Toàn bộ `H10` — bug-compat | ✅ 2026-11-28, đóng dấu `0.6.0` |
 | **0.7.0** | **Olympia** — trả nợ `unsafe`/`unverified`, borrow counter, ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23, tag `0.7.0` = `3cb3c78` |
 | **0.7.1** | Đóng nốt ngôn ngữ + sửa 4 finding ABI/layout của Iris + pin 3 lỗ + chạy 56 fixture Loki | ✅ 2026-12-27, tag `0.7.1` |
-| **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | 🔄 đang làm — `P1` ✅ `3e6a52e`, `I11` ✅, `X1` 📋 (phạm vi chốt 2026-12-27) |
+| **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | ✅ xong code — `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ (đo Win64; Linux `chưa đo`); chưa phát hành |
 | **0.7.3** … **0.7.n** | Từng gói một theo §6: `I7`–`I10`, `B0`–`B3` | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
@@ -83,9 +83,11 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 
 | Cặp | Cơ chế link | Chi phí build/link | Thời gian chạy | Kích thước / glue tay | Trạng thái |
 |---|---|---|---|---|---|
-| **Vyn – C++** | trực tiếp (object/archive + C++ ABI, hai chiều) | chưa đo | chưa đo | chưa đo | 📋 chờ `X1` (0.7.2) |
-| **Rust – C++** | FFI `extern "C"` / bindgen | chưa đo | chưa đo | chưa đo | 📋 mốc so sánh |
-| **Zig – C++** | `@cImport` / `extern` + link C++ | chưa đo | chưa đo | chưa đo | 📋 mốc so sánh |
+| **Vyn – C++** | trực tiếp (object/archive + C++ ABI, hai chiều) | Win64: `extern "C"` clean 589,0 ms / incr 145,3 ms; C++ ABI vtable clean 622,6 ms / incr 164,3 ms (median 5); Linux chưa đo | Win64 (`n`=100M, median 7 vòng): `native_host` 93,5 ms (0,99× C++ `native_cpp`); `host_to_cpp` 50,1 ms (Rust FFI 47,9, Zig 48,8); C++ ABI `cpp_to_host` 102,8 ms (0,996× C++ vtable); Linux chưa đo | Win64 exe 215 040 / 215 552 B; glue tay 4 dòng (`extern "C"`) hoặc interface 3 dòng + 2 shim (vtable), không thunk mangled | ✅ đo Win64 (`docs/BENCHMARKS.md`); Linux chưa đo |
+| **Rust – C++** | FFI `extern "C"` / `cxx` 1.0.206 | Win64: FFI clean 648,1 ms / incr 231,0 ms; `cxx` clean 14 128,4 ms / incr 1 329,2 ms; Linux chưa đo | Win64: FFI `native_host` 94,2 ms, `host_to_cpp` 47,9 ms; `cxx` `host_to_cpp` 50,4 ms; Linux chưa đo | Win64 exe 144 896 / 137 216 B; glue 3 `#[no_mangle] extern "C"` + 1 khối extern (FFI) hoặc bridge 13 dòng + `build.rs` 14 dòng (`cxx`) | ✅ đo Win64 (`docs/BENCHMARKS.md`); Linux chưa đo |
+| **Zig – C++** | `@cImport` / `extern` + link C++ | Win64: clean 873,2 ms / incr 277,3 ms; Linux chưa đo | Win64: `native_host` 117,6 ms; `host_to_cpp` 48,8 ms; Linux chưa đo | Win64 exe 144 896 B; glue `@cImport` 3 dòng + 3 `callconv(.C)` export + header 14 dòng | ✅ đo Win64 (`docs/BENCHMARKS.md`); Linux chưa đo |
+
+Nguồn số: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (máy Win64, clang++/link.exe 21.1.6/14.51.36248, rustc 1.97.1, Zig 0.13.0, commit `be244a5`, stage 1 `BEFFF9E7…`, `rt.obj` `39E1BF8D…`; lệnh tái lập trong doc). Baseline C++ thuần vtable chỉ là tham chiếu nội bộ, không phải một cặp ở bảng trên.
 
 - **Gate**: fixture link hai chiều C++ + C trên 2 nền (Win64/Linux) xanh; bảng có đủ 3 cặp
   với lệnh tái lập và số đo thật; không có giá trị nào không ghi nguồn đo.
@@ -244,7 +246,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `I6` ✅ | Phát hành 0.7.1 | bump `0.7.1` (`buildinfo.vyn:19`, `build.ps1:52`, `build.sh:71`, docs); changelog đủ breaking; README/docs cập nhật; chạy đủ cổng §7; tag `0.7.1` | không |
 | **0.7.2** | **P1** ✅ | Codegen tối ưu: SSA/mem2reg + loop opts | LLVM `default<O2>` qua `LLVMRunPasses` + C default argument promotions (vararg); `native_host` ngang `native_cpp` (1,006×; 0.7.1 1,829×), `host_to_cpp` 0,518×, `cpp_to_host` C++ ABI 0,976× C++ vtable; golden 1 198/14 182/0 (win64) + 1 214/14 366/0 (linux); self-link + repro xanh; số đo chi tiết ở `selfhost/I_NOTES.md`, X1 đưa vào `docs/BENCHMARKS.md`; re-bless `expected:P1` cho object/dump và các fixture UB/vararg (xem CHANGELOG) | không (chất lượng mã; có sửa hành vi UB/vararg đã ghi changelog) |
 | **0.7.2** | **I11** ✅ | ABI nguồn + binding C++ trực tiếp | mangling MSVC đúng chuẩn (`A`/`QEBA`/`QEAA`/`??0`/`??1`/`PEAU`), free function không module-qualify; `extern "C++"` cho khai báo C++ tường minh (thay `import cpp`, xem sai khác §6); Win64 aggregate ABI + Linux `C1`/`D1`/`D0`; `.vym` giữ `#v/#o/#u`; fixture `selfhost/abi/i11_binding_*` + `selfhost/i11_binding.ps1` PASS 4 toolchain (Win64 clang++/MSVC, Linux clang++/g++), struct by-value, free/member/ctor/dtor, vtable/RTTI, không thunk tay; `o6a_abi` 87/87, `o6a_interop` 13/13; golden win64 **1 198/14 184/0**, linux **1 214/14 366/0** | có (ABI; đã ghi changelog + migrate) |
-| **0.7.2** | **X1** | Benchmark + bảng so sánh 0.7.x | `docs/BENCHMARKS.md`: 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable và baseline C++ vtable), median/min/max ≥5 vòng xen kẽ, phiên bản compiler/linker, lệnh tái lập, checksum; cập nhật bảng §1.2; gate G10 | không (bổ sung khả năng/tài liệu) |
+| **0.7.2** | **X1** ✅ | Benchmark + bảng so sánh 0.7.x | `bench/` (6 arm: vyn, vcpp, cpp_vtable, rust_ffi, rust_cxx, zig) + `bench/run_bench.py`; `docs/BENCHMARKS.md` có 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ + nhánh Vyn C++ vtable + baseline C++ vtable nội bộ, median/min/max 7 vòng xen kẽ `n`=100M, chi phí build/link 5 lần, checksum khớp cả 6 arm, phiên bản compiler/linker, OS/CPU, commit, lệnh tái lập; bảng §1.2 đã điền số Win64, Linux `chưa đo`; gate G10 | không (bổ sung harness + tài liệu) |
 | 0.7.3 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
 | 0.7.4 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table theo whitelist §7.6 spec ownership + summary callee | không |
 | 0.7.5 | **I9** | `has_mutable` → counter | borrow mutable lồng nhau đúng nghĩa | có (chặt hơn) |
@@ -612,6 +614,20 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
     Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật, lệnh tái lập rõ; không ô nào không nguồn.
   - **Không làm**: không bịa số, không so sánh với C++ thuần như một cặp chính (chỉ baseline
     nội bộ, ghi rõ nếu đưa vào docs).
+  - **Đã thực hiện (2026-12-28)**: `bench/{common,vyn,vcpp,cpp_vtable,rust_ffi,rust_cxx,zig}` +
+    `bench/run_bench.py` đã vào repo; đo trên cây commit `be244a5` (stage 1 `BEFFF9E7…`,
+    `rt.obj` `39E1BF8D…`, Win64 clang++ 21.1.6 / MSVC linker 14.51.36248.0, rustc/cargo 1.97.1
+    + `cxx` 1.0.206, Zig 0.13.0, i3-1215U, Win11 10.0.26300) với `--rounds 7 --n 100000000`.
+    Kết quả Win64 (median ms): Vyn `extern "C"` `native_host` 93,5 / `host_to_cpp` 50,1 /
+    `cpp_to_host` 49,9; Vyn C++ ABI vtable 97,5 / 104,4 / 102,8 (`cpp_to_host` 0,996× C++ vtable,
+    `host_to_cpp` 0,997×); Rust FFI 94,2 / 47,9 / 48,2; Rust `cxx` 94,8 / 50,4 / 50,7; Zig 117,6 /
+    48,8 / 49,0; C++ vtable baseline 94,3 / 101,8 / 101,1. Checksum mọi arm:
+    `12750000000` (`native_*`) và `12326261514825405568` (gọi chéo). Clean build+link median:
+    Vyn 589,0 / Vyn C++ ABI 622,6 / Rust FFI 648,1 / Rust `cxx` 14 128,4 (một cargo clean, offline) /
+    Zig 873,2 / C++ baseline 582,7 ms; exe 215 040 / 215 552 / 144 896 / 137 216 / 144 896 /
+    145 408 B; glue tay và lệnh tái lập trong `docs/BENCHMARKS.md`. **Sai khác**: chỉ đo Win64;
+    Linux x64 (Itanium) giữ `chưa đo`; `bench/rust_cxx/src/main.rs` đã bỏ 3 dòng comment sót
+    từ lần chạy nháp; `--out` ghi JSON ra temp, không commit artifact đo.
 
 **Ngoài 0.7.2**: `I7`, `I8`, `I9`, `I10`, `B0`–`B3` giữ ở 0.7.3–0.7.10 (bảng §4).
 
@@ -705,7 +721,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash; báo cáo [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md) (đo lại 2 238 ms) |
 | G8 | Fixture âm + breaking | `check_golden.ps1` + review `CHANGELOG.md` | mỗi tính năng mới ≥ 1 fixture fail; mỗi thay đổi hành vi có mục changelog + diagnostic đúng chỗ |
 | G9 | Dẫn chứng/tài liệu | review tay | mọi `file:dòng` đối chiếu đúng code; trang chỉ *shipped* khi fixture xanh |
-| G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | **0.7.1: ngoài phạm vi** (bảng so sánh ghi `chưa đo`); **0.7.2 (`X1`)**: fixture link hai chiều C++ (+ C) xanh 2 nền; 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật, lệnh tái lập rõ |
+| G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | **0.7.1: ngoài phạm vi** (bảng so sánh ghi `chưa đo`); **0.7.2 (`X1`)**: fixture link hai chiều C++ (+ C) xanh 2 nền (`i11_binding.ps1` PASS 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13); 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật Win64 trong `docs/BENCHMARKS.md`, lệnh tái lập rõ; Linux `chưa đo`; không ô nào thiếu nguồn |
 
 ---
 

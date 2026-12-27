@@ -1,7 +1,7 @@
-// I1d-10: same imported `slice`, but the call reaches the private method
-// from a member of `slice` -- the imported label still allows it.
-import slice;
+// I1d-10: same imported `span`, but the call reaches the private method
+// from a member of `span` -- the imported label still allows it.
+import span;
 int32 main() {
-    slice<int32> s;
+    span<int32> s;
     return s.len_revealed();
 }

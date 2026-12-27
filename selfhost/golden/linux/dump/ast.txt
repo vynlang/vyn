@@ -16442,10 +16442,10 @@ function
         member . guarded
           ident b
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected
-@@ selfhost/corpus/hir/type/e_72_private_method_imported.vyn 76 1
-vyn: error: module 'slice' not found (searched .vym files in include paths)
-@@ selfhost/corpus/hir/type/e_73_private_method_imported_member.vyn 76 1
-vyn: error: module 'slice' not found (searched .vym files in include paths)
+@@ selfhost/corpus/hir/type/e_72_private_method_imported.vyn 75 1
+vyn: error: module 'span' not found (searched .vym files in include paths)
+@@ selfhost/corpus/hir/type/e_73_private_method_imported_member.vyn 75 1
+vyn: error: module 'span' not found (searched .vym files in include paths)
 @@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 707 1
 function 
   return int32_t main()

@@ -128,18 +128,18 @@ void example() {
 
 ---
 
-### 8. Vector + Slice
+### 8. Vector + Span
 
-`vyn::vector<T>` có thể tạo `vyn::slice<T>` (view, không copy):
+`vyn::vector<T>` có thể tạo `vyn::span<T>` (view, không copy):
 
 ```vyn
 vyn::vector<int32> v = {1, 2, 3, 4, 5};
 
-vyn::slice<int32> all = v.slice();        // View toàn bộ [1..5]
-vyn::slice<int32> mid = v.slice(1, 4);    // View [2, 3, 4]
+vyn::span<int32> all = v.slice();        // View toàn bộ [1..5]
+vyn::span<int32> mid = v.slice(1, 4);    // View [2, 3, 4]
 
-// Slice borrow từ vector — vector không được thay đổi khi slice còn sống
-// v.push(6); // ❌ Error: cannot mutate while immutably borrowed by slice
+// Span borrow từ vector — vector không được thay đổi khi span còn sống
+// v.push(6); // ❌ Error: cannot mutate while immutably borrowed by span
 ```
 
 ---

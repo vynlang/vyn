@@ -1664,10 +1664,10 @@ selfhost/corpus/hir/type/e_69_private_method_call.vyn:15:20: error: 'Box::secret
 vyn: '<OUT>/<OBJ>' generated
 @@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected
-@@ selfhost/corpus/hir/type/e_72_private_method_imported.vyn 76 1
-vyn: error: module 'slice' not found (searched .vym files in include paths)
-@@ selfhost/corpus/hir/type/e_73_private_method_imported_member.vyn 76 1
-vyn: error: module 'slice' not found (searched .vym files in include paths)
+@@ selfhost/corpus/hir/type/e_72_private_method_imported.vyn 75 1
+vyn: error: module 'span' not found (searched .vym files in include paths)
+@@ selfhost/corpus/hir/type/e_73_private_method_imported_member.vyn 75 1
+vyn: error: module 'span' not found (searched .vym files in include paths)
 @@ selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn 118 1
 selfhost/corpus/hir/type/o4_expected_drop_rejected.vyn:10:5: error: unused expected value; use 'discard' to ignore it
 @@ selfhost/corpus/hir/type/sizeof_array.vyn 29 0

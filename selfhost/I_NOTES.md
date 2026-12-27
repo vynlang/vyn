@@ -1548,6 +1548,9 @@ vtable slots were already right.
 
 ## A4 in 0.7.1 — S-F2: `.vym` reader consumes method `#p`/`#r` labels
 
+> A4b note: the names measured below were the old public name `slice<T>`;
+> A4b renames it to `span<T>` (see the next section).
+
 Branch `0.7.1` (from `main` `c2914b2`; tag `0.7.0` = `3cb3c78` unchanged).
 Iris' S-F2: `slice<int32>` on Win64 failed H6.2b `type mangling is out of scope
 for H6.2b` (`emitter.vyn:4464`), IR partially without `define`; Linux exited 0
@@ -1619,3 +1622,72 @@ real `define`s.
 - `check_repro.ps1`: **REPRO PASS** — 91 artifacts (46 object, 42 .vym,
   3 executable), stage 1 SHA `558F7C67...`, 27 497 984 bytes; stage 1 ==
   stage 2 == self-link.
+
+## A4b in 0.7.1 — rename `slice<T>` to `span<T>`
+
+Branch `0.7.1` (from `main` `c2914b2`; tag `0.7.0` = `3cb3c78` unchanged).
+The `{ptr, len}` view type is renamed from `slice<T>` to `span<T>` so it
+matches C++20 `std::span<T>` (C++ `std::slice` is a <valarray> index
+descriptor).  No `slice` alias is kept.
+
+### Code
+
+- `git mv std/slice.vyn std/span.vyn`: `export module span;`, comment
+  `vyn::span<T>` / "A span holds ...", `struct span`, constructors `span()`,
+  `span(T*, uint64)`, copy `span(span<T>)`, panic texts "span index out of
+  range" / "span subslice range out of range", return `span<T> subslice(...)`
+  and `return span<T>(subPtr, subLen)`.  Method name `subslice` is kept so
+  Iris' probe changes minimally.  No alias `slice`.
+- Fixtures `e_72_private_method_imported.vyn` and
+  `e_73_private_method_imported_member.vyn`: `import slice;` → `import span;`,
+  `slice<int32>` → `span<int32>`, comments updated.
+- Docs: `docs/Standard_Modules/Slice.md` → `Span.md` (title/type/module names),
+  `docs/Standard_Modules/Vector.md` section 8, `examples/test_d3_slice.vyn` →
+  `test_d3_span.vyn` (type/module/function names, `subslice` kept).
+- Tooling: `selfhost/update_golden.sh` and `update_golden.ps1` accept
+  provenance reasons `A<n>[a-z]` (so `A4b` is valid).
+- `std/` has no `slice` module/type left (`git ls-files std` has `std/span.vyn`,
+  no `std/slice.vyn`).  Old ignored `std/slice.obj` was removed.  `std/span.vyn`
+  was compiled in a temp directory so no `.vym`/`.obj` was written into `std/`.
+
+### Measured
+
+- Temp compile of `std/span.vyn`: Win64 `.vym` 545 B + `.obj` 306 B, Linux
+  `.vym` 545 B + `.obj` 488 B, both exit 0.
+- Win64 probe `span<int32>` (`--llvm`): exit 0; 10 MSVC method `define`s
+  (`?0span_int32_t_@...`, `?len@...`, `?n_secret@...`, `?n_guarded@...`,
+  `?len_revealed@...`, non-const/const `?operator[]@...`, `?subslice@...`)
+  plus `takes`/`makes`/`slen`/`sub`; 0 `declare` span; `clang -c` exit 0.
+- Linux probe `span<int32>` (`--llvm`): exit 0; 10 Itanium `define`s
+  (`_ZN4spanIiEC2Ev`, `_ZN4spanIiEC2EPim`, `_ZN4spanIiEC2ES0_`,
+  `_ZN4spanIiE3lenEv`, `...E8n_secretEv`, `...E9n_guardedEv`,
+  `...E12len_revealedEv`, `_ZN4spanIiEixEm`, `_ZNK4spanIiEixEm`,
+  `_ZN4spanIiE8subsliceEmm`); 0 `declare` span; `clang -c` exit 0; asm
+  `-O2`: `takes` reads len in `%rsi`, `makes` returns `%rax`/`%rdx`,
+  `slen` returns `%rsi` → `span<int32>` is usable directly from asm, no
+  mirror needed.
+- Golden win64: 1 196 fixtures / 14 157 checks / 0 failures (unchanged).
+- Golden linux: 1 212 fixtures / 14 341 checks / 0 failures; re-blessed 16
+  records for `e_72`/`e_73` (`manifest.txt` provenance `expected:A4b`,
+  `updated_reason=A4b`); both fixtures now report `module 'span' not found`.
+- `theory/std8_layout.py --expect fixed` (run from `theory/` with a temp copy
+  of `std/` as `IRIS_VYN_STD`): exit 2 — it stops building the 10 std modules
+  because its `MODULES` still lists `slice` (now `std/span.vyn`).  Iris needs
+  `MODULES` `slice`→`span`, the probe switched to `span<int32>`, and a
+  `fixed` mode for `sf2:*` (not edited from this repo — handover note).  The
+  ABI gates remain unchanged.
+- `o0_audit.ps1 -Check`: CHECK OK; coverage **57.82 %** (`logical=49150`,
+  `unsafe_lines=20732`, `unverified_lines=1063`; std 45.16 %, selfhost
+  58.26 %) — unchanged.
+- `audit_unsafe.ps1` (corpus): `sites=447 files=1212 failed=434
+  diagnostics=434 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=4`;
+  `-MirAfterHir -AllowEmpty`: `sites=35 C1=35`, unchanged.
+- Iris ABI gates: `abi_fixtures_linux.py` 30/30, `abi_crosslink_linux.py`
+  30/30, `abi_l2_linux.py` 21/21, `abi_fixtures.py` 0/30 baseline;
+  `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS.
+- Seed/compiler unchanged: `check_repro.ps1` REPRO PASS — 91 artifacts, stage 1
+  Win64 `C817AB32...` (27 497 984 B); `build.sh --self-link --git-hash
+  b6d238ab6689` PASS (stage1 == stage2 == self-link), Linux stage 1
+  `AB9CE28F...` (1 739 312 B).  These hashes differ from A4's
+  `558F7C67...`/`C6612A73...` because A4's build was stamped `-GitHash
+  e2b4fe7` while this build stamps HEAD `b6d238a`; `rt.obj`/`rt.o` unchanged.

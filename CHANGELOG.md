@@ -408,6 +408,9 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
 
 #### Đọc `.vym`: tiêu thụ marker `#p`/`#r` hậu tố method (`S-F2`, `A4`)
 
+> Ghi chú A4b: tên công khai lúc A4 đo là `slice<T>`; A4b đổi thành `span<T>`
+> (xem mục dưới). Số đo dưới đây giữ tên lúc đo.
+
 - **Cũ (0.7.0)**: `selfhost/parsing/module_io.vyn` đọc bản ghi method trong `.vym`
   nhưng không tiêu thụ nhãn `private:`/`protected:` (`#p`/`#r`) mà `VymBuf::method`
   ghi sau 2 dấu cách: byte dôi ra bị đọc thành token kế tiếp → lệch record các method
@@ -438,3 +441,46 @@ Nhánh phát triển sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). Bản n�
   stage1 == stage2, `rt.obj`/`rt.o` không đổi; `check_repro.ps1` REPRO PASS.
 - **Không đổi**: mangle primitive (L-F3 giữ `l`/`m`), tên mangled đã chốt, HIR/parser,
   cú pháp, `std` API, định dạng `.vym`.
+
+#### Đổi `slice<T>` → `span<T>` (`A4b`)
+
+- **Cũ (0.7.0 / 0.7.1 trước A4b)**: file `std/slice.vyn`, module `slice`, template
+  `struct slice` / `slice<T>`, panic `"slice index out of range"`,
+  `"slice subslice range out of range"`; người dùng viết `import slice;` và
+  `slice<int32>`. Tên `slice` dễ nhầm với `std::slice` (`<valarray>`), trong khi
+  `{ptr, len}` tương đương `std::span<T>` (C++20).
+- **Mới (0.7.1)**: `std/slice.vyn` → `std/span.vyn`, module `span`, `struct span` /
+  `span<T>`; ctor `span()`, `span(T*, uint64)`, copy `span(span<T>)`; panic
+  `"span index out of range"`, `"span subslice range out of range"`; method giữ
+  tên `subslice` (`span<T> subslice(uint64 start, uint64 end)`). **Không** có alias
+  `slice` — chỉ một tên `span` cho kiểu `{ptr, len}`.
+- **Migrate**: `import slice;` → `import span;`; `slice<T>` / `slice<int32>` →
+  `span<T>` / `span<int32>`; nếu gọi constructor hoặc method gõ tay thì `slice(...)`
+  → `span(...)`; `subslice(...)` giữ nguyên. Interface `.vym`/`.obj` của module sinh
+  lại bằng `import span;` (bản `slice.vym` cũ không còn được dùng bởi include path
+  mới). Fixture `e_72_private_method_imported.vyn`,
+  `e_73_private_method_imported_member.vyn` đổi theo; docs
+  `docs/Standard_Modules/Slice.md` → `Span.md`, `Vector.md`, ví dụ
+  `examples/test_d3_slice.vyn` → `test_d3_span.vyn`.
+- **Đo**: `std/span.vyn` compile sạch cả Win64/Linux (`.vym` 545 B); probe
+  `span<int32>` Win64 `--llvm` exit 0, 10 `define` method MSVC (`?0span_int32_t_@…`,
+  `?len@…`, `?n_secret@…`, `?n_guarded@…`, `?len_revealed@…`, `?operator[]@…` ×2,
+  `?subslice@…`), 0 `declare` span, clang `-c` exit 0; Linux exit 0, 10 `define`
+  Itanium (`_ZN4spanIiEC2Ev`, `...E3lenEv`, `...EixEm`, `_ZNK4spanIiEixEm`,
+  `...E8subsliceEmm`), 0 `declare` span, clang `-c` exit 0; asm `-O2` `takes` đọc
+  len `%rsi`, `makes` trả `%rax`/`%rdx`, `slen` trả `%rsi`.
+- **Fixture / golden**: golden win64 giữ nguyên (1 196 fixture / 14 157 check / 0
+  lỗi); golden linux re-bless 16 record của `e_72`/`e_73` (`manifest.txt`
+  `provenance=…|expected:A4b`, `updated_reason=A4b`), chạy lại **1 212 fixture /
+  14 341 check / 0 lỗi**; hai fixture giờ báo `module 'span' not found`.
+  `selfhost/update_golden.sh`/`.ps1` nhận reason `A<n>[a-z]` (`A4b`).
+- **Seed**: giữ nguyên (Win64 `92122FE9…`, Linux `abbb3971…`); `rt.obj`/`rt.o` không
+  đổi; compiler source không đổi. `check_repro.ps1` REPRO PASS — 91 artifact, stage1
+  Win64 `C817AB32…` (27 497 984 B); `build.sh --self-link` PASS stage1 Linux
+  `AB9CE28F…` (1 739 312 B). Hai SHA này khác A4 (`558F7C67…`/`C6612A73…`) vì A4
+  build gắn `-GitHash e2b4fe7`, nay gắn HEAD `b6d238a`.
+- **Iris**: `theory/std8_layout.py` chưa cập nhật (còn `MODULES` `slice`, probe
+  `slice<int32>`, chưa có mode `fixed` cho `sf2:*`) → chạy trên repo sau A4b exit 2
+  ở bước build 10 module; bàn giao phía Iris đổi `span`/`fixed`.
+- **Không đổi**: cú pháp/HIR/parser, mangle primitive (L-F3 giữ `l`/`m`), định dạng
+  `.vym`, API method (`len`, `operator[]`, `operator[] const`, `subslice`).

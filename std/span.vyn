@@ -1,14 +1,14 @@
 #pragma vyn cnumber
-export module slice;
+export module span;
 
 extern "C" void   __vyn_memcpy(void* dst, const void* src, unsigned long long n);
 extern "C" void   __vyn_panic(const char* msg, int line);
 
-// vyn::slice<T> — a non-owning view into a contiguous sequence of T.
+// vyn::span<T> — a non-owning view into a contiguous sequence of T.
 //
-// A slice holds a raw pointer and a length.  It does not own the
+// A span holds a raw pointer and a length.  It does not own the
 // underlying memory — the caller is responsible for keeping the
-// referenced data alive for the duration of the slice's use.
+// referenced data alive for the duration of the span's use.
 //
 // Primary use cases:
 //   • Pass `T[N]` arrays to functions without copying.
@@ -18,12 +18,12 @@ extern "C" void   __vyn_panic(const char* msg, int line);
 // calls __vyn_panic.
 
 export template <typename T>
-struct slice {
+struct span {
     T*     data_;
     uint64 len_;
 
-    // Default constructor — empty slice.
-    slice() {
+    // Default constructor — empty span.
+    span() {
         unsafe {
             this.data_ = (T*)0;
         }
@@ -31,13 +31,13 @@ struct slice {
     }
 
     // Construct from raw pointer + length.
-    slice(T* ptr, uint64 n) {
+    span(T* ptr, uint64 n) {
         this.data_ = ptr;
         this.len_ = n;
     }
 
     // Copy constructor — shallow copy (non-owning view).
-    slice(slice<T> other) {
+    span(span<T> other) {
         this.data_ = other.data_;
         this.len_ = other.len_;
     }
@@ -67,7 +67,7 @@ struct slice {
     // element at index `i`.  Calls __vyn_panic if out of range.
     T& operator[](uint64 i) {
         if (this.len_ == 0 || i >= this.len_) {
-            __vyn_panic("slice index out of range", 0);
+            __vyn_panic("span index out of range", 0);
         }
         unsafe {
             char* slot = (char*)this.data_ + i * sizeof(T);
@@ -79,7 +79,7 @@ struct slice {
     // trailing `const` on a const receiver.
     const T& operator[](uint64 i) const {
         if (this.len_ == 0 || i >= this.len_) {
-            __vyn_panic("slice index out of range", 0);
+            __vyn_panic("span index out of range", 0);
         }
         // O5: operator[] returns T& by indexing the raw data buffer.
         unsafe {
@@ -88,17 +88,17 @@ struct slice {
         }
     }
 
-    // Sub-slice: returns a view of elements [start, end).
+    // Sub-span: returns a view of elements [start, end).
     // Calls __vyn_panic if the range is invalid.
-    slice<T> subslice(uint64 start, uint64 end) {
+    span<T> subslice(uint64 start, uint64 end) {
         if (start > end || end > this.len_) {
-            __vyn_panic("slice subslice range out of range", 0);
+            __vyn_panic("span subslice range out of range", 0);
         }
         unsafe {
             char* slot = (char*)this.data_ + start * sizeof(T);
             T* subPtr = (T*)slot;
             uint64 subLen = end - start;
-            return slice<T>(subPtr, subLen);
+            return span<T>(subPtr, subLen);
         }
     }
 };

@@ -1,8 +1,8 @@
-// I4: C2 pin (spec/ownership.md 7.5, fixed in I10).
-// Bounds checks on static arrays are suppressed inside `unsafe` and kept in
-// safe code.  The LLVM golden pins both shapes: safe_read carries icmp +
-// __vyn_panic, unsafe_write has neither around its unsafe store.  This is a
-// named debt of codegen, not part of the meaning of unsafe; do not rely on it.
+// I4: C2 pin (spec/ownership.md 7.5, closed in I10).
+// `unsafe` no longer suppresses bounds checks on static arrays: both
+// safe_read and unsafe_write carry icmp + __vyn_panic around every index.
+// The LLVM golden pins both shapes: unsafe_write must keep its bounds check.
+// This holds for safe and unsafe code alike; no bounds suppression remains.
 int32 safe_read(int32 i) {
     int32 a[3];
     a[0] = 10;

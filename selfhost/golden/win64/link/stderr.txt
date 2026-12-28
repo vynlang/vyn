@@ -159,7 +159,7 @@ ef
 @@ selfhost/corpus/codegen/247_std_math.vyn 0 0
 @@ selfhost/corpus/codegen/248_std_unique_ptr.vyn 0 0
 @@ selfhost/corpus/codegen/25_array_loop.vyn 0 12
-@@ selfhost/corpus/codegen/26_array_unsafe.vyn 0 0
+@@ selfhost/corpus/codegen/26_array_unsafe.vyn 0 -1073740791
 @@ selfhost/corpus/codegen/27_array_compound.vyn 0 6
 @@ selfhost/corpus/codegen/28_array_types.vyn 0 16
 @@ selfhost/corpus/codegen/29_struct_local.vyn 0 3

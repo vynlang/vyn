@@ -10,6 +10,7 @@
 - **Cập nhật**: 2026-12-28 — chốt lịch: `I8` = 0.7.4; `I9`/`I10`/`I7` = 0.7.5 (“An toàn bộ nhớ”, bản cuối 2026); cập nhật §7.5.1, §7.6, §7.7 và checklist §8
 - **Cập nhật**: 2026-12-28 — `I8` (0.7.4) đã ship: note provenance cho giá trị đi qua `unverified` (whitelist §7.6 + summary callee + dataflow đầy đủ), lint opt-in `--warn-unverified-escape`; fixture `selfhost/i8/`, cổng `selfhost/i8_provenance.ps1`
 - **Cập nhật**: 2026-12-28 — `I9` (0.7.5) đã xong: borrow graph thật thay counter `mutable_depth`/`has_mutable` (§3.3.2, §7.5.1), chấp nhận nested mutable khác binding đúng nghĩa nhưng chặt hơn với sibling reborrow và call trả ref trên biến thường; `check_store` giữ guard `unsafe` (§7.1); fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn`
+- **Cập nhật**: 2026-12-28 — `I10` (0.7.5) đã xong: đóng C2 (§7.5.2) — `unsafe` thôi tắt bounds check runtime của array tĩnh (`emitter.vyn` `emit_bounds_check` luôn phát check, bỏ `cur_in_unsafe_`); `unsafe` giờ chỉ còn **A** (§7.1); fixture `i4_c2_bounds_pin.vyn` đổi kỳ vọng, `26_array_unsafe.vyn` panic runtime khi vượt bounds
 
 ---
 
@@ -143,8 +144,9 @@ unsafe {
 
 MIR có guard tương ứng (`mir_builder.vyn:2822`, `:3144`, `mark_moved_out` `:2244`) — không
 phải parity: nó bắt được use ở increment của `for`, thứ HIR bỏ qua. **Từ 0.7.1 (I3b,
-issue 0002)**, guard này chạy cả **trong** `unsafe` (như `unverified`): `unsafe` chỉ còn
-cấp A và giữ C2, không còn là đường vòng move-state; xem §7.4.
+issue 0002)**, guard này chạy cả **trong** `unsafe` (như `unverified`); **từ 0.7.5
+(I10)** `unsafe` cũng không còn tắt bounds check (C2 đóng): `unsafe` chỉ còn cấp A, không còn
+là đường vòng move-state hay bounds check; xem §7.4.
 
 ---
 
@@ -381,7 +383,8 @@ std::vector<std::unordered_map<std::string_view, MoveState>> moveStates_;
 Trước O3, `unsafe` tắt **năm** thứ độc lập. Chúng không liên quan đến nhau về mặt ngữ nghĩa,
 và chỉ nhóm A là lý do từ khóa này tồn tại. **Từ O3 (đã ship)**, `unsafe` chỉ cấp A và giữ
 C2; B1 (thông điệp) chỉ còn `unverified { }` tắt, còn B2 (state) thì **luôn chạy**. **Từ 0.7.1
-(I3b, issue 0002)**, `unsafe` cũng không còn tắt C1.
+(I3b, issue 0002)**, `unsafe` cũng không còn tắt C1. **Từ 0.7.5 (I10)**, `unsafe` cũng không
+còn tắt C2 — nó chỉ còn **A** (quyền thao tác thô).
 
 | Nhóm | Năng lực | Enforce (O3) | `safe` | `unsafe` (0.6, trước O3) | `unsafe` (O3) | `unverified` (O3) |
 |---|---|---|---|---|---|---|
@@ -389,11 +392,12 @@ C2; B1 (thông điệp) chỉ còn `unverified { }` tắt, còn B2 (state) thì 
 | B1 | 4 diagnostic borrow/lifetime | `check_borrow:1368` (nhánh reject `:1396`, `:1412`, `:1440`), `check_assign_borrow:1473` (`:1500`, `:1516`), `check_return:2301` (`:2353`, `:2382`, `:2402`), `check_ref_binding:2427` (`:2455`) | ✓ | tắt (early return) | **chạy** | **suppress thông điệp** |
 | B2 | State borrow (`bsc_`, `ar_`) | `check_borrow:1368-1465`, `register_borrower:1537` (không guard), `release_borrows_in_scope:1572` | ✓ | tắt | **chạy** | **chạy** |
 | C1 | Guard move-state ở MIR | `mir_builder.vyn:2822`, `:3144`, `mark_moved_out` `:2244` (HIR có check riêng ở `hir_builder.vyn:6317-6318`, mark ở `:3528`) | ✓ | tắt | **chạy** (từ 0.7.1) | **chạy** |
-| C2 | Bỏ bounds check runtime của array tĩnh | `emitter.vyn:1276`, guard `:1278`, gọi từ `:5017` (nhánh `array_size > 0` ở `:5015`) | ✓ | tắt | tắt (nợ có tên, `I10`) | không tắt |
+| C2 | Bỏ bounds check runtime của array tĩnh | `emitter.vyn:1367` `emit_bounds_check` (từ I10 không còn guard `cur_in_unsafe_`), gọi từ `:5420` (nhánh `base.type.array_size > 0` ở `:5415`) | ✓ | tắt | tắt (nợ có tên đến 0.7.4; **chạy** từ 0.7.5/I10) | không tắt |
 
-`unsafe` = **A + C2**: từ O3 nó không còn tắt B1/B2, và từ 0.7.1 (I3b, issue 0002) nó cũng
-không còn tắt `C1` (bảng trên) — move guard chạy cả trong `unsafe` lẫn `unverified` (xem
-§7.4). `unverified` chạy C1 và không tắt C2.
+`unsafe` = **A** từ 0.7.5/I10: từ O3 nó không còn tắt B1/B2, từ 0.7.1 (I3b, issue 0002) nó
+cũng không còn tắt `C1`, và từ I10 nó không còn tắt C2 — move guard và bounds check của array
+tĩnh chạy cả trong `unsafe` lẫn `unverified` (xem §7.4, §7.5.2). `unverified` chạy C1 và
+không tắt C2.
 
 `check_store` (`mir_builder.vyn:2476`, guard `:2477`) không tính vào B1 và O3 giữ nguyên guard
 `unsafe_depth_` đó: nó bị bypass **trong** `unsafe` có chủ đích. Hình dạng chạm tới nó là store
@@ -558,16 +562,25 @@ so `> 0` tại mỗi binding: hai mutable borrow cùng sống của cùng biến
 - `check_store` vẫn giữ guard `unsafe_depth_` (§7.1) — I9 xét lại và giữ vì lý do interpreter;
   không thêm diagnostic mới.
 
-#### 7.5.2. C2: bounds check của array tĩnh trong `unsafe`
+#### 7.5.2. C2: bounds check của array tĩnh trong `unsafe` — **đã đóng ở I10 (0.7.5)**
 
-`unsafe` đang tắt bounds check runtime của **array tĩnh** (`emitter.vyn:1276` khai báo, `:1278`
-trả sớm khi `cur_in_unsafe_ != 0`; call site duy nhất `:5017`, trong nhánh
-`base.type.array_size > 0` ở `:5015`). Đây là hành vi của codegen, **không** phải một phần định
-nghĩa của `unsafe`, và 0.7.1 không sửa nó (`I10`, 0.7.5, mới sửa). O3 giữ nguyên C2: `unverified`
-không tắt bounds check (chỉ `unsafe` mới tắt). Fixture pin (I4):
-`codegen/i4_c2_bounds_pin.vyn` — cùng file, `safe_read` có `icmp` + `__vyn_panic` cho từng index
-còn `unsafe_write` trong `unsafe` không có bounds check; `codegen/26_array_unsafe.vyn` là dạng tối
-thiểu. Tài liệu người dùng phải ghi rõ không được dựa vào C2.
+**Lịch sử**: `unsafe` từng tắt bounds check runtime của **array tĩnh** (`emitter.vyn:1276` khai
+báo, `:1278` trả sớm khi `cur_in_unsafe_ != 0`; call site duy nhất `:5017`, trong nhánh
+`base.type.array_size > 0`). Đây là hành vi của codegen, **không** phải một phần định nghĩa của
+`unsafe`, và 0.7.1 không sửa nó (I4 chỉ pin bằng fixture `codegen/i4_c2_bounds_pin.vyn`:
+`safe_read` có `icmp` + `__vyn_panic`, `unsafe_write` trong `unsafe` không có bounds check;
+`codegen/26_array_unsafe.vyn` là dạng tối thiểu). O3 giữ nguyên C2: `unverified` không tắt
+bounds check (chỉ `unsafe` mới tắt).
+
+**I10 (0.7.5, breaking)** đóng C2: `emit_bounds_check` (`emitter.vyn:1367`, gọi từ `:5420` trong
+nhánh `base.type.array_size > 0`) **luôn** phát bounds check runtime cho array tĩnh, không còn
+đọc cờ `unsafe` của instruction — field `cur_in_unsafe_` bị xoá khỏi `Emitter` và
+`lower_inst` không còn chép `inst.in_unsafe`. Không còn site `C2` nào trong
+`--audit-unsafe` (C2=0). Hệ quả: mọi truy cập `a[i]` của array tĩnh trong `unsafe` đều có
+`icmp` + `__vyn_panic` như safe code; chương trình vượt bounds (ví dụ
+`codegen/26_array_unsafe.vyn`, `a[5] = 1`) panic ở runtime thay vì ghi bộ nhớ ngoài mảng.
+Fixture `codegen/i4_c2_bounds_pin.vyn` đổi kỳ vọng: cả `safe_read` lẫn `unsafe_write` mang
+bounds check; từ 0.7.5 `unsafe` = **A** thuần túy (không còn `C2`).
 
 ### 7.6. Provenance note
 
@@ -655,7 +668,7 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.1 | I3b (issue 0002) | MIR move guard `C1` chạy cả trong `unsafe`; **breaking** với code dựa vào lỗ cũ, fixture `o3_move_c1_rejected.vyn` pin thêm dạng `unsafe` | không đổi cú pháp, không đụng C2 |
 | 0.7.1 | I4 | Pin ba lỗ hổng (không sửa): nested mutable §7.5.1, `check_store` giữ cho interpreter §7.1, C2 §7.5.2; fixture `i4_nested_mutable_pin.vyn`, `i4_c2_bounds_pin.vyn` | không đổi compiler/codegen |
 | 0.7.5 | I9 | **đã xong**: `mutable_depth` → borrow graph thật: chấp nhận nested mutable khác binding; chặt hơn sibling reborrow/call trả ref trên biến thường; fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn` | không đụng C2 |
-| 0.7.5 | I10 | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời); fixture C2 đổi kỳ vọng | không đổi cú pháp |
+| 0.7.5 | I10 | **đã xong**: C2 đóng — `unsafe` thôi tắt bounds check array tĩnh (luôn phát check); fixture C2 đổi kỳ vọng, `26_array_unsafe.vyn` panic runtime | không đổi cú pháp |
 | 0.7.5 | I7 | `unverified fn`: effect ở chữ ký | mở trong 0.7.5 (cùng `I9` → `I10` → `I7`) |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
 | 0.7.4 | I8 | **đã ship**: provenance side-table theo whitelist §7.6 + summary callee + note dataflow + lint opt-in `--warn-unverified-escape` (mặc định tắt) | không đổi cú pháp/ngữ nghĩa/exit code |
@@ -715,6 +728,12 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] `release_active_ref` theo node `O(1)`; trace/audit `borrow_total`/`mutable_depth`/`shared_count` dẫn xuất từ graph; `check_store` giữ guard `unsafe`.
 - [x] Fixture: đổi kỳ vọng `i4_nested_mutable_pin.vyn`, `o2_borrow_accounting_mut.vyn`, `o3_unverified_accounting.vyn`, `o3_unverified_borrow.vyn`, `h10_H19_ref_to_temp.vyn`; thêm `i9_borrow_graph.vyn`; gate `o2_accounting.ps1`/`o5_borrow.ps1`.
 - [x] Re-bless golden Win64/Linux `expected:I9`; cập nhật `spec/ownership.md`, `docs/Ownership/Borrowing_and_Lifetimes.md`, `PLAN.md`, `CHANGELOG.md`, `selfhost/I_NOTES.md`.
+
+### 0.7.5 — I10: C2 closed
+
+- [x] `emitter.vyn`: `emit_bounds_check` luôn phát bounds check (bỏ nhánh `cur_in_unsafe_ != 0` + site `C2`); bỏ field `cur_in_unsafe_` và các chỗ gán trong `setup`/`lower_inst`/reset theo hàm.
+- [x] Fixture `codegen/i4_c2_bounds_pin.vyn` đổi kỳ vọng (cả `safe_read` lẫn `unsafe_write` có `icmp` + `__vyn_panic`); `codegen/26_array_unsafe.vyn` panic runtime khi vượt bounds (`index out of bounds (line 4)`).
+- [x] Re-bless golden Win64/Linux `expected:I10`; `audit_unsafe.ps1` C2=0; cập nhật `spec/ownership.md`, `docs/Ownership/Unsafe_vs_Unverified.md`, `PLAN.md`, `CHANGELOG.md`, `selfhost/I_NOTES.md`.
 
 ### 0.7.5 — I7: `unverified fn`
 

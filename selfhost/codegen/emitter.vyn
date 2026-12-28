@@ -165,10 +165,10 @@ export struct Emitter {
     // H6.2o: the next pre-assigned hidden `%a.N` slot of an init-list rvalue
     // (CodeGen::newAllocaSlot + entryAllocas_).
     int64 il_next_;
-    // H6.2d: the oracle's `inUnsafe_` (copied from the current instruction),
-    // its `inlineBlock_` counter for `bb.i<N>` and the `declaredIvyPanic_`
-    // flag that decides whether the module ends with `declare @__vyn_panic`.
-    int64 cur_in_unsafe_;
+    // H6.2d: the oracle's `inlineBlock_` counter for `bb.i<N>` and the
+    // `declaredIvyPanic_` flag that decides whether the module ends with
+    // `declare @__vyn_panic`.  I10 (0.7.5) removed the `inUnsafe_` copy:
+    // bounds checks no longer depend on whether the instruction is in `unsafe`.
     int64 ib_;
     int64 declared_panic_;
     int64 failed_;
@@ -443,7 +443,6 @@ export struct Emitter {
         }
         this.temp_ = 0;
         this.alloca_ = 0;
-        this.cur_in_unsafe_ = 0;
         this.audit_ = 0;
         this.platform_ = 0;
         unsafe {
@@ -1367,12 +1366,9 @@ export struct Emitter {
 
     void emit_bounds_check(VRef idx, const char* idx_ty, int64 n,
                            int64 line, int64 col) {
-        if (this.cur_in_unsafe_ != 0) {
-            if (this.audit_ != 0) {
-                this.audit_site("C2", line, col, "array bounds check");
-            }
-            return;
-        }
+        // I10 (0.7.5): `unsafe` no longer suppresses bounds checks on static
+        // arrays (C2 is closed); every array index is checked in safe and
+        // unsafe code alike.
         this.declared_panic_ = 1;
         VRef idx64 = this.new_temp();
         VRef oob = this.new_temp();
@@ -8715,9 +8711,7 @@ export struct Emitter {
     }
 
     void lower_inst(MInst inst) {
-        // CodeGen::lowerInst propagates the instruction's unsafe flag to the
-        // expression lowering of this instruction (bounds checks consult it).
-        this.cur_in_unsafe_ = inst.in_unsafe;
+        // I10: bounds checks no longer consult the instruction's unsafe flag.
         if (inst.kind == 0) {
             // Alloca: the slot itself was hoisted to the entry block; only
             // the initializer store runs here (mirror of lowerInst).
@@ -9082,7 +9076,6 @@ export struct Emitter {
         this.arg_sp_ = 0;
         // H6.2d: `%tmp.N` and `bb.i<K>` both restart for every function.
         this.ib_ = 0;
-        this.cur_in_unsafe_ = 0;
         this.clear_vars();
         this.cur_fi_ = fi;
         this.cur_block_start_ = func.block_start;

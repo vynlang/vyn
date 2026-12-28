@@ -456,6 +456,11 @@ if ($Check) {
     # (selfhost 2074 -> 2071, -3; std unchanged at 76).  Coverage rises
     # (58.01% >= 58.00%): logical=50735, unsafe_lines=21302,
     # unverified_lines=1072.  Lexed count: blocks=2147, std=76, selfhost=2071.
+    # 0.7.5 I10 (2026-12-28): C2 closed in `emitter.vyn` (removed the
+    # `cur_in_unsafe_` guard in `emit_bounds_check` and three assignments;
+    # no unsafe block changed).  logical=50725 (-10), unsafe_lines=21302,
+    # unverified_lines=1072, coverage 58.00% >= 57.86%.  Lexed count unchanged:
+    # blocks=2147, std=76, selfhost=2071.
     $expected = @{ blocks = 2147; std = 76; sh = 2071 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {

@@ -2505,3 +2505,69 @@ everything it builds goes to `--work` (default temp). The published table is
 - **Unchanged**: C2 (`I10`), `unverified fn` / parser message (`I7`), C1, `rt.*`
   (`rt.obj`/`rt.o` byte-identical), no version bump/tag/seed.
 
+## I10 in 0.7.5 — C2 closed
+
+- **Scope**: close C2 (`spec/ownership.md` §7.5.2): `unsafe` no longer suppresses the
+  runtime bounds check on static arrays; after 0.7.5 `unsafe` grants only `A`. No parser
+  or `unverified fn` change (I7), no `check_store` change (kept for the interpreter).
+  Breaking: out-of-bounds static array indexing in `unsafe` now panics at runtime.
+- **Code** (`selfhost/codegen/emitter.vyn`):
+  - `emit_bounds_check` (now `:1367`, single call `:5420` in the `base.type.array_size > 0`
+    branch `:5415`) no longer has the `if (this.cur_in_unsafe_ != 0) { ... audit_site("C2", ...);
+    return; }` early return; it always emits `icmp` + `__vyn_panic` for static array indexing.
+  - Removed the `Emitter.cur_in_unsafe_` field and its three assignments (`setup`,
+    `lower_inst`, the per-function reset). `audit_site` remains defined (no call site now,
+    so no `C2` audit line is ever produced); `set_audit`/`audit_`/`audit_file_` unchanged
+    (still used by `main.vyn`).
+- **Fixtures**:
+  - `codegen/i4_c2_bounds_pin.vyn`: header comment updated for I10; expectations change —
+    both `safe_read` and `unsafe_write` now carry the bounds check (`icmp` +
+    `__vyn_panic`), LLVM 2505 -> 2811 B.
+  - `codegen/26_array_unsafe.vyn`: unchanged source (`int32 a[3]; unsafe { a[5] = 1; }`);
+    LLVM 335 -> 670 B, object 361 -> 823 B; linked exe now panics at runtime
+    `index out of bounds (line 4)` and aborts — golden link exit `-1073740791` Win64
+    (empty stdout/stderr in the golden capture since `puts` buffering is not flushed before
+    `abort`) and `134` Linux (43-byte stderr with the message).
+  - `mir/cfg/05_assign_array_element.vyn`: fixture is `#pragma vyn cnumber` and wraps the
+    array declaration plus the two element stores in one `unsafe` block; only the LLVM
+    record changes (442 -> 1298 B) — the `-c` object stays at the 335 B baseline and the
+    C/HIR/MIR dumps are unchanged.
+  - No other fixture changed (pre-check over all 1 199 Win64 checks reported exactly these
+    7 failures: 3 LLVM, 2 object, 2 link stdout/stderr for `26_array_unsafe.vyn`).
+- **Golden re-bless** `expected:I10` (Win64 + Linux): 3 fixtures — `26_array_unsafe.vyn`
+  (4 records: llvm, object.tsv, link/stdout, link/stderr), `i4_c2_bounds_pin.vyn` (2:
+  llvm, object.tsv), `05_assign_array_element.vyn` (1: llvm) — same record
+  counts on both platforms. Full checks after re-bless: Win64 **1 199 fixtures / 14 195
+  checks / 0 failures**; Linux **1 215 fixtures / 14 377 checks / 0 failures**.
+- **Bootstrap** (codegen change: the 0.7.4 seed compiled the source's own `unsafe` array
+  accesses without checks, so one round from the 0.7.4 seed fails F2 on
+  `interpreter`/`codegen` objects — expected, not a regression; the first-round stage1
+  carries the new source semantics and is used as stage0 for the fixpoint round):
+  - Win64: round 1 `i10_build/h95_bootstrap_20261228_233839_778_29188` (F2 disagree on
+    `interpreter`/`codegen`), round 2 from that stage1
+    `i10_build2/h95_bootstrap_20261228_233936_450_8056`: stage1 == stage2 == self-link
+    `3046F43743AB57450ADDA26011839D6EDEC2497F200E3CE4EFD58A2B9945EDBD` (38 941 184 B).
+  - Linux: round 1 `/tmp/i10_build/h97_bootstrap_FpM6gq` (same F2 pattern on
+    `module_io`/`interpreter`/`codegen`), round 2 `/tmp/i10_build2/h97_bootstrap_Ki8vAN`:
+    stage1 == stage2 == self-link
+    `4DB6A9E288D747FBD8C4CEE8478C887F902B5643B419BE5A3CB3ED8EA42A3655` (1 407 976 B).
+  - Seed refresh is part of the 0.7.5 release bump, not this commit.
+- **Gates** (Win64):
+  - `o0_audit.ps1 -Check`: **CHECK OK**; blocks unchanged `2147` (selfhost 2071 + std 76;
+    I10 touched no `unsafe` block), logical 50 735 -> 50 725 (-10 lines removed),
+    unsafe_lines 21 302, unverified_lines 1 072, coverage 58.00 % (>= 57.86 % floor; the
+    baseline comment records I10). Negative corpus 12/6/6/0 unchanged.
+  - `audit_unsafe.ps1 -Driver <stage1>` (corpus, no `-VymDir`): `mode=audit-unsafe
+    sites=443 files=1215 failed=435 diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0
+    C1=0 C2=0` — the 5 `C2` sites are gone; every other class/count identical.
+  - `i8_provenance.ps1`: **PASS** (`dataflow_notes=2 summary_notes=1 lint_warnings=2`);
+    `o4_provenance.ps1`: **PASS** (`discard_lines=2 chain='b <- a <- r' expr=1
+    drop_exit=1`); `o2_accounting.ps1`: **PASS** (42 files, 186 borrow lines, 60 scope
+    lines).
+- **Docs**: `spec/ownership.md` (header, §2.6, §6.2, §7.1 capability table `unsafe = A`,
+  §7.5.2 closed, §7.7 row, §8 checklist), `docs/Ownership/Unsafe_vs_Unverified.md`
+  (status, capability table, §3 `C2`, §5 history, §6 migration row, §9 table, §10
+  anchors), `PLAN.md` (rev 12), `CHANGELOG.md` (0.7.5 draft: I10 breaking + migrate).
+- **Unchanged**: `unverified fn` / parser message (`I7`), C1, `rt.*` (`rt.obj`/`rt.o`
+  byte-identical), no version bump/tag/seed.
+

@@ -1020,11 +1020,12 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`). Mỗi gói một chuỗi commit riêng, quy tắc fix ở
-`PLAN.md` §6. Bản này chưa bump version/tag/seed; mục dưới đây ghi phần `I9` đã xong.
+`PLAN.md` §6. Bản này chưa bump version/tag/seed; mục dưới đây ghi phần `I9` và `I10`
+đã xong.
 
 ### Breaking
 
@@ -1068,4 +1069,37 @@ trong `unsafe`) → `I7` (`unverified fn`). Mỗi gói một chuỗi commit riê
   `Y1` ở `PLAN.md` §6.
 - **Migrate**: code cũ từng dựa vào counter reject hoặc sibling reborrow được nhận cần
   đưa borrow vào block lồng riêng / dùng một tên reference duy nhất theo chuỗi reborrow.
+
+#### Bounds check array tĩnh luôn bật trong `unsafe` (C2 đóng, `I10`)
+
+- **Cũ** (0.7.0–0.7.4): `unsafe` tắt bounds check runtime của **array tĩnh** — `a[i]` trong
+  `unsafe` không có `icmp` + `__vyn_panic`, truy cập vượt bounds ghi/đọc ngoài mảng (nợ có tên
+  `spec/ownership.md` §7.5.2, pin bởi fixture I4 `codegen/i4_c2_bounds_pin.vyn`). Đây là hành
+  vi codegen, không phải định nghĩa của `unsafe`.
+- **Mới** (0.7.5/I10): `Emitter.emit_bounds_check` (`selfhost/codegen/emitter.vyn`) **luôn**
+  phát bounds check cho array tĩnh ở mọi truy cập chỉ số, bất kể có nằm trong `unsafe` hay
+  `unverified`; trường `cur_in_unsafe_` bị xoá và `lower_inst` không còn chép `inst.in_unsafe`.
+  Không còn site `C2` trong `--audit-unsafe` (`C2=0`). `unsafe` giờ chỉ còn **A** (raw
+  operations) — `unverified` không bao giờ tắt bounds check (như cũ).
+  - Chương trình vượt bounds trong `unsafe` giờ **panic runtime** thay vì ghi ngoài mảng:
+    `codegen/26_array_unsafe.vyn` (`a[5] = 1` trên `int32 a[3]`) in `index out of bounds
+    (line 4)` rồi abort (exit `-1073740791` Win64 / `134` Linux trong golden link).
+  - **Fixture / golden**: `codegen/i4_c2_bounds_pin.vyn` đổi kỳ vọng — cả `safe_read` lẫn
+    `unsafe_write` mang `icmp` + `__vyn_panic`; `codegen/26_array_unsafe.vyn` (LLVM/object/link
+    output) và `mir/cfg/05_assign_array_element.vyn` (chỉ LLVM; fixture `#pragma vyn cnumber`
+    có `unsafe` bọc cả mảng + ghi chỉ số — object `-c` 335 B và C/HIR/MIR không đổi) đổi kỳ
+    vọng; golden Win64/Linux re-bless
+    `provenance=expected:I10` (4 + 2 + 1 record mỗi nền; **1 199 fixture / 14 195 check / 0 lỗi**
+    Win64; **1 215 / 14 377 / 0** Linux).
+- **Gate**: `audit_unsafe.ps1` corpus `sites=443 files=1215 failed=435 diagnostics=435
+  errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=0` (C2 +5 site cũ biến mất); `o0_audit.ps1
+  -Check` **CHECK OK** (blocks 2 147 không đổi — I10 không đổi unsafe block; logical 50 725,
+  unsafe_lines 21 302, unverified_lines 1 072, coverage **58,00 %**); `o2_accounting.ps1`,
+  `i8_provenance.ps1`, `o4_provenance.ps1` PASS; bootstrap Win64 `3046F437…` / Linux
+  `4DB6A9E2…` PASS (I10 đổi output codegen nên bootstrap cần 2 vòng: seed 0.7.4 dựng stage1
+  theo luật C2 cũ, lấy stage1 làm stage0 dựng vòng 2 đạt fixpoint stage1 == stage2).
+- **Migrate**: code cũ dựa vào `unsafe` để truy cập array tĩnh ngoài bounds phải sửa chỉ số
+  (hoặc cố ý dùng con trỏ thô trong `unsafe`); không có từ khóa nào tái tạo hành vi cũ. Code
+  dùng `unsafe` đúng cách (chỉ raw operations) không đổi gì ngoài việc có thêm bounds check
+  runtime (chi phí nhỏ; mọi truy cập hợp lệ chạy như trước).
 

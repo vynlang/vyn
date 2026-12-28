@@ -302,7 +302,7 @@ unique_ptr ok
 @@ selfhost/corpus/codegen/267_init_list_base.vyn 0 0
 @@ selfhost/corpus/codegen/268_init_list_base_poly.vyn 0 4
 @@ selfhost/corpus/codegen/269_enum_size.vyn 0 0
-@@ selfhost/corpus/codegen/26_array_unsafe.vyn 0 0
+@@ selfhost/corpus/codegen/26_array_unsafe.vyn 0 134
 @@ selfhost/corpus/codegen/270_nullptr_size.vyn 0 0
 @@ selfhost/corpus/codegen/271_spec_field_spec.vyn 0 0
 @@ selfhost/corpus/codegen/272_static_cast_base.vyn 0 0

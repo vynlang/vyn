@@ -20064,7 +20064,7 @@ function shared_borrow
 
 selfhost/corpus/mir/lifetime/h10_H19_assign_while_borrowed.vyn:7:5: error: cannot assign to 'x' — it is mutably borrowed
 selfhost/corpus/mir/lifetime/h10_H19_assign_while_borrowed.vyn:13:5: error: cannot assign to 'y' — it is immutably borrowed
-@@ selfhost/corpus/mir/lifetime/h10_H19_ref_to_temp.vyn 907 1
+@@ selfhost/corpus/mir/lifetime/h10_H19_ref_to_temp.vyn 899 1
 function get
   return int32_t&(int32_t& r)
   block
@@ -20094,17 +20094,17 @@ function place_forms
   block
     decl int32_t x =
       int 5
-    decl int32_t& a =
-      ident x
-    decl int32_t& b =
-      call 'get' : int32_t&
+    block
+      decl int32_t& a =
         ident x
-    expr
-      assign '=' : int32_t&
+      decl int32_t y =
         ident a
-        binary '+' : int32_t
-          ident b
-          int 1
+    block
+      decl int32_t& b =
+        call 'get' : int32_t&
+          ident x
+      decl int32_t z =
+        ident b
 
 selfhost/corpus/mir/lifetime/h10_H19_ref_to_temp.vyn:9:5: error: binding a reference to a temporary value (dangling reference)
 selfhost/corpus/mir/lifetime/h10_H19_ref_to_temp.vyn:15:5: error: binding a reference to a temporary value (dangling reference)
@@ -24034,8 +24034,8 @@ function main
 
 @@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected
-@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 515 1
-function nested_mut_rejected
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 360 1
+function nested_mut_accounting
   return void()
   block
     decl int32_t x =
@@ -24050,8 +24050,7 @@ function nested_mut_rejected
         ident x
         int 2
 
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:14:5: error: cannot assign to 'x' — it is mutably borrowed
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:13:5: error: cannot assign to 'x' — it is mutably borrowed
 @@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 513 0
 function shared_nested
   return void()
@@ -24236,7 +24235,7 @@ function unknown_ref
 
 selfhost/corpus/mir/lifetime/o3_return_rejected.vyn:9:9: error: returning a reference to a local variable (dangling reference)
 selfhost/corpus/mir/lifetime/o3_return_rejected.vyn:15:9: error: returned reference has unknown lifetime; annotate the function with lifetime<$a> and tie the return to a parameter
-@@ selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn 505 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn 511 0
 function shared_outer
   return void()
   block
@@ -24262,12 +24261,12 @@ function mut_rejected_inner
       ident x
     unverified
       block
-        decl int32_t& b =
+        decl const int32_t& b =
           ident x
     decl int32_t y =
       ident a
 
-@@ selfhost/corpus/mir/lifetime/o3_unverified_borrow.vyn 1092 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_borrow.vyn 1108 0
 function second_mut
   return void()
   block
@@ -24275,14 +24274,14 @@ function second_mut
       int 1
     unsafe
       block
-        decl int32_t& a =
-          ident x
         unverified
           block
+            decl int32_t& a =
+              ident x
             decl int32_t& b =
               ident x
-        decl int32_t y =
-          ident a
+            decl int32_t y =
+              ident a
 
 function mut_after_shared
   return void()
@@ -25948,8 +25947,8 @@ function main
         ident v
         int 20
 
-@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 783 1
-function nested_mut_rejected
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 629 0
+function nested_mut_accepted
   return void()
   block
     decl int32_t x =
@@ -25987,4 +25986,121 @@ function reborrow_depth_two
         ident a
         int 3
 
-selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 2520 1
+function get
+  return int32_t&(int32_t& r)
+  block
+    return
+      ident r
+
+function nested_mut_accepted
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    block
+      decl int32_t& b =
+        ident x
+      expr
+        assign '=' : int32_t&
+          ident b
+          int 2
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 3
+
+function reborrow_chain_accepted
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    block
+      decl int32_t& b =
+        ident a
+      block
+        decl int32_t& c =
+          ident b
+        expr
+          assign '=' : int32_t&
+            ident c
+            int 2
+      expr
+        assign '=' : int32_t&
+          ident b
+          int 3
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 4
+
+function shared_nested_accepted
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl const int32_t& a =
+      ident x
+    block
+      decl const int32_t& b =
+        ident x
+      decl int32_t y =
+        binary '+' : const int32_t
+          ident a
+          ident b
+    decl int32_t z =
+      ident a
+
+function same_scope_mut_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    decl int32_t& b =
+      ident x
+
+function call_ref_conflict_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    decl int32_t& b =
+      call 'get' : int32_t&
+        ident x
+
+function sibling_reborrow_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    block
+      decl int32_t& b =
+        ident a
+      decl int32_t& c =
+        ident a
+
+function cross_scope_shared_mut_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl const int32_t& a =
+      ident x
+    block
+      decl int32_t& b =
+        ident x
+
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably

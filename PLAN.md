@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: ✅ **0.7.4 đã phát hành 2026-12-28** (tag `0.7.4`, GitHub Release `0.7.4` kèm asset compiler Win64/Linux) — `I8` ✅ `dbf41cf` (provenance note đầy đủ + lint opt-in `--warn-unverified-escape`, không đổi semantics/golden/rt.*). 0.7.3 đã phát hành 2026-12-28 (tag `0.7.3`; `Z1a`–`Z1d` ✅, seed Win64 `E67CD99E…` / Linux `39D1268B…`); 0.7.2 đã phát hành 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Bàn giao **Loki** và **Iris** dùng 0.7.4 (không đổi ngôn ngữ/ABI so với 0.7.3). **Bản kế tiếp**: **0.7.5 — An toàn bộ nhớ** = `I9` → `I10` → `I7` (bản cuối 2026, quy tắc fix ở §6); hàng đợi `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng), mã mới đi ngược bảng chữ `Y`, `W`, `V`…).
-- **Cập nhật**: 2026-12-28 (rev 10 — **0.7.4 phát hành**: `I8` ✅ `dbf41cf` (provenance note side-table + summary callee + dataflow; `--warn-unverified-escape` opt-in không đổi semantics/golden/`rt.*`), cổng Win64/Linux xanh trên cây bump + seed mới Win64 `9110A9CC…` / Linux `442267DC…`, bump `0.7.4`, tag + GitHub Release `0.7.4` + asset compiler). Trước đó 2026-12-28 (rev 9 — **chốt phạm vi 0.7.4/0.7.5**: 0.7.4 = `I8`; 0.7.5 = **An toàn bộ nhớ** (`I9` → `I10` → `I7`, bản cuối 2026), kèm quy tắc fix + ngân sách §6; `B0`–`B3` dời 0.7.7–0.7.10 hoặc 0.7.6–0.7.9 nếu mở `Y1`; sửa mốc lịch sử trong `spec/ownership.md` + `Unsafe_vs_Unverified.md`). Trước đó 2026-12-28 (rev 8 — **0.7.3 phát hành**: `Z1a`–`Z1d` xong, cổng Linux + Win64 xanh, seed Win64 `E67CD99E…` / Linux `39D1268B…`, bump `0.7.3`, tag + GitHub Release `0.7.3` + asset compiler). Trước đó 2026-12-28 (rev 7 — `Z1a`–`Z1c` xong: workflow `bench.yml` chạy run `52285308117` thành công trên `ubuntu-latest` + `windows-latest`, số Linux x64 + Win64-CI đã điền vào `docs/BENCHMARKS.md` và §1.2; chờ `Z1d`). Trước đó 2026-12-28 (rev 6 — **chốt cách đo 0.7.3**: benchmark chạy trên GitHub Actions CI/CD, runner `ubuntu-latest` (Linux x64) + `windows-latest` (Win64), đồng thời đo lại bảng Win64 trên CI; không cài toolchain/đo cục bộ). Trước đó 2026-12-28 (rev 5 — **chốt phạm vi 0.7.3**: Linux x64, mã `Z1`; chữ cái gói mới đi ngược bảng chữ). Trước nữa 2026-12-28 (rev 4 — **0.7.2 phát hành**: bump version `0.7.2`, seed Win64/Linux mới, cổng đầy đủ xanh; `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06`). Trước nữa 2026-12-27 (rev 3 — chốt phạm vi 0.7.2; chi tiết §6).
+- **Trạng thái**: ✅ **0.7.4 đã phát hành 2026-12-28** (tag `0.7.4`, GitHub Release `0.7.4` kèm asset compiler Win64/Linux) — `I8` ✅ `dbf41cf` (provenance note đầy đủ + lint opt-in `--warn-unverified-escape`, không đổi semantics/golden/rt.*). 0.7.3 đã phát hành 2026-12-28 (tag `0.7.3`; `Z1a`–`Z1d` ✅, seed Win64 `E67CD99E…` / Linux `39D1268B…`); 0.7.2 đã phát hành 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Bàn giao **Loki** và **Iris** dùng 0.7.4 (không đổi ngôn ngữ/ABI so với 0.7.3). **Đang làm 0.7.5 — An toàn bộ nhớ** = `I9` ✅ (borrow graph thật, xong) → `I10` → `I7` (bản cuối 2026, quy tắc fix ở §6); hàng đợi `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng), mã mới đi ngược bảng chữ `Y`, `W`, `V`…).
+- **Cập nhật**: 2026-12-28 (rev 11 — **I9 ✅ xong** (0.7.5, chưa bump): `mutable_depth` → borrow graph thật trong `mir_builder.vyn` (side-table `bg_*`/`ar_node_`, `check_borrow_p`, trace/audit dẫn xuất), chấp nhận nested mutable khác binding, chặt hơn sibling reborrow/call ref trên biến thường, `check_store` giữ guard; fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng + `i9_borrow_graph.vyn` mới, re-bless golden Win64/Linux `expected:I9`, `o0_audit` rebaseline blocks 2 147 / coverage 58,01 %, bootstrap Win64 `DB2B7BC8…`/Linux `3FBF61B5…` PASS; bước kế tiếp `I10`). Trước đó 2026-12-28 (rev 10 — **0.7.4 phát hành**: `I8` ✅ `dbf41cf` (provenance note side-table + summary callee + dataflow; `--warn-unverified-escape` opt-in không đổi semantics/golden/`rt.*`), cổng Win64/Linux xanh trên cây bump + seed mới Win64 `9110A9CC…` / Linux `442267DC…`, bump `0.7.4`, tag + GitHub Release `0.7.4` + asset compiler). Trước đó 2026-12-28 (rev 9 — **chốt phạm vi 0.7.4/0.7.5**: 0.7.4 = `I8`; 0.7.5 = **An toàn bộ nhớ** (`I9` → `I10` → `I7`, bản cuối 2026), kèm quy tắc fix + ngân sách §6; `B0`–`B3` dời 0.7.7–0.7.10 hoặc 0.7.6–0.7.9 nếu mở `Y1`; sửa mốc lịch sử trong `spec/ownership.md` + `Unsafe_vs_Unverified.md`). Trước đó 2026-12-28 (rev 8 — **0.7.3 phát hành**: `Z1a`–`Z1d` xong, cổng Linux + Win64 xanh, seed Win64 `E67CD99E…` / Linux `39D1268B…`, bump `0.7.3`, tag + GitHub Release `0.7.3` + asset compiler). Trước đó 2026-12-28 (rev 7 — `Z1a`–`Z1c` xong: workflow `bench.yml` chạy run `52285308117` thành công trên `ubuntu-latest` + `windows-latest`, số Linux x64 + Win64-CI đã điền vào `docs/BENCHMARKS.md` và §1.2; chờ `Z1d`). Trước đó 2026-12-28 (rev 6 — **chốt cách đo 0.7.3**: benchmark chạy trên GitHub Actions CI/CD, runner `ubuntu-latest` (Linux x64) + `windows-latest` (Win64), đồng thời đo lại bảng Win64 trên CI; không cài toolchain/đo cục bộ). Trước đó 2026-12-28 (rev 5 — **chốt phạm vi 0.7.3**: Linux x64, mã `Z1`; chữ cái gói mới đi ngược bảng chữ). Trước nữa 2026-12-28 (rev 4 — **0.7.2 phát hành**: bump version `0.7.2`, seed Win64/Linux mới, cổng đầy đủ xanh; `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06`). Trước nữa 2026-12-27 (rev 3 — chốt phạm vi 0.7.2; chi tiết §6).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
 - **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2), `Z` = Linux x64 (0.7.3). Từ 0.7.3, gói **mới** lấy chữ cái **đi ngược bảng chữ** (`Z` → `Y` → `W` → `V`…, bỏ qua chữ đã dùng) vì các chữ phía trên đã dùng hết; hàng đợi `I7`–`I10`, `B0`–`B3` giữ nguyên mã cũ. `H`, `O` là các dải đã đóng, không dùng lại.
@@ -19,7 +19,7 @@
 | **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | ✅ 2026-12-28, tag `0.7.2` — `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06` (đo Win64; Linux `chưa đo`); seed Win64 `25A2E611…`, Linux `691501FC…` |
 | **0.7.3** | **Linux x64** — `Z1`: đo bộ benchmark X1 trên Linux x64 (Itanium ABI) qua **GitHub Actions CI/CD** (`ubuntu-latest` + đo lại `windows-latest`), hạ tầng bench Linux + đóng G10 hai nền + cổng Linux | ✅ 2026-12-28, tag `0.7.3` — `Z1a` ✅ `7ddc5e9`, `Z1b` ✅ `009815d`/`76c2baf`, `Z1c` ✅ `531a1e2`, `Z1d` ✅; run `52285308117`; seed Win64 `E67CD99E…`, Linux `39D1268B…` |
 | **0.7.4** | `I8` — provenance đầy đủ (side-table + summary callee) + lint opt-in `--warn-unverified-escape` | ✅ 2026-12-28, tag `0.7.4` — `I8` ✅ `dbf41cf`; seed Win64 `9110A9CC…`, Linux `442267DC…` |
-| **0.7.5** | **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph) → `I10` (C2: bounds check trong `unsafe`) → `I7` (`unverified fn`), mỗi gói một chuỗi commit riêng; quy tắc fix §6 | 📋 kế tiếp |
+| **0.7.5** | **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph) → `I10` (C2: bounds check trong `unsafe`) → `I7` (`unverified fn`), mỗi gói một chuỗi commit riêng; quy tắc fix §6 | 🚧 đang làm — `I9` ✅ (borrow graph, golden win64 1 199/14 195/0, linux 1 215/14 377/0); `I10`, `I7` chờ |
 | **0.7.6** … **0.7.n** | `Y1` dự phòng fix (chỉ mở nếu có), rồi `B0`–`B3` (0.7.7–0.7.10 nếu mở `Y1`; 0.7.6–0.7.9 nếu không); gói mới mã đi ngược bảng chữ `Y`, `W`, `V`… | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
@@ -454,12 +454,14 @@ cho khớp `std::span<T>` (C++20).
    reborrow O5 (một exclusive borrow dùng chung). Ghi **giới hạn có tên**
    `spec/ownership.md` §7.5.1, fixture `mir/lifetime/i4_nested_mutable_pin.vyn` pin cả hai
    (nested `int32& b = x` bị reject `cannot create a second mutable reference to 'x'`;
-   reborrow `int32& s = a` được nhận). Sửa ở `I9`.
+   reborrow `int32& s = a` được nhận). **Đã sửa ở `I9` (0.7.5)**: nested mutable khác binding
+   trong block lồng được nhận, sibling reborrow/call ref trên biến thường bị reject (theo borrow
+   graph); xem §7.5.1 `spec/ownership.md`.
 2. **`check_store` giữ có chủ đích** — đọc lại `mir/interpreter.vyn:348-350`
    (`lenptr.p = &dec_len;` trong `unsafe`): bỏ guard sẽ từ chối chính runtime; còn `check_store`
    là *dead by construction* với chương trình tới được MIR (`mir_builder.vyn:2469-2476`). Quyết
    định **giữ** guard + hàm, không làm nó tới được; ghi `spec/ownership.md` §7.1 và
-   `selfhost/I_NOTES.md` mục I4. `I9` xét lại.
+   `selfhost/I_NOTES.md` mục I4. `I9` đã xét lại và giữ nguyên quyết định.
 3. **C2 nợ có tên** — `spec/ownership.md` §7.5.2; fixture
    `codegen/i4_c2_bounds_pin.vyn`: `safe_read` có `icmp` + `__vyn_panic`, `unsafe_write` trong
    `unsafe` không có bounds check; sửa ở `I10`.
@@ -710,8 +712,9 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
 - **0.7.5 = "An toàn bộ nhớ" — bản cuối 2026, phiên bản lớn nhất của 0.7.x**: hoàn thành nốt
   họ tính năng an toàn bộ nhớ kiểm chứng còn lại, gồm đúng ba gói theo thứ tự
   **`I9` → `I10` → `I7`** (mỗi gói một chuỗi commit riêng):
-  - `I9` — `mutable_depth`/`has_mutable` → borrow graph thật: chấp nhận nested mutable khác
-    binding đúng nghĩa; fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng; **breaking** (chặt hơn).
+  - `I9` — ✅ **đã xong** (chưa bump): `mutable_depth`/`has_mutable` → borrow graph thật:
+    chấp nhận nested mutable khác binding đúng nghĩa; fixture `i4_nested_mutable_pin.vyn` đổi
+    kỳ vọng; **breaking** (chặt hơn: sibling reborrow và call trả ref trên biến thường bị reject).
   - `I10` — C2: `unsafe` thôi tắt bounds check array tĩnh (hoặc định nghĩa lại bằng lời nếu
     quyết định giữ — phải ghi rõ trong changelog/spec); fixture `i4_c2_bounds_pin.vyn` và
     `26_array_unsafe.vyn` đổi kỳ vọng; **breaking**.
@@ -733,6 +736,15 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
   - Trước khi tag 0.7.5: rà changelog có mục "Sửa lỗi" riêng; mọi fix có fixture/golden; không
     sửa im lặng.
 
+  **Hàng đợi fix `Y1` (ngoài chủ đề 0.7.5, không sửa trong 0.7.5)**:
+  - `selfhost/o5_borrow.ps1` (tooling, lỗi thời từ 0.7.2/0.7.4 — phát hiện khi chạy cổng
+    nhánh `I9`): (a) kiểm tra positive const-overload còn đòi mangle kiểu 0.7.0
+    `?get@Box@@YAAVAAV@Z` trong khi từ `I11` (0.7.2) mangle MSVC chuẩn là
+    `?get@Box@@QEAAAEAHXZ` / `?get@Box@@QEBAAEBHXZ` (tái hiện cả trên seed 0.7.4);
+    (b) vòng R-ref không loại fixture âm `selfhost/i8/` (thêm ở 0.7.4, cố tình bị từ
+    chối) nên đếm chúng vào refused; R-ref cần `-VymDir` gộp selfhost + std. Mọi kiểm tra
+    thuộc phạm vi `I9` của cổng đều PASS.
+
   **Hàng đợi sau 0.7.5**: `0.7.6` = `Y1` (dự phòng sửa lỗi tồn đọng, chỉ mở nếu có); `B0`–`B3`
   ở 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu không mở `Y1`); `B0` trước `B1`/`B2`.
 
@@ -741,8 +753,14 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
 - **I8 — provenance đầy đủ + `--warn-unverified-escape`** (0.7.4): ✅ **đã xong** (`dbf41cf` + phát hành 0.7.4): side-table theo whitelist
   (`spec/ownership.md` §7.6), thêm summary callee, note dataflow; kiểm chứng bật/tắt flag
   không đổi semantics.
-- **I9 — `mutable_depth` → borrow graph** (0.7.5, đầu tiên): mô hình hoá nhiều mutable borrow
-  lồng nhau đúng nghĩa; cập nhật fixture/spec, ghi changelog (chặt hơn).
+- **I9 — `mutable_depth` → borrow graph** (0.7.5, đầu tiên): ✅ **đã xong** (chưa bump):
+  side-table `bg_root_`/`bg_mut_`/`bg_parent_`/`bg_scope_`/`bg_live_` + `ar_node_` trong
+  `MirBuilder`; `check_borrow_p` (shared/mutable xung đột mọi scope, reborrow chỉ khi mọi node
+  mutable live là parent/ancestor, mutable độc lập chỉ khi scope ngoài, call trả ref trên biến
+  thường đi `check_borrow_p`); `release_active_ref` theo node; trace/audit dẫn xuất; fixture
+  `i4_nested_mutable_pin.vyn` đổi kỳ vọng + `i9_borrow_graph.vyn` mới; `o2_*/`o3_*/`h10_H19_*`
+  chỉnh cho luật mới; golden Win64 **1 199 fixture / 14 195 check / 0 lỗi**, Linux **1 215 /
+  14 377 / 0**; `o0_audit` rebaseline blocks 2 147 (selfhost 2 071 + std 76), coverage 58,01 %.
 - **I10 — C2** (0.7.5, thứ hai): `unsafe` thôi tắt bounds check array tĩnh (hoặc định nghĩa
   lại bằng lời nếu quyết định giữ — nhưng phải ghi rõ trong changelog/spec). Đổi fixture C2
   đã pin ở I4.
@@ -814,16 +832,16 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 
 | # | Cổng | Lệnh | Điều kiện xanh |
 |---|---|---|---|
-| G1 | Self-link + golden win64 | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden` | stage1 == stage2 == self-link; **1 198 fixture / 14 184 check / 0 lỗi** (0.7.4: seed `9110A9CC…`; 0.7.3: seed `E67CD99E…`; 0.7.2: `25A2E611…`; 0.7.1: 14 182) |
-| G1b | Golden linux | `selfhost/check_golden.sh` trong WSL | **1 214 fixture / 14 366 check / 0 lỗi** (0.7.4: seed `442267DC…`; 0.7.3: seed `39D1268B…`) |
+| G1 | Self-link + golden win64 | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden` | stage1 == stage2 == self-link; **1 199 fixture / 14 195 check / 0 lỗi** (0.7.5 I9, chưa bump: self-link `DB2B7BC8…`; 0.7.4: **1 198 / 14 184 / 0**, seed `9110A9CC…`; 0.7.3: seed `E67CD99E…`; 0.7.2: `25A2E611…`; 0.7.1: 14 182) |
+| G1b | Golden linux | `selfhost/check_golden.sh` trong WSL | **1 215 fixture / 14 377 check / 0 lỗi** (0.7.5 I9, chưa bump: self-link `3FBF61B5…`; 0.7.4: **1 214 / 14 366 / 0**, seed `442267DC…`; 0.7.3: seed `39D1268B…`) |
 | G2 | Tái lập | `pwsh -NoProfile -File selfhost/check_repro.ps1` | 91 artifact byte-identical giữa hai cây (0.7.4: REPRO PASS, stage 1 `9110A9CC…`, 46 object + 42 `.vym` + 3 executable; 0.7.3: `E67CD99E…`) |
-| G3 | Coverage/audit | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` | CHECK OK; coverage ≥ **56.57 %** (0.7.4: **58.00 %**, logical 50 648, unsafe_lines 21 270, unverified_lines 1 072, blocks 2 150 / selfhost 2 074 / std 76; 0.7.3 = 0.7.2: **57.86 %**, logical 49 749, unsafe_lines 20 962, unverified_lines 1 072, blocks 2 090 / selfhost 2 014 / std 76); corpus âm nhất quán |
+| G3 | Coverage/audit | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` | CHECK OK; coverage ≥ **56.57 %** (0.7.5 I9: **58.01 %**, logical 50 735, unsafe_lines 21 302, unverified_lines 1 072, blocks 2 147 / selfhost 2 071 / std 76; 0.7.4: **58.00 %**, logical 50 648, unsafe_lines 21 270, unverified_lines 1 072, blocks 2 150 / selfhost 2 074 / std 76; 0.7.3 = 0.7.2: **57.86 %**, logical 49 749, unsafe_lines 20 962, unverified_lines 1 072, blocks 2 090 / selfhost 2 014 / std 76); corpus âm nhất quán |
 | G4 | ABI Win64 | `selfhost/o6a_abi.ps1` (87/87), `selfhost/o6a_interop.ps1` (13/13) | PASS (0.7.4 = 0.7.3: 87/87 + 13/13) |
 | G4b | ABI Linux | `selfhost/o6b_m1.ps1`, `selfhost/o6b_m3.ps1` | PASS (0.7.4 = 0.7.3 = 0.7.2: m1 `constants=40 structs=11 triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok`; m3 `layout_constants=62 structs=29 globals=61 thunks=3 mangle=17 interop_lines=20`) |
 | G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | **đo trên 0.7.1 (I6): cả `bug` và `fixed` exit 2 ở bước build module (Iris còn `MODULES` `slice`; chờ Iris đổi `span` + probe `span<int32>` + mode `fixed` cho `sf2:*`)**; `fixed` **123/123** (A1) là baseline trước A4b; trên 0.7.0: `bug` 123/123, `fixed` 117/123 |
 | G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | đo trên 0.7.1: 30/30, 30/30, 21/21 |
 | G5c | Iris — Win64 (chặn hồi quy) | `abi_fixtures.py` | đo trên 0.7.1: 0/30 là baseline đã biết (A1/A2 ngoài phạm vi), không được tệ hơn |
-| G6 | Audit unsafe | `selfhost/audit_unsafe.ps1` (corpus; selfhost; std) | corpus **448 site** / 1 214 input (A=426, B1=31, B2=0, C1=0, C2=5); C1=0 trong `unsafe`; không crash (0.7.4 = 0.7.3: `failed=435 diagnostics=435 errors=0 crashed=0`) |
+| G6 | Audit unsafe | `selfhost/audit_unsafe.ps1` (corpus; selfhost; std) | corpus **448 site** / 1 215 input (A=426, B1=31, B2=0, C1=0, C2=5); C1=0 trong `unsafe`; không crash (0.7.5 I9 = 0.7.4 = 0.7.3: `failed=435 diagnostics=435 errors=0 crashed=0`; 0.7.5 I9 chỉ `files` 1 214 -> 1 215) |
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash; báo cáo [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md) (đo lại 2 238 ms) |
 | G8 | Fixture âm + breaking | `check_golden.ps1` + review `CHANGELOG.md` | mỗi tính năng mới ≥ 1 fixture fail; mỗi thay đổi hành vi có mục changelog + diagnostic đúng chỗ |
 | G9 | Dẫn chứng/tài liệu | review tay | mọi `file:dòng` đối chiếu đúng code; trang chỉ *shipped* khi fixture xanh |

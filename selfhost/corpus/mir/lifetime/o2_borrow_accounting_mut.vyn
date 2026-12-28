@@ -1,11 +1,10 @@
-// O2: nested mutable borrows across scopes.  The inner `int32& b = x` is
-// rejected by B1 (only one mutable borrow at a time), so mutable_depth stays
-// 1 across the inner block and the outer borrow of `x` is still live: the
-// assignment after the block is rejected too.  Under --audit-unsafe the
-// inner scope releases nothing (no `scope total` line), the rejected borrow
-// never raises mutable_depth to 2, and the function scope release takes it
-// 1 -> 0 (scope total 0 -> 0 ok).
-void nested_mut_rejected() {
+// O2: nested mutable borrows across scopes.  I9: the inner `int32& b = x`
+// is an independent borrow in a nested scope and is accepted, so
+// mutable_depth reaches 2 while the inner block runs.  The inner scope
+// release returns it 2 -> 1 (scope total 1 -> 1 ok) and the outer borrow of
+// `x` is still live: the assignment after the block is rejected.  The
+// function scope release takes it 1 -> 0 (scope total 0 -> 0 ok).
+void nested_mut_accounting() {
     int32 x = 1;
     int32& a = x;
     {

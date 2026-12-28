@@ -1,0 +1,76 @@
+// I9: the borrow graph (spec/ownership.md 7.5.1).  Pins the rules that
+// replace the flat mutable_depth/has_mutable counters:
+//   * an independent mutable borrow in a nested scope is accepted while
+//     the enclosing borrow is suspended;
+//   * a reborrow chain through active mutable references is accepted
+//     (each node is the child of the reference it reborrows);
+//   * shared borrows nest freely;
+//   * two mutable borrows in the same scope, a sibling reborrow, a call
+//     returning a reference to a plain variable already borrowed, and a
+//     shared/mutable pair across nested scopes still conflict.
+int32& get(int32& r) {
+    return r;
+}
+
+void nested_mut_accepted() {
+    int32 x = 1;
+    int32& a = x;
+    {
+        int32& b = x;
+        b = 2;
+    }
+    a = 3;
+}
+
+void reborrow_chain_accepted() {
+    int32 x = 1;
+    int32& a = x;
+    {
+        int32& b = a;
+        {
+            int32& c = b;
+            c = 2;
+        }
+        b = 3;
+    }
+    a = 4;
+}
+
+void shared_nested_accepted() {
+    int32 x = 1;
+    const int32& a = x;
+    {
+        const int32& b = x;
+        int32 y = a + b;
+    }
+    int32 z = a;
+}
+
+void same_scope_mut_rejected() {
+    int32 x = 1;
+    int32& a = x;
+    int32& b = x;
+}
+
+void call_ref_conflict_rejected() {
+    int32 x = 1;
+    int32& a = x;
+    int32& b = get(x);
+}
+
+void sibling_reborrow_rejected() {
+    int32 x = 1;
+    int32& a = x;
+    {
+        int32& b = a;
+        int32& c = a;
+    }
+}
+
+void cross_scope_shared_mut_rejected() {
+    int32 x = 1;
+    const int32& a = x;
+    {
+        int32& b = x;
+    }
+}

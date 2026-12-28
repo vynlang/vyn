@@ -1196,3 +1196,4 @@ selfhost/corpus/codegen/278_member_template_call.vyn
 selfhost/corpus/codegen/279_a1_import_order_layout.vyn
 selfhost/corpus/codegen/i4_c2_bounds_pin.vyn
 selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn

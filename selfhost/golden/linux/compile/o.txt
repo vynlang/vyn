@@ -1271,3 +1271,4 @@ selfhost/corpus/pp/predef/undef_vyn.vyn:1:8: error: cannot #undef predefined mac
 @@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn 0 0
 @@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 0 0

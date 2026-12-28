@@ -1020,3 +1020,52 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅)
+
+**An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
+trong `unsafe`) → `I7` (`unverified fn`). Mỗi gói một chuỗi commit riêng, quy tắc fix ở
+`PLAN.md` §6. Bản này chưa bump version/tag/seed; mục dưới đây ghi phần `I9` đã xong.
+
+### Breaking
+
+#### Borrow graph thật thay counter `mutable_depth`/`has_mutable` (`I9`)
+
+- **Cũ** (0.7.0–0.7.4): mỗi `BorrowState` chỉ có counter `mutable_depth`/`shared_count`;
+  B1 vẫn so `> 0` tại mỗi binding nên `int32& a = x; { int32& b = x; }  bị từ chối
+  (`cannot create a second mutable reference to 'x'`) dù hai borrow lồng nhau đúng nghĩa;
+  ngược lại reborrow qua sibling và call trả ref trên biến thường được nhận thoáng hơn
+  cần thiết.
+- **Mới**: mỗi borrow được cấp là một node trong borrow graph (root, mutability, parent,
+  borrow-scope depth, live; side-table trong `mir_builder.vyn`, `ActiveRef` nối node
+  qua `ar_node_`). Counter `mutable_depth`/`shared_count` trong `--audit-unsafe` chỉ
+  còn là số dẫn xuất; định dạng trace giữ nguyên.
+  - Nested mutable **khác binding** trong block lồng **được nhận** (outer borrow tạm treo
+    khi block trong chạy, sống lại sau block): `int32& a = x; { int32& b = x; x = ... }`
+    compile được; fixture `mir/lifetime/i4_nested_mutable_pin.vyn` đổi từ
+    `nested_mut_rejected` sang `nested_mut_accepted`.
+  - Cùng scope vẫn bị reject: `int32& a = x; int32& b = x;` -> `cannot create a second
+    mutable reference to 'x' — only one mutable borrow at a time`.
+  - **Chặt hơn**: sibling reborrow (`int32& b = a; int32& c = a;`) bị reject — reborrow chỉ
+    nhận khi mọi mutable node đang sống là parent/ancestor; call trả ref mà nguồn là biến
+    thường (`int32& a = x; int32& b = get(x);`) cùng scope cũng bị reject như borrow độc
+    lập.
+  - Shared vs mutable vẫn xung đột trên cùng biến ở mọi scope (kể cả khác scope lồng nhau).
+  - `check_store` vẫn giữ guard `unsafe` (`spec/ownership.md` §7.1); không đổi
+    `unsafe`/`unverified`/`C2`.
+- **Fixture / golden**: `i4_nested_mutable_pin.vyn`, `o2_borrow_accounting_mut.vyn`,
+  `o3_unverified_accounting.vyn`, `o3_unverified_borrow.vyn`, `h10_H19_ref_to_temp.vyn`
+  đổi kỳ vọng; thêm `mir/lifetime/i9_borrow_graph.vyn`; golden Win64/Linux re-bless
+  `provenance=expected:I9` (**1 199 fixture / 14 195 check / 0 lỗi** Win64; **1 215 /
+  14 377 / 0** Linux).
+- **Gate**: `o0_audit.ps1 -Check` **CHECK OK** sau rebaseline (`blocks=2147`,
+  selfhost 2071 + std 76; coverage **58,01 %**, logical 50 735, unsafe_lines 21 302,
+  unverified_lines 1 072); `o2_accounting.ps1` PASS; `i8_provenance.ps1` PASS;
+  `o4_provenance.ps1` PASS; `audit_unsafe.ps1` corpus `sites=448 files=1215
+  failed=435 diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5`;
+  bootstrap Win64 `DB2B7BC8…` / Linux `3FBF61B5…` PASS. `o5_borrow.ps1`: mọi kiểm tra
+  thuộc phạm vi `I9` PASS; hai kỳ vọng cũ (mangle thời 0.7.0, R-ref chưa loại fixture
+  âm `selfhost/i8/`) là lỗi thời từ 0.7.2/0.7.4, không liên quan `I9` — ghi vào hàng đợi
+  `Y1` ở `PLAN.md` §6.
+- **Migrate**: code cũ từng dựa vào counter reject hoặc sibling reborrow được nhận cần
+  đưa borrow vào block lồng riêng / dùng một tên reference duy nhất theo chuỗi reborrow.
+

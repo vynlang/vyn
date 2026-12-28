@@ -451,7 +451,12 @@ if ($Check) {
     # HIR pool access (selfhost 2014 -> 2074, +60; std unchanged at 76).
     # Coverage rises (58.00% >= 57.86%): logical=50648, unsafe_lines=21270,
     # unverified_lines=1072.  Lexed count: blocks=2150, std=76, selfhost=2074.
-    $expected = @{ blocks = 2150; std = 76; sh = 2074 }
+    # 0.7.5 rebaseline (2026-12-28): I9 borrow graph side-tables in
+    # `mir_builder.vyn` replaced counter reads in the unsafe borrow checks
+    # (selfhost 2074 -> 2071, -3; std unchanged at 76).  Coverage rises
+    # (58.01% >= 58.00%): logical=50735, unsafe_lines=21302,
+    # unverified_lines=1072.  Lexed count: blocks=2147, std=76, selfhost=2071.
+    $expected = @{ blocks = 2147; std = 76; sh = 2071 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

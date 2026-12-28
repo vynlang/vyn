@@ -23351,9 +23351,8 @@ selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:6:6: error: cannot assign t
 selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:12:6: error: cannot assign to 'b' — it is mutably borrowed
 selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:18:5: error: cannot assign to 'c' — it is mutably borrowed
 selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:23:5: error: cannot assign to 'p' — it is mutably borrowed
-@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 276 1
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:14:5: error: cannot assign to 'x' — it is mutably borrowed
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 119 1
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:13:5: error: cannot assign to 'x' — it is mutably borrowed
 @@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 463 0
 function shared_nested
   return void()
@@ -23402,7 +23401,7 @@ selfhost/corpus/mir/lifetime/o3_ref_binding_rejected.vyn:5:9: error: binding a r
 @@ selfhost/corpus/mir/lifetime/o3_return_rejected.vyn 307 1
 selfhost/corpus/mir/lifetime/o3_return_rejected.vyn:9:9: error: returning a reference to a local variable (dangling reference)
 selfhost/corpus/mir/lifetime/o3_return_rejected.vyn:15:9: error: returned reference has unknown lifetime; annotate the function with lifetime<$a> and tie the return to a parameter
-@@ selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn 431 0
+@@ selfhost/corpus/mir/lifetime/o3_unverified_accounting.vyn 437 0
 function shared_outer
   return void()
   block 0
@@ -23424,7 +23423,7 @@ function mut_rejected_inner
       int 1
     alloca int32_t& a
       ident x
-    alloca int32_t& b
+    alloca const int32_t& b
       ident x
     alloca int32_t y
       ident a
@@ -25188,5 +25187,41 @@ function main
         ident v
         int 20
 
-@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 154 1
-selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 465 0
+function nested_mut_accepted
+  return void()
+  block 0
+    alloca int32_t x
+      int 1
+    alloca int32_t& a
+      ident x
+    alloca int32_t& b
+      ident x
+    store
+      ident b
+      int 2
+    store
+      ident a
+      int 3
+
+function reborrow_depth_two
+  return void()
+  block 0
+    alloca int32_t x
+      int 1
+    alloca int32_t& a
+      ident x
+    alloca int32_t& s
+      ident a
+    store
+      ident s
+      int 2
+    store
+      ident a
+      int 3
+
+@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 584 1
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably

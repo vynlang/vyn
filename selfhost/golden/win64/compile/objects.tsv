@@ -1195,4 +1195,5 @@ selfhost/corpus/parser/module/19_export_noexcept.vyn	4143B9299778728D47F6D58DF26
 selfhost/corpus/codegen/278_member_template_call.vyn	BC7510F4E1BE5655AE469DD9B8EF78C0163EC76C37F48DBC069B55FFF0E30397	704	-	0
 selfhost/corpus/codegen/279_a1_import_order_layout.vyn	55A44ED5D990BA10D9DD45B5AAD9284B94BABC7ABF504446960CF0516778DA64	361	-	0
 selfhost/corpus/codegen/i4_c2_bounds_pin.vyn	D9E175D1DF0B0339808D359C6B849F371D7F2405548CAEAE1F15E17B840E1BDD	876	-	0
-selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn	CF58856E9B3073DBCD0AA25D9B1BDAD1CEEF59E53DAA2B5D92438804E4AF22D3	414	-	0
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn	-	0	-	0

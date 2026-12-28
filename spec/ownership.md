@@ -9,6 +9,7 @@
 - **Cập nhật**: 2026-12-27 — I4 (0.7.1): pin ba lỗ hổng không sửa — `mutable_depth` vẫn reject nested mutable khác binding (§7.5.1, sửa `I9`), `check_store` giữ guard `unsafe` có chủ đích cho interpreter (§7.1), C2 có fixture pin (§7.5.2, sửa `I10`)
 - **Cập nhật**: 2026-12-28 — chốt lịch: `I8` = 0.7.4; `I9`/`I10`/`I7` = 0.7.5 (“An toàn bộ nhớ”, bản cuối 2026); cập nhật §7.5.1, §7.6, §7.7 và checklist §8
 - **Cập nhật**: 2026-12-28 — `I8` (0.7.4) đã ship: note provenance cho giá trị đi qua `unverified` (whitelist §7.6 + summary callee + dataflow đầy đủ), lint opt-in `--warn-unverified-escape`; fixture `selfhost/i8/`, cổng `selfhost/i8_provenance.ps1`
+- **Cập nhật**: 2026-12-28 — `I9` (0.7.5) đã xong: borrow graph thật thay counter `mutable_depth`/`has_mutable` (§3.3.2, §7.5.1), chấp nhận nested mutable khác binding đúng nghĩa nhưng chặt hơn với sibling reborrow và call trả ref trên biến thường; `check_store` giữ guard `unsafe` (§7.1); fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn`
 
 ---
 
@@ -218,13 +219,21 @@ không phải borrow độc lập:
 
 ```vyn
 int32 x = 0;
-int32& r = x;       // borrow gốc: mutable_depth=1
-set(r);             // tham số int32& p: reborrow tham số (depth=2), release khi set trả về
-int32& s = r;       // reborrow r → s, r tạm thời bị treo tới hết lần dùng cuối của s
+int32& r = x;       // borrow gốc: node gốc, trace mutable_depth=1
+set(r);             // tham số int32& p: reborrow tham số (node con, depth=2), release khi set trả về
+int32& s = r;       // reborrow r → s (node con của r), r tạm thời bị treo tới hết lần dùng cuối của s
 ```
 
 - Reborrow qua tham số: caller chỉ cần giữ ref gốc sống; callee nhận borrow
-  lồng (`mutable_depth++` khi exclusive), release khi scope callee đóng.
+  lồng (node con trong borrow graph, `mutable_depth++` chỉ là số trace khi exclusive),
+  release khi scope callee đóng.
+- **I9 (0.7.5)**: mỗi borrow được cấp là một node trong borrow graph
+  (`bg_root_`, `bg_mut_`, `bg_parent_`, `bg_scope_`, `bg_live_` ở
+  `mir_builder.vyn`; `ActiveRef` nối tới node bằng side-table `ar_node_`).
+  Reborrow qua active ref ghi node cha là node của ref nguồn (`bg_is_ancestor`),
+  nên chuỗi reborrow được nhận còn sibling/descendant bị từ chối. Counter
+  `mutable_depth`/`shared_count` trong trace/audit chỉ còn là số dẫn xuất
+  (`bg_live_count`), không phải state kiểm tra (§7.5.1).
 - Reborrow qua call: khi hàm trả `T&`/`const T&` nhận đúng một tham số ref
   (ví dụ method `T& get()`, `const T& get() const`), MIR ghi nhận nguồn là
   biến active ref của argument; nếu nguồn shared hoặc accessor `const` thì
@@ -391,7 +400,9 @@ không còn tắt `C1` (bảng trên) — move guard chạy cả trong `unsafe` 
 `&<local>` ở out-parameter của interpreter (`mir/interpreter.vyn:348-350`, `lenptr.p = &dec_len;`
 trong `unsafe`), nên **I4 quyết định giữ guard và không làm nó "tới được"** trong 0.7.1: bỏ guard
 sẽ từ chối chính runtime, còn bỏ `check_store` không đổi hành vi chương trình nào tới được MIR
-(*dead by construction*, chi tiết ở `selfhost/I_NOTES.md` mục I4). `I9` (0.7.5) mới xét lại.
+(*dead by construction*, chi tiết ở `selfhost/I_NOTES.md` mục I4). `I9` (0.7.5) đã xét lại
+và **giữ guard** vì cùng lý do (interpreter vẫn lưu `&<local>` trong `unsafe`; chương trình tới
+được MIR vẫn không chạm tới `check_store`).
 `check_store` không phải diagnostic borrow thứ năm. B1 là **4** diagnostic sống;
 `register_borrower:1537` là hook state, không phát `diag`.
 
@@ -504,19 +515,48 @@ trên 1 169 input), tất cả trên unit HIR đã bị từ chối, kể cả b
 B2=0, C1=0, C2=4) — `C1=0` **theo cấu trúc** vì trong `unsafe` nó giờ là diagnostic thật,
 không còn suppression site để audit ghi nhận.
 
-### 7.5. Hai nợ kỹ thuật có tên (I4 pin hành vi, không sửa trong 0.7.1)
+### 7.5. Nợ kỹ thuật có tên (I4 pin hành vi; I9 đóng §7.5.1, I10 đóng §7.5.2)
 
-#### 7.5.1. Mutable borrow lồng nhau (`mutable_depth`)
+#### 7.5.1. Mutable borrow lồng nhau — borrow graph (I9, 0.7.5)
 
-O2 đổi `has_mutable` **boolean** thành counter `mutable_depth` (`mir_builder.vyn:48`, `+= 1`/
-`-= 1`), nhưng B1 vẫn chỉ so `> 0` (`:1412`) tại mỗi binding: hai mutable borrow cùng sống của
-cùng biến qua **hai binding khác nhau** (`int32& a = x; { int32& b = x; }`) vẫn bị từ chối
-(`cannot create a second mutable reference to 'x'`). `mutable_depth` chỉ đạt > 1 qua **reborrow**
-của O5 (`reborrow_into` `:1728`, `mutable_depth = mut + 1` ở `:1764`): reborrow qua `T&` đang
-sống là cùng một exclusive borrow, được chấp nhận và outer borrow còn sống sau block. Đây là
-**giới hạn có tên** của 0.7.1, không phải ngữ nghĩa borrow mong muốn: fixture
-`mir/lifetime/i4_nested_mutable_pin.vyn` pin cả hai hành vi (nested khác binding bị reject;
-reborrow depth hai được nhận); `I9` (0.7.5) mới thay bằng borrow graph thật.
+**Lịch sử**: O2 đổi `has_mutable` **boolean** thành counter `mutable_depth`, nhưng B1 vẫn chỉ
+so `> 0` tại mỗi binding: hai mutable borrow cùng sống của cùng biến qua hai binding khác nhau
+(`int32& a = x; { int32& b = x; }`) bị từ chối (`cannot create a second mutable reference to
+'x'`); `mutable_depth` chỉ > 1 qua reborrow O5. I4 pin hành vi đó (fixture
+`mir/lifetime/i4_nested_mutable_pin.vyn`) như nợ có tên.
+
+**I9 (0.7.5, breaking)** thay hai counter bằng **borrow graph thật**:
+
+- Mỗi borrow được cấp (mutable hoặc shared) là một **node** trong side-table của
+  `MirBuilder`: `bg_root_` (index `BorrowState` của biến gốc), `bg_mut_` (0/1),
+  `bg_parent_` (node của active ref được reborrow, `-1` nếu borrow độc lập), `bg_scope_`
+  (`bsc_n_` lúc cấp), `bg_live_` (còn sống). `ActiveRef` nối tới node bằng side-table
+  `ar_node_` song song `ar_`; release `O(1)` theo node (`release_active_ref`) không tra
+  state theo tên. `BorrowState` chỉ còn tên biến (hai field giữ stride 24 B, ghi 0, không
+  đọc); `borrow_total` đếm node live; `mutable_depth`/`shared_count` trong trace/audit là số
+  dẫn xuất `bg_live_count(root, 0/1)`, format trace giữ nguyên.
+- **Shared vs mutable** luôn xung đột trên cùng root, kể cả khác scope (như cũ).
+- **Mutable vs mutable** (`check_borrow_p`):
+  - *Reborrow* qua active ref (parent live mutable cùng root): được nhận khi và chỉ khi mọi
+    mutable node đang sống của root là parent hoặc **ancestor** của parent
+    (`bg_is_ancestor`); sibling/descendant của parent bị từ chối (`i9_borrow_graph.vyn`
+    pin sibling reborrow).
+  - *Độc lập* (`parent < 0`): được nhận khi mọi mutable node đang sống của root nằm ở scope
+    ngoài (`bg_scope_ < bsc_n_`, borrow scope ngoài tạm treo khi block trong chạy); node cùng
+    scope (`bg_scope_ >= bsc_n_`) vẫn bị từ chối.
+- **Chặt hơn**: call trả ref (`init_kind == 12 && rr_ok_`) mà nguồn là biến thường (không
+  tìm thấy active ref) đi `check_borrow_p(..., parent=-1)` thay vì `reborrow_into` bypass
+  cũ, nên `int32& a = x; int32& b = get(x);` cùng scope bị từ chối (fixture
+  `h10_H19_ref_to_temp.vyn` tách `place_forms` thành hai block tuần tự).
+- **Nới đúng nghĩa**: `int32& a = x; { int32& b = x; }` được nhận; outer borrow còn sống sau
+  block (assignment sau block vẫn bị chặn) và depth mutable trong trace đạt 2 rồi trả về 1.
+  Fixture `i4_nested_mutable_pin.vyn` đổi sang `nested_mut_accepted` (reborrow depth hai giữ
+  nguyên); `i9_borrow_graph.vyn` pin nested accepted, reborrow chain, shared nested, same-scope
+  mut reject, call-ref plain var conflict reject, sibling reborrow reject, shared/mut khác scope
+  reject. `o2_borrow_accounting_mut.vyn`/`o2_accounting.ps1` kiểm depth 2 → 1 → 0; `o3_*`
+  chỉnh để vẫn test suppressed reject (dùng shared vs mutable hoặc cùng scope).
+- `check_store` vẫn giữ guard `unsafe_depth_` (§7.1) — I9 xét lại và giữ vì lý do interpreter;
+  không thêm diagnostic mới.
 
 #### 7.5.2. C2: bounds check của array tĩnh trong `unsafe`
 
@@ -614,7 +654,7 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.0 | I3 + I3b | `unverified { }` + fixture âm/dương + tài liệu; **breaking**: `unsafe` mất B1/B2 | không đổi codegen, không đụng C2 |
 | 0.7.1 | I3b (issue 0002) | MIR move guard `C1` chạy cả trong `unsafe`; **breaking** với code dựa vào lỗ cũ, fixture `o3_move_c1_rejected.vyn` pin thêm dạng `unsafe` | không đổi cú pháp, không đụng C2 |
 | 0.7.1 | I4 | Pin ba lỗ hổng (không sửa): nested mutable §7.5.1, `check_store` giữ cho interpreter §7.1, C2 §7.5.2; fixture `i4_nested_mutable_pin.vyn`, `i4_c2_bounds_pin.vyn` | không đổi compiler/codegen |
-| 0.7.5 | I9 | `mutable_depth` → borrow graph: chấp nhận nested mutable khác binding đúng nghĩa | không đụng C2 |
+| 0.7.5 | I9 | **đã xong**: `mutable_depth` → borrow graph thật: chấp nhận nested mutable khác binding; chặt hơn sibling reborrow/call trả ref trên biến thường; fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn` | không đụng C2 |
 | 0.7.5 | I10 | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời); fixture C2 đổi kỳ vọng | không đổi cú pháp |
 | 0.7.5 | I7 | `unverified fn`: effect ở chữ ký | mở trong 0.7.5 (cùng `I9` → `I10` → `I7`) |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
@@ -667,6 +707,14 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] `check_store` giữ guard `unsafe_depth_` vì `mir/interpreter.vyn:348-350` (`lenptr.p = &dec_len;` trong `unsafe`); dead by construction, không làm tới được (§7.1, `I_NOTES.md` I4).
 - [x] C2 nợ có tên §7.5.2 + fixture `codegen/i4_c2_bounds_pin.vyn` (safe có `icmp`+`__vyn_panic`, `unsafe` không).
 - [x] Golden win64/linux thêm 2 fixture `expected:I4`; `PLAN.md`, `CHANGELOG.md`, `I_NOTES.md` cập nhật.
+
+### 0.7.5 — I9: borrow graph
+
+- [x] Side-table `bg_root_`/`bg_mut_`/`bg_parent_`/`bg_scope_`/`bg_live_` + `ar_node_` trong `MirBuilder`; không thêm field vào `BorrowState`/`ActiveRef` (giữ layout 24 B/32 B); `pending_node_` nối node sang `register_borrower`.
+- [x] `check_borrow_p`: shared/mutable xung đột mọi scope; reborrow chỉ khi mọi mutable node live là parent/ancestor (`bg_is_ancestor`); mutable độc lập chỉ khi mọi node live ở scope ngoài (`bg_scope_ < bsc_n_`); call trả ref trên biến thường đi `check_borrow_p` (chặt hơn).
+- [x] `release_active_ref` theo node `O(1)`; trace/audit `borrow_total`/`mutable_depth`/`shared_count` dẫn xuất từ graph; `check_store` giữ guard `unsafe`.
+- [x] Fixture: đổi kỳ vọng `i4_nested_mutable_pin.vyn`, `o2_borrow_accounting_mut.vyn`, `o3_unverified_accounting.vyn`, `o3_unverified_borrow.vyn`, `h10_H19_ref_to_temp.vyn`; thêm `i9_borrow_graph.vyn`; gate `o2_accounting.ps1`/`o5_borrow.ps1`.
+- [x] Re-bless golden Win64/Linux `expected:I9`; cập nhật `spec/ownership.md`, `docs/Ownership/Borrowing_and_Lifetimes.md`, `PLAN.md`, `CHANGELOG.md`, `selfhost/I_NOTES.md`.
 
 ### 0.7.5 — I7: `unverified fn`
 

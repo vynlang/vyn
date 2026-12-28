@@ -1709,7 +1709,7 @@ runtime.
   (`reborrow_into:1728`, `mutable_depth = mut + 1` at `:1764`), which is
   the same exclusive borrow and is accepted.  Fixture
   `mir/lifetime/i4_nested_mutable_pin.vyn` pins both.  Real borrow graph
-  is `I9` (0.7.4).
+  is `I9` (0.7.5; see the I9 section below).
 - **`check_store` keeps its `unsafe` guard on purpose**
   (`spec/ownership.md` §7.1).  `mir_builder.vyn:2476` (guard `:2477`) is
   bypassed inside `unsafe`.  The only reachable shape is the interpreter's
@@ -2422,4 +2422,86 @@ everything it builds goes to `--work` (default temp). The published table is
   and `0.7.0` = `3cb3c78` unchanged.
 - **Release**: commit, push `main`, annotated tag `0.7.4`, GitHub Release
   `0.7.4` with Win64/Linux compiler assets (2026-12-28).
+
+## I9 in 0.7.5 — borrow graph
+
+- **Scope**: replace the `mutable_depth` / `has_mutable` counters with a real
+  borrow graph (`spec/ownership.md` §3.3.2, §7.5.1, `docs/Ownership/Borrowing_and_Lifetimes.md`
+  §6); `check_store` keeps the `unsafe` guard (§7.1); no C2 change (I10); parser message
+  `unverified fn` untouched (I7).
+- **Design** (`selfhost/mir/mir_builder.vyn`): side-tables `bg_root_`, `bg_mut_`,
+  `bg_parent_`, `bg_scope_`, `bg_live_`, `bg_n_`, `bg_cap_` (nodes),
+  `pending_node_`, `ar_node_` (ActiveRef -> node); no new fields in `BorrowState`
+  (layout 24 B; the two counter fields write 0 and are never read) or `ActiveRef`;
+  every new `unsafe` block has `// I9: ...`.
+  - `check_borrow_p(name, is_mut, parent, line, col)` (wrapper `check_borrow`):
+    resets `pending_node_ = -1`; shared vs mutable always conflict on the same root;
+    mutable vs mutable reborrow through an active ref is accepted only when every
+    live mutable node is the parent or an ancestor (`bg_is_ancestor`), rejecting
+    sibling/descendant; an independent mutable borrow (`parent = -1`) is accepted
+    only when every live mutable node sits in an enclosing borrow scope
+    (`bg_scope_ < bsc_n_`), rejecting same scope; a call returning a reference
+    (`init_kind == 12 && rr_ok_`) from a plain variable now goes through
+    `check_borrow_p` (stricter) instead of the old `reborrow_into` bypass.
+  - `add_borrow_node` allocates a live node; `register_borrower` appends `ar_node_`
+    and consumes `pending_node_`; `release_active_ref` marks the node dead via
+    `ar_node_`; `release_borrows_in_scope` unchanged; `reborrow_into` delegates
+    to `check_borrow_p`; `build_function` resets `bg_n_` and `pending_node_`.
+  - Trace/audit compatibility: `mutable_depth` / `shared_count` in
+    `--audit-unsafe` lines are derived from `bg_live_count(root, 0/1)`;
+    `borrow_total()` counts live nodes; trace format unchanged.
+- **Fixtures**:
+  - `i4_nested_mutable_pin.vyn`: rewritten; `nested_mut_rejected` ->
+    `nested_mut_accepted` (exit 0), reborrow depth-two unchanged.
+  - new `i9_borrow_graph.vyn`: nested mutable accepted, reborrow chain accepted,
+    shared nested accepted, same-scope mut reject (52:5), call-ref conflict reject
+    (58:5), sibling reborrow reject (66:9), cross-scope shared/mut reject (74:9).
+  - `o2_borrow_accounting_mut.vyn`: `nested_mut_accounting`; inner `b = x`
+    accepted, `x = 2` reject 13:5; trace `borrow 'x' mutable_depth=1` -> `2` ->
+    `release ...=1` -> scope 1 -> 1 ok -> `release ...=0` -> scope 0 -> 0 ok.
+  - `o3_unverified_accounting.vyn`: `mut_rejected_inner` uses `const int32& b = x;`.
+  - `o3_unverified_borrow.vyn`: `second_mut` puts `a`/`b`/`y` in one scope
+    under `unverified`, comment I9.
+  - `h10_H19_ref_to_temp.vyn`: `place_forms` split into two sequential blocks so
+    the two ref declarations are no longer same-scope siblings; temporary error lines
+    unchanged (9/15).
+  - `o2_accounting.ps1`: expects `mutable_depth=2` borrow / `=1` release and
+    rejects `cannot assign to 'x'` at 13:5; PASS (42 files, 186 borrow lines,
+    60 scope lines).
+- **Golden re-bless** `expected:I9` (Win64 + Linux): the 6 fixtures above changed
+  their records (33 records updated + 10 new for `i9_borrow_graph.vyn` on each
+  platform; `corpus.txt` +1 each). Full checks after re-bless: Win64 **1 199
+  fixtures / 14 195 checks / 0 failures**; Linux **1 215 fixtures / 14 377 checks /
+  0 failures**.
+- **Gates**:
+  - `o0_audit.ps1 -Check`: **CHECK OK** after rebaseline to `blocks=2147`
+    (selfhost 2071 + std 76, -3), coverage **58.01 %** (logical=50735,
+    unsafe_lines=21302, unverified_lines=1072), negative corpus 12/6/6/0.
+  - `i8_provenance.ps1`: **I8 PROVENANCE PASS** (`dataflow_notes=2
+    summary_notes=1 lint_warnings=2`); `o4_provenance.ps1`: **O4 PROVENANCE
+    PASS** (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`).
+  - `audit_unsafe.ps1 -Driver <stage1>` (corpus, no `-VymDir`): `sites=448
+    files=1215 failed=435 diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0
+    C1=0 C2=5` (only `files` +1 from the new fixture).
+  - `o5_borrow.ps1`: all I9-scope checks pass — 4 fixtures (NLL/reborrow/const
+    shared/const overload negative), `o2_accounting.ps1` PASS, R-false-accept
+    6/12 (rejected-wrong 0), R-ref 53/59 accepted (with a combined selfhost+std
+    VymDir; the 6 refusals are the intentionally-invalid `selfhost/i8/` negative
+    fixtures). Two pre-existing stale gate expectations remain, unrelated to I9:
+    the positive const-overload check expects the 0.7.0 mangle
+    `?get@Box@@YAAVAAV@Z` (current MSVC mangle since I11/0.7.2 is
+    `?get@Box@@QEAAAEAHXZ` / `?get@Box@@QEBAAEBHXZ`, verified on the 0.7.4 seed
+    too), and R-ref does not exclude `selfhost/i8/` negative fixtures. Recorded
+    in the Y1 queue in `PLAN.md`; the gate script is not changed in 0.7.5.
+  - Win64 bootstrap on final I9 source: stage1 == stage2 == self-link
+    `DB2B7BC89501D9D489E0AB6C71C2DF904AFD1256E620B1708C1E0C58987E4CF7`
+    (38 942 208 B).
+  - Linux bootstrap on final I9 source: stage1 == stage2 == self-link
+    `3FBF61B56F4A8657D2E6CCAD0319B0FDE6858A1F2B40CEF71A07F080934FC876`
+    (1 407 976 B).
+- **Docs**: `spec/ownership.md` (header, §3.3.2, §7.1, §7.5/§7.5.1, §7.7 row,
+  §8 checklist), `docs/Ownership/Borrowing_and_Lifetimes.md` (sections 5-6),
+  `PLAN.md` (rev 11), `CHANGELOG.md` (0.7.5 draft, I9 breaking).
+- **Unchanged**: C2 (`I10`), `unverified fn` / parser message (`I7`), C1, `rt.*`
+  (`rt.obj`/`rt.o` byte-identical), no version bump/tag/seed.
 

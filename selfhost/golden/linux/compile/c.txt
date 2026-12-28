@@ -2097,9 +2097,8 @@ selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:6:6: error: cannot assign t
 selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:12:6: error: cannot assign to 'b' — it is mutably borrowed
 selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:18:5: error: cannot assign to 'c' — it is mutably borrowed
 selfhost/corpus/mir/lifetime/h10_H19_write_forms.vyn:23:5: error: cannot assign to 'p' — it is mutably borrowed
-@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 276 1
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:14:5: error: cannot assign to 'x' — it is mutably borrowed
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 119 1
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:13:5: error: cannot assign to 'x' — it is mutably borrowed
 @@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 29 0
 vyn: '<OUT>/<OBJ>' generated
 @@ selfhost/corpus/mir/lifetime/o3_borrow_rejected.vyn 521 1
@@ -2763,5 +2762,10 @@ selfhost/corpus/pp/predef/vyn.vyn:0:0: error: expected a type (void, bool, int8,
 vyn: '<OUT>/<OBJ>' generated
 @@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 29 0
 vyn: '<OUT>/<OBJ>' generated
-@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 154 1
-selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 29 0
+vyn: '<OUT>/<OBJ>' generated
+@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 584 1
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably

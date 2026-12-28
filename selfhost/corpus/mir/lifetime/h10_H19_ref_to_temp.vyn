@@ -16,10 +16,17 @@ void arithmetic_temp() {
 }
 
 // The place forms stay accepted: a variable, a call that returns a
-// reference, and a dereference.
+// reference, and a dereference.  I9: a call returning a reference from a
+// plain variable is an ordinary borrow, so the call and the direct binding
+// of the same variable cannot overlap in one scope; each block keeps one.
 void place_forms() {
     int32 x = 5;
-    int32& a = x;
-    int32& b = get(x);
-    a = b + 1;
+    {
+        int32& a = x;
+        int32 y = a;
+    }
+    {
+        int32& b = get(x);
+        int32 z = b;
+    }
 }

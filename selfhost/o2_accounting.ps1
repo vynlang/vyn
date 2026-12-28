@@ -13,8 +13,9 @@
 #   * every `scope total` line reports `ok`;
 #   * the O2 accounting fixture shows the paired symmetry: shared_count
 #     reaches 2 and returns to 1 across an inner scope, mutable_depth goes
-#     0 -> 1 -> 0 per sequential block, and nested mutable borrows stay
-#     rejected without resetting the live outer borrow.
+#     0 -> 1 -> 0 per sequential block, and nested mutable borrows in a
+#     nested scope raise the depth to 2 and return it to 1 without
+#     resetting the live outer borrow (I9).
 #
 # Usage (from the repository root):
 #   pwsh -NoProfile -File selfhost/o2_accounting.ps1 -Driver <stage1>\vyn_selfhost.exe
@@ -98,10 +99,12 @@ if ($traces.ContainsKey($mutFile)) {
     $t = @($traces[$mutFile])
     $diag1 = @($t | Where-Object { $_ -match "cannot create a second mutable reference to 'x'" }).Count
     $diag2 = @($t | Where-Object { $_ -match "cannot assign to 'x'" }).Count
-    $depth2 = @($t | Where-Object { $_ -match 'mutable_depth=2' }).Count
-    if ($diag1 -lt 1) { $problems.Add($mutFile + ": inner mutable borrow was not rejected") }
+    $depth2 = @($t | Where-Object { $_ -match "borrow 'x' mutable_depth=2" }).Count
+    $back1 = @($t | Where-Object { $_ -match "release 'x' mutable_depth=1" }).Count
+    if ($depth2 -lt 1) { $problems.Add($mutFile + ": nested mutable borrow did not raise mutable_depth to 2") }
+    if ($back1 -lt 1) { $problems.Add($mutFile + ": mutable_depth did not return to 1 after the inner scope") }
+    if ($diag1 -gt 0) { $problems.Add($mutFile + ": nested mutable borrow in a nested scope was rejected") }
     if ($diag2 -lt 1) { $problems.Add($mutFile + ": outer borrow did not survive the inner scope (assignment after the block was not rejected)") }
-    if ($depth2 -gt 0) { $problems.Add($mutFile + ": rejected inner borrow still raised mutable_depth to 2") }
 }
 
 Write-Output ("O2 borrow accounting: files={0} borrow_lines={1} scope_lines={2}" -f $files.Count, $traceTotal, $scopeTotal)

@@ -39,9 +39,10 @@ import io;
 import arena;
 
 // The borrow state of one variable (`BorrowState` of src/mir/mir_builder.cpp).
-// The fields are the name, the shared-borrow count and the mutable-borrow
-// depth (O2: the `has_mutable` boolean became `mutable_depth`, symmetric with
-// `shared_count`; the record stays 24 bytes).
+// I9: the authoritative borrow state is the borrow graph side tables
+// (`bg_*`); this record only names the variable.  The two counter fields
+// stay in the record to keep the 24-byte pool stride (O2 had turned
+// `has_mutable` into `mutable_depth`); they are written as 0 and never read.
 export struct BorrowState {
     const char* name;
     int64 shared_count;
@@ -149,6 +150,23 @@ export struct MirBuilder {
     int64 bas_n_;
     int64 bas_cap_;
 
+    // I9: borrow graph side tables.  Every granted borrow is one node: the
+    // root variable (a `BorrowState` index), the mutability, the parent
+    // reborrow node (-1 for an independent borrow), the borrow-scope depth
+    // when it was granted and the live flag.  The O2 trace/accounting values
+    // (`mutable_depth`/`shared_count`) are derived by counting the live
+    // nodes of a root.
+    int64* bg_root_;
+    int64* bg_mut_;
+    int64* bg_parent_;
+    int64* bg_scope_;
+    int64* bg_live_;
+    int64 bg_n_;
+    int64 bg_cap_;
+    // I9: the node of the borrow that `check_borrow`/`reborrow_into` just
+    // granted, consumed by the `register_borrower` call in `st_decl`.
+    int64 pending_node_;
+
     // The active reference bindings: one flat pool, released per scope.  The
     // scope stack (`ars_`) marks the first entry of every scope, like the
     // lifetime scope stack.
@@ -158,6 +176,8 @@ export struct MirBuilder {
     int64* ars_;          // the active-ref scope stack
     int64 ars_n_;
     int64 ars_cap_;
+    // I9: borrow-graph node of every active reference (parallel to `ar_`).
+    int64* ar_node_;
 
     // The move tracker (B3 in the oracle): one flat pool and one scope stack
     // (the oracle keeps one map per scope).
@@ -806,6 +826,16 @@ export struct MirBuilder {
             this.ars_cap_ = u.st_n + 64;
             this.ars_ = (int64*) this.arena_.alloc_bytes(this.ars_cap_ * 8);
             this.ars_n_ = 0;
+            // I9: borrow graph side tables and the ActiveRef -> node map.
+            this.bg_cap_ = u.st_n * 2 + 64;
+            this.bg_root_ = (int64*) this.arena_.alloc_bytes(this.bg_cap_ * 8);
+            this.bg_mut_ = (int64*) this.arena_.alloc_bytes(this.bg_cap_ * 8);
+            this.bg_parent_ = (int64*) this.arena_.alloc_bytes(this.bg_cap_ * 8);
+            this.bg_scope_ = (int64*) this.arena_.alloc_bytes(this.bg_cap_ * 8);
+            this.bg_live_ = (int64*) this.arena_.alloc_bytes(this.bg_cap_ * 8);
+            this.bg_n_ = 0;
+            this.pending_node_ = -1;
+            this.ar_node_ = (int64*) this.arena_.alloc_bytes(this.ar_cap_ * 8);
 
             this.mv_cap_ = u.st_n * 2 + 64;
             this.mv_ = (MoveState*) this.arena_.alloc_bytes(this.mv_cap_ * 16);
@@ -1295,23 +1325,119 @@ export struct MirBuilder {
 
     // --- the borrow checker (B1) -----------------------------------------
 
-    // O2: sum of the mutable and shared counters over the state pool.  Used
-    // by `--audit-unsafe` to check that a scope releases what it borrowed.
+    // O2: sum of the live borrows (I9: counted from the borrow graph nodes).
+    // Used by `--audit-unsafe` to check that a scope releases what it
+    // borrowed.
     int64 borrow_total() {
         int64 t = 0;
         int64 i = 0;
-        while (i < this.bs_n_) {
-            int64 d = 0;
-            int64 s = 0;
-            // O2: read the borrow counters for the accounting snapshot.
+        while (i < this.bg_n_) {
+            int64 live = 0;
+            // I9: read the live flag of the borrow-graph node.
             unsafe {
-                d = this.bs_[i].mutable_depth;
-                s = this.bs_[i].shared_count;
+                live = this.bg_live_[i];
             }
-            t = t + d + s;
+            if (live != 0) {
+                t = t + 1;
+            }
             i = i + 1;
         }
         return t;
+    }
+
+    // I9: innermost borrow state with this name (-1 when there is none).
+    int64 find_borrow_state(const char* name) {
+        int64 j = this.bs_n_ - 1;
+        while (j >= 0) {
+            int64 nm = 0;
+            // I9: scan the borrow-state side-table by variable name.
+            unsafe {
+                nm = (int64) this.bs_[j].name;
+            }
+            if (this.seq_p(nm, name)) {
+                return j;
+            }
+            j = j - 1;
+        }
+        return -1;
+    }
+
+    // I9: number of live nodes of a root with the given mutability.
+    int64 bg_live_count(int64 root, int64 is_mut) {
+        int64 n = 0;
+        int64 i = 0;
+        while (i < this.bg_n_) {
+            int64 r = 0;
+            int64 m = 0;
+            int64 live = 0;
+            // I9: scan the borrow-graph side-tables for a live root node.
+            unsafe {
+                r = this.bg_root_[i];
+                m = this.bg_mut_[i];
+                live = this.bg_live_[i];
+            }
+            if (live != 0 && r == root && m == is_mut) {
+                n = n + 1;
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // I9: true when `anc` is `node` or one of its reborrow ancestors.
+    bool bg_is_ancestor(int64 anc, int64 node) {
+        int64 n = node;
+        while (n >= 0 && n < this.bg_n_) {
+            if (n == anc) {
+                return true;
+            }
+            // I9: follow the parent link of the borrow-graph node.
+            unsafe {
+                n = this.bg_parent_[n];
+            }
+        }
+        return false;
+    }
+
+    // I9: add one live borrow-graph node and return its index.
+    int64 add_borrow_node(int64 root, int64 is_mut, int64 parent) {
+        int64 i = this.bg_n_;
+        if (i >= this.bg_cap_) {
+            int64 ncap = this.bg_cap_ * 2 + 64;
+            // I9: grow every borrow-graph side-table in the arena.
+            unsafe {
+                int64* a = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64* b = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64* c = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64* d = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64* e = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                int64 k = 0;
+                while (k < this.bg_n_) {
+                    a[k] = this.bg_root_[k];
+                    b[k] = this.bg_mut_[k];
+                    c[k] = this.bg_parent_[k];
+                    d[k] = this.bg_scope_[k];
+                    e[k] = this.bg_live_[k];
+                    k = k + 1;
+                }
+                this.bg_root_ = a;
+                this.bg_mut_ = b;
+                this.bg_parent_ = c;
+                this.bg_scope_ = d;
+                this.bg_live_ = e;
+            }
+            this.bg_cap_ = ncap;
+        }
+        // I9: write the new live node of the borrow graph.
+        unsafe {
+            this.bg_root_[i] = root;
+            this.bg_mut_[i] = is_mut;
+            this.bg_parent_[i] = parent;
+            this.bg_scope_[i] = this.bsc_n_;
+            this.bg_live_[i] = 1;
+        }
+        this.bg_n_ = i + 1;
+        return i;
     }
 
     // O2: one trace line per counter change under `--audit-unsafe`.  The
@@ -1363,7 +1489,9 @@ export struct MirBuilder {
     // state in the outermost borrow scope when no scope has the name; because
     // the pool is searched as a whole (innermost to outermost for a lookup and,
     // since O2, for a release too) and a name is never added twice, the state
-    // can be kept in the flat pool.
+    // can be kept in the flat pool.  I9: the state only names the variable;
+    // the two counter fields stay 0 and are never read (the graph nodes hold
+    // the borrow facts).
     int64 add_borrow_state(const char* name) {
         int64 i = this.bs_n_;
         if (i >= this.bs_cap_) {
@@ -1428,34 +1556,44 @@ export struct MirBuilder {
     // is still reported as a `B1` site (a rejected borrow returns false, so
     // it is not registered).
     bool check_borrow(const char* name, int64 is_mut, int64 line, int64 col) {
+        return this.check_borrow_p(name, is_mut, -1, line, col);
+    }
+
+    // I9: the borrow-graph check.  `parent` is the borrow node of the active
+    // reference being reborrowed (-1 for an independent borrow).  Shared and
+    // mutable still conflict on the same root; two mutable borrows conflict
+    // unless the new one is a reborrow from a live mutable parent (ancestor
+    // chain) or it is an independent borrow placed in a nested scope (an
+    // enclosing-scope borrow is suspended while the inner block runs).
+    bool check_borrow_p(const char* name, int64 is_mut, int64 parent, int64 line,
+                        int64 col) {
+        this.pending_node_ = -1;
         if (this.bsc_n_ <= 0) {
             return true;
         }
-        // Find the state innermost to outermost.
-        int64 hit = -1;
-        int64 j = this.bs_n_ - 1;
-        while (j >= 0) {
-            int64 nm = 0;
-            unsafe {
-                nm = (int64) this.bs_[j].name;
-            }
-            if (this.seq_p(nm, name)) {
-                hit = j;
-                break;
-            }
-            j = j - 1;
-        }
+        int64 hit = this.find_borrow_state(name);
         if (hit < 0) {
             hit = this.add_borrow_state(name);
         }
-        if (is_mut != 0) {
-            int64 shared = 0;
-            int64 mut = 0;
+        int64 live_shared = this.bg_live_count(hit, 0);
+        int64 live_mut = this.bg_live_count(hit, 1);
+        int64 use_parent = -1;
+        if (parent >= 0 && parent < this.bg_n_) {
+            int64 pr = 0;
+            int64 pm = 0;
+            int64 plive = 0;
+            // I9: validate the parent node of a reborrow.
             unsafe {
-                shared = this.bs_[hit].shared_count;
-                mut = this.bs_[hit].mutable_depth;
+                pr = this.bg_root_[parent];
+                pm = this.bg_mut_[parent];
+                plive = this.bg_live_[parent];
             }
-            if (shared > 0) {
+            if (plive != 0 && pr == hit && pm != 0) {
+                use_parent = parent;
+            }
+        }
+        if (is_mut != 0) {
+            if (live_shared > 0) {
                 if (this.in_unverified()) {
                     if (this.audit_ != 0) {
                         this.audit_site("B1", line, col,
@@ -1471,35 +1609,77 @@ export struct MirBuilder {
                 this.diag_subject(line, col, this.dbuf_, name);
                 return false;
             }
-            if (mut > 0) {
-                if (this.in_unverified()) {
-                    if (this.audit_ != 0) {
-                        this.audit_site("B1", line, col,
-                                        "second mutable reference to the same variable");
+            if (live_mut > 0) {
+                bool ok = false;
+                if (use_parent >= 0) {
+                    ok = true;
+                    int64 k = 0;
+                    while (k < this.bg_n_) {
+                        int64 r = 0;
+                        int64 m = 0;
+                        int64 live = 0;
+                        // I9: check every live mutable node against the reborrow chain.
+                        unsafe {
+                            r = this.bg_root_[k];
+                            m = this.bg_mut_[k];
+                            live = this.bg_live_[k];
+                        }
+                        if (live != 0 && r == hit && m != 0) {
+                            if (!this.bg_is_ancestor(k, use_parent)) {
+                                ok = false;
+                            }
+                        }
+                        k = k + 1;
                     }
+                } else {
+                    ok = true;
+                    int64 k = 0;
+                    while (k < this.bg_n_) {
+                        int64 r = 0;
+                        int64 m = 0;
+                        int64 live = 0;
+                        int64 sc = 0;
+                        // I9: an independent mutable borrow is allowed only when
+                        // every live mutable borrow sits in an enclosing scope.
+                        unsafe {
+                            r = this.bg_root_[k];
+                            m = this.bg_mut_[k];
+                            live = this.bg_live_[k];
+                            sc = this.bg_scope_[k];
+                        }
+                        if (live != 0 && r == hit && m != 0 && sc >= this.bsc_n_) {
+                            ok = false;
+                        }
+                        k = k + 1;
+                    }
+                }
+                if (!ok) {
+                    if (this.in_unverified()) {
+                        if (this.audit_ != 0) {
+                            this.audit_site("B1", line, col,
+                                            "second mutable reference to the same variable");
+                        }
+                        return false;
+                    }
+                    this.db_n_ = 0;
+                    this.db_put("cannot create a second mutable reference to '");
+                    this.db_put(name);
+                    this.db_put("' — only one mutable borrow at a time");
+                    this.db_ch(0);
+                    this.diag_subject(line, col, this.dbuf_, name);
                     return false;
                 }
-                this.db_n_ = 0;
-                this.db_put("cannot create a second mutable reference to '");
-                this.db_put(name);
-                this.db_put("' — only one mutable borrow at a time");
-                this.db_ch(0);
-                this.diag_subject(line, col, this.dbuf_, name);
-                return false;
             }
-            unsafe {
-                this.bs_[hit].mutable_depth = mut + 1;
-            }
+            int64 node = this.add_borrow_node(hit, 1, use_parent);
+            this.pending_node_ = node;
             if (this.audit_ != 0) {
-                this.borrow_trace_counters_p("borrow", name, mut + 1, shared);
+                this.borrow_trace_counters_p("borrow", name,
+                                             this.bg_live_count(hit, 1),
+                                             this.bg_live_count(hit, 0));
             }
             return true;
         }
-        int64 mut2 = 0;
-        unsafe {
-            mut2 = this.bs_[hit].mutable_depth;
-        }
-        if (mut2 > 0) {
+        if (live_mut > 0) {
             if (this.in_unverified()) {
                 if (this.audit_ != 0) {
                     this.audit_site("B1", line, col,
@@ -1515,13 +1695,12 @@ export struct MirBuilder {
             this.diag_subject(line, col, this.dbuf_, name);
             return false;
         }
-        int64 shared2 = 0;
-        unsafe {
-            shared2 = this.bs_[hit].shared_count;
-            this.bs_[hit].shared_count = shared2 + 1;
-        }
+        int64 node2 = this.add_borrow_node(hit, 0, -1);
+        this.pending_node_ = node2;
         if (this.audit_ != 0) {
-            this.borrow_trace_counters_p("borrow", name, mut2, shared2 + 1);
+            this.borrow_trace_counters_p("borrow", name,
+                                         this.bg_live_count(hit, 1),
+                                         this.bg_live_count(hit, 0));
         }
         return true;
     }
@@ -1536,29 +1715,13 @@ export struct MirBuilder {
         if (this.bsc_n_ <= 0) {
             return;
         }
-        // Find the state innermost to outermost, exactly like check_borrow.
-        int64 hit = -1;
-        int64 j = this.bs_n_ - 1;
-        while (j >= 0) {
-            int64 nm = 0;
-            unsafe {
-                nm = (int64) this.bs_[j].name;
-            }
-            if (this.seq_p(nm, name)) {
-                hit = j;
-                break;
-            }
-            j = j - 1;
-        }
+        int64 hit = this.find_borrow_state(name);
         if (hit < 0) {
             return;
         }
-        int64 mut = 0;
-        int64 shared = 0;
-        unsafe {
-            mut = this.bs_[hit].mutable_depth;
-            shared = this.bs_[hit].shared_count;
-        }
+        // I9: derive the live mutable/shared borrows from the graph nodes.
+        int64 mut = this.bg_live_count(hit, 1);
+        int64 shared = this.bg_live_count(hit, 0);
         if (mut > 0) {
             if (this.in_unverified()) {
                 if (this.audit_ != 0) {
@@ -1611,6 +1774,13 @@ export struct MirBuilder {
                     k = k + 1;
                 }
                 this.ar_ = p;
+                int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                k = 0;
+                while (k < this.ar_n_) {
+                    q[k] = this.ar_node_[k];
+                    k = k + 1;
+                }
+                this.ar_node_ = q;
             }
             this.ar_cap_ = ncap;
         }
@@ -1619,18 +1789,17 @@ export struct MirBuilder {
             this.ar_[this.ar_n_].source_var = source_var;
             this.ar_[this.ar_n_].is_mutable = is_mut;
             this.ar_[this.ar_n_].released = 0;
+            // I9: link the active reference to the borrow-graph node.
+            this.ar_node_[this.ar_n_] = this.pending_node_;
         }
+        this.pending_node_ = -1;
         this.ar_n_ = this.ar_n_ + 1;
     }
 
     // releaseBorrowsInScope in mir_builder.cpp: release every active
-    // reference of the innermost scope and pop it.  O2: the state search is
-    // INNERMOST to outermost, the same convention as check_borrow and
-    // check_assign_borrow.  The oracle searched outermost to innermost here;
-    // a name has at most one state in this flat pool, so the order is
-    // unobservable and matching the lookup order removes the asymmetry.
-    // O2: a mutable release decrements `mutable_depth` (never below 0), a
-    // shared release decrements `shared_count`.
+    // reference of the innermost scope and pop it.  I9: each active
+    // reference names its graph node directly (`ar_node_`); no state lookup
+    // by name is needed on release.
     void release_borrows_in_scope() {
         if (this.ars_n_ <= 0) {
             return;
@@ -1648,9 +1817,11 @@ export struct MirBuilder {
         this.ars_n_ = this.ars_n_ - 1;
     }
 
-    // O5: release one active-reference entry (decrement the counter of its
-    // source variable and mark it released).  The scope release and the
-    // NLL-lite early release share this body.
+    // O5: release one active-reference entry (mark its borrow-graph node
+    // released and the entry released).  I9: the node carries the root and
+    // mutability, so the release is O(1) and cannot mismatch a same-named
+    // state.  The scope release and the NLL-lite early release share this
+    // body.
     void release_active_ref(int64 i) {
         int64 rel = 0;
         // O5: active-ref side-table raw array read.
@@ -1661,64 +1832,35 @@ export struct MirBuilder {
             return;
         }
         int64 src = 0;
-        int64 ism = 0;
         // O5: active-ref side-table raw read for release.
         unsafe {
             src = (int64) this.ar_[i].source_var;
-            ism = this.ar_[i].is_mutable;
         }
-        int64 hit = -1;
-        int64 j = this.bs_n_ - 1;
-        while (j >= 0) {
-            int64 nm = 0;
+        int64 node = -1;
+        // I9: read the borrow-graph node linked to the active reference.
+        unsafe {
+            node = this.ar_node_[i];
+        }
+        if (node >= 0 && node < this.bg_n_) {
+            int64 live = 0;
+            int64 root = 0;
+            // I9: read the node live flag and root before release.
             unsafe {
-                nm = (int64) this.bs_[j].name;
+                live = this.bg_live_[node];
+                root = this.bg_root_[node];
             }
-            if (this.seq_l(nm, src)) {
-                hit = j;
-                break;
-            }
-            j = j - 1;
-        }
-        if (hit >= 0) {
-            if (ism != 0) {
-                int64 d = 0;
-                int64 sc = 0;
-                // O2: read the counters before the mutable release.
+            if (live != 0) {
+                // I9: mark the borrow-graph node released.
                 unsafe {
-                    d = this.bs_[hit].mutable_depth;
-                    sc = this.bs_[hit].shared_count;
+                    this.bg_live_[node] = 0;
                 }
-                if (d > 0) {
-                    // O2: decrement mutable_depth on release.
-                    unsafe {
-                        this.bs_[hit].mutable_depth = d - 1;
-                    }
-                    if (this.audit_ != 0) {
-                        this.borrow_trace_counters("release", src, d - 1, sc);
-                    }
-                } else if (this.audit_ != 0) {
-                    this.borrow_trace_underflow(src);
+                if (this.audit_ != 0) {
+                    this.borrow_trace_counters("release", src,
+                                               this.bg_live_count(root, 1),
+                                               this.bg_live_count(root, 0));
                 }
-            } else {
-                int64 c = 0;
-                int64 dd = 0;
-                // O5: borrow-state side-table raw read.
-                unsafe {
-                    c = this.bs_[hit].shared_count;
-                    dd = this.bs_[hit].mutable_depth;
-                }
-                if (c > 0) {
-                    // O5: borrow-state side-table raw decrement.
-                    unsafe {
-                        this.bs_[hit].shared_count = c - 1;
-                    }
-                    if (this.audit_ != 0) {
-                        this.borrow_trace_counters("release", src, dd, c - 1);
-                    }
-                } else if (this.audit_ != 0) {
-                    this.borrow_trace_underflow(src);
-                }
+            } else if (this.audit_ != 0) {
+                this.borrow_trace_underflow(src);
             }
         }
         // O5: active-ref side-table raw write (mark released).
@@ -1763,6 +1905,16 @@ export struct MirBuilder {
         return m;
     }
 
+    // I9: borrow-graph node of an active reference (-1 none).
+    int64 active_ref_node(int64 ei) {
+        int64 n = -1;
+        // I9: read the active-ref -> borrow-node side-table.
+        unsafe {
+            n = this.ar_node_[ei];
+        }
+        return n;
+    }
+
     // O5: how many unreleased active references borrow `src`.
     int64 active_ref_source_count(const char* src) {
         int64 n = 0;
@@ -1783,52 +1935,14 @@ export struct MirBuilder {
         return n;
     }
 
-    // O5: a mutable reborrow through an active reference increments the
-    // source's mutable_depth beyond 1 (the nested reborrow shares the one
-    // exclusive borrow; its release decrements the same counter).  Shared
-    // sources keep the ordinary B1 rejection and fall back to check_borrow.
-    bool reborrow_into(const char* src, int64 is_mut, int64 line, int64 col) {
-        if (this.bsc_n_ <= 0) {
-            return true;
-        }
-        if (is_mut == 0) {
-            return this.check_borrow(src, 0, line, col);
-        }
-        int64 hit = -1;
-        int64 j = this.bs_n_ - 1;
-        while (j >= 0) {
-            int64 nm = 0;
-            // O5: scan borrow-state side-table by variable name.
-            unsafe {
-                nm = (int64) this.bs_[j].name;
-            }
-            if (this.seq_p(nm, src)) {
-                hit = j;
-                break;
-            }
-            j = j - 1;
-        }
-        if (hit < 0) {
-            return this.check_borrow(src, 1, line, col);
-        }
-        int64 shared = 0;
-        int64 mut = 0;
-        // O5: borrow-state side-table raw read before the borrow check.
-        unsafe {
-            shared = this.bs_[hit].shared_count;
-            mut = this.bs_[hit].mutable_depth;
-        }
-        if (shared > 0) {
-            return this.check_borrow(src, 1, line, col);
-        }
-        // O5: borrow-state side-table raw write (mutable depth).
-        unsafe {
-            this.bs_[hit].mutable_depth = mut + 1;
-        }
-        if (this.audit_ != 0) {
-            this.borrow_trace_counters_p("borrow", src, mut + 1, shared);
-        }
-        return true;
+    // O5: a reborrow through an active reference shares its exclusive borrow.
+    // I9: the reborrow is a child node of the parent reference's graph node
+    // (`parent` = -1 when the source is not an active reference, in which
+    // case this is an ordinary independent borrow and goes through the same
+    // conflict check as `check_borrow`).
+    bool reborrow_into(const char* src, int64 is_mut, int64 parent, int64 line,
+                       int64 col) {
+        return this.check_borrow_p(src, is_mut, parent, line, col);
     }
 
     // O5: release the active reference named `name` early (NLL-lite: the
@@ -1876,6 +1990,11 @@ export struct MirBuilder {
         return 0;
     }
 
+    int64 active_ref_node_l(int64 ei) {
+        // I9: borrow-graph node of the active reference.
+        return this.active_ref_node(ei);
+    }
+
     bool check_borrow_l(int64 src_l, int64 is_mut, int64 line, int64 col) {
         // O5: reinterpret register-held names back to char*.
         unsafe {
@@ -1885,11 +2004,12 @@ export struct MirBuilder {
         return false;
     }
 
-    bool reborrow_into_l(int64 src_l, int64 is_mut, int64 line, int64 col) {
+    bool reborrow_into_l(int64 src_l, int64 is_mut, int64 parent, int64 line,
+                         int64 col) {
         // O5: reinterpret register-held names back to char*.
         unsafe {
             return this.reborrow_into(reinterpret_cast<const char*>(src_l),
-                                      is_mut, line, col);
+                                      is_mut, parent, line, col);
         }
         return false;
     }
@@ -2534,7 +2654,8 @@ export struct MirBuilder {
     // Local-lifetime value outside `unsafe`, and the self-host interpreter
     // stores `&<local>` into an out-parameter inside `unsafe` on purpose
     // (`mir/interpreter.vyn`: `lenptr.p = &dec_len;`).  Rejecting that would
-    // reject the runtime itself.
+    // reject the runtime itself.  I9 (0.7.5) reconsidered the guard and kept
+    // it for the same reasons (`spec/ownership.md` §7.1).
     void check_store(int64 ti, int64 vi, int64 line, int64 col) {
         if (this.unsafe_depth_ > 0) {
             return;
@@ -3704,14 +3825,16 @@ export struct MirBuilder {
                 }
                 if (ik == 6) {
                     // O5: a reborrow through an active reference keeps the
-                    // original source so the counters of the owner balance.
+                    // original source; I9 links the new node to the parent
+                    // active ref's graph node.
                     int64 is_mut = is_const != 0 ? 0 : 1;
                     int64 isrc = inm;
                     int64 iar = this.find_active_ref_l(isrc);
                     bool allowed = false;
                     if (iar >= 0) {
                         isrc = this.active_ref_src_l(iar);
-                        allowed = this.reborrow_into_l(isrc, is_mut, line, col);
+                        int64 par = this.active_ref_node_l(iar);
+                        allowed = this.reborrow_into_l(isrc, is_mut, par, line, col);
                     } else {
                         allowed = this.check_borrow_l(isrc, is_mut, line, col);
                     }
@@ -3722,11 +3845,17 @@ export struct MirBuilder {
                     int64 is_mut = this.rr_mut_;
                     int64 rsrc = this.rr_src_l();
                     int64 rar = this.find_active_ref_l(rsrc);
+                    bool allowed = false;
                     if (rar >= 0) {
                         rsrc = this.active_ref_src_l(rar);
+                        int64 par = this.active_ref_node_l(rar);
+                        allowed = this.reborrow_into_l(rsrc, is_mut, par, line, col);
+                    } else {
+                        // I9: a call returning a reference whose argument is a
+                        // plain variable (not a live reference) is an ordinary
+                        // borrow, checked against the live graph nodes.
+                        allowed = this.check_borrow_l(rsrc, is_mut, line, col);
                     }
-                    bool allowed = false;
-                    allowed = this.reborrow_into_l(rsrc, is_mut, line, col);
                     if (allowed) {
                         this.register_borrower_l(name_l, rsrc, is_mut, line, col);
                     }
@@ -4591,6 +4720,8 @@ export struct MirBuilder {
         this.bs_n_ = 0;
         this.bsc_n_ = 0;
         this.bas_n_ = 0;
+        this.bg_n_ = 0;
+        this.pending_node_ = -1;
         this.ar_n_ = 0;
         this.ars_n_ = 0;
         this.mv_n_ = 0;

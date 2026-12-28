@@ -122,9 +122,9 @@ borrow:
 void set(int32& p) { p = 2; }
 
 int32 x = 0;
-int32& r = x;       // original borrow (mutable_depth = 1)
-set(r);             // parameter int32& p reborrows r (depth = 2), released on return
-int32& s = r;       // reborrow of r
+int32& r = x;       // original borrow (trace mutable_depth = 1)
+set(r);             // parameter int32& p reborrows r (graph child, depth = 2), released on return
+int32& s = r;       // reborrow of r (child of r's borrow node)
 ```
 
 Accessors returning references work the same way:
@@ -155,3 +155,22 @@ Limitations of this subset (documented, not hidden):
 
 - `&expr` (address-of) is only supported on variables in this subset; taking
   the address of an accessor call is a clean compile error, not a crash.
+
+### 6. Borrow graph and nested scopes (I9)
+
+Each granted borrow is a node in a borrow graph (root variable, mutability,
+parent reborrow node, borrow-scope depth, live flag), linked to its active
+reference. The `mutable_depth` / `shared_count` values shown by
+`--audit-unsafe` are derived from the live nodes; they are no longer the
+checker's state.
+
+- **Nested mutable borrows are accepted when they are truly nested**: an
+  independent mutable borrow in a nested block is allowed while the enclosing
+  borrow is suspended, and the outer reference is live again after the block.
+  Two mutable borrows in the *same* scope, or a second mutable binding reached
+  by a call returning a reference to a plain variable, are still rejected.
+- **Reborrows form a chain**: reborrowing through a live mutable reference is
+  allowed when every live mutable borrow is the parent or an ancestor of it.
+  Sibling reborrows (`int32& b = a; int32& c = a;`) are rejected.
+- **Shared and mutable borrows still conflict** on the same variable in every
+  scope, including across nested blocks.

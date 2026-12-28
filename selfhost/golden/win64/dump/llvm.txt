@@ -31247,9 +31247,8 @@ define i32 @main() {
 
 @@ selfhost/corpus/hir/type/e_71_protected_method_call.vyn 98 1
 selfhost/corpus/hir/type/e_71_protected_method_call.vyn:11:21: error: 'Box::guarded' is protected
-@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 276 1
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:14:5: error: cannot assign to 'x' — it is mutably borrowed
+@@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn 119 1
+selfhost/corpus/mir/lifetime/o2_borrow_accounting_mut.vyn:13:5: error: cannot assign to 'x' — it is mutably borrowed
 @@ selfhost/corpus/mir/lifetime/o2_borrow_accounting_shared.vyn 834 0
 ; LLVM IR emitted by vyn
 define void @"?shared_nested@@YAXXZ"() {
@@ -33191,5 +33190,43 @@ define i32 @main() {
 @.str.2 = private unnamed_addr constant [30 x i8] c"index out of bounds (line 10)\00"
 @.str.3 = private unnamed_addr constant [30 x i8] c"index out of bounds (line 11)\00"
 declare void @__vyn_panic(ptr, i32)
-@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 154 1
-selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn:12:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 670 0
+; LLVM IR emitted by vyn
+define void @"?nested_mut_accepted@@YAXXZ"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %b.2
+store i32 2, ptr %tmp.0
+%tmp.1 = load ptr, ptr %a.1
+store i32 3, ptr %tmp.1
+ret void
+}
+
+define void @"?reborrow_depth_two@@YAXXZ"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%s.2 = alloca ptr
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+%tmp.0 = load ptr, ptr %a.1
+store ptr %tmp.0, ptr %s.2
+%tmp.1 = load ptr, ptr %s.2
+store i32 2, ptr %tmp.1
+%tmp.2 = load ptr, ptr %a.1
+store i32 3, ptr %tmp.2
+ret void
+}
+
+@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 584 1
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably

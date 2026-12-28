@@ -590,10 +590,10 @@ Phát hành sau 0.7.0 (tag `0.7.0` = `3cb3c78` giữ nguyên). `vyn --version` �
 - **G10**: ngoài phạm vi 0.7.1 (`X1` ở 0.7.11); bảng so sánh ghi `chưa đo`.
 - **Seed/compiler/`rt.*`**: giữ nguyên.
 
-## 0.7.2 — codegen tối ưu + ABI nguồn/binding C++ trực tiếp (chưa phát hành)
+## 0.7.2 — 2026-12-28 (tag `0.7.2`)
 
-Phần `P1` và `I11` của 0.7.2. Chưa bump version phát hành; tag
-`0.7.1` = `92cbc01` giữ nguyên. `P1` không đổi parser/HIR/ABI/layout;
+Codegen tối ưu (`P1`), ABI nguồn + binding C++ trực tiếp (`I11`) và benchmark
+so sánh (`X1`). Tag `0.7.1` = `92cbc01` và `0.7.0` = `3cb3c78` giữ nguyên. `P1` không đổi parser/HIR/ABI/layout;
 `I11` mở ABI nguồn và binding C++ trực tiếp (có thay đổi hành vi/ABI, ghi dưới).
 
 ### LLVM `default<O2>` + C vararg promotion (`P1`)
@@ -816,10 +816,52 @@ Phần `P1` và `I11` của 0.7.2. Chưa bump version phát hành; tag
   trong `docs/BENCHMARKS.md`; `bench/rust_cxx/src/main.rs` bỏ 3 dòng comment
   `// incr` sót từ lần chạy nháp; sửa `run_bench.py` tìm exe trong thư mục arm.
 - **Không breaking**: không đổi compiler, parser, HIR/MIR, ABI hay ngôn ngữ;
-  golden/seed/`rt.*` giữ nguyên.
+  ở commit `X1` golden/seed/`rt.*` giữ nguyên (bump/seed 0.7.2 ở mục phát hành
+  dưới).
 - **Sai khác / giới hạn**: chỉ đo Win64; Linux x64 (Itanium) giữ `chưa đo`.
   Lần chạy đầu của nhánh rustc (`rust_ffi`) và Zig bị cold (5 796,5 / 3 629,8 ms)
   — median không bị ảnh hưởng, có ghi trong doc. `rust_cxx` clean là một
   `cargo build --release --offline` nên không tách bước link; Rust `cxx` không
   nằm trong bảng 3 cặp của §1.2 (chỉ là nhánh phụ trong `docs/BENCHMARKS.md`).
+
+### Phát hành 0.7.2 — bump version, seed mới, cổng đầy đủ (2026-12-28)
+
+- **Bump version**: `selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+  `selfhost/build.ps1:52` và `selfhost/build.sh:71` → `0.7.2`;
+  `vyn --version` báo `vyn 0.7.2 (54f4f06b2251)` (hash commit cha nơi seed
+  được build — seed không thể chứa hash commit thêm nó, cùng quy ước các bản
+  trước).
+- **Seed refresh (fixed point)**: Win64 stage1 == stage2 == self-link
+  `25A2E611FA7125BB3EF56E710CEFE48FB3CEECA9F096F2B4B7EEBCC87FBFC9FA`
+  (38 928 896 B); Linux stage1 == stage2 == self-link
+  `691501FCBC9CC216FC64E64CD72F3637DD7D04EADA1D8EB1E457467D1265C2F7`
+  (1 393 032 B). Đã cập nhật `selfhost/bootstrap/vyn-stage0.exe`,
+  `selfhost/bootstrap/linux/vyn-stage0`, hai file `.sha256` và
+  `selfhost/bootstrap/README.md`.
+- **Cổng 0.7.2** (cây bump trên seed mới):
+  - Win64 `build.ps1 -SelfLink -Golden`: bootstrap PASS, self-link SHA
+    `25A2E611…`, golden **1 198 fixture / 14 184 check / 0 lỗi**;
+    `check_repro.ps1` **REPRO PASS**; `o6a_abi` **87/87**; `o6a_interop`
+    **13/13**; `i11_binding` **PASS** 4 toolchain (Win64 clang++, Win64 MSVC,
+    Linux clang++, Linux g++); `audit_unsafe` `sites=448 files=1214 failed=435
+    A=426 B1=31 B2=0 C1=0 C2=5`; `o0_audit -Check` **CHECK OK** (coverage
+    **57,86 %**, logical 49 749, unsafe_lines 20 962, unverified_lines 1 072).
+  - Linux `build.sh --self-link --golden`: bootstrap PASS, self-link SHA
+    `691501FC…`, golden **1 214 fixture / 14 366 check / 0 lỗi** (cảnh báo
+    `runtime differs` chỉ do so sánh hash hoa/thường — false positive);
+    `o6b_m1` **PASS** (`constants=40 structs=11 triple=x86_64-unknown-linux-gnu
+    elf=ok win64_default=ok`); `o6b_m3` **PASS**
+    (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+    interop_lines=20`).
+- **Rebaseline `o0_audit.ps1 -Check`**: P1 + I11 thêm block `unsafe` trong
+  `emitter.vyn`, `hir_builder.vyn`, `mir_builder.vyn`, `parser.vyn`,
+  `module_io.vyn` (selfhost 1 959 → 2 014, +55; std giữ 76; tổng 2 035 →
+  2 090); coverage tăng 56,57 % → 57,86 %. Ghi chú cũ → mới ngay trong
+  `selfhost/o0_audit.ps1`; ngưỡng ±2 % và corpus âm giữ nguyên.
+- **Tài liệu**: `README.md` cập nhật cho 0.7.2 (14 184 check, `extern "C++"`,
+  hand-off 0.7.2, bảng ABI + I11, `docs/BENCHMARKS.md`, next 0.7.3);
+  `PLAN.md` §0/§7/§8/§9 cập nhật trạng thái phát hành; `selfhost/I_NOTES.md`
+  thêm mục release 0.7.2.
+- **Không đổi**: tag `0.7.1` = `92cbc01` và tag `0.7.0` = `3cb3c78` giữ
+  nguyên; không đổi ngôn ngữ/ABI ngoài P1/I11 đã ghi ở trên.
 

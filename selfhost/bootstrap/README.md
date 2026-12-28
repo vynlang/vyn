@@ -15,14 +15,14 @@ knows it) or when a fix must reach the first generation.
 | | |
 |---|---|
 | size | 38 928 896 bytes |
-| SHA-256 | `B353B293ED19A0CC7AF546012B3A9B889146CA85F404CA8817F1D0730F2E01BE` |
-| built from | the I11 (source-level C++ ABI: standard MSVC/Itanium mangling, `extern "C++"`, vtable/RTTI, two-way C++ binding) sources on top of `3e6a52e` |
-| built by | `selfhost/build.ps1` with the I11 stage 1 built by the previous P1 seed (`B9C4FAAA…`); stage 1 == stage 2 and self-link agreed |
+| SHA-256 | `25A2E611FA7125BB3EF56E710CEFE48FB3CEECA9F096F2B4B7EEBCC87FBFC9FA` |
+| built from | the 0.7.2 release tree (version stamp `0.7.2` on top of the X1 commit `54f4f06`) |
+| built by | `selfhost/build.ps1` with the I11 seed (`B353B293…`); stage 1 == stage 2 and self-link agreed |
 | runtime | `rt.obj` from `std/rt.vyn` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86 passes` + `--system-libs`, `-Wl,/Brepro` |
 
-The seed's `--version` reports `3e6a52ef4a07`, the parent commit it was built
-on: a seed cannot embed the hash of the commit that adds it.
+The seed's `--version` reports `vyn 0.7.2 (54f4f06b2251)`, the parent commit
+it was built on: a seed cannot embed the hash of the commit that adds it.
 
 `selfhost/build.ps1` verifies the hash before using the seed
 (`-SkipHashCheck` bypasses it).  `vyn-stage0.sha256` is in `sha256sum` format.
@@ -36,26 +36,25 @@ outside the repository under `--temp-root`.
 
 The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
 pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
-format).  It is an ELF x86-64 executable built from the I11 (source-level
-C++ ABI: standard MSVC/Itanium mangling, `extern "C++"`, vtable/RTTI,
-two-way C++ binding) sources on top of `3e6a52e`: the previous Linux seed was
-used by `selfhost/build.sh` in Debian WSL (LLVM 21) to build an I11 stage 1,
-which then served as `--stage0` and rebuilt itself; stage 1 == stage 2 and
-the same harness reproduces its SHA.
+format).  It is an ELF x86-64 executable built from the 0.7.2 release tree
+(version stamp `0.7.2` on top of the X1 commit `54f4f06`): the previous I11
+Linux seed (`43716671…`) was used by `selfhost/build.sh` in Debian WSL
+(LLVM 21.1.8) to build a stage 1, which then served as stage 2 source;
+stage 1 == stage 2 and self-link agreed.
 
 | | |
 |---|---|
 | size | 1 393 032 bytes |
-| SHA-256 | `43716671cb687cabb14d0a14ff52822633b034b5a7c33c56e2d90c6ccd38d4d3` |
-| built from | the I11 (source-level C++ ABI) sources on top of `3e6a52e` |
-| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21.1.8) with the previous Linux seed (`08711bb0…`) producing an I11 stage 1, then that stage 1 as `--stage0`; stage 1 == stage 2 |
+| SHA-256 | `691501FCBC9CC216FC64E64CD72F3637DD7D04EADA1D8EB1E457467D1265C2F7` |
+| built from | the 0.7.2 release tree (version stamp `0.7.2` on top of the X1 commit `54f4f06`) |
+| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21.1.8) with the previous I11 Linux seed (`43716671…`); stage 1 == stage 2 and self-link agreed |
 | runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
 | linker | `clang++ -no-pie` + `llvm-config --libs x86 passes` + `--system-libs`, shared LLVM with `-Wl,-rpath,<libdir>`, `-lm` |
 
 The checked-in Windows `vyn-stage0.exe` is a PE binary and is not accepted on
 Linux; `selfhost/build.sh` fails immediately with an explicit message naming
 the missing path when the Linux seed is absent, so a Linux run can never
-silently use the Windows seed.  The seed's `--version` reports `3e6a52ef4a07`.
+silently use the Windows seed.  The seed's `--version` reports `vyn 0.7.2 (54f4f06b2251)`.
 
 Linux differences from the PowerShell harness:
 
@@ -130,7 +129,7 @@ stages, so the rebuilt compiler answers:
 
 ```powershell
 > .\vyn.exe --version
-vyn 0.7.1 (<short git hash>)
+vyn 0.7.2 (<short git hash>)
 ```
 
 The checked-in `selfhost/app/buildinfo.vyn` is the fallback (`unknown`), used

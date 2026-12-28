@@ -438,7 +438,15 @@ if ($Check) {
     # access (selfhost 1844 -> 1959, +115; std unchanged at 76).  Coverage
     # rises (57.56% >= 56.79%): logical=47824, unsafe_lines=20295,
     # unverified_lines=1063.  Lexed count: blocks=2035, std=76, selfhost=1959.
-    $expected = @{ blocks = 2035; std = 76; sh = 1959 }
+    # 0.7.2 rebaseline (2026-12-28): P1 (LLVM O2 pipeline + vararg
+    # promotions in `emitter.vyn`) and I11 (source-level C++ ABI: standard
+    # mangling, `extern "C++"`, Win64 aggregate ABI, vtable/RTTI binding in
+    # `emitter.vyn`, `hir_builder.vyn`, `mir_builder.vyn`, `parser.vyn`,
+    # `module_io.vyn`) added unsafe blocks for raw MIR/type/vtable record
+    # access (selfhost 1959 -> 2014, +55; std unchanged at 76).  Coverage
+    # rises (57.86% >= 56.57%): logical=49749, unsafe_lines=20962,
+    # unverified_lines=1072.  Lexed count: blocks=2090, std=76, selfhost=2014.
+    $expected = @{ blocks = 2090; std = 76; sh = 2014 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

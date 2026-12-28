@@ -2193,3 +2193,39 @@ everything it builds goes to `--work` (default temp). The published table is
   three leftover `// incr` comment lines were removed from
   `bench/rust_cxx/src/main.rs`.
 
+## Release 0.7.2 — version bump, seed refresh, gates (2026-12-28)
+
+- **Version bump**: `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52`,
+  `selfhost/build.sh:71` → `0.7.2` (plus `selfhost/bootstrap/README.md`
+  example `vyn 0.7.2 (<short git hash>)`); the built driver reports
+  `vyn 0.7.2 (54f4f06b2251)`.
+- **Seed refresh**: Win64 stage1 == stage2 == self-link
+  `25A2E611FA7125BB3EF56E710CEFE48FB3CEECA9F096F2B4B7EEBCC87FBFC9FA`
+  (38 928 896 B); Linux stage1 == stage2 == self-link
+  `691501FCBC9CC216FC64E64CD72F3637DD7D04EADA1D8EB1E457467D1265C2F7`
+  (1 393 032 B). Copied into `selfhost/bootstrap/vyn-stage0.exe`,
+  `selfhost/bootstrap/linux/vyn-stage0`, both `.sha256` files (lowercase)
+  and `selfhost/bootstrap/README.md`.
+- **Win64 gates** (bump tree on the new seed): `build.ps1 -SelfLink -Golden`
+  bootstrap PASS, self-link SHA `25A2E611…`, golden **1 198 fixtures /
+  14 184 checks / 0 failures**; `check_repro.ps1` **REPRO PASS**;
+  `o6a_abi` **87/87**; `o6a_interop` **13/13**; `i11_binding` **PASS**
+  4 toolchains (win64-clang++, win64-msvc, linux-clang++, linux-g++);
+  `audit_unsafe` `mode=audit-unsafe sites=448 files=1214 failed=435
+  diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5`.
+- **Linux gates**: `build.sh --self-link --golden` bootstrap PASS, self-link
+  SHA `691501FC…`, golden **1 214 fixtures / 14 366 checks / 0 failures**
+  (the `runtime differs` warning is only hash case — false positive);
+  `o6b_m1` **PASS** `constants=40 structs=11 triple=x86_64-unknown-linux-gnu
+  elf=ok win64_default=ok`; `o6b_m3` **PASS** `layout_constants=62
+  structs=29 globals=61 thunks=3 mangle=17 interop_lines=20
+  triple=x86_64-unknown-linux-gnu`.
+- **o0_audit rebaseline**: P1/I11 added 55 selfhost `unsafe` blocks; std
+  unchanged at 76; lexed blocks 2035 -> 2090, selfhost 1959 -> 2014; coverage
+  56.57 % -> 57.86 % (logical=49749, unsafe_lines=20962,
+  unverified_lines=1072). Old -> new note is in `selfhost/o0_audit.ps1`;
+  `-Check` now prints CHECK OK.
+- **Release**: commit, push branch `0.7.1`, annotated tag `0.7.2`, GitHub
+  Release via `gh` (2026-12-28). Tags `0.7.1` = `92cbc01` and `0.7.0` =
+  `3cb3c78` unchanged.
+

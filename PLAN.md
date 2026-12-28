@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: ✅ **0.7.1 đã phát hành** — 2026-12-27 (tag `0.7.1`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; đã xong `I3b`/issue 0002 (C1 trong `unsafe`: `493eac2`, `4f45937`, `14f7020`), `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`. Đã push nhánh + tag `0.7.1` lên `origin` và tạo GitHub Release `0.7.1` (2026-12-27). Bàn giao **Loki** và **Iris** đã đóng băng ngày 2026-12-26; 0.7.1 là bản để hai bên dùng.
-- **Cập nhật**: 2026-12-27 (rev 3 — chốt phạm vi **0.7.2**: `P1` codegen tối ưu → `I11` ABI nguồn + binding C++ trực tiếp → `X1` benchmark/bảng so sánh; chi tiết §6). 2026-12-28: `P1` ✅ (`3e6a52e`), `I11` ✅ (`be244a5`), `X1` ✅ (số Win64 trong `docs/BENCHMARKS.md`; Linux `chưa đo`).
+- **Trạng thái**: ✅ **0.7.2 đã phát hành** — 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; 0.7.1 gồm `I3b`/issue 0002, `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`; 0.7.2 gồm `P1` (`3e6a52e`), `I11` (`be244a5`), `X1` (`54f4f06`) + bump/seed 0.7.2. Đã push nhánh + tag `0.7.2` lên `origin` và tạo GitHub Release `0.7.2` (2026-12-28). Bàn giao **Loki** và **Iris** dùng 0.7.2.
+- **Cập nhật**: 2026-12-28 (rev 4 — **0.7.2 phát hành**: bump version `0.7.2`, seed Win64/Linux mới, cổng đầy đủ xanh; `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06`). Trước đó 2026-12-27 (rev 3 — chốt phạm vi 0.7.2; chi tiết §6).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
 - **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2). `H`, `O` là các dải đã đóng, không dùng lại.
@@ -16,12 +16,12 @@
 | **0.6** | Toàn bộ `H10` — bug-compat | ✅ 2026-11-28, đóng dấu `0.6.0` |
 | **0.7.0** | **Olympia** — trả nợ `unsafe`/`unverified`, borrow counter, ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23, tag `0.7.0` = `3cb3c78` |
 | **0.7.1** | Đóng nốt ngôn ngữ + sửa 4 finding ABI/layout của Iris + pin 3 lỗ + chạy 56 fixture Loki | ✅ 2026-12-27, tag `0.7.1` |
-| **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | ✅ xong code — `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ (đo Win64; Linux `chưa đo`); chưa phát hành |
+| **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | ✅ 2026-12-28, tag `0.7.2` — `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06` (đo Win64; Linux `chưa đo`); seed Win64 `25A2E611…`, Linux `691501FC…` |
 | **0.7.3** … **0.7.n** | Từng gói một theo §6: `I7`–`I10`, `B0`–`B3` | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
-Version trong code hiện là `0.7.1` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
-`selfhost/build.ps1:52` và `selfhost/build.sh:71`); `I6` đã bump khi phát hành.
+Version trong code hiện là `0.7.2` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+`selfhost/build.ps1:52` và `selfhost/build.sh:71`); bump khi phát hành 0.7.2 (`I6` đã bump 0.7.1 trước đó).
 
 Dòng 0.7.x gồm ba nhánh việc, **mỗi bản chỉ mở đúng một gói**:
 
@@ -708,12 +708,12 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 
 | # | Cổng | Lệnh | Điều kiện xanh |
 |---|---|---|---|
-| G1 | Self-link + golden win64 | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden` | stage1 == stage2 == self-link; **1 198 fixture / 14 182 check / 0 lỗi** |
+| G1 | Self-link + golden win64 | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden` | stage1 == stage2 == self-link; **1 198 fixture / 14 184 check / 0 lỗi** (0.7.2; 0.7.1: 14 182) |
 | G1b | Golden linux | `selfhost/check_golden.sh` trong WSL | **1 214 fixture / 14 366 check / 0 lỗi** |
 | G2 | Tái lập | `pwsh -NoProfile -File selfhost/check_repro.ps1` | 91 artifact byte-identical giữa hai cây |
-| G3 | Coverage/audit | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` | CHECK OK; coverage ≥ **56.57 %**; corpus âm nhất quán |
+| G3 | Coverage/audit | `pwsh -NoProfile -File selfhost/o0_audit.ps1 -Check` | CHECK OK; coverage ≥ **56.57 %** (0.7.2: **57.86 %**, blocks 2 090 / selfhost 2 014 / std 76); corpus âm nhất quán |
 | G4 | ABI Win64 | `selfhost/o6a_abi.ps1` (87/87), `selfhost/o6a_interop.ps1` (13/13) | PASS |
-| G4b | ABI Linux | `selfhost/o6b_m1.ps1`, `selfhost/o6b_m3.ps1` | PASS |
+| G4b | ABI Linux | `selfhost/o6b_m1.ps1`, `selfhost/o6b_m3.ps1` | PASS (0.7.2: m1 `constants=40 structs=11`; m3 `62/29/61/3/17+20`) |
 | G5 | Iris — layout std | `python theory/std8_layout.py --expect bug` và `--expect fixed` | **đo trên 0.7.1 (I6): cả `bug` và `fixed` exit 2 ở bước build module (Iris còn `MODULES` `slice`; chờ Iris đổi `span` + probe `span<int32>` + mode `fixed` cho `sf2:*`)**; `fixed` **123/123** (A1) là baseline trước A4b; trên 0.7.0: `bug` 123/123, `fixed` 117/123 |
 | G5b | Iris — ABI Linux | `abi_fixtures_linux.py` 30/30; `abi_crosslink_linux.py` 30/30; `abi_l2_linux.py` 21/21 | đo trên 0.7.1: 30/30, 30/30, 21/21 |
 | G5c | Iris — Win64 (chặn hồi quy) | `abi_fixtures.py` | đo trên 0.7.1: 0/30 là baseline đã biết (A1/A2 ngoài phạm vi), không được tệ hơn |
@@ -736,7 +736,8 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 - Backend — LLVM mặc định, C11 built-in thứ hai, `codegen_cpp.vyn` độc lập qua VIB + C ABI,
   process mode trước dylib; `MUnit`/`AbiModel`/VIB v0 trước khi mở backend ngoài.
 - Breaking 0.7.x — theo §1.0 (changelog + diagnostic đúng chỗ + migrate sạch).
-- Phát hành 0.7.1 — bump/tag ngày 2026-12-27; **đã push** nhánh + tag lên `origin` và tạo GitHub Release `0.7.1` ngày 2026-12-27 (https://github.com/vynlang/vyn/releases/tag/0.7.1).
+- Phát hành 0.7.1 - bump/tag ngày 2026-12-27; **đã push** nhánh + tag lên `origin` và tạo GitHub Release `0.7.1` ngày 2026-12-27 (https://github.com/vynlang/vyn/releases/tag/0.7.1).
+- **Phát hành 0.7.2** - bump version `0.7.2`, refresh seed Win64 `25A2E611…` / Linux `691501FC…`, cổng đầy đủ xanh (golden 1 198/14 184/0 Win64, 1 214/14 366/0 Linux; `i11_binding` PASS 4 toolchain; `o6b_m1`/`o6b_m3` PASS; `o0_audit -Check` OK coverage 57,86 %), commit + push nhánh `0.7.1` + tag `0.7.2` + GitHub Release `0.7.2` ngày 2026-12-28.
 - **0.7.2 — ba gói quan trọng**: `P1` codegen tối ưu (SSA/mem2reg + loop opts) → `I11` ABI nguồn + binding C++ trực tiếp (mangling MSVC/Itanium, `import cpp`, fixture link hai chiều) → `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10); `I7`–`I10`, `B0`–`B3` dời 0.7.3+. Chi tiết §6, mốc đo sơ bộ ngoài repo ngày 2026-12-27.
 
 **Còn mở (hỏi khi tới bản đó)**:
@@ -759,7 +760,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 - [OLD_PLAN2.md](OLD_PLAN2.md) — 0.5 (`H0`–`H9`) + 0.6 (`H10`)
 - [spec/ownership.md](spec/ownership.md) — §7/§8 thiết kế `unsafe`/`unverified`; §7.4 C1; §7.5 C2
 - [docs/Ownership/Unsafe_vs_Unverified.md](docs/Ownership/Unsafe_vs_Unverified.md) — bảng năng lực 0.7.0/0.7.1
-- [CHANGELOG.md](CHANGELOG.md) — mục 0.7.1 (đã phát hành 2026-12-27)
+- [CHANGELOG.md](CHANGELOG.md) — mục 0.7.2 (đã phát hành 2026-12-28) và 0.7.1 (2026-12-27)
 - [spec/deferred.md](spec/deferred.md), [spec/dropped.md](spec/dropped.md), [spec/vyn07.md](spec/vyn07.md)
 - Bàn giao: Iris `vynlang/Iris` `docs/REPORT-VYN-2026-12-26.md` (`9fc820e`);
   Loki `vynlang/Loki` `FINAL-REPORT.md` + `fixtures/proposed-upstream/` (`8bb2783`)

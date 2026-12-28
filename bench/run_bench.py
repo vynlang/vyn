@@ -110,7 +110,11 @@ class Builder:
             self.cxx = [args.clang, "-O2", "-std=c++17"]
             self.cc = [args.clang, "-O2"]
         else:
-            self.cxx = [args.clang, "-target", "x86_64-pc-windows-msvc", "-O2", "-std=c++17"]
+            # GitHub's windows-latest ships an MSVC STL that rejects Clang < 22
+            # with STL1000; the STL's own escape hatch lets Clang 21 compile
+            # the harness (<chrono>/<cstdio> only).
+            self.cxx = [args.clang, "-target", "x86_64-pc-windows-msvc",
+                        "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-O2", "-std=c++17"]
             self.cc = [args.clang, "-target", "x86_64-pc-windows-msvc", "-O2"]
         self.cargo_build = ["build", "--release"]
         if args.cargo_mode == "offline":
@@ -256,7 +260,8 @@ class Builder:
             # Native Linux C++ compiler for cxx-build's bridge translation unit.
             env = {"CXX": self.a.clang, "CC": self.a.clang, "CARGO_TERM_COLOR": "never"}
         else:
-            env = {"CXX": "clang-cl", "CC": "clang-cl", "CARGO_TERM_COLOR": "never"}
+            env = {"CXX": "clang-cl", "CC": "clang-cl", "CARGO_TERM_COLOR": "never",
+                   "CXXFLAGS": "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"}
         cargo = [self.a.cargo] + self.cargo_build
         run([self.a.cargo, "clean"], cwd=d, env=env)
         t_clean, _ = run(cargo, cwd=d, env=env)

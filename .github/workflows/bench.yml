@@ -30,33 +30,34 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The full LLVM release (2 GB compressed) is needed: the runner's
-      # preinstalled clang is older and selfhost/build.sh links against
-      # llvm-config --libs.  The tree is not cached because it is close to the
-      # repository cache limit; download + extract is a few minutes.
-      - name: Install LLVM 21.1.6 (full)
+      # Ubuntu 26.04 (ubuntu-latest) ships LLVM 21 packages whose static
+      # archives are regular ELF objects.  The upstream LLVM-21 Linux release
+      # tarball ships bitcode archives (llvm-project#133580), which ld.bfd
+      # cannot link, so selfhost/build.sh cannot use it.
+      - name: Install LLVM 21 (Ubuntu packages)
         run: |
           set -euo pipefail
-          VER=21.1.6
-          ROOT="$HOME/llvm-$VER"
-          NAME="LLVM-$VER-Linux-X64"
-          mkdir -p "$ROOT"
-          PREFIX="$ROOT/$NAME"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm-21-dev clang-21
+          PREFIX=/usr/lib/llvm-21
           if [ ! -x "$PREFIX/bin/llvm-config" ]; then
-            echo "downloading $NAME.tar.xz ..."
-            curl -fL --retry 3 -o "$RUNNER_TEMP/$NAME.tar.xz" \
-              "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VER/$NAME.tar.xz"
-            tar -xJf "$RUNNER_TEMP/$NAME.tar.xz" -C "$ROOT"
-            rm -f "$RUNNER_TEMP/$NAME.tar.xz"
+            cfg="$(command -v llvm-config-21 || true)"
+            [ -n "$cfg" ] || { echo "llvm-config-21 not found"; exit 1; }
+            PREFIX="$("$cfg" --prefix)"
+          fi
+          CLANGXX="$PREFIX/bin/clang++"
+          if [ ! -x "$CLANGXX" ]; then
+            CLANGXX="$(command -v clang++-21 || true)"
+            [ -n "$CLANGXX" ] || { echo "clang++-21 not found"; exit 1; }
+            sudo ln -sf "$CLANGXX" "$PREFIX/bin/clang++"
           fi
           if [ ! -x "$PREFIX/bin/llvm-config" ]; then
-            cfg="$(find "$ROOT" -maxdepth 4 -type f -path '*/bin/llvm-config' -print -quit)"
-            [ -n "$cfg" ] || { echo "llvm-config not found under $ROOT"; exit 1; }
-            PREFIX="$(dirname "$(dirname "$cfg")")"
+            sudo ln -sf "$(command -v llvm-config-21)" "$PREFIX/bin/llvm-config"
           fi
           test -x "$PREFIX/bin/clang++"
-          echo "$PREFIX/bin" >> "$GITHUB_PATH"
+          test -x "$PREFIX/bin/llvm-config"
           echo "LLVM_ROOT=$PREFIX" >> "$GITHUB_ENV"
+          echo "CLANGXX=$CLANGXX" >> "$GITHUB_ENV"
           echo "VYN_LINKER=$PREFIX/bin/clang++" >> "$GITHUB_ENV"
           "$PREFIX/bin/llvm-config" --version
           "$PREFIX/bin/clang++" --version | head -n 1
@@ -95,8 +96,9 @@ jobs:
             echo "runner_arch=$RUNNER_ARCH"
             echo "image=$ImageOS $ImageVersion"
             echo "kernel=$(uname -a)"
-            echo "clang=$(clang++ --version | head -n 1)"
-            echo "clang_path=$(command -v clang++)"
+            echo "clang=$("$CLANGXX" --version | head -n 1)"
+            echo "clang_path=$CLANGXX"
+            echo "llvm_config=$("$LLVM_ROOT/bin/llvm-config" --version)"
             echo "gxx=$(g++ --version | head -n 1)"
             echo "ld=$(ld --version | head -n 1)"
             echo "rustc=$(rustc --version)"
@@ -133,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 bench/run_bench.py \
-            --driver "$STAGE1" --runtime "$VYNRT" \
+            --driver "$STAGE1" --runtime "$VYNRT" --clang "$CLANGXX" \
             --platform linux --cargo-network \
             --rounds 7 --n 100000000 \
             --work "$RUNNER_TEMP/z1_work_linux" \

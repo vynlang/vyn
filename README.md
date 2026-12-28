@@ -90,10 +90,12 @@ trees are in circulation.
 
 ---
 
-## Hand-off notice (0.7.2)
+## Hand-off notice (0.7.3)
 
-**0.7.2 is the current release** and the version the dependent projects build
-against:
+**0.7.3 is the current release** and the version the dependent projects build
+against. It adds no language, parser, ABI or layout change over 0.7.2: it
+measures the X1 benchmarks on GitHub Actions CI/CD for Linux x64 and Win64,
+closes G10 on both platforms, and refreshes the version/seed.
 
 - **Loki** — **safety research**. The frozen 56-fixture pack was run on 0.7.1:
   56/56 produced a result with no crashes (6 accepted, 50 rejected); see
@@ -104,41 +106,33 @@ against:
   Win64 aggregate ABI, two-way C++ binding). `std8_layout.py` still needs the
   `slice` → `span` update on the Iris side.
 
-**Both Loki and Iris are allowed to use this version (Vyn 0.7.2).** Build and
-test against 0.7.2 and report findings against it.
+**Both Loki and Iris are allowed to use this version (Vyn 0.7.3).** Build and
+test against 0.7.3 and report findings against it.
 
 ---
 
 ## Where the project is right now
 
-**0.7.2 is shipped and stamped** (`vyn --version` → `0.7.2`, tag `0.7.2`,
-2026-12-28). It follows **0.7.1** (tag `0.7.1` = `92cbc01`, 2026-12-27), which
-completed `I3b` (MIR move guard C1 inside `unsafe`), `A1` (layout in dependency
-order), `A2` (SysV x86-64 struct by-value ABI on Linux), `A3` (base
-destructors on Linux), `A4` (`.vym` access markers), `A4b` (`slice<T>` →
-`span<T>`), `I4`, `I5` and the Loki run `L1`. 0.7.2 delivers three packages:
+**0.7.3 is shipped and stamped** (`vyn --version` → `0.7.3`, tag `0.7.3`,
+2026-12-28). It follows **0.7.2** (tag `0.7.2`, 2026-12-28), which delivered
+`P1` (LLVM `default<O2>` codegen), `I11` (source-level C++ ABI and two-way
+binding) and `X1` (benchmark harness + comparison table), after **0.7.1**
+(tag `0.7.1` = `92cbc01`, which closed `I3b`, `A1`–`A4b`, `I4`, `I5`, `L1`)
+and **0.7.0** Olympia. 0.7.3 delivers the Linux x64 package:
 
-- **P1 — optimized codegen:** LLVM `default<O2>` pass pipeline plus C default
-  argument promotions for varargs; `native_host` is level with plain C++
-  (0.99×), tight cross-language calls dropped from ~187 ms to ~50 ms.
-- **I11 — source-level C++ ABI + direct binding:** standard MSVC x64 and
-  Itanium mangling (free/member/ctor/dtor, name/type backrefs, access/virtual
-  codes, `PEAU`/`PEAV`), `extern "C++"` declarations for C++ free/member
-  functions, ctors/dtors, structs/classes/enums/using, Win64 aggregate
-  by-value ABI and hidden `sret`, Linux `C1`/`D1` aliases and `D0`
-  declarations, `.vym` polymorphism flags; two-way C++ binding fixture
-  passes on Win64 clang++/MSVC and Linux clang++/g++ with no hand thunks.
-- **X1 — benchmarks:** checked-in `bench/` harness and
-  [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) with measured Win64 numbers for
-  Vyn–C++, Rust–C++ (FFI and `cxx`) and Zig–C++ (Linux columns `chưa đo`).
+- **Z1 — Linux x64 benchmarks on GitHub Actions CI/CD:** `bench/run_bench.py`
+  gained a Linux x64 branch (Itanium ABI, `rt.o`, native Rust/Zig) and
+  `.github/workflows/bench.yml` runs the 6-arm X1 harness on
+  `ubuntu-latest` and re-runs Win64 on `windows-latest`; official run
+  `52285308117` measured both platforms with matching checksums, and the
+  numbers are in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) and
+  [PLAN.md](PLAN.md) §1.2, closing G10 on both platforms. No language,
+  parser, ABI or layout change; golden and `rt.*` are byte-identical to 0.7.2.
 
 - **Golden:** Win64 **1 198 fixtures / 14 184 checks / 0 failures**; Linux
   **1 214 fixtures / 14 366 checks / 0 failures**.
-- **Next:** **0.7.3** is the **Linux x64** release (`Z1`: X1 benchmarks
-  measured on GitHub Actions CI/CD for Linux x64 and Win64 rerun, plus Linux
-  gates in [PLAN.md](PLAN.md)); after that the
-  remaining 0.7.x work (`I7`–`I10`, `B0`–`B3`) follows one package per release
-  starting at **0.7.4** (new packages use descending letters, `Z`, `Y`, `W`…).
+- **Next:** **0.7.4** starts the remaining queue (`I7`–`I10`, `B0`–`B3`, old
+  codes kept; new packages use descending letters `Y`, `W`, `V`… after `Z`).
 
 ---
 
@@ -250,16 +244,16 @@ pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden
 
 Vyn is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
 
-- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.2**
-  shipped and stamped (tag `0.7.2`, 2026-12-28), after **0.7.1** and **0.7.0**
-  (Olympia). It carries `P1` (LLVM `default<O2>` codegen + C vararg
-  promotions), `I11` (source-level C++ ABI and two-way binding) and `X1`
-  (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)); **0.7.3** (`Z1`)
-  measures the X1 benchmarks on **GitHub Actions CI/CD** for **Linux x64**
-  (and re-measures Win64 there) in [PLAN.md](PLAN.md), then the remaining
-  work (`I7`–`I10`, `B0`–`B3`) starts at 0.7.4.
-  **Loki** continues safety research and **Iris** continues ABI work; both may
-  use **0.7.2**.
+- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.3**
+  shipped and stamped (tag `0.7.3`, 2026-12-28), after **0.7.2**, **0.7.1**
+  and **0.7.0** (Olympia). 0.7.2 carries `P1` (LLVM `default<O2>` codegen + C
+  vararg promotions), `I11` (source-level C++ ABI and two-way binding) and
+  `X1` (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)); **0.7.3**
+  (`Z1`) measures the X1 benchmarks on **GitHub Actions CI/CD** for **Linux
+  x64** and **Win64** and closes G10 on both platforms in
+  [PLAN.md](PLAN.md). The remaining queue (`I7`–`I10`, `B0`–`B3`) starts at
+  0.7.4. **Loki** continues safety research and **Iris** continues ABI work;
+  both may use **0.7.3**.
 - **Campaign shipped:** [Olympia](OLYMPIA_PLAN.md) is **0.7.0** — `O0`–`O5`
   done, `O5.5` Hecate (platform-keyed golden + Linux harness) done, `O6a`
   Demeter (Win64 MSVC ABI) done with **87/87** layout and **13/13**
@@ -271,9 +265,10 @@ Vyn is actively establishing its independent language specifications and foundat
 - **C++ binding & benchmarks:** [`docs/Interoperability/Cpp_Interoperability.md`](docs/Interoperability/Cpp_Interoperability.md)
   describes `extern "C++"` and the ABI in 0.7.2;
   [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) compares Vyn–C++, Rust–C++ and
-  Zig–C++ on Win64 (build/link, runtime, size, glue, commands to reproduce).
+  Zig–C++ on Linux x64 and Win64 (measured on GitHub Actions CI/CD since
+  0.7.3; build/link, runtime, size, glue, commands to reproduce).
 - **ABI Redesign:** [vynlang/Iris](https://github.com/vynlang/Iris) — the Vyn ↔ C++
-  ABI map, continuing on **0.7.2**. On Windows/MSVC the gated layout + vtable +
+  ABI map, continuing on **0.7.3**. On Windows/MSVC the gated layout + vtable +
   C ABI surface is **87/87 + 13/13** and I11 binds C++ two-way on four
   toolchains; Linux Itanium/LP64 is gated under O6b (M1–M4 plus Linux C++
   interop 20/20). Automatic header parsing (`import cpp`), the 24-byte

@@ -2229,3 +2229,86 @@ everything it builds goes to `--work` (default temp). The published table is
   Release via `gh` (2026-12-28). Tags `0.7.1` = `92cbc01` and `0.7.0` =
   `3cb3c78` unchanged.
 
+## Z1 in 0.7.3 — Linux x64 benchmarks on GitHub Actions CI/CD
+
+- **bench harness (`Z1a`)**: `bench/run_bench.py` gained a Linux branch
+  (`--platform auto|win64|linux`) while keeping every workload, checksum and
+  output field identical: clang++ `-O2 -std=c++17` (no MSVC target), no
+  `.exe` suffix, Vyn `--target itanium` + `-c -o host.o` (Linux stage 1 +
+  `rt.o`), Rust FFI `libhost.a` + `-lpthread -ldl -lm`, Rust `cxx` native
+  Linux (`CC/CXX=clang++`, cargo network mode), Zig
+  `-target x86_64-linux-gnu`; `--runtime` accepts `rt.obj` and `rt.o`.
+  The Win64 branch also passes `-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH`
+  (clang 21 with MSVC STL 14.52 on the runner) and the matching `CXXFLAGS`
+  for `cxx`.
+- **workflow (`Z1b` + fix `76c2baf`)**: `.github/workflows/bench.yml` has
+  `workflow_dispatch` + `push`/`pull_request` on `bench/**` and itself, two
+  jobs:
+  - `bench-linux` (`ubuntu-latest`, Ubuntu 26.04): apt `llvm-21-dev` +
+    `clang-21` 21.1.8 (`LLVM_ROOT=/usr/lib/llvm-21`, passed via `--clang`);
+    the upstream LLVM 21.1.6 Linux release ships static libs as bitcode that
+    `ld.bfd` rejects (`file format not recognized`).
+  - `bench-win64` (`windows-latest`, Windows Server 2025): LLVM 21.1.6
+    archive, cached as `llvm-21.1.6-full-Windows-v1`.
+  Both bootstrap stage 1 + runtime from the seed and run
+  `python bench/run_bench.py --rounds 7 --n 100000000`, uploading JSON,
+  runner info and bootstrap log as artifacts `bench-linux-x64` /
+  `bench-win64`.
+- **official run `52285308117`** (commit `76c2baf`, driver
+  `vyn 0.7.2 (76c2baf0b0e0)`, before the 0.7.3 version bump): both jobs
+  succeeded, checksum `12750000000` / `12326261514825405568` matched on both
+  platforms. Runners: `ubuntu26 20261214.36.1` (kernel 7.0.0-1024-azure,
+  EPYC 7763 4 vCPU, clang 21.1.8 Ubuntu package, g++ 15.2.0, ld 2.46,
+  rustc/cargo 1.100.1, Zig 0.13.0, Python 3.14.4) and `win25-vs2026
+  20261213.340.1` (Windows Server 2025 Datacenter 26100, EPYC 9V74 2
+  cores / 4 logical, clang 21.1.6, rustc/cargo 1.100.1, Zig 0.13.0, Python
+  3.12.10). `_meta` stage 1 SHAs: Linux `C1382F1E…` / `rt.o`
+  `1674BA5B…`; Win64 `9B5BD6E6…` / `rt.obj` `39E1BF8D…`.
+- **results (`Z1c`)**: full tables (environment, runtime min/max/median,
+  build+link, size, glue, summary §6, reproduce §8 via workflow +
+  `gh run download`) are in `docs/BENCHMARKS.md`; §1.2 in `PLAN.md` has
+  both Linux x64 and Win64-CI columns and the run source. The 0.7.2 local
+  Win64 table stays under "Previous milestones" for reference only; CI VM
+  numbers are compared only within the CI tables.
+
+## Release 0.7.3 — version bump, seed refresh, gates (2026-12-28)
+
+- **Version bump**: `selfhost/app/buildinfo.vyn:19`,
+  `selfhost/build.ps1:52`, `selfhost/build.sh:71` → `0.7.3` (plus
+  `selfhost/bootstrap/README.md`); the built driver reports
+  `vyn 0.7.3 (531a1e208147)` (parent commit of the seed, same convention as
+  earlier releases).
+- **Seed refresh**: Win64 stage1 == stage2 == self-link
+  `E67CD99E6B263DD93239010AE2726BA3504D91D1DFA62055DC1FDF78FAB450B8`
+  (38 928 896 B); Linux stage1 == stage2 == self-link
+  `39D1268BFB37D3F78791C39EAAB0778A1B9921C3DE5F809D9F407D00B515D093`
+  (1 393 032 B). Copied into `selfhost/bootstrap/vyn-stage0.exe`,
+  `selfhost/bootstrap/linux/vyn-stage0`, both `.sha256` files (lowercase)
+  and `selfhost/bootstrap/README.md`; rebuilt with the new seeds on both
+  platforms to confirm fixed point.
+- **Win64 gates** (bump tree on the new seed): `build.ps1 -SelfLink -Golden`
+  bootstrap PASS, self-link SHA `E67CD99E…`, golden **1 198 fixtures /
+  14 184 checks / 0 failures**; `check_repro.ps1` **REPRO PASS** (91
+  artifacts: 46 object, 42 `.vym`, 3 executable; stage 1 SHA
+  `E67CD99E…`); `o6a_abi` **87/87**; `o6a_interop` **13/13**;
+  `i11_binding` **PASS** 4 toolchains (win64-clang++, win64-msvc,
+  linux-clang++, linux-g++); `audit_unsafe` `mode=audit-unsafe sites=448
+  files=1214 failed=435 diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0
+  C1=0 C2=5`.
+- **Linux gates**: `build.sh --self-link --golden` bootstrap PASS, self-link
+  SHA `39D1268B…`, golden **1 214 fixtures / 14 366 checks / 0 failures**
+  (the `runtime differs` warning is only hash case — false positive);
+  `o6b_m1` **PASS** `constants=40 structs=11
+  triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok`; `o6b_m3`
+  **PASS** `layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+  interop_lines=20`.
+- **o0_audit** (unchanged from 0.7.2): `-Check` **CHECK OK**, coverage
+  **57.86 %** (logical=49749, unsafe_lines=20962, unverified_lines=1072),
+  blocks 2 090 = selfhost 2 014 + std 76.
+- **Unchanged**: parser/HIR/ABI/layout and language behavior; golden and
+  `rt.*` byte-identical (`rt.obj` `39E1BF8D…`, `rt.o` `1674BA5B…`).
+- **Release**: commit, push `main`, annotated tag `0.7.3`, GitHub Release
+  `0.7.3` with Win64/Linux compiler assets (2026-12-28). Tags `0.7.2`
+  (deref `721b150`), `0.7.1` = `92cbc01` and `0.7.0` = `3cb3c78`
+  unchanged.
+

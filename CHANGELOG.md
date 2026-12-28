@@ -865,3 +865,73 @@ so sánh (`X1`). Tag `0.7.1` = `92cbc01` và `0.7.0` = `3cb3c78` giữ nguyên. 
 - **Không đổi**: tag `0.7.1` = `92cbc01` và tag `0.7.0` = `3cb3c78` giữ
   nguyên; không đổi ngôn ngữ/ABI ngoài P1/I11 đã ghi ở trên.
 
+## 0.7.3 — 2026-12-28 (tag `0.7.3`)
+
+**Linux x64** (`Z1`): đo bộ benchmark X1 trên GitHub Actions CI/CD cho cả Linux
+x64 (Itanium ABI) lẫn Win64 (MSVC ABI), điền số vào `docs/BENCHMARKS.md` + bảng
+`PLAN.md` §1.2, đóng G10 hai nền, cổng Linux + seed + bump. Không đổi
+parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte.
+
+### Benchmark trên GitHub Actions CI/CD (`Z1a`–`Z1c`)
+
+- **Driver bench (`Z1a`)**: `bench/run_bench.py` thêm nhánh Linux
+  (`--platform auto|win64|linux`): clang++ `-O2 -std=c++17`, exe không đuôi
+  `.exe`, Vyn `--target itanium` + `rt.o`, Rust FFI `libhost.a` +
+  `-lpthread -ldl -lm`, Rust `cxx` native Linux (`CC/CXX=clang++`), Zig
+  `-target x86_64-linux-gnu`, `--runtime` nhận `rt.obj`/`rt.o`; nhánh Win64
+  giữ nguyên (thêm `-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` để clang 21
+  dùng được MSVC STL 14.52 trên runner, `CXXFLAGS` tương ứng cho `cxx`).
+- **Workflow (`.github/workflows/bench.yml`)**: `workflow_dispatch` +
+  `push`/`pull_request` khi đổi `bench/**` hoặc workflow; job `bench-linux`
+  (`ubuntu-latest`, Ubuntu 26.04: cài `llvm-21-dev` + `clang-21` bản 21.1.8 vì
+  archive LLVM 21.1.6 Linux phát hành lib tĩnh dạng bitcode không link được
+  bằng ld.bfd) và `bench-win64` (`windows-latest`, LLVM 21.1.6 archive như
+  dogfood); dựng stage 1 + runtime từ seed, chạy
+  `python bench/run_bench.py --rounds 7 --n 100000000`, upload JSON artifact
+  `bench-linux-x64`/`bench-win64`.
+- **Kết quả run `52285308117`** (commit `76c2baf`, driver
+  `vyn 0.7.2 (76c2baf0b0e0)` — trước bump 0.7.3): cả hai job thành công,
+  checksum khớp `12750000000`/`12326261514825405568` trên cả 6 arm × 7 vòng.
+  Số chi tiết (median/min/max, build/link, lệnh tái lập) trong
+  `docs/BENCHMARKS.md`; bảng `PLAN.md` §1.2 điền Linux x64 + Win64-CI; bảng
+  Win64 local 0.7.2 giữ ở mục "Previous milestones".
+
+### Phát hành 0.7.3 — bump version, seed mới, cổng đầy đủ (2026-12-28)
+
+- **Bump version**: `selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+  `selfhost/build.ps1:52` và `selfhost/build.sh:71` → `0.7.3`; `vyn --version`
+  báo `vyn 0.7.3 (531a1e208147)` (hash commit cha nơi seed được build — Z1c,
+  cùng quy ước các bản trước).
+- **Seed refresh (fixed point)**: Win64 stage1 == stage2 == self-link
+  `E67CD99E6B263DD93239010AE2726BA3504D91D1DFA62055DC1FDF78FAB450B8`
+  (38 928 896 B); Linux stage1 == stage2 == self-link
+  `39D1268BFB37D3F78791C39EAAB0778A1B9921C3DE5F809D9F407D00B515D093`
+  (1 393 032 B). Đã cập nhật `selfhost/bootstrap/vyn-stage0.exe`,
+  `selfhost/bootstrap/linux/vyn-stage0`, hai file `.sha256` và
+  `selfhost/bootstrap/README.md`; dựng lại với seed mới cho đúng hai SHA trên.
+- **Cổng 0.7.3** (cây bump trên seed mới):
+  - Win64 `build.ps1 -SelfLink -Golden`: bootstrap PASS, self-link SHA
+    `E67CD99E…`, golden **1 198 fixture / 14 184 check / 0 lỗi`;
+    `check_repro.ps1` **REPRO PASS** (91 artifact, stage 1 SHA
+    `E67CD99E…`); `o6a_abi` **87/87**; `o6a_interop` **13/13`;
+    `i11_binding` **PASS** 4 toolchain (Win64 clang++, Win64 MSVC, Linux
+    clang++, Linux g++); `audit_unsafe` `sites=448 files=1214 failed=435
+    A=426 B1=31 B2=0 C1=0 C2=5`; `o0_audit.ps1 -Check` **CHECK OK**
+    (coverage **57,86 %**, logical 49 749, unsafe_lines 20 962,
+    unverified_lines 1 072; blocks 2 090 = selfhost 2 014 + std 76).
+  - Linux `build.sh --self-link --golden`: bootstrap PASS, self-link SHA
+    `39D1268B…`, golden **1 214 fixture / 14 366 check / 0 lỗi** (cảnh báo
+    `runtime differs` chỉ do so sánh hash hoa/thường — false positive); dựng
+    lại trên seed mới xác nhận stage1 == stage2 == self-link `39D1268B…`;
+    `o6b_m1` **PASS** (`constants=40 structs=11
+    triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok`); `o6b_m3`
+    **PASS** (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+    interop_lines=20`).
+- **Tài liệu**: `docs/BENCHMARKS.md` (bảng Linux x64 + Win64-CI + previous
+  milestones), `PLAN.md` §1.2/G10/trạng thái, `README.md`,
+  `selfhost/I_NOTES.md`.
+- **Không đổi**: tag `0.7.2` (deref `721b150`), tag `0.7.1` = `92cbc01`, tag
+  `0.7.0` = `3cb3c78` giữ nguyên; không đổi ngôn ngữ/parser/HIR/ABI/layout;
+  golden và `rt.*` giữ nguyên byte (`rt.obj` `39E1BF8D…`, `rt.o`
+  `1674BA5B…`).
+

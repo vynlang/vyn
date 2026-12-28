@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: ✅ **0.7.3 đã phát hành 2026-12-28** (tag `0.7.3`, GitHub Release `0.7.3` kèm asset compiler Win64/Linux) — `Z1a` ✅ `7ddc5e9`, `Z1b` ✅ `009815d` + fix `76c2baf` (workflow `bench.yml` run `52285308117`: Linux x64 + Win64-CI, cả 6 arm, checksum khớp), `Z1c` ✅ `531a1e2` (bảng Linux x64 + Win64-CI trong `docs/BENCHMARKS.md` + §1.2), `Z1d` ✅ (cổng Linux + Win64 xanh, refresh seed Win64 `E67CD99E…` / Linux `39D1268B…`, bump `0.7.3`). 0.7.2 đã phát hành 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Bàn giao **Loki** và **Iris** dùng 0.7.3 (không đổi ngôn ngữ/ABI so với 0.7.2). **Bản kế tiếp**: 0.7.4 (`I7`, hàng đợi `I7`–`I10`, `B0`–`B3` giữ mã cũ; gói mới đi ngược bảng chữ `Y`, `W`, `V`…).
-- **Cập nhật**: 2026-12-28 (rev 8 — **0.7.3 phát hành**: `Z1a`–`Z1d` xong, cổng Linux + Win64 xanh, seed Win64 `E67CD99E…` / Linux `39D1268B…`, bump `0.7.3`, tag + GitHub Release `0.7.3` + asset compiler). Trước đó 2026-12-28 (rev 7 — `Z1a`–`Z1c` xong: workflow `bench.yml` chạy run `52285308117` thành công trên `ubuntu-latest` + `windows-latest`, số Linux x64 + Win64-CI đã điền vào `docs/BENCHMARKS.md` và §1.2; chờ `Z1d`). Trước đó 2026-12-28 (rev 6 — **chốt cách đo 0.7.3**: benchmark chạy trên GitHub Actions CI/CD, runner `ubuntu-latest` (Linux x64) + `windows-latest` (Win64), đồng thời đo lại bảng Win64 trên CI; không cài toolchain/đo cục bộ). Trước đó 2026-12-28 (rev 5 — **chốt phạm vi 0.7.3**: Linux x64, mã `Z1`; chữ cái gói mới đi ngược bảng chữ). Trước nữa 2026-12-28 (rev 4 — **0.7.2 phát hành**: bump version `0.7.2`, seed Win64/Linux mới, cổng đầy đủ xanh; `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06`). Trước nữa 2026-12-27 (rev 3 — chốt phạm vi 0.7.2; chi tiết §6).
+- **Trạng thái**: ✅ **0.7.3 đã phát hành 2026-12-28** (tag `0.7.3`, GitHub Release `0.7.3` kèm asset compiler Win64/Linux) — `Z1a` ✅ `7ddc5e9`, `Z1b` ✅ `009815d` + fix `76c2baf` (workflow `bench.yml` run `52285308117`: Linux x64 + Win64-CI, cả 6 arm, checksum khớp), `Z1c` ✅ `531a1e2` (bảng Linux x64 + Win64-CI trong `docs/BENCHMARKS.md` + §1.2), `Z1d` ✅ (cổng Linux + Win64 xanh, refresh seed Win64 `E67CD99E…` / Linux `39D1268B…`, bump `0.7.3`). 0.7.2 đã phát hành 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Bàn giao **Loki** và **Iris** dùng 0.7.3 (không đổi ngôn ngữ/ABI so với 0.7.2). **Bản kế tiếp**: 0.7.4 = `I8` (provenance đầy đủ + `--warn-unverified-escape`); kế đó **0.7.5 — An toàn bộ nhớ** = `I9` → `I10` → `I7` (bản cuối 2026, quy tắc fix ở §6); hàng đợi `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng), mã mới đi ngược bảng chữ `Y`, `W`, `V`…).
+- **Cập nhật**: 2026-12-28 (rev 9 — **chốt phạm vi 0.7.4/0.7.5**: 0.7.4 = `I8`; 0.7.5 = **An toàn bộ nhớ** (`I9` → `I10` → `I7`, bản cuối 2026), kèm quy tắc fix + ngân sách §6; `B0`–`B3` dời 0.7.7–0.7.10 hoặc 0.7.6–0.7.9 nếu mở `Y1`; sửa mốc lịch sử trong `spec/ownership.md` + `Unsafe_vs_Unverified.md`). Trước đó 2026-12-28 (rev 8 — **0.7.3 phát hành**: `Z1a`–`Z1d` xong, cổng Linux + Win64 xanh, seed Win64 `E67CD99E…` / Linux `39D1268B…`, bump `0.7.3`, tag + GitHub Release `0.7.3` + asset compiler). Trước đó 2026-12-28 (rev 7 — `Z1a`–`Z1c` xong: workflow `bench.yml` chạy run `52285308117` thành công trên `ubuntu-latest` + `windows-latest`, số Linux x64 + Win64-CI đã điền vào `docs/BENCHMARKS.md` và §1.2; chờ `Z1d`). Trước đó 2026-12-28 (rev 6 — **chốt cách đo 0.7.3**: benchmark chạy trên GitHub Actions CI/CD, runner `ubuntu-latest` (Linux x64) + `windows-latest` (Win64), đồng thời đo lại bảng Win64 trên CI; không cài toolchain/đo cục bộ). Trước đó 2026-12-28 (rev 5 — **chốt phạm vi 0.7.3**: Linux x64, mã `Z1`; chữ cái gói mới đi ngược bảng chữ). Trước nữa 2026-12-28 (rev 4 — **0.7.2 phát hành**: bump version `0.7.2`, seed Win64/Linux mới, cổng đầy đủ xanh; `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06`). Trước nữa 2026-12-27 (rev 3 — chốt phạm vi 0.7.2; chi tiết §6).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
 - **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2), `Z` = Linux x64 (0.7.3). Từ 0.7.3, gói **mới** lấy chữ cái **đi ngược bảng chữ** (`Z` → `Y` → `W` → `V`…, bỏ qua chữ đã dùng) vì các chữ phía trên đã dùng hết; hàng đợi `I7`–`I10`, `B0`–`B3` giữ nguyên mã cũ. `H`, `O` là các dải đã đóng, không dùng lại.
@@ -18,11 +18,14 @@
 | **0.7.1** | Đóng nốt ngôn ngữ + sửa 4 finding ABI/layout của Iris + pin 3 lỗ + chạy 56 fixture Loki | ✅ 2026-12-27, tag `0.7.1` |
 | **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | ✅ 2026-12-28, tag `0.7.2` — `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06` (đo Win64; Linux `chưa đo`); seed Win64 `25A2E611…`, Linux `691501FC…` |
 | **0.7.3** | **Linux x64** — `Z1`: đo bộ benchmark X1 trên Linux x64 (Itanium ABI) qua **GitHub Actions CI/CD** (`ubuntu-latest` + đo lại `windows-latest`), hạ tầng bench Linux + đóng G10 hai nền + cổng Linux | ✅ 2026-12-28, tag `0.7.3` — `Z1a` ✅ `7ddc5e9`, `Z1b` ✅ `009815d`/`76c2baf`, `Z1c` ✅ `531a1e2`, `Z1d` ✅; run `52285308117`; seed Win64 `E67CD99E…`, Linux `39D1268B…` |
-| **0.7.4** … **0.7.n** | Từng gói một theo §6: `I7`–`I10`, `B0`–`B3` (giữ mã cũ); gói mới mã đi ngược bảng chữ `Y`, `W`, `V`… | 📋 chờ mở |
+| **0.7.4** | `I8` — provenance đầy đủ (side-table + summary callee) + lint opt-in `--warn-unverified-escape` | 📋 kế tiếp |
+| **0.7.5** | **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph) → `I10` (C2: bounds check trong `unsafe`) → `I7` (`unverified fn`), mỗi gói một chuỗi commit riêng; quy tắc fix §6 | 📋 chờ 0.7.4 |
+| **0.7.6** … **0.7.n** | `Y1` dự phòng fix (chỉ mở nếu có), rồi `B0`–`B3` (0.7.7–0.7.10 nếu mở `Y1`; 0.7.6–0.7.9 nếu không); gói mới mã đi ngược bảng chữ `Y`, `W`, `V`… | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
 Version trong code hiện là `0.7.3` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
-`selfhost/build.ps1:52` và `selfhost/build.sh:71`); bump khi phát hành 0.7.3 (`Z1d` đã bump 0.7.3 trước đó).
+`selfhost/build.ps1:52` và `selfhost/build.sh:71`); bump khi phát hành 0.7.4 (`I8`) và 0.7.5
+(`I9` → `I10` → `I7`).
 
 Dòng 0.7.x gồm bốn nhánh việc, **mỗi bản chỉ mở đúng một gói**:
 
@@ -190,7 +193,7 @@ Nhánh `0.7.1` gồm `I3b` (`493eac2` code C1, `4f45937` fixture+golden, `14f702
 - **I5 / tài liệu std ↔ module**: thêm `std/README.md` (bảng 14 module: 12 module có trang
   gồm 2 trang mới `docs/Standard_Modules/Alloc.md`, `Arena.md`; `rt`/`start` nội bộ runtime
   ghi rõ tại đây, không thêm trang); `Unsafe_and_Casts.md` ↔ `Unsafe_vs_Unverified.md` link
-  hai chiều; `Unsafe_vs_Unverified.md` §4 đánh dấu **sau 0.7.1 (`I8`/0.7.2)**, §9 tách hàng
+  hai chiều; `Unsafe_vs_Unverified.md` §4 đánh dấu **sau 0.7.1 (`I8`/0.7.4)**, §9 tách hàng
   0.7.0 / 0.7.1 shipped kèm số gate / 0.7.2 / later / 0.8, §10 thêm `check_store` I4 + link;
   `Expected.md` ghi rõ provenance note cho `unverified` không có trong 0.7.1; `spec/ownership.md`
   `std/slice` → `std/span` (tên cũ trước A4b). Không đổi module/API std; seed/compiler/`rt.*`
@@ -243,25 +246,26 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.1** | `A4` ✅ | S-F2: `slice<T>` (nay `span<T>`) mangling Win64 (`emitter.vyn:4464`), Linux `declare` trùng | reader `.vym` tiêu thụ marker `#p`/`#r` (`module_io.vyn`: `take_method_access`, bỏ `strip_method_access`); Win `--llvm` exit 0 + 10 `define`; Linux 0 `declare` trùng + clang OK; `slice<int32>` (nay `span<int32>`) asm trực tiếp; golden giữ nguyên; seed giữ nguyên | sửa lỗi đọc `.vym` (đã ghi changelog) |
 | **0.7.1** | `A4b` ✅ | Đổi tên `slice<T>` → `span<T>` (sau A4): `std/slice.vyn` → `std/span.vyn`, module `span`, người dùng C++ hiểu ngay là `std::span<T>` | `std/span.vyn` module `span` (giữ `subslice`, không alias `slice`); fixture `e_72`/`e_73` + docs `Span.md`/`Vector.md`/`test_d3_span.vyn`; golden linux re-bless 2 fixture `expected:A4b` (16 record), golden win64 giữ nguyên; probe `span<int32>` Win exit 0 + 10 `define`, Linux 0 `declare` trùng + clang OK + asm trực tiếp; `update_golden` nhận `A<n>[a-z]`; seed/compiler giữ nguyên; Iris cần cập nhật `std8_layout.py` (`slice`→`span`, probe `span<int32>`, mode `fixed`) | có (đã ghi changelog *cũ → mới* + migrate) |
 | **0.7.1** | `I4` ✅ | Pin 3 lỗ: nested mutable khác binding vẫn reject, `check_store` giữ có chủ đích, C2 nợ có tên | 2 fixture `i4_nested_mutable_pin.vyn`/`i4_c2_bounds_pin.vyn` + spec §7.1/§7.5; golden `expected:I4`; không đổi compiler | không |
-| **0.7.1** | `I5` ✅ | Std ↔ tài liệu khớp | `std/README.md` bảng 14 module ↔ 11 trang (thêm `Alloc.md`, `Arena.md` cho `alloc`/`arena`); `rt`/`start` nội bộ ghi trong `std/README.md`; hai trang ownership link hai chiều; `Unsafe_vs_Unverified.md` §4/§9/§10 + `Expected.md` ghi 0.7.1 không có provenance note (`I8`/0.7.2); `spec/ownership.md` `std/slice` → `std/span` | không |
+| **0.7.1** | `I5` ✅ | Std ↔ tài liệu khớp | `std/README.md` bảng 14 module ↔ 11 trang (thêm `Alloc.md`, `Arena.md` cho `alloc`/`arena`); `rt`/`start` nội bộ ghi trong `std/README.md`; hai trang ownership link hai chiều; `Unsafe_vs_Unverified.md` §4/§9/§10 + `Expected.md` ghi 0.7.1 không có provenance note (`I8`/0.7.4); `spec/ownership.md` `std/slice` → `std/span` | không |
 | **0.7.1** | `L1` ✅ | Chạy 56 fixture Loki trên 0.7.1 | [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md): 56/56 có kết quả, 0 crash; 6 accepted (3 ok + 3 reject: 2 false-accept checker, 1 runtime-stage chưa có trap), 50 rejected (chẩn đoán 0.7.1 khác mã Loki); thời gian đo lại 2 238 ms (trung bình 40.0 ms); freeze 58/58 OK; không sửa gói Loki/golden/seed | không |
 | **0.7.1** | `I6` ✅ | Phát hành 0.7.1 | bump `0.7.1` (`buildinfo.vyn:19`, `build.ps1:52`, `build.sh:71`, docs); changelog đủ breaking; README/docs cập nhật; chạy đủ cổng §7; tag `0.7.1` | không |
 | **0.7.2** | **P1** ✅ | Codegen tối ưu: SSA/mem2reg + loop opts | LLVM `default<O2>` qua `LLVMRunPasses` + C default argument promotions (vararg); `native_host` ngang `native_cpp` (1,006×; 0.7.1 1,829×), `host_to_cpp` 0,518×, `cpp_to_host` C++ ABI 0,976× C++ vtable; golden 1 198/14 182/0 (win64) + 1 214/14 366/0 (linux); self-link + repro xanh; số đo chi tiết ở `selfhost/I_NOTES.md`, X1 đưa vào `docs/BENCHMARKS.md`; re-bless `expected:P1` cho object/dump và các fixture UB/vararg (xem CHANGELOG) | không (chất lượng mã; có sửa hành vi UB/vararg đã ghi changelog) |
 | **0.7.2** | **I11** ✅ | ABI nguồn + binding C++ trực tiếp | mangling MSVC đúng chuẩn (`A`/`QEBA`/`QEAA`/`??0`/`??1`/`PEAU`), free function không module-qualify; `extern "C++"` cho khai báo C++ tường minh (thay `import cpp`, xem sai khác §6); Win64 aggregate ABI + Linux `C1`/`D1`/`D0`; `.vym` giữ `#v/#o/#u`; fixture `selfhost/abi/i11_binding_*` + `selfhost/i11_binding.ps1` PASS 4 toolchain (Win64 clang++/MSVC, Linux clang++/g++), struct by-value, free/member/ctor/dtor, vtable/RTTI, không thunk tay; `o6a_abi` 87/87, `o6a_interop` 13/13; golden win64 **1 198/14 184/0**, linux **1 214/14 366/0** | có (ABI; đã ghi changelog + migrate) |
 | **0.7.2** | **X1** ✅ | Benchmark + bảng so sánh 0.7.x | `bench/` (6 arm: vyn, vcpp, cpp_vtable, rust_ffi, rust_cxx, zig) + `bench/run_bench.py`; `docs/BENCHMARKS.md` có 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ + nhánh Vyn C++ vtable + baseline C++ vtable nội bộ, median/min/max 7 vòng xen kẽ `n`=100M, chi phí build/link 5 lần, checksum khớp cả 6 arm, phiên bản compiler/linker, OS/CPU, commit, lệnh tái lập; bảng §1.2 đã điền số Win64, Linux `chưa đo`; gate G10 | không (bổ sung harness + tài liệu) |
 | **0.7.3** | **Z1** ✅ | Linux x64: hạ tầng bench Linux + workflow GitHub Actions đo X1 trên Linux x64 (Itanium ABI) **và đo lại Win64** + đóng G10 hai nền + cổng Linux | `Z1a` ✅ `7ddc5e9`, `Z1b` ✅ `009815d`/`76c2baf`, `Z1c` ✅ `531a1e2`, `Z1d` ✅: `bench/run_bench.py` có nhánh Linux; workflow `bench.yml` run `52285308117` thành công cả 2 job (`ubuntu-latest` clang 21.1.8 gói Ubuntu + `windows-latest` LLVM 21.1.6; Rust/cargo 1.100.1 + `cxx` 1.0.206, Zig 0.13.0, stage 1 từ `build.sh`/`build.ps1`) chạy 6 arm, 7 vòng xen kẽ, `n`=100M, checksum khớp `12750000000`/`12326261514825405568`, JSON upload artifact; `docs/BENCHMARKS.md` có bảng Linux x64 + Win64-CI + lệnh tái lập; bảng §1.2 điền số Linux + Win64 CI (số local 0.7.2 giữ ở mục cũ); cổng 0.7.3: golden win64 **1 198/14 184/0** (self-link `E67CD99E…`), linux **1 214/14 366/0** (self-link `39D1268B…`), `check_repro` REPRO PASS, `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS, `i11_binding` 4 toolchain PASS, `o0_audit -Check` OK (57,86 %), `audit_unsafe` 448/435; bump `0.7.3` + seed Win64/Linux | không (harness + CI + tài liệu; không đổi ngôn ngữ/ABI/golden/`rt.*`) |
-| 0.7.4 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
-| 0.7.5 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table theo whitelist §7.6 spec ownership + summary callee | không |
-| 0.7.6 | **I9** | `has_mutable` → counter | borrow mutable lồng nhau đúng nghĩa | có (chặt hơn) |
-| 0.7.7 | **I10** | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời) | fixture C2 đổi kỳ vọng, ghi changelog | có |
-| 0.7.8 | **B0** | MIR target/layout + hợp đồng VIB v0 | `MUnit` mang target, dump ghi target, `AbiModel` dùng chung; đặc tả `VIB` (process mode) + C ABI; `codegen_cpp.vyn` tách thành dự án ngoài | không (nội bộ) |
-| 0.7.9 | **B1** | Backend C (C11) built-in thứ hai | chạy bằng `--backend c`; fixture hello/struct/enum/control flow; LLVM vẫn mặc định | không (thêm lựa chọn) |
-| 0.7.10 | **B2** | Backend ngoài qua VIB — process mode | driver gọi tiến trình ngoài qua VIB + C ABI, round-trip object/asm; không cần sửa frontend | không |
-| 0.7.11 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
+| 0.7.4 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table whitelist §7.6 spec ownership + summary callee, note dataflow; bật/tắt flag không đổi semantics | không |
+| 0.7.5 | **I9** → **I10** → **I7** | **An toàn bộ nhớ** — bản cuối 2026: borrow graph; C2; `unverified fn` | `I9`: `mutable_depth` → borrow graph thật, fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng (breaking, chặt hơn); `I10`: `unsafe` thôi tắt bounds check array tĩnh, fixture `i4_c2_bounds_pin.vyn`/`26_array_unsafe.vyn` đổi kỳ vọng (breaking); `I7`: `unverified fn` effect ở chữ ký; mỗi gói một chuỗi commit riêng; quy tắc fix + ngân sách §6; sau 0.7.5 `unsafe` chỉ còn raw operations (A) | có (I9, I10, I7 đều breaking/mới) |
+| 0.7.6 | **Y1** (dự phòng) | Fix tồn đọng ngoài chủ đề an toàn bộ nhớ (chỉ mở nếu có) | danh sách fix pin ở §6 | không |
+| 0.7.7 | **B0** | MIR target/layout + hợp đồng VIB v0 | `MUnit` mang target, dump ghi target, `AbiModel` dùng chung; đặc tả `VIB` (process mode) + C ABI; `codegen_cpp.vyn` tách thành dự án ngoài | không (nội bộ) |
+| 0.7.8 | **B1** | Backend C (C11) built-in thứ hai | chạy bằng `--backend c`; fixture hello/struct/enum/control flow; LLVM vẫn mặc định | không (thêm lựa chọn) |
+| 0.7.9 | **B2** | Backend ngoài qua VIB — process mode | driver gọi tiến trình ngoài qua VIB + C ABI, round-trip object/asm; không cần sửa frontend | không |
+| 0.7.10 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
+
+Nếu **không** mở `Y1`, `B0`–`B3` chuyển lên **0.7.6–0.7.9**.
 
 Thứ tự trong 0.7.1: **A1 → A2 → A3 → A4 → A4b → I4 → I5 → L1 → I6** (A1–A4 là P0/P1 của Iris,
 làm trước để có ABI nền sạch; I4/I5 là tài liệu/pin; L1 sau I4/I5; I6 cuối).
-Thứ tự **0.7.2** đã chốt (§6): **P1 → I11 → X1** (ba gói con, mỗi gói một commit/đợt; cùng đích 0.7.2 vì cả ba là điều kiện của G10/§1.2). **0.7.3** đã chốt: **`Z1`** (Linux x64, §6). Từ 0.7.4 trở đi có thể xoay quanh tùy nhu cầu, mỗi bản mở một gói; gói **mới** lấy chữ cái đi ngược bảng chữ (`Z` → `Y` → `W` → `V`…), hàng đợi `I7`–`I10`, `B0`–`B3` giữ mã cũ; `B0` phải xong trước `B1`/`B2` (MIR target/layout + `AbiModel` là điều kiện chung).
+Thứ tự **0.7.2** đã chốt (§6): **P1 → I11 → X1** (ba gói con, mỗi gói một commit/đợt; cùng đích 0.7.2 vì cả ba là điều kiện của G10/§1.2). **0.7.3** đã chốt: **`Z1`** (Linux x64, §6). **0.7.4** = `I8`; **0.7.5** = **`I9` → `I10` → `I7`** (An toàn bộ nhớ, bản cuối 2026; mỗi gói một chuỗi commit riêng, quy tắc fix + ngân sách §6); `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng); gói **mới** lấy chữ cái đi ngược bảng chữ (`Z` → `Y` → `W` → `V`…), hàng đợi `I7`–`I10`, `B0`–`B3` giữ mã cũ; `B0` phải xong trước `B1`/`B2` (MIR target/layout + `AbiModel` là điều kiện chung).
 
 ---
 
@@ -483,10 +487,10 @@ cho khớp `std::span<T>` (C++20).
   quyết định **nội bộ runtime** — ghi chú tại `std/README.md`, không thêm trang. Hai trang
   ownership link hai chiều (`Unsafe_and_Casts.md` §1 → `Unsafe_vs_Unverified.md`;
   `Unsafe_vs_Unverified.md` §10 → `Unsafe_and_Casts.md`). `Unsafe_vs_Unverified.md`: §4 tiêu
-  đề/section đánh dấu **sau 0.7.1 (0.7.2 / `I8`)**; status + §9 tách hàng 0.7.0 / 0.7.1
+  đề/section đánh dấu **sau 0.7.1 (0.7.4 / `I8`)**; status + §9 tách hàng 0.7.0 / 0.7.1
   (shipped, số gate win64 1 198/14 182/0, linux 1 214/14 366/0, audit `sites=448`) / 0.7.2 /
   later / 0.8; §10 thêm `check_store` (I4 giữ cho interpreter) + link `std/README.md`.
-  `Expected.md` ghi rõ provenance note cho `unverified` là 0.7.2, không có trong 0.7.1;
+  `Expected.md` ghi rõ provenance note cho `unverified` là 0.7.4, không có trong 0.7.1;
   `spec/ownership.md` `std/slice` → `std/span` (ghi tên cũ trước A4b). Gate I5: 14/14 module
   có trang hoặc ghi chú nội bộ, hai link hai chiều, không trang nào hứa provenance trong
   0.7.1. Không đổi module/API std, seed/compiler/`rt.*` giữ nguyên.
@@ -537,9 +541,11 @@ cho khớp `std::span<T>` (C++20).
 Mỗi bản mở **đúng một gói** với cùng kỷ luật §1.0; số thứ tự bản có thể dời nếu có gói chen
 ngang (ghi vào bảng này, không nhét vào bản đang chạy). Ngoại lệ có chủ đích: **0.7.2** gồm ba
 gói con theo thứ tự **P1 → I11 → X1** (mỗi gói một commit/đợt, cùng đích 0.7.2) vì cả ba là điều
-kiện của G10/§1.2. Từ **0.7.3**, gói mới lấy chữ cái **đi ngược bảng chữ** — `Z` cho 0.7.3, sau
-đó `Y`, `W`, `V`… (bỏ qua chữ đã dùng) — vì các chữ phía trên đã dùng hết (`A`, `B`, `H`, `I`,
-`L`, `O`, `P`, `X`); hàng đợi cũ `I7`–`I10`, `B0`–`B3` giữ nguyên mã và chạy từ 0.7.4.
+kiện của G10/§1.2; **0.7.5 = An toàn bộ nhớ** gồm ba gói **`I9` → `I10` → `I7`** (mỗi gói một
+chuỗi commit riêng; quy tắc fix + ngân sách ở §6). Từ **0.7.3**, gói mới lấy chữ cái **đi ngược
+bảng chữ** — `Z` cho 0.7.3, sau đó `Y`, `W`, `V`… (bỏ qua chữ đã dùng) — vì các chữ phía trên đã
+dùng hết (`A`, `B`, `H`, `I`, `L`, `O`, `P`, `X`); hàng đợi cũ `I7`–`I10`, `B0`–`B3` giữ nguyên
+mã: `I8` ở 0.7.4; `I9`/`I10`/`I7` ở 0.7.5; `B0`–`B3` từ 0.7.7 (hoặc 0.7.6 nếu không mở `Y1`).
 
 ### 0.7.3 — Linux x64 (mã `Z1`, chốt 2026-12-28; ✅ phát hành 2026-12-28, tag `0.7.3`; đo qua GitHub Actions CI/CD)
 
@@ -694,19 +700,54 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
     Linux x64 (Itanium) giữ `chưa đo`; `bench/rust_cxx/src/main.rs` đã bỏ 3 dòng comment sót
     từ lần chạy nháp; `--out` ghi JSON ra temp, không commit artifact đo.
 
-**Ngoài 0.7.3**: `I7`, `I8`, `I9`, `I10`, `B0`–`B3` giữ ở 0.7.4–0.7.11 (bảng §4).
+**Ngoài 0.7.3**:
+
+- **0.7.4 = `I8` — provenance đầy đủ + `--warn-unverified-escape`**: side-table theo whitelist
+  (`spec/ownership.md` §7.6), thêm summary callee, note dataflow; kiểm chứng bật/tắt flag
+  không đổi semantics; không breaking. Trước khi làm phải sửa các mốc lịch sử đang lệch (G9):
+  `spec/ownership.md` + `docs/Ownership/Unsafe_vs_Unverified.md` (I8 = 0.7.4, I9/I10/I7 = 0.7.5);
+  parser message `unverified fn` chỉ sửa khi tới `I7` để không đổi golden sớm.
+- **0.7.5 = "An toàn bộ nhớ" — bản cuối 2026, phiên bản lớn nhất của 0.7.x**: hoàn thành nốt
+  họ tính năng an toàn bộ nhớ kiểm chứng còn lại, gồm đúng ba gói theo thứ tự
+  **`I9` → `I10` → `I7`** (mỗi gói một chuỗi commit riêng):
+  - `I9` — `mutable_depth`/`has_mutable` → borrow graph thật: chấp nhận nested mutable khác
+    binding đúng nghĩa; fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng; **breaking** (chặt hơn).
+  - `I10` — C2: `unsafe` thôi tắt bounds check array tĩnh (hoặc định nghĩa lại bằng lời nếu
+    quyết định giữ — phải ghi rõ trong changelog/spec); fixture `i4_c2_bounds_pin.vyn` và
+    `26_array_unsafe.vyn` đổi kỳ vọng; **breaking**.
+  - `I7` — `unverified fn`: effect ở chữ ký; parser báo lỗi sạch khi chưa hỗ trợ; **mới/breaking**.
+  Sau 0.7.5 `unsafe` chỉ còn raw operations (A); hết nợ an toàn bộ nhớ có tên.
+
+  **Quy tắc fix trong 0.7.5 (đã chốt 2026-12-28)**:
+  - Fix thuộc chủ đề an toàn bộ nhớ (phát sinh khi làm `I7`/`I9`/`I10`, hoặc lỗ an toàn bộ nhớ
+    lộ ra nhờ chúng): gộp 0.7.5, commit riêng `I9-fix:`/`I10-fix:`/`I7-fix:`, có fixture pin +
+    golden `expected:I9`/`I10`/`I7`, ghi mục "Sửa lỗi" trong `CHANGELOG.md`.
+  - Fix ngoài chủ đề (ABI, parser, std, perf, tooling…): **không** đưa vào 0.7.5; pin fixture
+    và ghi danh sách trong "Hàng đợi fix" dưới đây, để `0.7.6` = `Y1` (đầu 2027) hoặc bản sau.
+  - Fix chạm semantics/ABI lớn hoặc đổi thiết kế: quyết định phạm vi — hoãn khỏi 0.7.5 hoặc
+    công khai changelog breaking; không âm thầm kéo dài.
+  - Bug nghiêm trọng chặn user (crash, sai codegen rõ ràng): được sửa ngay trong 0.7.5 nhưng
+    ghi rõ lý do trong `PLAN.md` + `CHANGELOG.md`.
+  - Ngân sách: hôm nay 2026-12-28; nếu sát cuối năm mà `I9` chưa xong thì không ép tag 0.7.5 chỉ
+    để "kịp 2026" — thà phát hành đầu 2027 còn hơn gộp fix chưa chín.
+  - Trước khi tag 0.7.5: rà changelog có mục "Sửa lỗi" riêng; mọi fix có fixture/golden; không
+    sửa im lặng.
+
+  **Hàng đợi sau 0.7.5**: `0.7.6` = `Y1` (dự phòng sửa lỗi tồn đọng, chỉ mở nếu có); `B0`–`B3`
+  ở 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu không mở `Y1`); `B0` trước `B1`/`B2`.
 
 ### Nhánh ngôn ngữ/an toàn
 
-- **I7 — `unverified fn`** (chờ nhu cầu thật): effect ở chữ ký; parser báo lỗi sạch trỏ tới
-  I7 nếu gặp khi chưa mở. Không mở nếu không có use case API public/FFI cụ thể.
-- **I8 — provenance đầy đủ + `--warn-unverified-escape`**: side-table theo whitelist
+- **I8 — provenance đầy đủ + `--warn-unverified-escape`** (0.7.4): side-table theo whitelist
   (`spec/ownership.md` §7.6), thêm summary callee, note dataflow; kiểm chứng bật/tắt flag
   không đổi semantics.
-- **I9 — `has_mutable` → counter**: mô hình hoá nhiều mutable borrow lồng nhau; cập nhật
-  fixture/spec, ghi changelog (chặt hơn).
-- **I10 — C2**: `unsafe` thôi tắt bounds check array tĩnh (hoặc định nghĩa lại bằng lời nếu
-  quyết định giữ — nhưng phải ghi rõ trong changelog/spec). Đổi fixture C2 đã pin ở I4.
+- **I9 — `mutable_depth` → borrow graph** (0.7.5, đầu tiên): mô hình hoá nhiều mutable borrow
+  lồng nhau đúng nghĩa; cập nhật fixture/spec, ghi changelog (chặt hơn).
+- **I10 — C2** (0.7.5, thứ hai): `unsafe` thôi tắt bounds check array tĩnh (hoặc định nghĩa
+  lại bằng lời nếu quyết định giữ — nhưng phải ghi rõ trong changelog/spec). Đổi fixture C2
+  đã pin ở I4.
+- **I7 — `unverified fn`** (0.7.5, cuối cùng): effect ở chữ ký; parser báo lỗi sạch hiện tại
+  (`planned for 0.7.1 / I7`) chỉ đổi khi mở `I7`. Sau 0.7.5 không còn mục an toàn bộ nhớ mở.
 - **I11 — ABI nguồn + binding C++ trực tiếp**: **đã xong trong 0.7.2** (xem chi tiết đầu
   §6): mangling MSVC/Itanium đúng chuẩn, khai báo `extern "C++"` (thay vì `import cpp` tự parse
   header), vtable/RTTI + `I1d-11`, fixture link hai chiều Win64/Linux.
@@ -805,16 +846,12 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 - **Phát hành 0.7.2** - bump version `0.7.2`, refresh seed Win64 `25A2E611…` / Linux `691501FC…`, cổng đầy đủ xanh (golden 1 198/14 184/0 Win64, 1 214/14 366/0 Linux; `i11_binding` PASS 4 toolchain; `o6b_m1`/`o6b_m3` PASS; `o0_audit -Check` OK coverage 57,86 %), commit + push nhánh `0.7.1` + tag `0.7.2` + GitHub Release `0.7.2` ngày 2026-12-28.
 - **Phát hành 0.7.3** - bump version `0.7.3`, refresh seed Win64 `E67CD99E…` / Linux `39D1268B…`, cổng đầy đủ xanh (golden 1 198/14 184/0 Win64, 1 214/14 366/0 Linux; `check_repro` REPRO PASS; `i11_binding` PASS 4 toolchain; `o6a_abi` 87/87, `o6a_interop` 13/13; `o6b_m1`/`o6b_m3` PASS; `o0_audit -Check` OK coverage 57,86 %; `audit_unsafe` 448/435), commit + push `main` + tag `0.7.3` + GitHub Release `0.7.3` (asset compiler Win64/Linux) ngày 2026-12-28.
 - **0.7.2 — ba gói quan trọng**: `P1` codegen tối ưu (SSA/mem2reg + loop opts) → `I11` ABI nguồn + binding C++ trực tiếp (mangling MSVC/Itanium, `import cpp`, fixture link hai chiều) → `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10); `I7`–`I10`, `B0`–`B3` dời 0.7.3+. Chi tiết §6, mốc đo sơ bộ ngoài repo ngày 2026-12-27.
-- **0.7.3 — Linux x64 (mã `Z1`)**: chuyển phép đo X1 + cổng Linux sang **Linux x64**; phép đo chạy trên **GitHub Actions CI/CD** (`ubuntu-latest` cho Linux x64 + `windows-latest` cho Win64 — đo lại luôn bảng Win64 trên CI) vì máy local không đủ dung lượng cài toolchain; không cài/đo cục bộ; từ 0.7.3 gói mới dùng chữ cái đi ngược bảng chữ (`Z` → `Y` → `W`…), `I7`–`I10`, `B0`–`B3` giữ mã cũ và dời 0.7.4–0.7.11 (chốt 2026-12-28)
+- **0.7.3 — Linux x64 (mã `Z1`)**: chuyển phép đo X1 + cổng Linux sang **Linux x64**; phép đo chạy trên **GitHub Actions CI/CD** (`ubuntu-latest` cho Linux x64 + `windows-latest` cho Win64 — đo lại luôn bảng Win64 trên CI) vì máy local không đủ dung lượng cài toolchain; không cài/đo cục bộ; từ 0.7.3 gói mới dùng chữ cái đi ngược bảng chữ (`Z` → `Y` → `W`…), `I7`–`I10`, `B0`–`B3` giữ mã cũ (chốt 2026-12-28)
+- **0.7.4 = `I8`; 0.7.5 = “An toàn bộ nhớ”** (2026-12-28): 0.7.4 provenance đầy đủ + `--warn-unverified-escape`; 0.7.5 là bản cuối 2026, phiên bản lớn nhất của 0.7.x, hoàn thành nốt họ an toàn bộ nhớ kiểm chứng với `I9` → `I10` → `I7`; quy tắc fix + ngân sách §6; `Y1` dự phòng ở 0.7.6, `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu không mở `Y1`).
 
 **Còn mở (hỏi khi tới bản đó)**:
 
-1. `I7` — có mở `unverified fn` không, hay tiếp tục để parser báo lỗi sạch?
-2. `I10` — bỏ hẳn C2 (bounds check chạy trong `unsafe`) hay định nghĩa lại `unsafe` cho array?
-3. Lambda/closure — có cần thiết kế trong 0.7.x không?
-4. `X1` — chốt công cụ đo (đề xuất: thời gian trong chương trình + 5–7 vòng xen kẽ như bản đo
-   sơ bộ) và có đưa baseline C++ thuần vtable vào `docs/BENCHMARKS.md` không (chỉ là baseline
-   nội bộ hay cột phụ)?
+1. Lambda/closure — có cần thiết kế trong 0.7.x không?
 
 **Đã trả lời (2026-12-27)**: thứ tự 0.7.2 — `P1` → `I11` → `X1`; `X1` nằm trong 0.7.2 (không
 đợi cuối 0.7.x).
@@ -822,6 +859,11 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 **Đã trả lời (2026-12-28)**: `Z1` — đo trên **GitHub Actions CI/CD** (runner `ubuntu-latest`
 Linux x64 + `windows-latest` Win64), không cài toolchain trong WSL/đo trên máy local; đồng
 thời đo lại cả bảng Win64 trên CI.
+
+**Đã trả lời (2026-12-28, bổ sung)**: **0.7.4 = `I8`**; **0.7.5 = “An toàn bộ nhớ”** gồm
+`I9` → `I10` → `I7` (bản cuối 2026, phiên bản lớn nhất 0.7.x). `I7` mở trong 0.7.5; `I10` chọn
+bỏ C2 (bounds check array tĩnh chạy cả trong `unsafe`, `unsafe` = raw operations A); quy tắc fix
++ ngân sách ở §6; `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng).
 
 ---
 

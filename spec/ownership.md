@@ -7,6 +7,7 @@
 - **Cập nhật**: 2026-11-30 — bảng §7.1 tách cột *hôm nay* / *0.7*; lịch §7.7 + §8 theo `I2`/`I3`/`I3b`/`I7`/`I8`; ghi đánh đổi zero-cost của provenance (§7.6); hàng use-after-move trong `Unsafe_vs_Unverified.md` §3 đổi sang **HIR** (C1 là nhãn audit của MIR guard)
 - **Cập nhật**: 2026-12-20 — Olympia/O3 đã ship: `unverified { }` là keyword (`unverified_depth_` / `in_unverified()`); `unsafe` = **A + C2**, không còn tắt B1/B2; bảng §7.1, cơ chế §7.2, quyết định không early-return §7.3, anchor §6.2 và checklist §8 cập nhật theo code
 - **Cập nhật**: 2026-12-27 — I4 (0.7.1): pin ba lỗ hổng không sửa — `mutable_depth` vẫn reject nested mutable khác binding (§7.5.1, sửa `I9`), `check_store` giữ guard `unsafe` có chủ đích cho interpreter (§7.1), C2 có fixture pin (§7.5.2, sửa `I10`)
+- **Cập nhật**: 2026-12-28 — chốt lịch: `I8` = 0.7.4; `I9`/`I10`/`I7` = 0.7.5 (“An toàn bộ nhớ”, bản cuối 2026); cập nhật §7.5.1, §7.6, §7.7 và checklist §8
 
 ---
 
@@ -389,14 +390,14 @@ không còn tắt `C1` (bảng trên) — move guard chạy cả trong `unsafe` 
 `&<local>` ở out-parameter của interpreter (`mir/interpreter.vyn:348-350`, `lenptr.p = &dec_len;`
 trong `unsafe`), nên **I4 quyết định giữ guard và không làm nó "tới được"** trong 0.7.1: bỏ guard
 sẽ từ chối chính runtime, còn bỏ `check_store` không đổi hành vi chương trình nào tới được MIR
-(*dead by construction*, chi tiết ở `selfhost/I_NOTES.md` mục I4). `I9` mới xét lại.
+(*dead by construction*, chi tiết ở `selfhost/I_NOTES.md` mục I4). `I9` (0.7.5) mới xét lại.
 `check_store` không phải diagnostic borrow thứ năm. B1 là **4** diagnostic sống;
 `register_borrower:1537` là hook state, không phát `diag`.
 
 `st_unsafe` (`mir_builder.vyn:3809`) là nơi `unsafe_depth_` được tăng/giảm; `st_unverified`
 (`:3822`) là nơi `unverified_depth_` được tăng/giảm. Cả hai chỉ có tác dụng ở MIR — HIR đã
 chặn move-state độc lập với chúng (§2.6). Parser nhận `unverified { }` là **block** (không phải
-effect trên hàm); `unverified fn` báo lỗi sạch `planned for 0.7.1 / I7`.
+effect trên hàm); `unverified fn` đã xếp vào 0.7.5/I7, parser hiện vẫn báo lỗi sạch `planned for 0.7.1 / I7` (chỉ sửa message khi mở I7).
 
 ### 7.2. Ngữ nghĩa của `unverified { }`
 
@@ -514,7 +515,7 @@ của O5 (`reborrow_into` `:1728`, `mutable_depth = mut + 1` ở `:1764`): rebor
 sống là cùng một exclusive borrow, được chấp nhận và outer borrow còn sống sau block. Đây là
 **giới hạn có tên** của 0.7.1, không phải ngữ nghĩa borrow mong muốn: fixture
 `mir/lifetime/i4_nested_mutable_pin.vyn` pin cả hai hành vi (nested khác binding bị reject;
-reborrow depth hai được nhận); `I9` (0.7.4) mới thay bằng borrow graph thật.
+reborrow depth hai được nhận); `I9` (0.7.5) mới thay bằng borrow graph thật.
 
 #### 7.5.2. C2: bounds check của array tĩnh trong `unsafe`
 
@@ -530,10 +531,10 @@ thiểu. Tài liệu người dùng phải ghi rõ không được dựa vào C2
 ### 7.6. Provenance note
 
 Note chỉ là **context** của một diagnostic đã có, không phải diagnostic mới, và chỉ được phát
-khi chứng minh được đường đi của giá trị. Whitelist của bản đầu (`I8`): gán ident→ident trong cùng hàm,
-khởi tạo từ biểu thức chứa `unverified`, thoát trực tiếp khỏi block. Field/element access, call
-chưa có summary, cast, con trỏ: **bỏ note**, không đoán. Nhiều block: liệt kê đủ theo thứ tự
-dataflow, không chọn block gần nhất.
+khi chứng minh được đường đi của giá trị. Whitelist của bản đầu (`I8`, 0.7.4): gán ident→ident
+trong cùng hàm, khởi tạo từ biểu thức chứa `unverified`, thoát trực tiếp khỏi block; call chỉ
+qua summary callee. Field/element access, call không có summary, cast, con trỏ: **bỏ note**,
+không đoán. Nhiều block: liệt kê đủ theo thứ tự dataflow, không chọn block gần nhất.
 
 **O4 (Hermes) — phần đầu đã ship**: side-table `prov_*` và bảng alias `al_*`
 (ident→ident trong cùng hàm, đúng whitelist trên) được `HirBuilder` thu thập
@@ -541,7 +542,7 @@ luôn; `discard e;` ghi kind 0 (tên định danh hoặc `<expr>` nếu không p
 danh); `--audit-provenance` chỉ in dòng
 `provenance: <file>:<line>:<col> | discard | <fn> | <name> <- <src> ...`.
 Chưa có summary callee / field / element / cast / con trỏ; phần whitelist còn
-lại thuộc 0.7.2/I8. Lint must-use cho `expected<T, E>` nằm phía HIR và không
+lại thuộc 0.7.4/I8 (kèm summary callee). Lint must-use cho `expected<T, E>` nằm phía HIR và không
 phải diagnostic provenance.
 
 **O5 (Hephaestus) — NLL-lite/reborrow cũng dùng side-table.** `MirBuilder` thêm
@@ -596,16 +597,17 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.0 | I3 + I3b | `unverified { }` + fixture âm/dương + tài liệu; **breaking**: `unsafe` mất B1/B2 | không đổi codegen, không đụng C2 |
 | 0.7.1 | I3b (issue 0002) | MIR move guard `C1` chạy cả trong `unsafe`; **breaking** với code dựa vào lỗ cũ, fixture `o3_move_c1_rejected.vyn` pin thêm dạng `unsafe` | không đổi cú pháp, không đụng C2 |
 | 0.7.1 | I4 | Pin ba lỗ hổng (không sửa): nested mutable §7.5.1, `check_store` giữ cho interpreter §7.1, C2 §7.5.2; fixture `i4_nested_mutable_pin.vyn`, `i4_c2_bounds_pin.vyn` | không đổi compiler/codegen |
-| 0.7.4 | I9 | `mutable_depth` → borrow graph: chấp nhận nested mutable khác binding đúng nghĩa | không đụng C2 |
+| 0.7.5 | I9 | `mutable_depth` → borrow graph: chấp nhận nested mutable khác binding đúng nghĩa | không đụng C2 |
 | 0.7.5 | I10 | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời); fixture C2 đổi kỳ vọng | không đổi cú pháp |
-| 0.7.1 | I7 | `unverified fn` **nếu** có nhu cầu API public/FFI thật | chưa cam kết |
+| 0.7.5 | I7 | `unverified fn`: effect ở chữ ký | mở trong 0.7.5 (cùng `I9` → `I10` → `I7`) |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
-| 0.7.2 | I8 | provenance side-table theo whitelist §7.6 + lint opt-in `--warn-unverified-escape` | chưa có summary callee |
-| sau 0.7.2 | — | provenance xuyên call qua summary callee | chưa có lịch |
+| 0.7.4 | I8 | provenance side-table theo whitelist §7.6 + summary callee + lint opt-in `--warn-unverified-escape` | không đổi cú pháp |
+| sau 0.7.4 | — | provenance mở rộng thêm (field/element/cast/con trỏ, nhiều block phức tạp) | chưa có lịch |
 
 `unverified fn` **không** có slot effect trên `AFn`: bước I3/O3 không tạo `AFn` nào (kiểu hàm
 nằm trong `AFunction`, stride 264), nên không có layout nào để giữ chỗ. O3 chỉ ship `unverified
-{ }`; `unverified fn` vẫn thuộc 0.7.1/I7 và parser báo lỗi sạch trỏ tới 0.7.1/I7 nếu gặp.
+{ }`; `unverified fn` đã xếp vào 0.7.5/I7, parser hiện vẫn báo lỗi sạch trỏ tới 0.7.1/I7 nếu gặp
+(chỉ sửa message khi mở I7).
 
 ---
 
@@ -634,7 +636,7 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] MIR: suppress tại nhánh reject của B1 (`in_unverified()`), không mutate state (§7.2); B2 luôn chạy.
 - [x] Fixture: escape hợp lệ trong arena; escape bị reject nhưng suppress; accounting không âm sau block.
 - [x] `I3b`: bỏ early-return B1/B2 khỏi `unsafe`; cập nhật `docs/Ownership/Unsafe_vs_Unverified.md` sang *shipped*.
-- [x] Slot effect trên `AFn` cho `unverified fn`: **không áp dụng** — không có `AFn` trong code; `unverified fn` vẫn ở 0.7.1/I7 (parser báo lỗi sạch trỏ 0.7.1/I7).
+- [x] Slot effect trên `AFn` cho `unverified fn`: **không áp dụng** — không có `AFn` trong code; `unverified fn` xếp vào 0.7.5/I7 (parser hiện vẫn báo lỗi sạch trỏ 0.7.1/I7; sửa khi mở I7).
 
 ### 0.7.1 — I3b (issue 0002): C1 trong `unsafe`
 
@@ -649,9 +651,9 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] C2 nợ có tên §7.5.2 + fixture `codegen/i4_c2_bounds_pin.vyn` (safe có `icmp`+`__vyn_panic`, `unsafe` không).
 - [x] Golden win64/linux thêm 2 fixture `expected:I4`; `PLAN.md`, `CHANGELOG.md`, `I_NOTES.md` cập nhật.
 
-### 0.7.1 — I7: chỉ khi có nhu cầu thật
+### 0.7.5 — I7: `unverified fn`
 
-- [ ] `unverified fn`: chỉ mở khi có use case API public/FFI cụ thể.
+- [ ] `unverified fn`: effect ở chữ ký; mở trong 0.7.5 (sau `I9` → `I10`), sửa parser message `planned for 0.7.1 / I7` khi mở.
 
 ### Olympia/O4 - I8 (một phần): `expected` must-use + `discard`
 
@@ -659,7 +661,7 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] Lint must-use `expected<T, E>` phía HIR: expression statement bị bỏ ngầm → `unused expected value; use 'discard' to ignore it`.
 - [x] Provenance side-table (arena, không thêm field pool) cho `discard`, whitelist ident→ident §7.6; `--audit-provenance` chỉ điều khiển hiển thị.
 - [x] API tối thiểu: `has()`, `value_or()`, `map()` (template tự do, splice từ `std/expected.vyn`).
-- [ ] Provenance đầy đủ (§7.6) và lint opt-in `--warn-unverified-escape` (0.7.2/I8).
+- [ ] Provenance đầy đủ (§7.6) và lint opt-in `--warn-unverified-escape` (0.7.4/I8).
 
 ### Olympia/O5 - Hephaestus: `T&` reborrow, NLL-lite, accessor `std/`
 
@@ -672,8 +674,8 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [ ] Overload method theo `const` (`T& operator[]` + `const T& operator[] const`): parser chưa hỗ trợ, hiện dùng tên khác (`at`/`cget`/`cref`) — thuộc một đợt parser riêng.
 - [ ] Accessor `T*` của compiler (`selfhost/`) — chưa chuyển trong O5; các getter trả base của pool (`lexer.tokens()`, `parser.*_at`, `hir_builder.alloc_types`) phục vụ indexing nội bộ, không phải accessor object public; `std/` (nơi viết mẫu) đã đạt L11.
 
-### 0.7.2 - I8: provenance + lint
+### 0.7.4 - I8: provenance + lint
 
 - [ ] Provenance note (side-table) theo whitelist §7.6; flag chỉ điều khiển hiển thị.
 - [ ] Lint opt-in `--warn-unverified-escape`, default-off.
-- [ ] Sau I8: provenance xuyên call qua summary callee.
+- [ ] Provenance xuyên call qua summary callee (thuộc I8/0.7.4).

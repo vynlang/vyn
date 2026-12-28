@@ -137,7 +137,7 @@ discard result; // OK — bỏ có chủ ý, ghi vào provenance (spec/ownership
 `--audit-provenance` in chuỗi nguồn của `discard` ra stderr (ví dụ
 `provenance: file.vyn:7:5 | discard | main | a <- r`) nhưng chỉ điều khiển hiển
 thị, không đổi ngữ nghĩa hay chẩn đoán. (Lưu ý: ghi chú provenance cho giá trị đi qua
-`unverified { }` là 0.7.2/`I8`, **không** có trong 0.7.1 — xem
+`unverified { }` là 0.7.4/`I8`, **không** có trong 0.7.1 — xem
 [`unsafe` vs `unverified`](../Ownership/Unsafe_vs_Unverified.md) §4.)
 
 ---

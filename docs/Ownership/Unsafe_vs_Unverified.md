@@ -1,13 +1,13 @@
 # 🛡️ `unsafe` vs `unverified`
 
-> **Status: shipped — Olympia/O3, updated in 0.7.1.** `unverified { }` is a real keyword and
+> **Status: shipped — Olympia/O3, updated in 0.7.1; 0.7.2–0.7.3 unchanged; plan updated 2026-12-28.** `unverified { }` is a real keyword and
 > `unsafe` no longer switches ownership checking off: `unsafe` = `A` + `C2`, `unverified` = `B1`
 > message suppression + `B2` bookkeeping (`I3` + `I3b` in `PLAN.md`, 0.7.0). **0.7.1** (issue
 > 0002) closed the last hole: the MIR move guard (`C1`) now runs inside `unsafe` too, so
 > `unsafe` no longer skips use-after-move checks anywhere. Provenance notes and
-> `--warn-unverified-escape` land later, in **0.7.2** (`I8`); `unverified fn` is not shipped
-> (not committed; `I7`) — §4 and the release table in §9 are the only parts of this page
-> that are not shipped.
+> `--warn-unverified-escape` land later, in **0.7.4** (`I8`); `unverified fn` is not shipped
+> yet — scheduled for **0.7.5** (`I7`, alongside `I9` and `I10`) — §4 and the release table in
+> §9 are the only parts of this page that are not shipped.
 >
 > **Shipped checks (0.7.1, I4):** golden Win64 **1 198 fixtures / 14 182 checks / 0 failures**,
 > golden Linux **1 214 fixtures / 14 366 checks / 0 failures**; audit corpus `sites=448`
@@ -188,14 +188,15 @@ Do not rely on `unsafe` to make a move check lenient: in 0.7.1+ it does not. `un
 
 ---
 
-## 4. The provenance note (after 0.7.1 — 0.7.2 / `I8`)
+## 4. The provenance note (after 0.7.1 — 0.7.4 / `I8`)
 
-> **Not in 0.7.0 and not in 0.7.1.** `unverified { }` ships in 0.7.0 with suppression only,
-> and 0.7.1 adds the `C1` fix only. The note described here is **0.7.2** (`I8`): 7.x opens one
-> language package per release, and provenance is not one of the closures 0.7.0 must ship. Its
-> first version covers only paths it can prove **directly**, inside one function; paths
-> through calls need callee summaries, which come after it, not before. If you are on 0.7.0 or
-> 0.7.1, this whole section does not apply to you — §2 already told you the cost.
+> **Not in 0.7.0–0.7.3.** `unverified { }` ships in 0.7.0 with suppression only, 0.7.1 adds the
+> `C1` fix only, and 0.7.2–0.7.3 do not change ownership. The note described here is **0.7.4**
+> (`I8`): 7.x opens one language package per release, and provenance is not one of the closures
+> 0.7.0 must ship. Its first version covers paths it can prove **directly**, inside one
+> function, and paths through calls described by **callee summaries** (both part of `I8`); wider
+> path shapes come later. If you are on 0.7.0–0.7.3, this whole section does not apply to you —
+> §2 already told you the cost.
 
 ### What the compiler gives back
 
@@ -212,10 +213,10 @@ Rules that make the note trustworthy:
 
 1. **Only when provable.** The first release attaches the note only for path shapes it can
    follow cheaply: direct identifier-to-identifier assignment within the same function,
-   initialization from an expression containing the `unverified` block, and direct escape from
-   the block. A call needs a **callee summary** — that is exactly why the note is not in 0.7.0,
-   and why the whitelist starts without calls. Field access, element access, calls without a
-   summary, casts and pointers: **no note** — the compiler stays silent rather than guesses.
+   initialization from an expression containing the `unverified` block, direct escape from
+   the block, and calls through a **callee summary** (part of `I8`). Field access, element
+   access, calls without a summary, casts and pointers: **no note** — the compiler stays silent
+   rather than guesses.
 2. **All hops, in dataflow order.** If a value crossed several `unverified` blocks, every
    position is listed; the compiler does not pick the nearest one.
 3. **A note is context, never a diagnostic.** It cannot fail a build on its own.
@@ -230,7 +231,7 @@ Rules that make the note trustworthy:
 A concrete shape, so you do not read rule 5 as boilerplate:
 
 1. A value comes out of an `unverified` block in function `f`.
-2. It is passed to `g`, and `g` has no callee summary yet.
+2. It is passed to `g`, and `g` has no callee summary (calls without a summary are not followed).
 3. The compiler loses the path there.
 4. Later, in safe code, a borrow diagnostic appears on that value.
 5. **No note is printed** — the compiler cannot prove the path, and rule 1 forbids guessing.
@@ -331,9 +332,8 @@ runs inside `unverified`.)
 - You need a raw pointer, `nullptr`, pointer arithmetic, or `reinterpret_cast` → `unsafe`.
 - You want the compiler to stop warning you about something you have not reasoned about.
   That is the case this keyword is designed to make visible, not to hide.
-- You need a per-function marker on a public API. `unverified fn` is **not scheduled**: it is
-  considered for 0.7.1 (`I7`) only if a real public-API/FFI case appears, and it is not
-  committed. Use the block for now.
+- You need a per-function marker on a public API. `unverified fn` is scheduled for **0.7.5**
+  (`I7`) and is not shipped yet. Use the block for now.
 - **The ownership model can express your case.** Before reaching for the keyword, check the
   model: `expected<T, E>` for a fallible result, `optional<T>` for a maybe-value, a lifetime
   annotation when the only problem is that a borrow's validity is not visible to the caller.
@@ -429,9 +429,11 @@ is the only thing they can check against.
 | Version | Status | What you get |
 | :--- | :--- | :--- |
 | **0.7.0** | shipped | `--audit-unsafe` classification and `--audit-mir-after-hir-error`; `unverified { }` blocks, suppression limited to `B1`; **breaking**: `unsafe` loses `B1`/`B2`; this page goes *shipped* |
-| **0.7.1** (issue 0002 = `I3b`; `A1`–`A4b`, `I4` on the same branch) | **shipped** | MIR move guard (`C1`) now runs inside `unsafe` too — **breaking** for code relying on the old hole; three remaining holes pinned by fixtures as named limits in `spec/ownership.md` §7.1/§7.5, compiler unchanged by `I4`; `unverified fn` (`I7`) is **not** shipped and not committed |
-| **0.7.2** (`I8`) | planned | provenance notes for provable paths, `--warn-unverified-escape` |
-| **later 0.7.x** | planned | provenance through callee summaries, wider path shapes |
+| **0.7.1** (issue 0002 = `I3b`; `A1`–`A4b`, `I4` on the same branch) | **shipped** | MIR move guard (`C1`) now runs inside `unsafe` too — **breaking** for code relying on the old hole; three remaining holes pinned by fixtures as named limits in `spec/ownership.md` §7.1/§7.5, compiler unchanged by `I4`; `unverified fn` (`I7`) not shipped in 0.7.1, scheduled for 0.7.5 |
+| **0.7.2**, **0.7.3** | **shipped** | no ownership or `unverified` changes (optimized codegen, C++ ABI/bindings, benchmarks, Linux x64); `I8` moved to 0.7.4 |
+| **0.7.4** (`I8`) | planned | provenance notes for provable paths (side-table + callee summaries), `--warn-unverified-escape` |
+| **0.7.5** (`I9`, `I10`, `I7`) | planned | "memory safety" close-out: borrow graph (`I9`), bounds checks always on in `unsafe` (`I10`, **breaking**), `unverified fn` effect on signatures (`I7`) |
+| **later 0.7.x** | planned | wider provenance path shapes |
 | **0.8** | planned | libraries only: no new syntax, no language design changes |
 
 Shipped gates on 0.7.1: golden Win64 **1 198 fixtures / 14 182 checks / 0 failures**, golden
@@ -440,7 +442,7 @@ Linux **1 214 fixtures / 14 366 checks / 0 failures**; `audit_unsafe` corpus `si
 
 Two honest caveats:
 
-- **0.7.0 does not wait for the notes.** It ships with suppression only; adoption does not
+- **0.7.0 did not wait for the notes.** It shipped with suppression only; adoption does not
   depend on `I8`.
 - **A version in this table is a plan, not a commitment.** A package ships when its gate is
   green, and it may slip to a later 0.7.x. Do not schedule work that requires a feature this

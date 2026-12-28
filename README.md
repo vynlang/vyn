@@ -131,8 +131,10 @@ and **0.7.0** Olympia. 0.7.3 delivers the Linux x64 package:
 
 - **Golden:** Win64 **1 198 fixtures / 14 184 checks / 0 failures**; Linux
   **1 214 fixtures / 14 366 checks / 0 failures**.
-- **Next:** **0.7.4** starts the remaining queue (`I7`–`I10`, `B0`–`B3`, old
-  codes kept; new packages use descending letters `Y`, `W`, `V`… after `Z`).
+- **Next:** **0.7.4** = `I8` (full provenance + `--warn-unverified-escape`), then
+  **0.7.5** = memory-safety close-out (`I9` → `I10` → `I7`, final 2026 release);
+  `B0`–`B3` follow (old codes kept; new packages use descending letters `Y`, `W`,
+  `V`… after `Z`).
 
 ---
 
@@ -251,8 +253,8 @@ Vyn is actively establishing its independent language specifications and foundat
   `X1` (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)); **0.7.3**
   (`Z1`) measures the X1 benchmarks on **GitHub Actions CI/CD** for **Linux
   x64** and **Win64** and closes G10 on both platforms in
-  [PLAN.md](PLAN.md). The remaining queue (`I7`–`I10`, `B0`–`B3`) starts at
-  0.7.4. **Loki** continues safety research and **Iris** continues ABI work;
+  [PLAN.md](PLAN.md). 0.7.4 is `I8`; 0.7.5 is the "memory safety" close-out
+  (`I9` → `I10` → `I7`); `B0`–`B3` follow. **Loki** continues safety research and **Iris** continues ABI work;
   both may use **0.7.3**.
 - **Campaign shipped:** [Olympia](OLYMPIA_PLAN.md) is **0.7.0** — `O0`–`O5`
   done, `O5.5` Hecate (platform-keyed golden + Linux harness) done, `O6a`

@@ -134,8 +134,9 @@ destructors on Linux), `A4` (`.vym` access markers), `A4b` (`slice<T>` →
 
 - **Golden:** Win64 **1 198 fixtures / 14 184 checks / 0 failures**; Linux
   **1 214 fixtures / 14 366 checks / 0 failures**.
-- **Next:** **0.7.3** is the **Linux x64** release (`Z1`: Linux benchmark
-  columns for X1 + Linux gates in [PLAN.md](PLAN.md)); after that the
+- **Next:** **0.7.3** is the **Linux x64** release (`Z1`: X1 benchmarks
+  measured on GitHub Actions CI/CD for Linux x64 and Win64 rerun, plus Linux
+  gates in [PLAN.md](PLAN.md)); after that the
   remaining 0.7.x work (`I7`–`I10`, `B0`–`B3`) follows one package per release
   starting at **0.7.4** (new packages use descending letters, `Z`, `Y`, `W`…).
 
@@ -254,9 +255,9 @@ Vyn is actively establishing its independent language specifications and foundat
   (Olympia). It carries `P1` (LLVM `default<O2>` codegen + C vararg
   promotions), `I11` (source-level C++ ABI and two-way binding) and `X1`
   (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)); **0.7.3** (`Z1`)
-  moves the X1 benchmark measurement and gates to **Linux x64** in
-  [PLAN.md](PLAN.md), then the remaining work (`I7`–`I10`, `B0`–`B3`) starts
-  at 0.7.4.
+  measures the X1 benchmarks on **GitHub Actions CI/CD** for **Linux x64**
+  (and re-measures Win64 there) in [PLAN.md](PLAN.md), then the remaining
+  work (`I7`–`I10`, `B0`–`B3`) starts at 0.7.4.
   **Loki** continues safety research and **Iris** continues ABI work; both may
   use **0.7.2**.
 - **Campaign shipped:** [Olympia](OLYMPIA_PLAN.md) is **0.7.0** — `O0`–`O5`

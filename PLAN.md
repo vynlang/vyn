@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: ✅ **0.7.2 đã phát hành** — 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; 0.7.1 gồm `I3b`/issue 0002, `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`; 0.7.2 gồm `P1` (`3e6a52e`), `I11` (`be244a5`), `X1` (`54f4f06`) + bump/seed 0.7.2. Đã push nhánh + tag `0.7.2` lên `origin` và tạo GitHub Release `0.7.2` (2026-12-28). Bàn giao **Loki** và **Iris** dùng 0.7.2. Phạm vi **0.7.3 đã chốt**: **Linux x64** (mã `Z1`, chờ mở — chi tiết §6).
-- **Cập nhật**: 2026-12-28 (rev 5 — **chốt phạm vi 0.7.3**: Linux x64, mã `Z1`; chữ cái gói mới đi ngược bảng chữ). Trước đó 2026-12-28 (rev 4 — **0.7.2 phát hành**: bump version `0.7.2`, seed Win64/Linux mới, cổng đầy đủ xanh; `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06`). Trước nữa 2026-12-27 (rev 3 — chốt phạm vi 0.7.2; chi tiết §6).
+- **Trạng thái**: ✅ **0.7.2 đã phát hành** — 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Nhánh `0.7.1` mở từ `main` `c2914b2`; 0.7.1 gồm `I3b`/issue 0002, `A1`, `A2`, `A3`, `A4`, `A4b`, `I4`, `I5`, `L1`, `I6`; 0.7.2 gồm `P1` (`3e6a52e`), `I11` (`be244a5`), `X1` (`54f4f06`) + bump/seed 0.7.2. Đã push nhánh + tag `0.7.2` lên `origin` và tạo GitHub Release `0.7.2` (2026-12-28). Bàn giao **Loki** và **Iris** dùng 0.7.2. Phạm vi **0.7.3 đã chốt**: **Linux x64** (mã `Z1`; đo benchmark X1 trên **GitHub Actions CI/CD** cho cả Linux x64 lẫn Win64 — chi tiết §6).
+- **Cập nhật**: 2026-12-28 (rev 6 — **chốt cách đo 0.7.3**: benchmark chạy trên GitHub Actions CI/CD, runner `ubuntu-latest` (Linux x64) + `windows-latest` (Win64), đồng thời đo lại bảng Win64 trên CI; không cài toolchain/đo cục bộ). Trước đó 2026-12-28 (rev 5 — **chốt phạm vi 0.7.3**: Linux x64, mã `Z1`; chữ cái gói mới đi ngược bảng chữ). Trước nữa 2026-12-28 (rev 4 — **0.7.2 phát hành**: bump version `0.7.2`, seed Win64/Linux mới, cổng đầy đủ xanh; `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06`). Trước nữa 2026-12-27 (rev 3 — chốt phạm vi 0.7.2; chi tiết §6).
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
 - **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2), `Z` = Linux x64 (0.7.3). Từ 0.7.3, gói **mới** lấy chữ cái **đi ngược bảng chữ** (`Z` → `Y` → `W` → `V`…, bỏ qua chữ đã dùng) vì các chữ phía trên đã dùng hết; hàng đợi `I7`–`I10`, `B0`–`B3` giữ nguyên mã cũ. `H`, `O` là các dải đã đóng, không dùng lại.
@@ -17,7 +17,7 @@
 | **0.7.0** | **Olympia** — trả nợ `unsafe`/`unverified`, borrow counter, ABI Win64/Linux (`O0`–`O6b`) | ✅ 2026-12-23, tag `0.7.0` = `3cb3c78` |
 | **0.7.1** | Đóng nốt ngôn ngữ + sửa 4 finding ABI/layout của Iris + pin 3 lỗ + chạy 56 fixture Loki | ✅ 2026-12-27, tag `0.7.1` |
 | **0.7.2** | Hoàn thiện phần quan trọng: `P1` codegen tối ưu + `I11` ABI nguồn/binding C++ trực tiếp + `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10) | ✅ 2026-12-28, tag `0.7.2` — `P1` ✅ `3e6a52e`, `I11` ✅ `be244a5`, `X1` ✅ `54f4f06` (đo Win64; Linux `chưa đo`); seed Win64 `25A2E611…`, Linux `691501FC…` |
-| **0.7.3** | **Linux x64** — `Z1`: đo bộ benchmark X1 trên Linux x64 (Itanium ABI) + hạ tầng bench Linux + đóng G10 hai nền + cổng Linux | 📋 chốt 2026-12-28, chờ mở |
+| **0.7.3** | **Linux x64** — `Z1`: đo bộ benchmark X1 trên Linux x64 (Itanium ABI) qua **GitHub Actions CI/CD** (`ubuntu-latest` + đo lại `windows-latest`), hạ tầng bench Linux + đóng G10 hai nền + cổng Linux | 📋 chốt 2026-12-28, chờ mở |
 | **0.7.4** … **0.7.n** | Từng gói một theo §6: `I7`–`I10`, `B0`–`B3` (giữ mã cũ); gói mới mã đi ngược bảng chữ `Y`, `W`, `V`… | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
@@ -29,7 +29,7 @@ Dòng 0.7.x gồm bốn nhánh việc, **mỗi bản chỉ mở đúng một gó
 1. **Ngôn ngữ/an toàn** — `I4`–`I11` (tiếp nối `I0`–`I3b`).
 2. **ABI/layout** — gói `A` của 0.7.1 (từ báo cáo Iris 2026-12-26); sau đó `I11` (ABI nguồn).
 3. **Backend** — `B0`–`B3`: LLVM vẫn là backend mặc định; C11 là backend built-in thứ hai; `codegen_cpp.vyn` là dự án độc lập, backend phụ **ngoài** chính thức, nói chuyện qua `VIB` + C ABI (process mode trước, dylib sau).
-4. **Linux x64** — `Z1` (0.7.3): hoàn tất phép đo X1 trên Linux x64 (Itanium ABI) — cột Linux của §1.2/`docs/BENCHMARKS.md` — và cổng Linux trên cây phát hành.
+4. **Linux x64** — `Z1` (0.7.3): hoàn tất phép đo X1 trên Linux x64 (Itanium ABI) — cột Linux của §1.2/`docs/BENCHMARKS.md` — qua GitHub Actions CI/CD (kèm đo lại bảng Win64 trên CI) và cổng Linux trên cây phát hành.
 
 ---
 
@@ -89,7 +89,7 @@ thiết kế sai. Ngược lại, re-bless không có changelog + diagnostic đ�
 | **Rust – C++** | FFI `extern "C"` / `cxx` 1.0.206 | Win64: FFI clean 648,1 ms / incr 231,0 ms; `cxx` clean 14 128,4 ms / incr 1 329,2 ms; Linux chưa đo | Win64: FFI `native_host` 94,2 ms, `host_to_cpp` 47,9 ms; `cxx` `host_to_cpp` 50,4 ms; Linux chưa đo | Win64 exe 144 896 / 137 216 B; glue 3 `#[no_mangle] extern "C"` + 1 khối extern (FFI) hoặc bridge 13 dòng + `build.rs` 14 dòng (`cxx`) | ✅ đo Win64 (`docs/BENCHMARKS.md`); Linux chưa đo |
 | **Zig – C++** | `@cImport` / `extern` + link C++ | Win64: clean 873,2 ms / incr 277,3 ms; Linux chưa đo | Win64: `native_host` 117,6 ms; `host_to_cpp` 48,8 ms; Linux chưa đo | Win64 exe 144 896 B; glue `@cImport` 3 dòng + 3 `callconv(.C)` export + header 14 dòng | ✅ đo Win64 (`docs/BENCHMARKS.md`); Linux chưa đo |
 
-Nguồn số: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (máy Win64, clang++/link.exe 21.1.6/14.51.36248, rustc 1.97.1, Zig 0.13.0, commit `be244a5`, stage 1 `BEFFF9E7…`, `rt.obj` `39E1BF8D…`; lệnh tái lập trong doc). Baseline C++ thuần vtable chỉ là tham chiếu nội bộ, không phải một cặp ở bảng trên. Cột **Linux x64 (Itanium ABI)** — toàn bộ ô đang `chưa đo` — được đo và điền ở **0.7.3** (gói `Z1`); không suy đoán từ số Win64.
+Nguồn số: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) (máy Win64, clang++/link.exe 21.1.6/14.51.36248, rustc 1.97.1, Zig 0.13.0, commit `be244a5`, stage 1 `BEFFF9E7…`, `rt.obj` `39E1BF8D…`; lệnh tái lập trong doc). Baseline C++ thuần vtable chỉ là tham chiếu nội bộ, không phải một cặp ở bảng trên. Cột **Linux x64 (Itanium ABI)** — toàn bộ ô đang `chưa đo` — được đo và điền ở **0.7.3** (gói `Z1`) trên **GitHub-hosted runner** (cùng lần đo CI cập nhật luôn cột Win64; số local của 0.7.2 giữ làm mốc đối chiếu); không suy đoán từ số Win64.
 
 - **Gate**: fixture link hai chiều C++ + C trên 2 nền (Win64/Linux) xanh; bảng có đủ 3 cặp
   với lệnh tái lập và số đo thật; không có giá trị nào không ghi nguồn đo.
@@ -249,7 +249,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.2** | **P1** ✅ | Codegen tối ưu: SSA/mem2reg + loop opts | LLVM `default<O2>` qua `LLVMRunPasses` + C default argument promotions (vararg); `native_host` ngang `native_cpp` (1,006×; 0.7.1 1,829×), `host_to_cpp` 0,518×, `cpp_to_host` C++ ABI 0,976× C++ vtable; golden 1 198/14 182/0 (win64) + 1 214/14 366/0 (linux); self-link + repro xanh; số đo chi tiết ở `selfhost/I_NOTES.md`, X1 đưa vào `docs/BENCHMARKS.md`; re-bless `expected:P1` cho object/dump và các fixture UB/vararg (xem CHANGELOG) | không (chất lượng mã; có sửa hành vi UB/vararg đã ghi changelog) |
 | **0.7.2** | **I11** ✅ | ABI nguồn + binding C++ trực tiếp | mangling MSVC đúng chuẩn (`A`/`QEBA`/`QEAA`/`??0`/`??1`/`PEAU`), free function không module-qualify; `extern "C++"` cho khai báo C++ tường minh (thay `import cpp`, xem sai khác §6); Win64 aggregate ABI + Linux `C1`/`D1`/`D0`; `.vym` giữ `#v/#o/#u`; fixture `selfhost/abi/i11_binding_*` + `selfhost/i11_binding.ps1` PASS 4 toolchain (Win64 clang++/MSVC, Linux clang++/g++), struct by-value, free/member/ctor/dtor, vtable/RTTI, không thunk tay; `o6a_abi` 87/87, `o6a_interop` 13/13; golden win64 **1 198/14 184/0**, linux **1 214/14 366/0** | có (ABI; đã ghi changelog + migrate) |
 | **0.7.2** | **X1** ✅ | Benchmark + bảng so sánh 0.7.x | `bench/` (6 arm: vyn, vcpp, cpp_vtable, rust_ffi, rust_cxx, zig) + `bench/run_bench.py`; `docs/BENCHMARKS.md` có 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ + nhánh Vyn C++ vtable + baseline C++ vtable nội bộ, median/min/max 7 vòng xen kẽ `n`=100M, chi phí build/link 5 lần, checksum khớp cả 6 arm, phiên bản compiler/linker, OS/CPU, commit, lệnh tái lập; bảng §1.2 đã điền số Win64, Linux `chưa đo`; gate G10 | không (bổ sung harness + tài liệu) |
-| 0.7.3 | **Z1** | Linux x64: hạ tầng bench Linux + đo X1 trên Linux x64 (Itanium ABI) + đóng G10 hai nền + cổng Linux | `bench/run_bench.py` chạy native Linux trong WSL Debian (stage 1 Linux từ `selfhost/build.sh`, clang++/g++ 21.1.8/12.2.0, rustc/cargo + `cxx` 1.0.206, Zig 0.13.0): 6 arm, 7 vòng xen kẽ, `n`=100M, checksum khớp `12750000000`/`12326261514825405568`; `docs/BENCHMARKS.md` có bảng Linux + lệnh tái lập; bảng §1.2 điền cột Linux; golden linux **1 214/14 366/0**, `o6b_m1`/`o6b_m3` PASS, `i11_binding` linux PASS, `o6a_abi` 87/87 + `o6a_interop` 13/13 giữ xanh; bump `0.7.3` + seed Linux | không (harness + tài liệu; bug Linux thật thì ghi changelog) |
+| 0.7.3 | **Z1** | Linux x64: hạ tầng bench Linux + workflow GitHub Actions đo X1 trên Linux x64 (Itanium ABI) **và đo lại Win64** + đóng G10 hai nền + cổng Linux | `bench/run_bench.py` có nhánh Linux; workflow CI (`ubuntu-latest` + `windows-latest`, LLVM 21.1.6, Rust/cargo + `cxx` 1.0.206, Zig 0.13.0, stage 1 từ `build.sh`/`build.ps1`) chạy 6 arm, 7 vòng xen kẽ, `n`=100M, checksum khớp `12750000000`/`12326261514825405568`, JSON upload artifact; `docs/BENCHMARKS.md` có bảng Linux + Win64-CI + lệnh tái lập; bảng §1.2 điền số Linux + số Win64 CI (số local 0.7.2 giữ ở mục cũ); golden linux **1 214/14 366/0**, `o6b_m1`/`o6b_m3` PASS, `i11_binding` linux PASS, `o6a_abi` 87/87 + `o6a_interop` 13/13 giữ xanh; bump `0.7.3` + seed Linux | không (harness + CI + tài liệu; bug Linux thật thì ghi changelog) |
 | 0.7.4 | **I7** | `unverified fn` (nếu có nhu cầu thật) | effect ở chữ ký; parser báo lỗi sạch nếu chưa mở | có (mới) |
 | 0.7.5 | **I8** | Provenance đầy đủ + `--warn-unverified-escape` | side-table theo whitelist §7.6 spec ownership + summary callee | không |
 | 0.7.6 | **I9** | `has_mutable` → counter | borrow mutable lồng nhau đúng nghĩa | có (chặt hơn) |
@@ -541,47 +541,65 @@ kiện của G10/§1.2. Từ **0.7.3**, gói mới lấy chữ cái **đi ngư�
 đó `Y`, `W`, `V`… (bỏ qua chữ đã dùng) — vì các chữ phía trên đã dùng hết (`A`, `B`, `H`, `I`,
 `L`, `O`, `P`, `X`); hàng đợi cũ `I7`–`I10`, `B0`–`B3` giữ nguyên mã và chạy từ 0.7.4.
 
-### 0.7.3 — Linux x64 (mã `Z1`, chốt 2026-12-28)
+### 0.7.3 — Linux x64 (mã `Z1`, chốt 2026-12-28; đo qua GitHub Actions CI/CD)
 
 **Lý do**: 0.7.2 (`P1`/`I11`/`X1`) phát hành với phép đo và cổng chính trên **Win64**; bảng
 §1.2 và `docs/BENCHMARKS.md` để toàn bộ cột **Linux x64 (Itanium ABI)** là `chưa đo`, còn
 `bench/run_bench.py` và 6 arm gắn cứng toolchain Win64 (`-target x86_64-pc-windows-msvc`,
-`.exe`, `CC/CXX = clang-cl` cho Rust `cxx`, `-target x86_64-windows-msvc` cho Zig). 0.7.3
-chuyển sang **Linux x64**: dựng stage 1 Linux từ cây phát hành và đo lại cùng bộ workload + chi
-phí build/link bằng toolchain Linux (WSL Debian x86-64), điền số thật vào bảng §1.2 /
+`.exe`, `CC/CXX = clang-cl` cho Rust `cxx`, `-target x86_64-windows-msvc` cho Zig). Máy local
+không còn đủ dung lượng để cài thêm toolchain Linux (rustc/cargo, Zig) và đo cục bộ, nên 0.7.3
+chuyển phép đo sang **GitHub Actions CI/CD**: thêm workflow chạy trên runner GitHub (Linux
+`ubuntu-latest` + Win64 `windows-latest`), dựng stage 1 từ cây phát hành, đo lại cùng bộ
+workload + chi phí build/link cho cả hai nền, điền số thật vào bảng §1.2 /
 `docs/BENCHMARKS.md` và đóng nốt G10 cho hai nền.
 
-**Gói `Z1` — Linux x64: benchmark X1 + parity (một commit/đợt, cùng đích 0.7.3)**:
+**Gói `Z1` — Linux x64: benchmark X1 trên CI + parity (một commit/đợt, cùng đích 0.7.3)**:
 
 1. **Z1a — hạ tầng bench Linux**: thêm nhánh Linux cho `bench/run_bench.py` và 6 arm, giữ
    nguyên workload/checksum/format output, nhánh Win64 không đổi (chọn theo host hoặc
    `--platform`): clang++ `-O2 -std=c++17` (không `-target ...-msvc`), exe không đuôi
    `.exe`, Vyn `--target itanium` + `-c -o host.o` (driver stage 1 Linux + `rt.o`),
-   Rust FFI/`cxx` build native Linux (`CC/CXX` là clang++/g++, `cxx` 1.0.206 offline),
-   Zig `-target x86_64-linux-gnu` (hoặc native) thay đuôi Windows.
-2. **Z1b — đo trên Linux x64**: trong WSL Debian x86-64 (cùng máy i3-1215U) với stage 1 Linux
-   dựng bằng `selfhost/build.sh` từ cây 0.7.3 + `rt.o` Linux: clang/LLVM 21.1.8, g++ 12.2.0,
-   rustc/cargo 1.97.1 + `cxx` 1.0.206, Zig 0.13.0, python3; chạy 6 arm, 7 vòng xen kẽ,
-   `n`=100M + clean/incr/link 5 lần như X1; checksum phải khớp `12750000000` /
-   `12326261514825405568`.
-3. **Z1c — tài liệu**: `docs/BENCHMARKS.md` thêm môi trường Linux + bảng runtime/build+link/
-   glue/tóm tắt §6 + lệnh tái lập §8 cho Linux/WSL; điền cột Linux vào bảng §1.2; giữ nguyên
-   số Win64 của X1; ô nào chưa đo được vẫn ghi `chưa đo`, không suy đoán.
+   Rust FFI/`cxx` build native Linux (`CC/CXX` là clang++/g++, `cxx` 1.0.206; trên CI có
+   mạng nên bỏ `--offline` hoặc vendor), Zig `-target x86_64-linux-gnu` (hoặc native) thay
+   đuôi Windows; `--runtime` nhận cả `rt.obj`/`rt.o`.
+2. **Z1b — workflow GitHub Actions đo benchmark**: thêm workflow mới (vd
+   `.github/workflows/bench.yml`, `workflow_dispatch` + `push`/`pull_request` khi đổi
+   `bench/`), hai job:
+   - **`bench-linux`** (`ubuntu-latest`, x64): cài LLVM 21.1.6 đầy đủ (clang++/`llvm-config`
+     21 — `selfhost/build.sh` cần, bản apt của runner có thể chỉ 18/20), Rust/cargo + `cxx`
+     1.0.206, Zig 0.13.0, Python 3; dựng stage 1 bằng `selfhost/build.sh` + `rt.o` từ `std/rt.vyn`;
+   - **`bench-win64`** (`windows-latest`, x64): LLVM 21.1.6 đầy đủ + cache như
+     `selfhost-dogfood.yml`, Rust/cargo + `cxx` 1.0.206, Zig 0.13.0; dựng stage 1 bằng
+     `selfhost/build.ps1` + `rt.obj`.
+   Cả hai chạy `python bench/run_bench.py --rounds 7 --n 100000000` (cùng commit, cùng script),
+   in/ghi thông tin runner (OS image, CPU, phiên bản clang/g++/linker/rustc/Zig, runner
+   labels, run URL), upload JSON kết quả bằng `actions/upload-artifact`; không đưa số đo vào
+   repo trước khi review.
+3. **Z1c — tài liệu**: `docs/BENCHMARKS.md` thêm bảng **Linux x64** và **Win64 đo lại trên
+   GitHub-hosted runner** (môi trường + runtime + build/link + glue + tóm tắt + lệnh tái
+   lập qua workflow/artifact); bảng §1.2 điền số Linux + cập nhật số Win64 theo cùng lần đo
+   CI; giữ bảng Win64 local của 0.7.2 (`X1`, i3-1215U) ở mục "Previous milestones" để đối
+   chiếu; ghi rõ phần cứng runner khác máy local nên số chỉ so trong cùng bảng CI; ô nào
+   chưa đo được vẫn ghi `chưa đo`, không suy đoán.
 4. **Z1d — cổng Linux trên cây phát hành**: `selfhost/build.sh --self-link --golden` (golden
    linux **1 214 / 14 366 / 0**), `o6b_m1`/`o6b_m3` PASS, `i11_binding` linux-clang++/
    linux-g++ PASS, `o6a_abi` 87/87 + `o6a_interop` 13/13, `o0_audit.ps1 -Check` OK; refresh
    seed Linux + bump `0.7.3`; nếu compiler đổi thì chạy lại golden Win64 + self-link +
    `check_repro` Win64.
 
-- **Nghiệm thu**: bảng §1.2 và `docs/BENCHMARKS.md` có số **Linux x64** thật cho cả 6 arm
-  (median/min/max 7 vòng, 5 lần build+link, checksum khớp, phiên bản compiler/linker/OS/CPU,
-  commit, lệnh tái lập); hết ô `chưa đo` cho Linux; cổng Linux xanh; cổng Win64 giữ nguyên;
+- **Nghiệm thu**: bảng §1.2 và `docs/BENCHMARKS.md` có số **Linux x64** và **Win64** thật đo
+  trên GitHub-hosted runner cho cả 6 arm (median/min/max 7 vòng, 5 lần build+link, checksum
+  khớp `12750000000`/`12326261514825405568`, phiên bản compiler/linker/OS/CPU, commit, run
+  URL + lệnh tái lập); hết ô `chưa đo` cho Linux; cổng Linux xanh; cổng Win64 giữ nguyên;
   xong bump + seed 0.7.3.
-- **Không làm**: không đổi parser/HIR/ABI/layout; không thêm arm/workload; không đo lại Win64
-  để thay số X1 (trừ khi compiler đổi ở Z1d); không bịa số, không suy đoán từ số Win64.
-- **Rủi ro / điều kiện**: WSL hiện **chưa có** `rustc`/`cargo`/`zig` (chỉ clang++/g++/
-  python3) — cần cài Linux rustc/cargo + `cxx` 1.0.206 và Zig 0.13.0 trong WSL trước Z1b
-  (câu hỏi mở §8); nếu không cài được, ghi rõ arm nào `chưa đo` thay vì bịa số.
+- **Không làm**: không đổi parser/HIR/ABI/layout; không thêm arm/workload; không đo cục bộ/
+  WSL cho 0.7.3 (dùng runner CI); không bịa số, không suy đoán từ số Win64 local; không lưu
+  artifact đo vào repo.
+- **Rủi ro / điều kiện**: runner `ubuntu-latest`/`windows-latest` là VM 2–4 vCPU → số đo
+  không so trực tiếp với i3-1215U local (chỉ so trong cùng bảng CI); cần pin/cài **LLVM
+  21.1.6** cho Linux (bản có sẵn trên runner có thể cũ hơn) và `cxx` 1.0.206/Zig 0.13.0
+  cho cả hai job; cần mạng để cargo tải crate (hoặc vendor); timeout workflow đủ cho 7 vòng
+  × 6 arm `n`=100M; nếu một arm không dựng được trên CI thì ghi rõ `chưa đo` thay vì bịa số.
 
 ### 0.7.2 — hoàn thiện phần quan trọng (chốt 2026-12-27)
 
@@ -768,7 +786,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G7 | Gói Loki | 56 fixture trong `fixtures/proposed-upstream/` | 56/56 có kết quả, không crash; báo cáo [`selfhost/L1_LOKI_RESULTS.md`](selfhost/L1_LOKI_RESULTS.md) (đo lại 2 238 ms) |
 | G8 | Fixture âm + breaking | `check_golden.ps1` + review `CHANGELOG.md` | mỗi tính năng mới ≥ 1 fixture fail; mỗi thay đổi hành vi có mục changelog + diagnostic đúng chỗ |
 | G9 | Dẫn chứng/tài liệu | review tay | mọi `file:dòng` đối chiếu đúng code; trang chỉ *shipped* khi fixture xanh |
-| G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | **0.7.1: ngoài phạm vi** (bảng so sánh ghi `chưa đo`); **0.7.2 (`X1`)**: fixture link hai chiều C++ (+ C) xanh 2 nền (`i11_binding.ps1` PASS 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13); 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật Win64 trong `docs/BENCHMARKS.md`, lệnh tái lập rõ; Linux `chưa đo`; không ô nào thiếu nguồn; **0.7.3 (`Z1`)**: số Linux x64 thật cho cả 6 arm trong `docs/BENCHMARKS.md` + §1.2 (không còn ô `chưa đo` với Linux), cổng Linux xanh |
+| G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | **0.7.1: ngoài phạm vi** (bảng so sánh ghi `chưa đo`); **0.7.2 (`X1`)**: fixture link hai chiều C++ (+ C) xanh 2 nền (`i11_binding.ps1` PASS 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13); 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật Win64 trong `docs/BENCHMARKS.md`, lệnh tái lập rõ; Linux `chưa đo`; không ô nào thiếu nguồn; **0.7.3 (`Z1`)**: số Linux x64 + Win64 thật (đo trên GitHub Actions CI/CD: `ubuntu-latest` + `windows-latest`) cho cả 6 arm trong `docs/BENCHMARKS.md` + §1.2 (không còn ô `chưa đo` với Linux), artifact JSON của workflow có link tái lập, cổng Linux xanh |
 
 ---
 
@@ -786,7 +804,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 - Phát hành 0.7.1 - bump/tag ngày 2026-12-27; **đã push** nhánh + tag lên `origin` và tạo GitHub Release `0.7.1` ngày 2026-12-27 (https://github.com/vynlang/vyn/releases/tag/0.7.1).
 - **Phát hành 0.7.2** - bump version `0.7.2`, refresh seed Win64 `25A2E611…` / Linux `691501FC…`, cổng đầy đủ xanh (golden 1 198/14 184/0 Win64, 1 214/14 366/0 Linux; `i11_binding` PASS 4 toolchain; `o6b_m1`/`o6b_m3` PASS; `o0_audit -Check` OK coverage 57,86 %), commit + push nhánh `0.7.1` + tag `0.7.2` + GitHub Release `0.7.2` ngày 2026-12-28.
 - **0.7.2 — ba gói quan trọng**: `P1` codegen tối ưu (SSA/mem2reg + loop opts) → `I11` ABI nguồn + binding C++ trực tiếp (mangling MSVC/Itanium, `import cpp`, fixture link hai chiều) → `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10); `I7`–`I10`, `B0`–`B3` dời 0.7.3+. Chi tiết §6, mốc đo sơ bộ ngoài repo ngày 2026-12-27.
-- **0.7.3 — Linux x64 (mã `Z1`)**: chuyển phép đo X1 + cổng Linux sang **Linux x64** (WSL Debian); từ 0.7.3 gói mới dùng chữ cái đi ngược bảng chữ (`Z` → `Y` → `W`…), `I7`–`I10`, `B0`–`B3` giữ mã cũ và dời 0.7.4–0.7.11 (chốt 2026-12-28)
+- **0.7.3 — Linux x64 (mã `Z1`)**: chuyển phép đo X1 + cổng Linux sang **Linux x64**; phép đo chạy trên **GitHub Actions CI/CD** (`ubuntu-latest` cho Linux x64 + `windows-latest` cho Win64 — đo lại luôn bảng Win64 trên CI) vì máy local không đủ dung lượng cài toolchain; không cài/đo cục bộ; từ 0.7.3 gói mới dùng chữ cái đi ngược bảng chữ (`Z` → `Y` → `W`…), `I7`–`I10`, `B0`–`B3` giữ mã cũ và dời 0.7.4–0.7.11 (chốt 2026-12-28)
 
 **Còn mở (hỏi khi tới bản đó)**:
 
@@ -796,12 +814,13 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 4. `X1` — chốt công cụ đo (đề xuất: thời gian trong chương trình + 5–7 vòng xen kẽ như bản đo
    sơ bộ) và có đưa baseline C++ thuần vtable vào `docs/BENCHMARKS.md` không (chỉ là baseline
    nội bộ hay cột phụ)?
-5. `Z1` (0.7.3) — công cụ đo trên Linux: cài `rustc`/`cargo` + `cxx` 1.0.206 và Zig 0.13.0
-   trong WSL Debian để đo đủ 6 arm (đề xuất), hay chỉ đo các arm có sẵn bằng clang++/g++
-   (Vyn, C++ vtable, Rust/Zig để `chưa đo` cho tới khi có toolchain)?
 
 **Đã trả lời (2026-12-27)**: thứ tự 0.7.2 — `P1` → `I11` → `X1`; `X1` nằm trong 0.7.2 (không
 đợi cuối 0.7.x).
+
+**Đã trả lời (2026-12-28)**: `Z1` — đo trên **GitHub Actions CI/CD** (runner `ubuntu-latest`
+Linux x64 + `windows-latest` Win64), không cài toolchain trong WSL/đo trên máy local; đồng
+thời đo lại cả bảng Win64 trên CI.
 
 ---
 

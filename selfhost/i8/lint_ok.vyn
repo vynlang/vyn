@@ -1,0 +1,19 @@
+// I8: opt-in escape lint: assignments and returns inside unverified that
+// hand a value to the outside world warn; declarations inside the block do
+// not.
+int32 esc(int32 v) {
+    unverified {
+        return v; // I8: lint_return
+    }
+    return 0;
+}
+
+void f() {
+    int32 x = 1;
+    int32 y = 0;
+    unverified {
+        int32 t = x;
+        y = t; // I8: lint_assign
+    }
+    int32 z = y;
+}

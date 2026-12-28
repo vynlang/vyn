@@ -8,6 +8,7 @@
 - **Cập nhật**: 2026-12-20 — Olympia/O3 đã ship: `unverified { }` là keyword (`unverified_depth_` / `in_unverified()`); `unsafe` = **A + C2**, không còn tắt B1/B2; bảng §7.1, cơ chế §7.2, quyết định không early-return §7.3, anchor §6.2 và checklist §8 cập nhật theo code
 - **Cập nhật**: 2026-12-27 — I4 (0.7.1): pin ba lỗ hổng không sửa — `mutable_depth` vẫn reject nested mutable khác binding (§7.5.1, sửa `I9`), `check_store` giữ guard `unsafe` có chủ đích cho interpreter (§7.1), C2 có fixture pin (§7.5.2, sửa `I10`)
 - **Cập nhật**: 2026-12-28 — chốt lịch: `I8` = 0.7.4; `I9`/`I10`/`I7` = 0.7.5 (“An toàn bộ nhớ”, bản cuối 2026); cập nhật §7.5.1, §7.6, §7.7 và checklist §8
+- **Cập nhật**: 2026-12-28 — `I8` (0.7.4) đã ship: note provenance cho giá trị đi qua `unverified` (whitelist §7.6 + summary callee + dataflow đầy đủ), lint opt-in `--warn-unverified-escape`; fixture `selfhost/i8/`, cổng `selfhost/i8_provenance.ps1`
 
 ---
 
@@ -531,19 +532,35 @@ thiểu. Tài liệu người dùng phải ghi rõ không được dựa vào C2
 ### 7.6. Provenance note
 
 Note chỉ là **context** của một diagnostic đã có, không phải diagnostic mới, và chỉ được phát
-khi chứng minh được đường đi của giá trị. Whitelist của bản đầu (`I8`, 0.7.4): gán ident→ident
-trong cùng hàm, khởi tạo từ biểu thức chứa `unverified`, thoát trực tiếp khỏi block; call chỉ
-qua summary callee. Field/element access, call không có summary, cast, con trỏ: **bỏ note**,
-không đoán. Nhiều block: liệt kê đủ theo thứ tự dataflow, không chọn block gần nhất.
+khi chứng minh được đường đi của giá trị. Whitelist của bản đầu (`I8`, 0.7.4 — **đã ship**): gán
+ident→ident trong cùng hàm, khởi tạo từ biểu thức chứa `unverified`, thoát trực tiếp khỏi
+block; call chỉ qua summary callee (hàm có `unverified` trả giá trị đi qua block được tóm tắt
+dòng block, caller thừa hưởng). Field/element access, call không có summary, cast, con trỏ:
+**bỏ note**, không đoán. Nhiều block: liệt kê đủ theo thứ tự dataflow (block lồng ngoài→trong),
+không chọn block gần nhất. Nguồn dữ liệu là side-table `pv_*` trong `HirBuilder`; fixed point
+tối đa 8 vòng cho summary callee (hàm gọi hàm). Cổng: fixture `selfhost/i8/`, script
+`selfhost/i8_provenance.ps1` (bật/tắt flag không đổi exit code, HIR dump hay chẩn đoán khác).
+Định dạng note đã ship:
+
+```
+note: this value passed through an `unverified` block at <file>:<line>
+note: the ownership assumptions made there are the programmer's responsibility
+```
+
+Lint opt-in `--warn-unverified-escape` (mặc định tắt, additive — không đổi exit code/kết quả):
+
+```
+<file>:<line>:<col>: warning: a value escapes an `unverified` block; the ownership assumptions made there are the programmer's responsibility
+```
 
 **O4 (Hermes) — phần đầu đã ship**: side-table `prov_*` và bảng alias `al_*`
 (ident→ident trong cùng hàm, đúng whitelist trên) được `HirBuilder` thu thập
 luôn; `discard e;` ghi kind 0 (tên định danh hoặc `<expr>` nếu không phải định
 danh); `--audit-provenance` chỉ in dòng
 `provenance: <file>:<line>:<col> | discard | <fn> | <name> <- <src> ...`.
-Chưa có summary callee / field / element / cast / con trỏ; phần whitelist còn
-lại thuộc 0.7.4/I8 (kèm summary callee). Lint must-use cho `expected<T, E>` nằm phía HIR và không
-phải diagnostic provenance.
+Phần summary callee + note dataflow + lint `--warn-unverified-escape` đã xong ở 0.7.4/I8 (các
+mục whitelist còn lại — field/element/cast/con trỏ — cố ý không đoán, xem sau). Lint must-use
+cho `expected<T, E>` nằm phía HIR và không phải diagnostic provenance.
 
 **O5 (Hephaestus) — NLL-lite/reborrow cũng dùng side-table.** `MirBuilder` thêm
 `lu_at_/lu_name_` (last-use của ref đã khai báo trong statement-list hiện tại),
@@ -601,7 +618,7 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.5 | I10 | C2: `unsafe` thôi tắt bounds check (hoặc định nghĩa lại bằng lời); fixture C2 đổi kỳ vọng | không đổi cú pháp |
 | 0.7.5 | I7 | `unverified fn`: effect ở chữ ký | mở trong 0.7.5 (cùng `I9` → `I10` → `I7`) |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
-| 0.7.4 | I8 | provenance side-table theo whitelist §7.6 + summary callee + lint opt-in `--warn-unverified-escape` | không đổi cú pháp |
+| 0.7.4 | I8 | **đã ship**: provenance side-table theo whitelist §7.6 + summary callee + note dataflow + lint opt-in `--warn-unverified-escape` (mặc định tắt) | không đổi cú pháp/ngữ nghĩa/exit code |
 | sau 0.7.4 | — | provenance mở rộng thêm (field/element/cast/con trỏ, nhiều block phức tạp) | chưa có lịch |
 
 `unverified fn` **không** có slot effect trên `AFn`: bước I3/O3 không tạo `AFn` nào (kiểu hàm
@@ -661,7 +678,7 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] Lint must-use `expected<T, E>` phía HIR: expression statement bị bỏ ngầm → `unused expected value; use 'discard' to ignore it`.
 - [x] Provenance side-table (arena, không thêm field pool) cho `discard`, whitelist ident→ident §7.6; `--audit-provenance` chỉ điều khiển hiển thị.
 - [x] API tối thiểu: `has()`, `value_or()`, `map()` (template tự do, splice từ `std/expected.vyn`).
-- [ ] Provenance đầy đủ (§7.6) và lint opt-in `--warn-unverified-escape` (0.7.4/I8).
+- [x] Provenance đầy đủ (§7.6) và lint opt-in `--warn-unverified-escape` (0.7.4/I8).
 
 ### Olympia/O5 - Hephaestus: `T&` reborrow, NLL-lite, accessor `std/`
 
@@ -676,6 +693,7 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 
 ### 0.7.4 - I8: provenance + lint
 
-- [ ] Provenance note (side-table) theo whitelist §7.6; flag chỉ điều khiển hiển thị.
-- [ ] Lint opt-in `--warn-unverified-escape`, default-off.
-- [ ] Provenance xuyên call qua summary callee (thuộc I8/0.7.4).
+- [x] Provenance note (side-table) theo whitelist §7.6; flag chỉ điều khiển hiển thị.
+- [x] Lint opt-in `--warn-unverified-escape`, default-off.
+- [x] Provenance xuyên call qua summary callee (thuộc I8/0.7.4).
+- [x] Fixture `selfhost/i8/` + cổng `selfhost/i8_provenance.ps1`: dataflow/nested notes, summary callee, no-note cho cast/member/element/call, bật/tắt flag không đổi ngoài note/warning.

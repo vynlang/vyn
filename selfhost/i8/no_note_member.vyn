@@ -1,0 +1,19 @@
+// I8: a member access clears the provenance marks; the borrow error has no note.
+struct Pair {
+    int32 v;
+};
+
+void f() {
+    int32 x = 1;
+    int32 y = 0;
+    Pair p;
+    p.v = 1;
+    unverified {
+        y = x;
+    }
+    y = p.v;
+    unsafe {
+        int32& a = y;
+        int32& b = y;
+    }
+}

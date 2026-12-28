@@ -1,0 +1,18 @@
+// I8: a call to a function with no unverified summary clears the marks;
+// the borrow error has no note.
+int32 plain(int32 v) {
+    return v;
+}
+
+void f() {
+    int32 x = 1;
+    int32 y = 0;
+    unverified {
+        y = x;
+    }
+    y = plain(y);
+    unsafe {
+        int32& a = y;
+        int32& b = y;
+    }
+}

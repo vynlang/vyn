@@ -1,19 +1,21 @@
 # 🛡️ `unsafe` vs `unverified`
 
-> **Status: shipped — Olympia/O3, updated in 0.7.1; 0.7.2–0.7.3 unchanged; plan updated 2026-12-28.** `unverified { }` is a real keyword and
+> **Status: shipped — Olympia/O3, updated in 0.7.1; 0.7.2–0.7.3 unchanged; 0.7.4 ships `I8` (provenance notes + `--warn-unverified-escape`), updated 2026-12-28.** `unverified { }` is a real keyword and
 > `unsafe` no longer switches ownership checking off: `unsafe` = `A` + `C2`, `unverified` = `B1`
 > message suppression + `B2` bookkeeping (`I3` + `I3b` in `PLAN.md`, 0.7.0). **0.7.1** (issue
 > 0002) closed the last hole: the MIR move guard (`C1`) now runs inside `unsafe` too, so
-> `unsafe` no longer skips use-after-move checks anywhere. Provenance notes and
-> `--warn-unverified-escape` land later, in **0.7.4** (`I8`); `unverified fn` is not shipped
-> yet — scheduled for **0.7.5** (`I7`, alongside `I9` and `I10`) — §4 and the release table in
-> §9 are the only parts of this page that are not shipped.
+> `unsafe` no longer skips use-after-move checks anywhere. **0.7.4** (`I8`) adds the provenance
+> note (§4) and the opt-in `--warn-unverified-escape` lint; neither changes semantics, exit
+> code or other diagnostics. `unverified fn` is not shipped yet — scheduled for **0.7.5**
+> (`I7`, alongside `I9` and `I10`) — the release table in §9 is the only part of this page
+> that is not shipped.
 >
-> **Shipped checks (0.7.1, I4):** golden Win64 **1 198 fixtures / 14 182 checks / 0 failures**,
+> **Shipped checks (0.7.4, I8):** golden Win64 **1 198 fixtures / 14 184 checks / 0 failures**,
 > golden Linux **1 214 fixtures / 14 366 checks / 0 failures**; audit corpus `sites=448`
-> (`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR `sites=35` (`C1=35`). The three
-> remaining holes are pinned by fixtures and named in `spec/ownership.md` §7.1, §7.5.1, §7.5.2
-> (nested mutable borrow; `check_store` guard kept for the interpreter; C2 bounds-check debt).
+> (`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR `sites=35` (`C1=35`);
+> `selfhost/i8_provenance.ps1` **PASS**. The three remaining holes are pinned by fixtures and
+> named in `spec/ownership.md` §7.1, §7.5.1, §7.5.2 (nested mutable borrow; `check_store`
+> guard kept for the interpreter; C2 bounds-check debt).
 >
 > **Versions on one page.** Every table column marked **0.6 (before O3)** describes the
 > compiler before Olympia/O3. Columns marked **O3** describe the behaviour that shipped in
@@ -188,15 +190,14 @@ Do not rely on `unsafe` to make a move check lenient: in 0.7.1+ it does not. `un
 
 ---
 
-## 4. The provenance note (after 0.7.1 — 0.7.4 / `I8`)
+## 4. The provenance note (0.7.4 / `I8` — shipped)
 
-> **Not in 0.7.0–0.7.3.** `unverified { }` ships in 0.7.0 with suppression only, 0.7.1 adds the
-> `C1` fix only, and 0.7.2–0.7.3 do not change ownership. The note described here is **0.7.4**
-> (`I8`): 7.x opens one language package per release, and provenance is not one of the closures
-> 0.7.0 must ship. Its first version covers paths it can prove **directly**, inside one
-> function, and paths through calls described by **callee summaries** (both part of `I8`); wider
-> path shapes come later. If you are on 0.7.0–0.7.3, this whole section does not apply to you —
-> §2 already told you the cost.
+> **Shipped in 0.7.4 (`I8`).** `unverified { }` shipped in 0.7.0 with suppression only, 0.7.1
+> added the `C1` fix only, and 0.7.2–0.7.3 did not change ownership. **0.7.4** adds the note
+> described here and the opt-in `--warn-unverified-escape` lint: paths provable **directly**,
+> inside one function, and paths through calls described by **callee summaries** (both part of
+> `I8`); wider path shapes come later. If you are on 0.7.0–0.7.3, this whole section does not
+> apply to you — §2 already told you the cost.
 
 ### What the compiler gives back
 
@@ -221,10 +222,24 @@ Rules that make the note trustworthy:
    position is listed; the compiler does not pick the nearest one.
 3. **A note is context, never a diagnostic.** It cannot fail a build on its own.
 4. **Deterministic.** Provenance metadata is collected on every build; only the *display* is
-   gated by a flag. That costs a little memory in every build, not only in flagged builds, and
-   the cost is accepted so that two builds of the same input can never disagree.
+   gated by a flag (`--audit-provenance` shows the notes attached to borrow diagnostics;
+   `--warn-unverified-escape` shows the opt-in escape warnings below). That costs a little
+   memory in every build, not only in flagged builds, and the cost is accepted so that two
+   builds of the same input can never disagree.
 5. **Silence is not a safety certificate.** No note means "not provable", not "came through
    safe code".
+
+### The opt-in escape lint
+
+`--warn-unverified-escape` is default-off and prints one warning per value that leaves an
+`unverified` block (assignment to an outer variable, return of a value):
+
+```text
+src/arena.vyn:42:9: warning: a value escapes an `unverified` block; the ownership assumptions made there are the programmer's responsibility
+```
+
+The flag is additive: with it on or off the exit code, HIR output and every other diagnostic
+are unchanged, and with it off no provenance warning is printed.
 
 ### When the note does not appear
 
@@ -431,14 +446,15 @@ is the only thing they can check against.
 | **0.7.0** | shipped | `--audit-unsafe` classification and `--audit-mir-after-hir-error`; `unverified { }` blocks, suppression limited to `B1`; **breaking**: `unsafe` loses `B1`/`B2`; this page goes *shipped* |
 | **0.7.1** (issue 0002 = `I3b`; `A1`–`A4b`, `I4` on the same branch) | **shipped** | MIR move guard (`C1`) now runs inside `unsafe` too — **breaking** for code relying on the old hole; three remaining holes pinned by fixtures as named limits in `spec/ownership.md` §7.1/§7.5, compiler unchanged by `I4`; `unverified fn` (`I7`) not shipped in 0.7.1, scheduled for 0.7.5 |
 | **0.7.2**, **0.7.3** | **shipped** | no ownership or `unverified` changes (optimized codegen, C++ ABI/bindings, benchmarks, Linux x64); `I8` moved to 0.7.4 |
-| **0.7.4** (`I8`) | planned | provenance notes for provable paths (side-table + callee summaries), `--warn-unverified-escape` |
+| **0.7.4** (`I8`) | **shipped** | provenance notes for provable paths (side-table + callee summaries, dataflow order), opt-in `--warn-unverified-escape` lint; no syntax/semantics change |
 | **0.7.5** (`I9`, `I10`, `I7`) | planned | "memory safety" close-out: borrow graph (`I9`), bounds checks always on in `unsafe` (`I10`, **breaking**), `unverified fn` effect on signatures (`I7`) |
 | **later 0.7.x** | planned | wider provenance path shapes |
 | **0.8** | planned | libraries only: no new syntax, no language design changes |
 
-Shipped gates on 0.7.1: golden Win64 **1 198 fixtures / 14 182 checks / 0 failures**, golden
+Shipped gates on 0.7.4: golden Win64 **1 198 fixtures / 14 184 checks / 0 failures**, golden
 Linux **1 214 fixtures / 14 366 checks / 0 failures**; `audit_unsafe` corpus `sites=448`
-(`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR error `sites=35` (`C1=35`).
+(`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR error `sites=35` (`C1=35`);
+`selfhost/i8_provenance.ps1` **PASS**.
 
 Two honest caveats:
 

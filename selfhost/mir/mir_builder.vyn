@@ -216,6 +216,9 @@ export struct MirBuilder {
     int64* dline_;
     int64* dcol_;
     int64* dmsg_;
+    // I8: side-table for provenance notes (borrow subject + current fn).
+    int64* dsubj_;
+    int64* dfn_;
     int64 dn_;
     int64 dcap_;
     int64 failed_;
@@ -602,17 +605,51 @@ export struct MirBuilder {
                     k = k + 1;
                 }
                 this.dmsg_ = t;
+                // I8: grow the provenance note side-table alongside diag.
+                int64* u = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                k = 0;
+                while (k < this.dn_) {
+                    u[k] = this.dsubj_[k];
+                    k = k + 1;
+                }
+                this.dsubj_ = u;
+                int64* v = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                k = 0;
+                while (k < this.dn_) {
+                    v[k] = this.dfn_[k];
+                    k = k + 1;
+                }
+                this.dfn_ = v;
             }
             this.dcap_ = ncap;
         }
         int64 mlen = this.slen(msg);
+        int64 fnnp = 0;
+        if (this.cur_fn_ >= 0 && this.cur_fn_ < this.mu.fn_n) {
+            // I8: read the current function name for the diagnostic side-table.
+            unsafe {
+                fnnp = (int64) this.mu.fns[this.cur_fn_].name;
+            }
+        }
         unsafe {
             this.dline_[this.dn_] = line;
             this.dcol_[this.dn_] = col;
             this.dmsg_[this.dn_] = (int64) this.keep_string(msg, mlen);
+            this.dsubj_[this.dn_] = 0;
+            this.dfn_[this.dn_] = fnnp;
         }
         this.dn_ = this.dn_ + 1;
         this.failed_ = 1;
+    }
+
+    // I8: report a diagnostic whose subject is a variable (borrow B1), so the
+    // pipeline can attach the provenance note from the HIR side-table.
+    void diag_subject(int64 line, int64 col, const char* msg, const char* subj) {
+        this.diag(line, col, msg);
+        // I8: record the diagnostic subject in the side-table.
+        unsafe {
+            this.dsubj_[this.dn_ - 1] = (int64) subj;
+        }
     }
 
     // O6b-M3: number of MIR fields `push_hfields` will append for `hsi`:
@@ -817,6 +854,9 @@ export struct MirBuilder {
             this.dline_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
             this.dcol_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
             this.dmsg_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            // I8: provenance note side-table storage.
+            this.dsubj_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
+            this.dfn_ = (int64*) this.arena_.alloc_bytes(this.dcap_ * 8);
             this.dn_ = 0;
             this.failed_ = 0;
 
@@ -867,6 +907,28 @@ export struct MirBuilder {
     const char* diag_msg(int64 i) {
         unsafe {
             return (char*) this.dmsg_[i];
+        }
+        return "";
+    }
+
+    // I8: borrow subject of a diagnostic ("" for diagnostics without one).
+    const char* diag_subject(int64 i) {
+        // I8: read the diagnostic subject side-table.
+        unsafe {
+            if (this.dsubj_[i] != 0) {
+                return reinterpret_cast<const char*>(this.dsubj_[i]);
+            }
+        }
+        return "";
+    }
+
+    // I8: function name that produced a diagnostic.
+    const char* diag_fn(int64 i) {
+        // I8: read the diagnostic function side-table.
+        unsafe {
+            if (this.dfn_[i] != 0) {
+                return reinterpret_cast<const char*>(this.dfn_[i]);
+            }
         }
         return "";
     }
@@ -1406,7 +1468,7 @@ export struct MirBuilder {
                 this.db_put(name);
                 this.db_put("' — it is already borrowed immutably");
                 this.db_ch(0);
-                this.diag(line, col, this.dbuf_);
+                this.diag_subject(line, col, this.dbuf_, name);
                 return false;
             }
             if (mut > 0) {
@@ -1422,7 +1484,7 @@ export struct MirBuilder {
                 this.db_put(name);
                 this.db_put("' — only one mutable borrow at a time");
                 this.db_ch(0);
-                this.diag(line, col, this.dbuf_);
+                this.diag_subject(line, col, this.dbuf_, name);
                 return false;
             }
             unsafe {
@@ -1450,7 +1512,7 @@ export struct MirBuilder {
             this.db_put(name);
             this.db_put("' — it is already borrowed mutably");
             this.db_ch(0);
-            this.diag(line, col, this.dbuf_);
+            this.diag_subject(line, col, this.dbuf_, name);
             return false;
         }
         int64 shared2 = 0;
@@ -1510,7 +1572,7 @@ export struct MirBuilder {
             this.db_put(name);
             this.db_put("' — it is mutably borrowed");
             this.db_ch(0);
-            this.diag(line, col, this.dbuf_);
+            this.diag_subject(line, col, this.dbuf_, name);
             return;
         }
         if (shared > 0) {
@@ -1526,7 +1588,7 @@ export struct MirBuilder {
             this.db_put(name);
             this.db_put("' — it is immutably borrowed");
             this.db_ch(0);
-            this.diag(line, col, this.dbuf_);
+            this.diag_subject(line, col, this.dbuf_, name);
         }
     }
 

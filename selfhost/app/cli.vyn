@@ -73,6 +73,8 @@ export struct CliArgs {
     int32 audit_mir_after_hir_error;
     // O4 (Hermes): `--audit-provenance` (selfhost-only; display only).
     int32 audit_provenance;
+    // I8: `--warn-unverified-escape` (opt-in lint, default off; display only).
+    int32 warn_unverified_escape;
     int32 target;        // 0 = unset, 1 = itanium, 2 = msvc
     // O6b-M1: `--platform <win64|linux-x64>` (0 = win64 default, 1 = linux-x64).
     int32 platform;
@@ -105,6 +107,7 @@ export struct CliArgs {
         this.audit_unsafe = 0;
         this.audit_mir_after_hir_error = 0;
         this.audit_provenance = 0;
+        this.warn_unverified_escape = 0;
         this.target = 0;
 #ifdef __vyn_linux__
         this.platform = 1;
@@ -417,6 +420,9 @@ export struct CliArgs {
                 } else if (this.streq(arg, "--audit-provenance")) {
                     // O4: display the provenance side-table on stderr.
                     this.audit_provenance = 1;
+                } else if (this.streq(arg, "--warn-unverified-escape")) {
+                    // I8: opt-in lint for values escaping an `unverified` block.
+                    this.warn_unverified_escape = 1;
                 } else if (this.streq(arg, "--target")) {
                     if (i + 1 >= argc) {
                         io::eprintln("vyn: error: option '--target' requires an ABI name");

@@ -446,7 +446,12 @@ if ($Check) {
     # access (selfhost 1959 -> 2014, +55; std unchanged at 76).  Coverage
     # rises (57.86% >= 56.57%): logical=49749, unsafe_lines=20962,
     # unverified_lines=1072.  Lexed count: blocks=2090, std=76, selfhost=2014.
-    $expected = @{ blocks = 2090; std = 76; sh = 2014 }
+    # 0.7.4 rebaseline (2026-12-28): I8 provenance side-tables and summary
+    # callee in `hir_builder.vyn` added unsafe blocks for raw side-table /
+    # HIR pool access (selfhost 2014 -> 2074, +60; std unchanged at 76).
+    # Coverage rises (58.00% >= 57.86%): logical=50648, unsafe_lines=21270,
+    # unverified_lines=1072.  Lexed count: blocks=2150, std=76, selfhost=2074.
+    $expected = @{ blocks = 2150; std = 76; sh = 2074 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

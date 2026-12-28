@@ -116,6 +116,8 @@ struct Driver {
     int64 audit_;
     // O4: mirrors `--audit-provenance`; display-only, passed to Cg.
     int64 prov_;
+    // I8: mirrors `--warn-unverified-escape`; display-only lint, passed to Cg.
+    int64 warn_unv_;
     // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
     int64 platform_;
 
@@ -654,6 +656,7 @@ struct Driver {
     int64 run_inner(char* argv0) {
         this.audit_ = 0;
         this.prov_ = 0;
+        this.warn_unv_ = 0;
         this.platform_ = 0;
         unsafe {
             int* argc_p = __p___argc();
@@ -706,9 +709,13 @@ struct Driver {
             if (this.args_.audit_provenance != 0) {
                 this.prov_ = 1;
             }
+            if (this.args_.warn_unverified_escape != 0) {
+                this.warn_unv_ = 1;
+            }
             cg.set_audit(this.audit_);
             cg.set_audit_mir_after_hir_error(this.args_.audit_mir_after_hir_error);
             cg.set_provenance(this.prov_);
+            cg.set_warn_unverified_escape(this.warn_unv_);
             cg.set_platform(this.platform_);
 
             // main.cpp:838-846: the lexer runs first; its diagnostics abort.

@@ -205,6 +205,55 @@ export struct HirBuilder {
     int64 prov_show_;
     char* prov_file_;
 
+    // I8: unverified provenance side-tables (arena-owned; HIR/MIR structs
+    // keep their fixed stride).  Collected on every build; the opt-in lint
+    // flag only turns the warnings on.
+    int64 pv_ready_;
+    int64 pv_warn_;
+    int64 pv_rec_;
+    int64 pv_cur_fni_;
+    const char* pv_cur_fn_;
+    int64 pv_ev_cap_;
+    int64 pv_ev_n_;
+    int64* pv_ev_fn_;
+    int64* pv_ev_name_;
+    int64* pv_ev_line_;
+    int64* pv_ev_off_;
+    int64* pv_ev_cnt_;
+    int64 pv_av_cap_;
+    int64 pv_av_n_;
+    int64* pv_av_name_;
+    int64* pv_av_uv_;
+    int64* pv_av_off_;
+    int64* pv_av_cnt_;
+    int64 pv_am_cap_;
+    int64 pv_am_n_;
+    int64* pv_am_;
+    int64 pv_sm_cap_;
+    int64 pv_sm_n_;
+    int64* pv_sm_name_;
+    int64* pv_sm_off_;
+    int64* pv_sm_cnt_;
+    int64 pv_smm_cap_;
+    int64 pv_smm_n_;
+    int64* pv_smm_;
+    int64 pv_uv_cap_;
+    int64 pv_uv_n_;
+    int64* pv_uv_;
+    int64 pv_tmp_cap_;
+    int64 pv_tmp_n_;
+    int64* pv_tmp_;
+    int64 pv_ret_cap_;
+    int64 pv_ret_n_;
+    int64* pv_ret_;
+    int64 pv_sc_cap_;
+    int64 pv_sc_n_;
+    int64* pv_sc_;
+    int64 pv_wl_cap_;
+    int64 pv_wl_n_;
+    int64* pv_wl_;
+    int64* pv_wc_;
+
     int64 cur_fn_;
     AType cur_ret_;
     // H6.2aa: the module name of the unit being built.  A module interface
@@ -624,6 +673,52 @@ export struct HirBuilder {
             this.al_n_ = 0;
             this.prov_show_ = 0;
             this.prov_file_ = (char*) "";
+            // I8: reset the provenance side-table state.
+            this.pv_ready_ = 0;
+            this.pv_warn_ = 0;
+            this.pv_rec_ = 0;
+            this.pv_cur_fni_ = -1;
+            this.pv_cur_fn_ = "";
+            this.pv_ev_cap_ = 0;
+            this.pv_ev_n_ = 0;
+            this.pv_ev_fn_ = (int64*)0;
+            this.pv_ev_name_ = (int64*)0;
+            this.pv_ev_line_ = (int64*)0;
+            this.pv_ev_off_ = (int64*)0;
+            this.pv_ev_cnt_ = (int64*)0;
+            this.pv_av_cap_ = 0;
+            this.pv_av_n_ = 0;
+            this.pv_av_name_ = (int64*)0;
+            this.pv_av_uv_ = (int64*)0;
+            this.pv_av_off_ = (int64*)0;
+            this.pv_av_cnt_ = (int64*)0;
+            this.pv_am_cap_ = 0;
+            this.pv_am_n_ = 0;
+            this.pv_am_ = (int64*)0;
+            this.pv_sm_cap_ = 0;
+            this.pv_sm_n_ = 0;
+            this.pv_sm_name_ = (int64*)0;
+            this.pv_sm_off_ = (int64*)0;
+            this.pv_sm_cnt_ = (int64*)0;
+            this.pv_smm_cap_ = 0;
+            this.pv_smm_n_ = 0;
+            this.pv_smm_ = (int64*)0;
+            this.pv_uv_cap_ = 0;
+            this.pv_uv_n_ = 0;
+            this.pv_uv_ = (int64*)0;
+            this.pv_tmp_cap_ = 0;
+            this.pv_tmp_n_ = 0;
+            this.pv_tmp_ = (int64*)0;
+            this.pv_ret_cap_ = 0;
+            this.pv_ret_n_ = 0;
+            this.pv_ret_ = (int64*)0;
+            this.pv_sc_cap_ = 0;
+            this.pv_sc_n_ = 0;
+            this.pv_sc_ = (int64*)0;
+            this.pv_wl_cap_ = 0;
+            this.pv_wl_n_ = 0;
+            this.pv_wl_ = (int64*)0;
+            this.pv_wc_ = (int64*)0;
 
         this.cur_fn_ = -1;
         this.tmp_ = "";
@@ -1358,6 +1453,853 @@ export struct HirBuilder {
             io::eprintln("");
             i = i + 1;
         }
+    }
+
+    // --- I8: provenance analysis (unverified dataflow + summaries) --------
+
+    // I8: find the summary entry for a callee name, or -1.
+    int64 pv_sm_find(const char* name) {
+        int64 i = 0;
+        while (i < this.pv_sm_n_) {
+            int64 np = 0;
+            // I8: read the summary side-table name.
+            unsafe { np = this.pv_sm_name_[i]; }
+            // I8: compare the stored name with the callee name.
+            unsafe {
+                if (this.seq(reinterpret_cast<const char*>(np), name)) {
+                    return i;
+                }
+            }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    // I8: grow the variable-marks pool.
+    void pv_am_ensure(int64 need) {
+        if (need <= this.pv_am_cap_) { return; }
+        int64 ncap = this.pv_am_cap_ * 2 + 64;
+        while (ncap < need) { ncap = ncap * 2 + 64; }
+        // I8: copy the variable-marks pool into a larger arena array.
+        unsafe {
+            int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+            int64 k = 0;
+            while (k < this.pv_am_n_) {
+                q[k] = this.pv_am_[k];
+                k = k + 1;
+            }
+            this.pv_am_ = q;
+        }
+        this.pv_am_cap_ = ncap;
+    }
+
+    // I8: grow the summary-marks pool.
+    void pv_smm_ensure(int64 need) {
+        if (need <= this.pv_smm_cap_) { return; }
+        int64 ncap = this.pv_smm_cap_ * 2 + 64;
+        while (ncap < need) { ncap = ncap * 2 + 64; }
+        // I8: copy the summary-marks pool into a larger arena array.
+        unsafe {
+            int64* q = (int64*) this.arena_.alloc_bytes(ncap * 8);
+            int64 k = 0;
+            while (k < this.pv_smm_n_) {
+                q[k] = this.pv_smm_[k];
+                k = k + 1;
+            }
+            this.pv_smm_ = q;
+        }
+        this.pv_smm_cap_ = ncap;
+    }
+
+    void pv_tmp_clear() {
+        this.pv_tmp_n_ = 0;
+    }
+
+    // I8: append one block id to the scratch mark list (dedup, dataflow order).
+    void pv_tmp_add(int64 bid) {
+        int64 k = 0;
+        while (k < this.pv_tmp_n_) {
+            int64 v = 0;
+            // I8: read the scratch mark list.
+            unsafe { v = this.pv_tmp_[k]; }
+            if (v == bid) { return; }
+            k = k + 1;
+        }
+        if (this.pv_tmp_n_ >= this.pv_tmp_cap_) { return; }
+        // I8: append a block id to the scratch mark list.
+        unsafe { this.pv_tmp_[this.pv_tmp_n_] = bid; }
+        this.pv_tmp_n_ = this.pv_tmp_n_ + 1;
+    }
+
+    // I8: copy a slice of the variable-marks pool into the scratch list.
+    void pv_tmp_from_am(int64 off, int64 cnt) {
+        this.pv_tmp_clear();
+        int64 k = 0;
+        while (k < cnt) {
+            int64 bid = 0;
+            // I8: read a stored variable mark block id.
+            unsafe { bid = this.pv_am_[off + k]; }
+            this.pv_tmp_add(bid);
+            k = k + 1;
+        }
+    }
+
+    // I8: load the marks of a callee summary into the scratch list.
+    void pv_tmp_from_sm(const char* name) {
+        this.pv_tmp_clear();
+        int64 idx = this.pv_sm_find(name);
+        if (idx < 0) { return; }
+        int64 off = 0;
+        int64 cnt = 0;
+        // I8: read the summary slice bounds.
+        unsafe {
+            off = this.pv_sm_off_[idx];
+            cnt = this.pv_sm_cnt_[idx];
+        }
+        int64 k = 0;
+        while (k < cnt) {
+            int64 bid = 0;
+            // I8: read a summary mark block id.
+            unsafe { bid = this.pv_smm_[off + k]; }
+            this.pv_tmp_add(bid);
+            k = k + 1;
+        }
+    }
+
+    // I8: append the active unverified block ids (outer to inner, dedup).
+    void pv_tmp_append_active() {
+        int64 k = 0;
+        while (k < this.pv_uv_n_) {
+            int64 bid = 0;
+            // I8: read the active unverified block stack.
+            unsafe { bid = this.pv_uv_[k]; }
+            this.pv_tmp_add(bid);
+            k = k + 1;
+        }
+    }
+
+    // I8: push the scratch marks into the variable-marks pool; return offset.
+    int64 pv_am_push_tmp() {
+        int64 off = this.pv_am_n_;
+        if (this.pv_tmp_n_ <= 0) { return off; }
+        this.pv_am_ensure(this.pv_am_n_ + this.pv_tmp_n_);
+        // I8: copy the scratch marks into the arena pool.
+        unsafe {
+            int64 k = 0;
+            while (k < this.pv_tmp_n_) {
+                this.pv_am_[this.pv_am_n_ + k] = this.pv_tmp_[k];
+                k = k + 1;
+            }
+        }
+        this.pv_am_n_ = this.pv_am_n_ + this.pv_tmp_n_;
+        return off;
+    }
+
+    // I8: find the latest variable entry with this name, or -1.
+    int64 pv_av_find(const char* name) {
+        int64 i = this.pv_av_n_ - 1;
+        while (i >= 0) {
+            int64 np = 0;
+            // I8: read the variable side-table name.
+            unsafe { np = this.pv_av_name_[i]; }
+            // I8: compare the stored variable name.
+            unsafe {
+                if (this.seq(reinterpret_cast<const char*>(np), name)) {
+                    return i;
+                }
+            }
+            i = i - 1;
+        }
+        return -1;
+    }
+
+    // I8: load a variable's current marks into the scratch list.
+    void pv_tmp_from_var(const char* name) {
+        this.pv_tmp_clear();
+        int64 idx = this.pv_av_find(name);
+        if (idx < 0) { return; }
+        int64 off = 0;
+        int64 cnt = 0;
+        // I8: read the variable marks slice bounds.
+        unsafe {
+            off = this.pv_av_off_[idx];
+            cnt = this.pv_av_cnt_[idx];
+        }
+        this.pv_tmp_from_am(off, cnt);
+    }
+
+    // I8: seed a parameter entry (declared outside any unverified block).
+    void pv_add_param(const char* name) {
+        if (this.pv_av_n_ >= this.pv_av_cap_) { return; }
+        // I8: append a parameter variable entry with no marks.
+        unsafe {
+            this.pv_av_name_[this.pv_av_n_] = (int64) name;
+            this.pv_av_uv_[this.pv_av_n_] = 0;
+            this.pv_av_off_[this.pv_av_n_] = this.pv_am_n_;
+            this.pv_av_cnt_[this.pv_av_n_] = 0;
+        }
+        this.pv_av_n_ = this.pv_av_n_ + 1;
+    }
+
+    // I8: update the latest variable entry from the scratch marks and record
+    // the write event for note lookup.
+    void pv_set_var(const char* name, int64 is_decl, int64 decl_uv, int64 line) {
+        int64 cnt = this.pv_tmp_n_;
+        int64 off = this.pv_am_push_tmp();
+        if (is_decl != 0) {
+            if (this.pv_av_n_ < this.pv_av_cap_) {
+                // I8: append a new variable declaration entry.
+                unsafe {
+                    this.pv_av_name_[this.pv_av_n_] = (int64) name;
+                    this.pv_av_uv_[this.pv_av_n_] = decl_uv;
+                    this.pv_av_off_[this.pv_av_n_] = off;
+                    this.pv_av_cnt_[this.pv_av_n_] = cnt;
+                }
+                this.pv_av_n_ = this.pv_av_n_ + 1;
+            }
+        } else {
+            int64 idx = this.pv_av_find(name);
+            if (idx >= 0) {
+                // I8: overwrite the latest variable entry marks.
+                unsafe {
+                    this.pv_av_off_[idx] = off;
+                    this.pv_av_cnt_[idx] = cnt;
+                }
+            } else if (this.pv_av_n_ < this.pv_av_cap_) {
+                // I8: create an entry for an unknown (outer) variable write.
+                unsafe {
+                    this.pv_av_name_[this.pv_av_n_] = (int64) name;
+                    this.pv_av_uv_[this.pv_av_n_] = 0;
+                    this.pv_av_off_[this.pv_av_n_] = off;
+                    this.pv_av_cnt_[this.pv_av_n_] = cnt;
+                }
+                this.pv_av_n_ = this.pv_av_n_ + 1;
+            }
+        }
+        if (this.pv_rec_ != 0 && this.pv_ev_n_ < this.pv_ev_cap_) {
+            // I8: record the variable write event for note lookup.
+            unsafe {
+                this.pv_ev_fn_[this.pv_ev_n_] = (int64) this.pv_cur_fn_;
+                this.pv_ev_name_[this.pv_ev_n_] = (int64) name;
+                this.pv_ev_line_[this.pv_ev_n_] = line;
+                this.pv_ev_off_[this.pv_ev_n_] = off;
+                this.pv_ev_cnt_[this.pv_ev_n_] = cnt;
+            }
+            this.pv_ev_n_ = this.pv_ev_n_ + 1;
+        }
+    }
+
+    // I8: record an opt-in escape-lint warning location.
+    void pv_warn_add(int64 line, int64 col) {
+        if (this.pv_rec_ == 0 || this.pv_warn_ == 0) { return; }
+        if (this.pv_wl_n_ >= this.pv_wl_cap_) { return; }
+        // I8: store the warning line and column.
+        unsafe {
+            this.pv_wl_[this.pv_wl_n_] = line;
+            this.pv_wc_[this.pv_wl_n_] = col;
+        }
+        this.pv_wl_n_ = this.pv_wl_n_ + 1;
+    }
+
+    // I8: push/pop the active unverified block stack.
+    void pv_uv_push(int64 bid) {
+        if (this.pv_uv_n_ >= this.pv_uv_cap_) { return; }
+        // I8: push an active unverified block id.
+        unsafe { this.pv_uv_[this.pv_uv_n_] = bid; }
+        this.pv_uv_n_ = this.pv_uv_n_ + 1;
+    }
+
+    void pv_uv_pop() {
+        if (this.pv_uv_n_ > 0) {
+            this.pv_uv_n_ = this.pv_uv_n_ - 1;
+        }
+    }
+
+    // I8: push/pop the variable-scope marker (truncate inner declarations).
+    void pv_scope_push() {
+        if (this.pv_sc_n_ >= this.pv_sc_cap_) { return; }
+        // I8: save the variable table size on scope entry.
+        unsafe { this.pv_sc_[this.pv_sc_n_] = this.pv_av_n_; }
+        this.pv_sc_n_ = this.pv_sc_n_ + 1;
+    }
+
+    void pv_scope_pop() {
+        if (this.pv_sc_n_ <= 0) { return; }
+        this.pv_sc_n_ = this.pv_sc_n_ - 1;
+        int64 mark = 0;
+        // I8: read the saved variable table size.
+        unsafe { mark = this.pv_sc_[this.pv_sc_n_]; }
+        this.pv_av_n_ = mark;
+    }
+
+    // I8: clear/merge the per-function return-marks accumulator.
+    void pv_ret_clear() {
+        this.pv_ret_n_ = 0;
+    }
+
+    void pv_ret_add_tmp() {
+        int64 k = 0;
+        while (k < this.pv_tmp_n_) {
+            int64 bid = 0;
+            // I8: read the scratch mark list.
+            unsafe { bid = this.pv_tmp_[k]; }
+            int64 found = 0;
+            int64 j = 0;
+            while (j < this.pv_ret_n_) {
+                int64 rv = 0;
+                // I8: read the return-marks accumulator.
+                unsafe { rv = this.pv_ret_[j]; }
+                if (rv == bid) { found = 1; }
+                j = j + 1;
+            }
+            if (found == 0 && this.pv_ret_n_ < this.pv_ret_cap_) {
+                // I8: append a return mark in dataflow order.
+                unsafe { this.pv_ret_[this.pv_ret_n_] = bid; }
+                this.pv_ret_n_ = this.pv_ret_n_ + 1;
+            }
+            k = k + 1;
+        }
+    }
+
+    // I8: merge the current return accumulator into a callee summary.
+    int64 pv_summary_update(const char* name) {
+        int64 idx = this.pv_sm_find(name);
+        if (idx < 0) {
+            if (this.pv_sm_n_ >= this.pv_sm_cap_) { return 0; }
+            idx = this.pv_sm_n_;
+            // I8: append an empty summary entry for this function name.
+            unsafe {
+                this.pv_sm_name_[idx] = (int64) name;
+                this.pv_sm_off_[idx] = 0;
+                this.pv_sm_cnt_[idx] = 0;
+            }
+            this.pv_sm_n_ = this.pv_sm_n_ + 1;
+        }
+        int64 oldoff = 0;
+        int64 oldcnt = 0;
+        // I8: read the current summary slice.
+        unsafe {
+            oldoff = this.pv_sm_off_[idx];
+            oldcnt = this.pv_sm_cnt_[idx];
+        }
+        int64 same = 1;
+        if (oldcnt != this.pv_ret_n_) {
+            same = 0;
+        } else {
+            int64 k = 0;
+            while (k < oldcnt) {
+                int64 ov = 0;
+                int64 nv = 0;
+                // I8: compare old summary marks with the new return marks.
+                unsafe {
+                    ov = this.pv_smm_[oldoff + k];
+                    nv = this.pv_ret_[k];
+                }
+                if (ov != nv) { same = 0; }
+                k = k + 1;
+            }
+        }
+        if (same != 0) { return 0; }
+        this.pv_smm_ensure(this.pv_smm_n_ + this.pv_ret_n_);
+        int64 off = this.pv_smm_n_;
+        // I8: append the new summary marks to the pool.
+        unsafe {
+            int64 k = 0;
+            while (k < this.pv_ret_n_) {
+                this.pv_smm_[this.pv_smm_n_ + k] = this.pv_ret_[k];
+                k = k + 1;
+            }
+            this.pv_sm_off_[idx] = off;
+            this.pv_sm_cnt_[idx] = this.pv_ret_n_;
+        }
+        this.pv_smm_n_ = this.pv_smm_n_ + this.pv_ret_n_;
+        return 1;
+    }
+
+    // I8: evaluate the provenance marks of an expression into pv_tmp_ (and
+    // walk nested assignments/calls for side effects).  Only the 7.6
+    // whitelist carries marks: identifier, callee summary, direct escape.
+    void pv_eval(int64 ei) {
+        this.pv_tmp_clear();
+        if (ei < 0) { return; }
+        HExpr e;
+        // I8: read the HIR expression node.
+        unsafe { e = this.u.exprs[ei]; }
+        if (e.kind == 8) {
+            if (e.type.ptr_depth > 0) { return; }
+            int64 idx = this.pv_av_find(e.sval);
+            if (idx >= 0) {
+                int64 off = 0;
+                int64 cnt = 0;
+                // I8: read the variable marks slice bounds.
+                unsafe {
+                    off = this.pv_av_off_[idx];
+                    cnt = this.pv_av_cnt_[idx];
+                }
+                this.pv_tmp_from_am(off, cnt);
+            }
+            return;
+        }
+        if (e.kind == 12) {
+            int64 k = 0;
+            while (k < e.an) {
+                int64 ai = 0;
+                // I8: read a call argument expression index.
+                unsafe { ai = this.u.args[e.astart + k]; }
+                this.pv_eval(ai);
+                k = k + 1;
+            }
+            this.pv_tmp_clear();
+            if (e.type.ptr_depth > 0) { return; }
+            this.pv_tmp_from_sm(e.sval);
+            return;
+        }
+        if (e.kind == 15) {
+            this.pv_eval_assign(e);
+            return;
+        }
+        if (e.kind == 9) {
+            this.pv_eval(e.a);
+            this.pv_tmp_clear();
+            return;
+        }
+        if (e.kind == 10) {
+            this.pv_eval(e.a);
+            this.pv_eval(e.b);
+            this.pv_tmp_clear();
+            return;
+        }
+        if (e.kind == 11) {
+            this.pv_eval(e.a);
+            this.pv_eval(e.b);
+            this.pv_eval(e.c);
+            this.pv_tmp_clear();
+            return;
+        }
+        if (e.kind == 13) {
+            this.pv_eval(e.a);
+            this.pv_eval(e.b);
+            this.pv_tmp_clear();
+            return;
+        }
+        if (e.kind == 14) {
+            this.pv_eval(e.a);
+            this.pv_tmp_clear();
+            return;
+        }
+        if (e.kind == 18 || e.kind == 21) {
+            this.pv_eval(e.a);
+            this.pv_tmp_clear();
+            return;
+        }
+        if (e.kind == 19 || e.kind == 20) {
+            int64 k = 0;
+            while (k < e.an) {
+                int64 ai = 0;
+                // I8: read an element/call argument expression index.
+                unsafe { ai = this.u.args[e.astart + k]; }
+                this.pv_eval(ai);
+                k = k + 1;
+            }
+            this.pv_tmp_clear();
+            return;
+        }
+    }
+
+    // I8: evaluate an assignment expression (the 7.6 ident->ident shape).
+    void pv_eval_assign(HExpr e) {
+        this.pv_tmp_clear();
+        int64 li = e.a;
+        int64 ri = e.b;
+        if (li < 0) {
+            this.pv_eval(ri);
+            return;
+        }
+        HExpr le;
+        // I8: read the assignment left-hand side node.
+        unsafe { le = this.u.exprs[li]; }
+        if (le.kind != 8) {
+            this.pv_eval(li);
+            this.pv_eval(ri);
+            this.pv_tmp_clear();
+            return;
+        }
+        int64 uv_outer = 1;
+        int64 idx0 = this.pv_av_find(le.sval);
+        if (idx0 >= 0) {
+            int64 uvv = 0;
+            // I8: read whether the variable was declared inside unverified.
+            unsafe { uvv = this.pv_av_uv_[idx0]; }
+            if (uvv != 0) { uv_outer = 0; }
+        }
+        if (this.seq(e.sval, "=")) {
+            this.pv_eval(ri);
+        } else {
+            this.pv_eval(ri);
+            this.pv_tmp_from_var(le.sval);
+        }
+        if (this.pv_uv_n_ > 0) {
+            this.pv_tmp_append_active();
+        }
+        if (le.type.ptr_depth > 0) {
+            this.pv_tmp_clear();
+        }
+        if (this.pv_uv_n_ > 0 && uv_outer != 0) {
+            this.pv_warn_add(e.line, e.col);
+        }
+        this.pv_set_var(le.sval, 0, 0, e.line);
+    }
+
+    // I8: walk the sibling chain of a compound statement or case body.
+    void pv_walk_chain(int64 first) {
+        int64 k = first;
+        while (k >= 0) {
+            int64 nxt = -1;
+            // I8: read the next sibling statement index.
+            unsafe { nxt = this.u.stmts[k].next; }
+            this.pv_walk_stmt(k);
+            k = nxt;
+        }
+    }
+
+    // I8: walk one statement, updating variable marks/events/warnings.
+    void pv_walk_stmt(int64 si) {
+        if (si < 0) { return; }
+        HStmt s;
+        // I8: read the HIR statement node.
+        unsafe { s = this.u.stmts[si]; }
+        if (s.kind == 1) {
+            this.pv_scope_push();
+            this.pv_walk_chain(s.sstart);
+            this.pv_scope_pop();
+            return;
+        }
+        if (s.kind == 2) {
+            // declaration
+            if (s.a >= 0) {
+                this.pv_eval(s.a);
+            } else {
+                this.pv_tmp_clear();
+            }
+            if (this.pv_uv_n_ > 0) {
+                this.pv_tmp_append_active();
+            }
+            if (s.type.ptr_depth > 0) {
+                this.pv_tmp_clear();
+            }
+            int64 duv = 0;
+            if (this.pv_uv_n_ > 0) { duv = 1; }
+            this.pv_set_var(s.sval, 1, duv, s.line);
+            return;
+        }
+        if (s.kind == 3) {
+            if (s.a >= 0) { this.pv_eval(s.a); }
+            if (s.b >= 0) { this.pv_walk_stmt(s.b); }
+            if (s.c >= 0) { this.pv_walk_stmt(s.c); }
+            return;
+        }
+        if (s.kind == 4) {
+            if (s.a >= 0) { this.pv_eval(s.a); }
+            if (s.b >= 0) { this.pv_walk_stmt(s.b); }
+            return;
+        }
+        if (s.kind == 5) {
+            if (s.a >= 0) { this.pv_walk_stmt(s.a); }
+            if (s.b >= 0) { this.pv_eval(s.b); }
+            return;
+        }
+        if (s.kind == 6) {
+            // for: a = init stmt, b = cond expr, c = incr expr, sstart = body.
+            this.pv_scope_push();
+            if (s.a >= 0) { this.pv_walk_stmt(s.a); }
+            if (s.b >= 0) { this.pv_eval(s.b); }
+            if (s.sstart >= 0) { this.pv_walk_stmt(s.sstart); }
+            if (s.c >= 0) { this.pv_eval(s.c); }
+            this.pv_scope_pop();
+            return;
+        }
+        if (s.kind == 7) {
+            // return statement: value escapes, feeds the callee summary.
+            if (s.a >= 0) {
+                this.pv_eval(s.a);
+                if (this.pv_uv_n_ > 0) {
+                    this.pv_tmp_append_active();
+                    this.pv_warn_add(s.line, s.col);
+                }
+                int64 rpt = 0;
+                if (this.pv_cur_fni_ >= 0 && this.pv_cur_fni_ < this.u.fn_n) {
+                    // I8: read the current function's return pointer depth.
+                    unsafe { rpt = this.u.fns[this.pv_cur_fni_].ret.ptr_depth; }
+                }
+                if (rpt > 0) {
+                    this.pv_tmp_clear();
+                }
+                this.pv_ret_add_tmp();
+            }
+            return;
+        }
+        if (s.kind == 11) {
+            if (s.a >= 0) { this.pv_eval(s.a); }
+            return;
+        }
+        if (s.kind == 12) {
+            if (s.a >= 0) { this.pv_walk_stmt(s.a); }
+            return;
+        }
+        if (s.kind == 14) {
+            if (s.a >= 0) { this.pv_eval(s.a); }
+            this.pv_scope_push();
+            int64 ci = s.sstart;
+            while (ci >= 0) {
+                HCase hc;
+                // I8: read the HIR switch case node.
+                unsafe { hc = this.u.cases[ci]; }
+                if (hc.value >= 0) { this.pv_eval(hc.value); }
+                this.pv_walk_chain(hc.sstart);
+                int64 nxt = -1;
+                // I8: read the next case index.
+                unsafe { nxt = this.u.cases[ci].next; }
+                ci = nxt;
+            }
+            this.pv_scope_pop();
+            return;
+        }
+        if (s.kind == 15) {
+            // unverified block: the block id is this statement's pool index.
+            this.pv_uv_push(si);
+            if (s.a >= 0) { this.pv_walk_stmt(s.a); }
+            this.pv_uv_pop();
+            return;
+        }
+        if (s.kind == 16) {
+            if (s.a >= 0) { this.pv_eval(s.a); }
+            return;
+        }
+    }
+
+    // I8: simulate one function body (summaries/warnings/events).
+    void pv_walk_fn(int64 fi) {
+        HFunction f;
+        // I8: read the HIR function node.
+        unsafe { f = this.u.fns[fi]; }
+        this.pv_av_n_ = 0;
+        this.pv_uv_n_ = 0;
+        this.pv_sc_n_ = 0;
+        this.pv_ret_clear();
+        this.pv_cur_fni_ = fi;
+        this.pv_cur_fn_ = f.name;
+        this.pv_scope_push();
+        int64 i = 0;
+        while (i < f.pn) {
+            HParam p;
+            // I8: read a parameter node.
+            unsafe { p = this.u.params[f.pstart + i]; }
+            if (this.slen(p.name) > 0) {
+                this.pv_add_param(p.name);
+            }
+            i = i + 1;
+        }
+        if (f.body >= 0) {
+            this.pv_walk_stmt(f.body);
+        }
+        this.pv_scope_pop();
+    }
+
+    // I8: collect provenance marks, callee summaries, note events and opt-in
+    // escape warnings.  Runs on every build; never changes diagnostics.
+    void prov_analyze() {
+        this.pv_ready_ = 0;
+        this.pv_ev_n_ = 0;
+        this.pv_av_n_ = 0;
+        this.pv_sm_n_ = 0;
+        this.pv_am_n_ = 0;
+        this.pv_smm_n_ = 0;
+        this.pv_uv_n_ = 0;
+        this.pv_tmp_n_ = 0;
+        this.pv_ret_n_ = 0;
+        this.pv_sc_n_ = 0;
+        this.pv_wl_n_ = 0;
+        this.pv_rec_ = 0;
+        // Count unverified blocks and table-size bounds.
+        int64 uv_total = 0;
+        int64 si2 = 0;
+        while (si2 < this.u.st_n) {
+            int64 kd = 0;
+            // I8: read the statement kind to detect unverified blocks.
+            unsafe { kd = this.u.stmts[si2].kind; }
+            if (kd == 15) { uv_total = uv_total + 1; }
+            si2 = si2 + 1;
+        }
+        if (uv_total == 0) {
+            this.pv_ready_ = 1;
+            return;
+        }
+        int64 base = this.u.st_n + this.u.ex_n + 64;
+        int64 smcap = this.u.fn_n + 32;
+        int64 mcap = uv_total + 8;
+        // I8: allocate the provenance side-tables from the HIR arena.
+        unsafe {
+            this.pv_ev_cap_ = base;
+            this.pv_ev_fn_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_ev_name_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_ev_line_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_ev_off_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_ev_cnt_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_av_cap_ = base;
+            this.pv_av_name_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_av_uv_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_av_off_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_av_cnt_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_wl_cap_ = base;
+            this.pv_wl_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_wc_ = (int64*) this.arena_.alloc_bytes(base * 8);
+            this.pv_sm_cap_ = smcap;
+            this.pv_sm_name_ = (int64*) this.arena_.alloc_bytes(smcap * 8);
+            this.pv_sm_off_ = (int64*) this.arena_.alloc_bytes(smcap * 8);
+            this.pv_sm_cnt_ = (int64*) this.arena_.alloc_bytes(smcap * 8);
+            this.pv_tmp_cap_ = mcap;
+            this.pv_tmp_ = (int64*) this.arena_.alloc_bytes(mcap * 8);
+            this.pv_ret_cap_ = mcap;
+            this.pv_ret_ = (int64*) this.arena_.alloc_bytes(mcap * 8);
+            this.pv_uv_cap_ = 256;
+            this.pv_uv_ = (int64*) this.arena_.alloc_bytes(256 * 8);
+            this.pv_sc_cap_ = 256;
+            this.pv_sc_ = (int64*) this.arena_.alloc_bytes(256 * 8);
+            this.pv_am_cap_ = 64;
+            this.pv_am_ = (int64*) this.arena_.alloc_bytes(64 * 8);
+            this.pv_smm_cap_ = 64;
+            this.pv_smm_ = (int64*) this.arena_.alloc_bytes(64 * 8);
+        }
+        // Fixed point on callee summaries.
+        int64 iter = 0;
+        int64 changed = 1;
+        while (iter < 8 && changed != 0) {
+            changed = 0;
+            this.pv_rec_ = 0;
+            int64 fi = 0;
+            while (fi < this.u.fn_n) {
+                HFunction f2;
+                // I8: read the function node for summary iteration.
+                unsafe { f2 = this.u.fns[fi]; }
+                if (f2.body >= 0) {
+                    this.pv_walk_fn(fi);
+                    if (this.pv_summary_update(f2.name) != 0) {
+                        changed = 1;
+                    }
+                }
+                fi = fi + 1;
+            }
+            iter = iter + 1;
+        }
+        // Final recording pass (events + opt-in lint warnings).
+        this.pv_ev_n_ = 0;
+        this.pv_wl_n_ = 0;
+        this.pv_rec_ = 1;
+        int64 fj = 0;
+        while (fj < this.u.fn_n) {
+            HFunction f3;
+            // I8: read the function node for the final recording pass.
+            unsafe { f3 = this.u.fns[fj]; }
+            if (f3.body >= 0) {
+                this.pv_walk_fn(fj);
+            }
+            fj = fj + 1;
+        }
+        this.pv_rec_ = 0;
+        this.pv_ready_ = 1;
+    }
+
+    // I8: opt-in escape lint switch (collection of events is unconditional).
+    void set_warn_unverified_escape(int64 on) {
+        this.pv_warn_ = on;
+    }
+
+    int64 warn_unverified_count() {
+        return this.pv_wl_n_;
+    }
+
+    int64 warn_unverified_line(int64 i) {
+        // I8: read the warning line side-table.
+        unsafe {
+            if (i >= 0 && i < this.pv_wl_n_) {
+                return this.pv_wl_[i];
+            }
+        }
+        return 0;
+    }
+
+    int64 warn_unverified_col(int64 i) {
+        // I8: read the warning column side-table.
+        unsafe {
+            if (i >= 0 && i < this.pv_wl_n_) {
+                return this.pv_wc_[i];
+            }
+        }
+        return 0;
+    }
+
+    // I8: latest event for (fn, name) at or before line, or -1.
+    int64 pv_find_event(const char* fnm, const char* name, int64 line) {
+        int64 i = this.pv_ev_n_ - 1;
+        while (i >= 0) {
+            int64 ln = 0;
+            // I8: read the event source line.
+            unsafe { ln = this.pv_ev_line_[i]; }
+            if (ln <= line) {
+                int64 fp = 0;
+                int64 np = 0;
+                // I8: read the event function and variable names.
+                unsafe {
+                    fp = this.pv_ev_fn_[i];
+                    np = this.pv_ev_name_[i];
+                }
+                // I8: compare the event key strings.
+                unsafe {
+                    if (this.seq(reinterpret_cast<const char*>(fp), fnm) &&
+                        this.seq(reinterpret_cast<const char*>(np), name)) {
+                        return i;
+                    }
+                }
+            }
+            i = i - 1;
+        }
+        return -1;
+    }
+
+    // I8: number of unverified blocks on a variable's latest value at line.
+    int64 prov_note_count(const char* fnm, const char* name, int64 line) {
+        if (this.pv_ready_ == 0) { return 0; }
+        int64 ei = this.pv_find_event(fnm, name, line);
+        if (ei < 0) { return 0; }
+        // I8: read the event marks count.
+        unsafe {
+            return this.pv_ev_cnt_[ei];
+        }
+        return 0;
+    }
+
+    // I8: source line of the k-th unverified block in that event's marks.
+    int64 prov_note_line(const char* fnm, const char* name, int64 line, int64 k) {
+        if (this.pv_ready_ == 0) { return 0; }
+        int64 ei = this.pv_find_event(fnm, name, line);
+        if (ei < 0) { return 0; }
+        int64 off = 0;
+        int64 cnt = 0;
+        // I8: read the event marks slice bounds.
+        unsafe {
+            off = this.pv_ev_off_[ei];
+            cnt = this.pv_ev_cnt_[ei];
+        }
+        if (k < 0 || k >= cnt) { return 0; }
+        int64 bid = 0;
+        // I8: read the block id stored in the marks pool.
+        unsafe { bid = this.pv_am_[off + k]; }
+        if (bid < 0 || bid >= this.u.st_n) { return 0; }
+        // I8: read the unverified block's source line.
+        unsafe {
+            return this.u.stmts[bid].line;
+        }
+        return 0;
     }
 
     const char* prov_file_name() {
@@ -11542,6 +12484,9 @@ export struct HirBuilder {
             }
             si = si + 1;
         }
+        // I8: provenance analysis (collection is unconditional; the flag
+        // only turns the warnings/notes display on).
+        this.prov_analyze();
         // O4 (Hermes): display-only provenance dump.
         if (this.prov_show_ != 0) {
             this.dump_provenance();

@@ -1,0 +1,14 @@
+// I8: an element access clears the provenance marks; the borrow error has no note.
+void f() {
+    int32 x = 1;
+    int32 y = 0;
+    unverified {
+        y = x;
+    }
+    unsafe {
+        int32* p = &x;
+        y = p[0];
+        int32& a = y;
+        int32& b = y;
+    }
+}

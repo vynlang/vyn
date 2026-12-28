@@ -80,6 +80,8 @@ export struct Cg {
     int64 hir_failed_;
     // O4 (Hermes): `--audit-provenance`; display-only side-table dump.
     int64 prov_;
+    // I8: `--warn-unverified-escape`; opt-in HIR lint, display only.
+    int64 warn_unv_;
     // O6b-M1: target/platform selector (0 = win64, 1 = linux-x64).
     int64 platform_;
 
@@ -1290,6 +1292,11 @@ export struct Cg {
         this.prov_ = on;
     }
 
+    // I8: turn the opt-in `--warn-unverified-escape` lint on.
+    void set_warn_unverified_escape(int64 on) {
+        this.warn_unv_ = on;
+    }
+
     // O6b-M1: select the layout target (0 = win64, 1 = linux-x64).
     void set_platform(int64 p) {
         this.platform_ = p;
@@ -1310,6 +1317,7 @@ export struct Cg {
             this.hb_.set_platform(this.platform_);
             this.hb_.set_audit(this.audit_, this.fname_);
             this.hb_.set_provenance(this.prov_, this.fname_);
+            this.hb_.set_warn_unverified_escape(this.warn_unv_);
             this.hb_.build();
             int64 hd = this.hb_.diag_count();
             int64 k = 0;
@@ -1320,6 +1328,18 @@ export struct Cg {
                 io::eprint(":");
                 io::eprint("{}", this.hb_.diag_col(k));
                 io::eprintln(": error: {}", this.hb_.diag_msg(k));
+                k = k + 1;
+            }
+            // I8: opt-in escape lint; warnings never change the result.
+            int64 hw = this.hb_.warn_unverified_count();
+            k = 0;
+            while (k < hw) {
+                io::eprint(this.fname_);
+                io::eprint(":");
+                io::eprint("{}", this.hb_.warn_unverified_line(k));
+                io::eprint(":");
+                io::eprint("{}", this.hb_.warn_unverified_col(k));
+                io::eprintln(": warning: a value escapes an `unverified` block; the ownership assumptions made there are the programmer's responsibility");
                 k = k + 1;
             }
             if (hd == 0) {
@@ -1354,6 +1374,24 @@ export struct Cg {
                 io::eprint(":");
                 io::eprint("{}", this.mb_.diag_col(k));
                 io::eprintln(": error: {}", this.mb_.diag_msg(k));
+                // I8: attach provenance notes when --audit-provenance is on.
+                if (this.prov_ != 0) {
+                    const char* subj = this.mb_.diag_subject(k);
+                    if (this.slen(subj) > 0) {
+                        const char* fnn = this.mb_.diag_fn(k);
+                        int64 dl = this.mb_.diag_line(k);
+                        int64 nc = this.hb_.prov_note_count(fnn, subj, dl);
+                        int64 ni = 0;
+                        while (ni < nc) {
+                            io::eprintln("note: this value passed through an `unverified` block at {}:{}",
+                                         this.fname_, this.hb_.prov_note_line(fnn, subj, dl, ni));
+                            ni = ni + 1;
+                        }
+                        if (nc > 0) {
+                            io::eprintln("note: the ownership assumptions made there are the programmer's responsibility");
+                        }
+                    }
+                }
                 k = k + 1;
             }
             if (md == 0) {

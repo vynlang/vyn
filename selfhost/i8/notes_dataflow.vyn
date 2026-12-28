@@ -1,0 +1,30 @@
+// I8: provenance notes list every unverified block on the value's dataflow
+// chain (oldest first); nested blocks are listed outer-to-inner.
+void chain() {
+    int32 x = 1;
+    int32 y = 0;
+    unverified { // I8: chain1
+        y = x;
+    }
+    unverified { // I8: chain2
+        y = y;
+    }
+    unsafe {
+        int32& a = y;
+        int32& b = y;
+    }
+}
+
+void nested() {
+    int32 x = 1;
+    int32 y = 0;
+    unverified { // I8: nested_outer
+        unverified { // I8: nested_inner
+            y = x;
+        }
+    }
+    unsafe {
+        int32& a = y;
+        int32& b = y;
+    }
+}

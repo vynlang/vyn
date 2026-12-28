@@ -1,0 +1,17 @@
+// I8: a call to a function whose unverified return escapes carries the
+// callee's unverified block line into the caller's provenance note.
+int32 esc(int32 v) {
+    unverified { // I8: summary_block
+        return v;
+    }
+    return 0;
+}
+
+void caller() {
+    int32 x = 1;
+    int32 y = esc(x);
+    unsafe {
+        int32& a = y;
+        int32& b = y;
+    }
+}

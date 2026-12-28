@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""X1 benchmark driver for Vyn 0.7.2 (Win64 / MSVC ABI).
+"""X1 benchmark driver for Vyn 0.7.2 (Win64 / MSVC ABI and Linux x64 / Itanium ABI).
 
 Builds the six benchmark arms from the checked-in sources under bench/ into a
 private work directory, measures clean/incremental build+link cost, then runs
@@ -20,8 +20,19 @@ never in the repository.  Run from the repository root, for example:
   python bench/run_bench.py --driver <stage1>/vyn_selfhost.exe \
       --runtime <run>/rt.obj --rounds 7 --n 100000000 --out results.json
 
-Requires: clang++ (target x86_64-pc-windows-msvc), rustc, cargo (cxx 1.0.206
-in the local registry cache, build --offline), zig 0.13, MSVC CRT/SDK on PATH.
+  # Linux x64 (stage 1 from selfhost/build.sh, rt.o from the same run)
+  python3 bench/run_bench.py --driver <run>/stage1/vyn_selfhost \
+      --runtime <run>/rt.o --rounds 7 --n 100000000 --out results.json
+
+The platform is chosen from the host (--platform win64|linux overrides it).
+Win64 uses clang++ -target x86_64-pc-windows-msvc, MSVC link.exe, .obj/.exe
+and rt.obj; Linux uses native clang++, .o (no .exe suffix), rt.o and links
+Vyn objects with -no-pie.  The Vyn arm passes --target msvc or itanium.
+
+Requires: clang++ (x86_64-pc-windows-msvc on Win64; native on Linux), rustc,
+cargo (cxx 1.0.206; Win64 local builds --offline from the registry cache,
+Linux/CI fetch the pinned crates unless --cargo-offline), zig 0.13, and on
+Win64 the MSVC CRT/SDK on PATH.
 """
 
 import argparse
@@ -89,8 +100,21 @@ class Builder:
     def __init__(self, args):
         self.a = args
         self.work = pathlib.Path(args.work)
-        self.cxx = [args.clang, "-target", "x86_64-pc-windows-msvc", "-O2", "-std=c++17"]
-        self.cc = [args.clang, "-target", "x86_64-pc-windows-msvc", "-O2"]
+        self.platform = args.platform
+        self.is_linux = self.platform == "linux"
+        self.ext = "" if self.is_linux else ".exe"
+        self.obj = ".o" if self.is_linux else ".obj"
+        self.staticlib = "libhost.a" if self.is_linux else "host.lib"
+        self.vyn_target = "itanium" if self.is_linux else "msvc"
+        if self.is_linux:
+            self.cxx = [args.clang, "-O2", "-std=c++17"]
+            self.cc = [args.clang, "-O2"]
+        else:
+            self.cxx = [args.clang, "-target", "x86_64-pc-windows-msvc", "-O2", "-std=c++17"]
+            self.cc = [args.clang, "-target", "x86_64-pc-windows-msvc", "-O2"]
+        self.cargo_build = ["build", "--release"]
+        if args.cargo_mode == "offline":
+            self.cargo_build.append("--offline")
 
     def prepare(self):
         for arm in ARMS:
@@ -112,70 +136,85 @@ class Builder:
     def cmd_host_vyn(self, arm):
         d = self.work / arm
         src = "host.vyn"
-        return [self.a.driver, src, "-c", "-o", "host.obj", "--target", "msvc"], d
+        return [self.a.driver, src, "-c", "-o", "host" + self.obj,
+                "--target", self.vyn_target], d
 
     def steps(self, arm):
         """Return ordered (name, cmd, cwd) build steps for one arm."""
         w = self.work
         common = BENCH / "common"
         cxx = self.cxx
+        obj = self.obj
+        ext = self.ext
+        libs = ["-lpthread", "-ldl", "-lm"] if self.is_linux else []
         if arm in ("vyn", "vcpp"):
             d = w / arm
             host, _ = self.cmd_host_vyn(arm)
             harness = "harness_vcpp.cpp" if arm == "vcpp" else str(common / "harness.cpp")
-            exe = "bench_%s.exe" % arm
+            exe = "bench_%s%s" % (arm, ext)
+            link = cxx + ["harness" + obj, "cpp_lib" + obj, "host" + obj, self.a.runtime]
+            if self.is_linux:
+                link.append("-no-pie")
+            link += ["-o", exe]
             return [
                 ("host_compile", host, d),
-                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / "cpp_lib.obj")], d),
-                ("cpp_harness", cxx + ["-I", str(common), "-c", harness, "-o", str(d / "harness.obj")], d),
-                ("link", cxx + ["harness.obj", "cpp_lib.obj", "host.obj", self.a.runtime, "-o", exe], d),
+                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / ("cpp_lib" + obj))], d),
+                ("cpp_harness", cxx + ["-I", str(common), "-c", harness, "-o", str(d / ("harness" + obj))], d),
+                ("link", link, d),
             ]
         if arm == "cpp_vtable":
             d = w / arm
-            exe = "bench_cpp_vtable.exe"
+            exe = "bench_cpp_vtable%s" % ext
             return [
-                ("host_compile", cxx + ["-I", str(common), "-c", "host_impl.cpp", "-o", "host_impl.obj"], d),
-                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / "cpp_lib.obj")], d),
-                ("cpp_harness", cxx + ["-I", str(common), "-c", "harness.cpp", "-o", "harness.obj"], d),
-                ("link", cxx + ["harness.obj", "host_impl.obj", "cpp_lib.obj", "-o", exe], d),
+                ("host_compile", cxx + ["-I", str(common), "-c", "host_impl.cpp", "-o", "host_impl" + obj], d),
+                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / ("cpp_lib" + obj))], d),
+                ("cpp_harness", cxx + ["-I", str(common), "-c", "harness.cpp", "-o", "harness" + obj], d),
+                ("link", cxx + ["harness" + obj, "host_impl" + obj, "cpp_lib" + obj, "-o", exe], d),
             ]
         if arm == "rust_ffi":
             d = w / arm
-            exe = "bench_rust_ffi.exe"
+            exe = "bench_rust_ffi%s" % ext
+            link = cxx + ["harness" + obj, "cpp_lib" + obj, self.staticlib] + libs + ["-o", exe]
             return [
                 ("host_compile", [self.a.rustc, "-C", "opt-level=2", "--crate-type", "staticlib",
-                                  "--edition", "2021", "host.rs", "-o", "host.lib"], d),
-                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / "cpp_lib.obj")], d),
-                ("cpp_harness", cxx + ["-I", str(common), "-c", str(common / "harness.cpp"), "-o", str(d / "harness.obj")], d),
-                ("link", cxx + ["harness.obj", "cpp_lib.obj", "host.lib", "-o", exe], d),
+                                  "--edition", "2021", "host.rs", "-o", self.staticlib], d),
+                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / ("cpp_lib" + obj))], d),
+                ("cpp_harness", cxx + ["-I", str(common), "-c", str(common / "harness.cpp"), "-o", str(d / ("harness" + obj))], d),
+                ("link", link, d),
             ]
         if arm == "zig":
             d = w / arm
-            exe = "bench_zig.exe"
+            exe = "bench_zig%s" % ext
+            zig_target = "x86_64-linux-gnu" if self.is_linux else "x86_64-windows-msvc"
+            zig = [self.a.zig, "build-obj", "host.zig", "-O", "ReleaseFast",
+                   "-target", zig_target, "-lc", "-I", "."]
             return [
-                ("host_compile", [self.a.zig, "build-obj", "host.zig", "-O", "ReleaseFast",
-                                  "-target", "x86_64-windows-msvc", "-lc", "-I", "."], d),
-                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / "cpp_lib.obj")], d),
-                ("cpp_harness", cxx + ["-I", str(common), "-c", str(common / "harness.cpp"), "-o", str(d / "harness.obj")], d),
-                ("link", cxx + ["harness.obj", "cpp_lib.obj", "host.obj", "-o", exe], d),
+                ("host_compile", zig, d),
+                ("cpp_lib", cxx + ["-I", str(common), "-c", str(common / "cpp_lib.cpp"), "-o", str(d / ("cpp_lib" + obj))], d),
+                ("cpp_harness", cxx + ["-I", str(common), "-c", str(common / "harness.cpp"), "-o", str(d / ("harness" + obj))], d),
+                ("link", cxx + ["harness" + obj, "cpp_lib" + obj, "host" + obj, "-o", exe], d),
             ]
         raise KeyError(arm)
 
     def exe_path(self, arm):
+        ext = self.ext
         names = {
-            "vyn": "bench_vyn.exe",
-            "vcpp": "bench_vcpp.exe",
-            "cpp_vtable": "bench_cpp_vtable.exe",
-            "rust_ffi": "bench_rust_ffi.exe",
-            "rust_cxx": "target/release/bench.exe",
-            "zig": "bench_zig.exe",
+            "vyn": "bench_vyn" + ext,
+            "vcpp": "bench_vcpp" + ext,
+            "cpp_vtable": "bench_cpp_vtable" + ext,
+            "rust_ffi": "bench_rust_ffi" + ext,
+            "rust_cxx": "target/release/bench" + ext,
+            "zig": "bench_zig" + ext,
         }
         return self.work / arm / names[arm]
 
     def clean_arm(self, arm):
         if arm == "rust_cxx":
             return
-        clean(self.work / arm, ["*.obj", "*.exe", "*.lib", "*.vym", "*.pdb"])
+        clean(self.work / arm, ["*.obj", "*.o", "*.exe", "*.lib", "*.a", "*.vym", "*.pdb"])
+        exe = self.exe_path(arm)
+        if exe.exists():
+            exe.unlink()
 
     def build_cost_arm(self, arm, reps=5):
         d = self.work / arm
@@ -213,24 +252,29 @@ class Builder:
 
     def build_cost_rust_cxx(self, reps=3):
         d = self.work / "rust_cxx"
-        env = {"CXX": "clang-cl", "CC": "clang-cl", "CARGO_TERM_COLOR": "never"}
+        if self.is_linux:
+            # Native Linux C++ compiler for cxx-build's bridge translation unit.
+            env = {"CXX": self.a.clang, "CC": self.a.clang, "CARGO_TERM_COLOR": "never"}
+        else:
+            env = {"CXX": "clang-cl", "CC": "clang-cl", "CARGO_TERM_COLOR": "never"}
+        cargo = [self.a.cargo] + self.cargo_build
         run([self.a.cargo, "clean"], cwd=d, env=env)
-        t_clean, _ = run([self.a.cargo, "build", "--release", "--offline"], cwd=d, env=env)
+        t_clean, _ = run(cargo, cwd=d, env=env)
         main_rs = d / "src" / "main.rs"
         orig = main_rs.read_text(encoding="utf-8")
         incrs = []
         for i in range(reps):
             main_rs.write_text(orig + "\n// benchmark incremental %d\n" % i, encoding="utf-8")
-            t, _ = run([self.a.cargo, "build", "--release", "--offline"], cwd=d, env=env)
+            t, _ = run(cargo, cwd=d, env=env)
             incrs.append(t)
         main_rs.write_text(orig, encoding="utf-8")
-        run([self.a.cargo, "build", "--release", "--offline"], cwd=d, env=env)
+        run(cargo, cwd=d, env=env)
         exe = self.exe_path("rust_cxx")
         return {
             "clean_total_ms": [round(t_clean * 1000.0, 1)],
             "steps_ms": {"cargo_clean_build": [round(t_clean * 1000.0, 1)]},
             "incremental_rebuild_link_ms": [round(x * 1000.0, 1) for x in incrs],
-            "note": "clean build is one cargo build --release --offline; incremental appends a comment to src/main.rs",
+            "note": "clean build is one cargo " + " ".join(self.cargo_build) + "; incremental appends a comment to src/main.rs",
             "exe_bytes": exe.stat().st_size,
             "exe_sha256": sha256(exe),
         }
@@ -243,7 +287,10 @@ def median(xs):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--driver", required=True, help="Vyn stage 1 compiler executable")
-    ap.add_argument("--runtime", required=True, help="Vyn runtime object (rt.obj) for Win64")
+    ap.add_argument("--runtime", required=True,
+                    help="Vyn runtime object (rt.obj on Win64, rt.o on Linux)")
+    ap.add_argument("--platform", choices=["auto", "win64", "linux"], default="auto",
+                    help="target platform to build for (default: host platform)")
     ap.add_argument("--clang", default="clang++")
     ap.add_argument("--rustc", default="rustc")
     ap.add_argument("--cargo", default="cargo")
@@ -253,7 +300,24 @@ def main():
     ap.add_argument("--work", default="")
     ap.add_argument("--out", default="")
     ap.add_argument("--build-reps", type=int, default=5)
+    cargo_group = ap.add_mutually_exclusive_group()
+    cargo_group.add_argument("--cargo-offline", dest="cargo_mode", action="store_const",
+                             const="offline", help="pass --offline to cargo")
+    cargo_group.add_argument("--cargo-network", dest="cargo_mode", action="store_const",
+                             const="network", help="let cargo fetch the pinned crates")
+    ap.set_defaults(cargo_mode="auto")
     args = ap.parse_args()
+    if args.platform == "auto":
+        if sys.platform.startswith("linux"):
+            args.platform = "linux"
+        elif os.name == "nt" or sys.platform.startswith("win"):
+            args.platform = "win64"
+        else:
+            ap.error("unsupported host platform %r; pass --platform win64|linux" % sys.platform)
+    if args.cargo_mode == "auto":
+        # Local Win64 keeps using the registry cache; Linux and CI (CI=true)
+        # let cargo fetch the pinned crates.
+        args.cargo_mode = "offline" if (args.platform == "win64" and not os.environ.get("CI")) else "network"
     if args.rounds < 5:
         ap.error("--rounds must be at least 5")
     if args.work == "":
@@ -272,6 +336,8 @@ def main():
         "runtime_sha256": sha256(args.runtime),
         "rounds": args.rounds,
         "n": args.n,
+        "platform": args.platform,
+        "cargo_mode": args.cargo_mode,
         "work": str(pathlib.Path(args.work).resolve()),
     }
     try:

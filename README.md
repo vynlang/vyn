@@ -90,12 +90,13 @@ trees are in circulation.
 
 ---
 
-## Hand-off notice (0.7.3)
+## Hand-off notice (0.7.4)
 
-**0.7.3 is the current release** and the version the dependent projects build
-against. It adds no language, parser, ABI or layout change over 0.7.2: it
-measures the X1 benchmarks on GitHub Actions CI/CD for Linux x64 and Win64,
-closes G10 on both platforms, and refreshes the version/seed.
+**0.7.4 is the current release** and the version the dependent projects build
+against. It adds no language, parser, ABI, layout or semantic change over
+0.7.3: it closes `I8` (provenance notes for values passing through
+`unverified { }` blocks, callee summaries, and the opt-in
+`--warn-unverified-escape` lint) and refreshes the version/seed.
 
 - **Loki** — **safety research**. The frozen 56-fixture pack was run on 0.7.1:
   56/56 produced a result with no crashes (6 accepted, 50 rejected); see
@@ -106,35 +107,34 @@ closes G10 on both platforms, and refreshes the version/seed.
   Win64 aggregate ABI, two-way C++ binding). `std8_layout.py` still needs the
   `slice` → `span` update on the Iris side.
 
-**Both Loki and Iris are allowed to use this version (Vyn 0.7.3).** Build and
-test against 0.7.3 and report findings against it.
+**Both Loki and Iris are allowed to use this version (Vyn 0.7.4).** Build and
+test against 0.7.4 and report findings against it.
 
 ---
 
 ## Where the project is right now
 
-**0.7.3 is shipped and stamped** (`vyn --version` → `0.7.3`, tag `0.7.3`,
-2026-12-28). It follows **0.7.2** (tag `0.7.2`, 2026-12-28), which delivered
-`P1` (LLVM `default<O2>` codegen), `I11` (source-level C++ ABI and two-way
-binding) and `X1` (benchmark harness + comparison table), after **0.7.1**
-(tag `0.7.1` = `92cbc01`, which closed `I3b`, `A1`–`A4b`, `I4`, `I5`, `L1`)
-and **0.7.0** Olympia. 0.7.3 delivers the Linux x64 package:
+**0.7.4 is shipped and stamped** (`vyn --version` → `0.7.4`, tag `0.7.4`,
+2026-12-28). It follows **0.7.3** (tag `0.7.3`, 2026-12-28, the Linux x64
+benchmark package `Z1`), **0.7.2** (tag `0.7.2`, 2026-12-28, `P1` + `I11` +
+`X1`), **0.7.1** (tag `0.7.1` = `92cbc01`) and **0.7.0** Olympia. 0.7.4 delivers
+`I8`, the provenance close-out:
 
-- **Z1 — Linux x64 benchmarks on GitHub Actions CI/CD:** `bench/run_bench.py`
-  gained a Linux x64 branch (Itanium ABI, `rt.o`, native Rust/Zig) and
-  `.github/workflows/bench.yml` runs the 6-arm X1 harness on
-  `ubuntu-latest` and re-runs Win64 on `windows-latest`; official run
-  `52285308117` measured both platforms with matching checksums, and the
-  numbers are in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) and
-  [PLAN.md](PLAN.md) §1.2, closing G10 on both platforms. No language,
-  parser, ABI or layout change; golden and `rt.*` are byte-identical to 0.7.2.
+- **I8 — provenance for `unverified` and `--warn-unverified-escape`:** every
+  value that passes through an `unverified { }` block gets a provenance note
+  (`--audit-provenance`), listing all blocks on the dataflow chain
+  oldest-first (nested outer→inner) and inheriting callee summaries to a
+  fixed point; casts, member/element access and calls without a summary do
+  not carry a note. `--warn-unverified-escape` is an opt-in lint that warns
+  when a value escapes an `unverified` block (default off; the flag only
+  controls display — no syntax, semantics, borrow-checking, exit-code or
+  golden change).
 
 - **Golden:** Win64 **1 198 fixtures / 14 184 checks / 0 failures**; Linux
-  **1 214 fixtures / 14 366 checks / 0 failures**.
-- **Next:** **0.7.4** = `I8` (full provenance + `--warn-unverified-escape`), then
-  **0.7.5** = memory-safety close-out (`I9` → `I10` → `I7`, final 2026 release);
-  `B0`–`B3` follow (old codes kept; new packages use descending letters `Y`, `W`,
-  `V`… after `Z`).
+  **1 214 fixtures / 14 366 checks / 0 failures** (unchanged from 0.7.3).
+- **Next:** **0.7.5** = memory-safety close-out (`I9` → `I10` → `I7`, final
+  2026 release); `B0`–`B3` follow (old codes kept; new packages use descending
+  letters `Y`, `W`, `V`… after `Z`).
 
 ---
 
@@ -246,16 +246,18 @@ pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden
 
 Vyn is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
 
-- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.3**
-  shipped and stamped (tag `0.7.3`, 2026-12-28), after **0.7.2**, **0.7.1**
-  and **0.7.0** (Olympia). 0.7.2 carries `P1` (LLVM `default<O2>` codegen + C
+- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.4**
+  shipped and stamped (tag `0.7.4`, 2026-12-28), after **0.7.3**, **0.7.2**,
+  **0.7.1** and **0.7.0** (Olympia). 0.7.4 is `I8` (provenance notes for
+  `unverified` blocks, callee summaries, opt-in `--warn-unverified-escape`);
+  0.7.3 (`Z1`) measures the X1 benchmarks on **GitHub Actions CI/CD** for
+  **Linux x64** and **Win64** and closes G10 on both platforms in
+  [PLAN.md](PLAN.md); 0.7.2 carries `P1` (LLVM `default<O2>` codegen + C
   vararg promotions), `I11` (source-level C++ ABI and two-way binding) and
-  `X1` (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)); **0.7.3**
-  (`Z1`) measures the X1 benchmarks on **GitHub Actions CI/CD** for **Linux
-  x64** and **Win64** and closes G10 on both platforms in
-  [PLAN.md](PLAN.md). 0.7.4 is `I8`; 0.7.5 is the "memory safety" close-out
-  (`I9` → `I10` → `I7`); `B0`–`B3` follow. **Loki** continues safety research and **Iris** continues ABI work;
-  both may use **0.7.3**.
+  `X1` (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)). 0.7.5 is the
+  "memory safety" close-out (`I9` → `I10` → `I7`); `B0`–`B3` follow. **Loki**
+  continues safety research and **Iris** continues ABI work; both may use
+  **0.7.4**.
 - **Campaign shipped:** [Olympia](OLYMPIA_PLAN.md) is **0.7.0** — `O0`–`O5`
   done, `O5.5` Hecate (platform-keyed golden + Linux harness) done, `O6a`
   Demeter (Win64 MSVC ABI) done with **87/87** layout and **13/13**
@@ -270,7 +272,7 @@ Vyn is actively establishing its independent language specifications and foundat
   Zig–C++ on Linux x64 and Win64 (measured on GitHub Actions CI/CD since
   0.7.3; build/link, runtime, size, glue, commands to reproduce).
 - **ABI Redesign:** [vynlang/Iris](https://github.com/vynlang/Iris) — the Vyn ↔ C++
-  ABI map, continuing on **0.7.3**. On Windows/MSVC the gated layout + vtable +
+  ABI map, continuing on **0.7.4**. On Windows/MSVC the gated layout + vtable +
   C ABI surface is **87/87 + 13/13** and I11 binds C++ two-way on four
   toolchains; Linux Itanium/LP64 is gated under O6b (M1–M4 plus Linux C++
   interop 20/20). Automatic header parsing (`import cpp`), the 24-byte

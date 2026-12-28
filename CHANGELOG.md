@@ -935,3 +935,88 @@ parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte.
   golden và `rt.*` giữ nguyên byte (`rt.obj` `39E1BF8D…`, `rt.o`
   `1674BA5B…`).
 
+## 0.7.4 - 2026-12-28 (tag `0.7.4`)
+
+**Provenance cho `unverified` và lint opt-in `--warn-unverified-escape`** (`I8`):
+giá trị đi qua khối `unverified { }` có provenance note đầy đủ (side-table, summary
+callee, dataflow nhiều khối); thêm cờ tùy chọn cảnh báo khi giá trị thoát khối
+`unverified`. Bật/tắt cờ chỉ điều khiển hiển thị — không đổi semantics, borrow
+checking, exit code, HIR dump hay chẩn đoán khác. Không đổi parser/HIR/ABI/layout/
+ngôn ngữ; golden và `rt.*` giữ nguyên byte.
+
+### Provenance note & lint (`I8`)
+
+- **Side-table `pv_*` trong `HirBuilder`** (`selfhost/hir/hir_builder.vyn`): không
+  thêm field vào `HExpr`/`HStmt`/`AExpr`/`AStmt`/`BorrowState`/`ActiveRef`
+  hay parser pool; `prov_analyze()` chạy cuối `build()` (trước `dump_provenance`),
+  chỉ khi unit có block `unverified` (kind 15); block id = index của HStmt pool.
+  Event khoá theo `(fn, name, line)`; alias theo ident→ident và lối thoát block;
+  summary callee lặp tới fixed point (≤ 8 vòng) để lời gọi kế thừa dòng unverified
+  của callee. Liệt kê đủ mọi block trên chuỗi dataflow, oldest-first; block lồng
+  nhau ngoài→trong. Cast, field access, element access, pointer và call không có
+  summary xoá dấu (không đoán). Mark thu thập luôn; cờ chỉ điều khiển việc in.
+- **Side-table chẩn đoán MIR** (`selfhost/mir/mir_builder.vyn`): `dsubj_`/`dfn_`
+  ghi subject và tên hàm cho 5 chẩn đoán B1 (`diag_subject`, `diag_fn`).
+- **Pipeline/CLI** (`selfhost/app/{pipeline,cli,main}.vyn`): `--audit-provenance`
+  in note sau mỗi lỗi (chỉ thêm note; exit code và phần còn lại byte-identical,
+  im lặng khi biên dịch sạch). `--warn-unverified-escape` (mặc định off) in
+  warning trước bước kiểm tra lỗi trong `hir_stage` và truyền cờ vào
+  `HirBuilder`; không đổi exit code. Định dạng:
+
+  ```text
+  note: this value passed through an `unverified` block at <file>:<line>
+  note: the ownership assumptions made there are the programmer's responsibility
+  <file>:<line>:<col>: warning: a value escapes an `unverified` block; the ownership assumptions made there are the programmer's responsibility
+  ```
+
+### Fixture & gate
+
+- `selfhost/i8/` (7 fixture ngoài corpus nên không re-bless golden):
+  `notes_dataflow.vyn`, `notes_summary.vyn`, `no_note_cast.vyn`,
+  `no_note_member.vyn`, `no_note_element.vyn`, `no_note_call.vyn`,
+  `lint_ok.vyn`; gate `selfhost/i8_provenance.ps1` tách stdout/stderr qua file
+  tạm (strip ANSI): `dataflow_notes=2 summary_notes=1 lint_warnings=2` /
+  `I8 PROVENANCE PASS`.
+- `o4_provenance.ps1` vẫn `O4 PROVENANCE PASS` (`discard_lines=2`,
+  `chain='b <- a <- r'`, `expr=1`, `drop_exit=1`).
+- `o0_audit.ps1` rebaseline cho I8: `blocks=2150` (selfhost 2074 + std 76),
+  coverage **58,00 %** (logical 50 648, unsafe_lines 21 270, unverified_lines
+  1 072); `-Check` **CHECK OK**.
+- `audit_unsafe.ps1` (corpus) không đổi: `sites=448 files=1214 failed=435
+  diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5`.
+
+### Phát hành, seed & bump
+
+- **Bump `0.7.4`**: `selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+  `selfhost/build.ps1:52` và `selfhost/build.sh:71` (kèm comment/usage).
+- **Seed mới** (dựng lại từ cây 0.7.4 trên commit `dbf41cf`): Win64
+  `selfhost/bootstrap/vyn-stage0.exe` SHA
+  `9110A9CC8788203B3710DE797762C0567EB7206E12E8BDAA3BC5473FF7987E47`
+  (38 940 672 B); Linux `selfhost/bootstrap/linux/vyn-stage0` SHA
+  `442267DC5811EDD68E6B6E18CA7DB6251BF329E73DC7B21771739A501DF17E1D`
+  (1 403 448 B); cập nhật hai file `.sha256` và `selfhost/bootstrap/README.md`.
+  Cả hai seed báo `vyn 0.7.4 (dbf41cf5f0a9)`.
+- **Cổng 0.7.4** (cây bump trên seed mới):
+  - Win64 `build.ps1 -SelfLink -Golden`: bootstrap PASS, stage1 == stage2 ==
+    self-link `9110A9CC…`, golden **1 198 fixture / 14 184 check / 0 lỗi**.
+  - Linux `build.sh --self-link --golden`: bootstrap PASS, stage1 == stage2 ==
+    self-link `442267DC…`, golden **1 214 fixture / 14 366 check / 0 lỗi**
+    (cảnh báo `runtime differs` chỉ do so sánh hash hoa/thường — false positive).
+  - `check_repro.ps1` **REPRO PASS** (91 artifact: 46 object + 42 `.vym` + 3
+executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
+  (Win64 clang++, Win64 MSVC, Linux clang++, Linux g++); `o6a_abi` **87/87`;
+  `o6a_interop` **13/13**; `o6b_m1` **PASS** (`constants=40 structs=11
+  triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok`); `o6b_m3`
+  **PASS** (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+  interop_lines=20`).
+  - `i8_provenance.ps1` **PASS**; `o4_provenance.ps1` **PASS**;
+    `audit_unsafe.ps1` `448/435`; `o0_audit.ps1 -Check` **CHECK OK**.
+- **Tài liệu**: `spec/ownership.md` (§7.6/§7.7/§8 đánh dấu I8 ✅ 0.7.4),
+  `docs/Ownership/Unsafe_vs_Unverified.md`, `docs/Standard_Modules/Expected.md`
+  (§5b), `PLAN.md` (rev 10, bảng 0.7.4 ✅, gate G1/G1b/G3/G6), `README.md`,
+  `selfhost/I_NOTES.md`.
+- **Không đổi**: tag `0.7.3` = `009079a`, tag `0.7.2` (deref `721b150`), tag
+  `0.7.1` = `92cbc01`, tag `0.7.0` = `3cb3c78` giữ nguyên; không đổi
+  parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
+  `39E1BF8D…`, `rt.o` `1674BA5B…`).
+

@@ -2312,3 +2312,114 @@ everything it builds goes to `--work` (default temp). The published table is
   (deref `721b150`), `0.7.1` = `92cbc01` and `0.7.0` = `3cb3c78`
   unchanged.
 
+## I8 in 0.7.4 — provenance notes for `unverified` and `--warn-unverified-escape`
+
+- **Scope**: complete `I8` (`spec/ownership.md` §7.6) — provenance notes for
+  values that pass through `unverified { }` (side-table, callee summaries,
+  full dataflow list) plus an opt-in escape lint. No syntax, semantics,
+  borrow-checking, exit-code or golden change; the flag only controls display.
+- **HIR side-table** (`selfhost/hir/hir_builder.vyn`): fields `pv_*` allocated
+  from the HIR arena in `setup`; no field was added to `HExpr`/`HStmt`/
+  `AExpr`/`AStmt`/`BorrowState`/`ActiveRef` or parser pools. `prov_analyze()`
+  runs at the end of `build()` (before `dump_provenance`), only when the unit
+  contains an `unverified` block (kind 15); block id is the HStmt pool index.
+  Events key on `(fn, name, line)`; aliases follow ident→ident assignment and
+  block escapes; callee summaries are iterated to a fixed point (≤ 8 rounds)
+  so a call inherits the callee's unverified lines. All blocks on the chain
+  are listed oldest-first, nested blocks outer→inner. Cast, field access,
+  element access, pointer and a call without a summary clear the marks (no
+  guessing). Marks are collected on every build; the flag only prints.
+- **MIR diagnostic side-table** (`selfhost/mir/mir_builder.vyn`): `dsubj_` and
+  `dfn_` grow with the existing diagnostic arrays; `diag_subject(line, col,
+  msg, subj)` records the borrow subject, and `diag_subject(i)`/`diag_fn(i)`
+  expose subject and current function name. The five B1 diagnostics in
+  `check_borrow`/`check_assign_borrow` pass the subject name.
+- **Pipeline** (`selfhost/app/pipeline.vyn`, `cli.vyn`, `main.vyn`): the CLI
+  parses `--warn-unverified-escape` (default off) and passes it through
+  `Cg.set_warn_unverified_escape` to `HirBuilder`; `hir_stage` prints the
+  warnings before the error check (exit code unchanged), `mir_stage` prints
+  the provenance notes after each error only when `--audit-provenance` is on.
+  Note format:
+
+  ```text
+  note: this value passed through an `unverified` block at <file>:<line>
+  note: the ownership assumptions made there are the programmer's responsibility
+  ```
+
+  Warning format (opt-in): `<file>:<line>:<col>: warning: a value escapes an
+  `unverified` block; the ownership assumptions made there are the
+  programmer's responsibility`. With the flag off there is no warning and no
+  note; the HIR dump and exit code are byte-for-byte identical either way.
+
+### Fixtures / gate
+
+- `selfhost/i8/` (outside the corpus, so no golden re-bless):
+  `notes_dataflow.vyn` (two sequential blocks + nested outer→inner),
+  `notes_summary.vyn` (callee summary line in the caller note),
+  `no_note_cast.vyn`, `no_note_member.vyn`, `no_note_element.vyn`,
+  `no_note_call.vyn`, `lint_ok.vyn` (return + assignment escapes).
+- `selfhost/i8_provenance.ps1 -Driver <stage1>` separates stdout/stderr via
+  temp files (strips ANSI) and checks: dataflow/nested note order and the
+  responsibility note; summary callee; no note after cast/member/element/call;
+  `--audit-provenance` only adds notes (exit code and non-note output equal,
+  silent on a clean compile); `--warn-unverified-escape` emits exactly the two
+  expected warnings at the marked lines, exits 0, leaves HIR unchanged and is
+  additive on a rejected file. Result:
+  `I8 provenance: dataflow_notes=2 summary_notes=1 lint_warnings=2` /
+  `I8 PROVENANCE PASS` (4 consecutive runs).
+- `o4_provenance.ps1` still `O4 PROVENANCE PASS` (`discard_lines=2`,
+  `chain='b <- a <- r'`, `expr=1`, `drop_exit=1`).
+- `o0_audit.ps1 -Check` **CHECK OK** after the I8 rebaseline: coverage
+  **58.00 %** (logical=50648, unsafe_lines=21270, unverified_lines=1072),
+  blocks 2 150 = selfhost 2 074 + std 76 (+60 `unsafe` side-table accessors
+  in `hir_builder.vyn`).
+- `audit_unsafe.ps1 -Driver <stage1>` (corpus) unchanged:
+  `sites=448 files=1214 failed=435 diagnostics=435 errors=0 crashed=0 A=426
+  B1=31 B2=0 C1=0 C2=5`.
+- Win64 bootstrap on the I8 commit (pre-bump): stage1 == stage2 == self-link
+  `0E26CA7B35386ED7F7408BFE6B69F474E50E1890ED3059233336C40B14EB74A5`
+  (38 940 672 B).
+
+## Release 0.7.4
+
+- **Bump**: `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` (plus
+  comment) and `selfhost/build.sh:71` (plus usage comment) now stamp `0.7.4`.
+- **Seeds refreshed from the 0.7.4 tree on `dbf41cf`** (both report
+  `vyn 0.7.4 (dbf41cf5f0a9)`):
+  - Win64 `selfhost/bootstrap/vyn-stage0.exe`:
+    `9110A9CC8788203B3710DE797762C0567EB7206E12E8BDAA3BC5473FF7987E47`
+    (38 940 672 B).
+  - Linux `selfhost/bootstrap/linux/vyn-stage0`:
+    `442267DC5811EDD68E6B6E18CA7DB6251BF329E73DC7B21771739A501DF17E1D`
+    (1 403 448 B).
+  - `.sha256` files and `selfhost/bootstrap/README.md` updated.
+- **Final gates on the bump tree with the new seeds**:
+  - Win64 `build.ps1 -SelfLink -Golden`: bootstrap PASS, stage1 == stage2 ==
+    self-link `9110A9CC…`, golden **1 198 fixtures / 14 184 checks / 0
+    failures**.
+  - Linux `build.sh --self-link --golden`: bootstrap PASS, stage1 == stage2
+    == self-link `442267DC…`, golden **1 214 fixtures / 14 366 checks / 0
+    failures** (the `runtime differs` warning is only hash case — false
+    positive).
+  - `check_repro.ps1`: **REPRO PASS** (91 artifacts: 46 object + 42 `.vym` +
+    3 executable; stage 1 `9110A9CC…`).
+  - `i8_provenance.ps1`: **I8 PROVENANCE PASS** (`dataflow_notes=2
+    summary_notes=1 lint_warnings=2`); `o4_provenance.ps1`: **O4 PROVENANCE
+    PASS**.
+  - `o6a_abi` **87/87**; `o6a_interop` **13/13**; `o6b_m1` **PASS**
+    (`constants=40 structs=11 triple=x86_64-unknown-linux-gnu elf=ok
+    win64_default=ok`); `o6b_m3` **PASS** (`layout_constants=62 structs=29
+    globals=61 thunks=3 mangle=17 interop_lines=20`); `i11_binding` **PASS**
+    4 toolchains (win64-clang++, win64-msvc, linux-clang++, linux-g++).
+  - `audit_unsafe.ps1` (corpus): `sites=448 files=1214 failed=435
+    diagnostics=435 errors=0 crashed=0 A=426 B1=31 B2=0 C1=0 C2=5`;
+    `o0_audit.ps1 -Check` **CHECK OK** (coverage **58.00 %**, logical=50648,
+    unsafe_lines=21270, unverified_lines=1072, blocks 2 150 = selfhost 2 074 +
+    std 76).
+- **Unchanged**: parser/HIR/ABI/layout and language behavior; golden and
+  `rt.*` byte-identical (`rt.obj` `39E1BF8D…`, `rt.o` `1674BA5B…`).
+  Tags `0.7.3` = `009079a`, `0.7.2` (deref `721b150`), `0.7.1` = `92cbc01`
+  and `0.7.0` = `3cb3c78` unchanged.
+- **Release**: commit, push `main`, annotated tag `0.7.4`, GitHub Release
+  `0.7.4` with Win64/Linux compiler assets (2026-12-28).
+

@@ -1,0 +1,291 @@
+name: benchmark
+
+# Z1 (0.7.3): measure the six X1 benchmark arms on GitHub-hosted runners for
+# both Linux x64 (ubuntu-latest, Itanium ABI) and Win64 (windows-latest, MSVC
+# ABI).  Each job bootstraps stage 1 + rt.o/rt.obj from the checked-in seeds
+# (selfhost/build.sh / build.ps1) and runs
+#   bench/run_bench.py --rounds 7 --n 100000000
+# with the same commit and script.  Results are uploaded as JSON artifacts and
+# are deliberately not committed to the repository.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'bench/**'
+      - '.github/workflows/bench.yml'
+  pull_request:
+    paths:
+      - 'bench/**'
+      - '.github/workflows/bench.yml'
+
+jobs:
+  bench-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The full LLVM release (2 GB compressed) is needed: the runner's
+      # preinstalled clang is older and selfhost/build.sh links against
+      # llvm-config --libs.  The tree is not cached because it is close to the
+      # repository cache limit; download + extract is a few minutes.
+      - name: Install LLVM 21.1.6 (full)
+        run: |
+          set -euo pipefail
+          VER=21.1.6
+          ROOT="$HOME/llvm-$VER"
+          NAME="LLVM-$VER-Linux-X64"
+          mkdir -p "$ROOT"
+          PREFIX="$ROOT/$NAME"
+          if [ ! -x "$PREFIX/bin/llvm-config" ]; then
+            echo "downloading $NAME.tar.xz ..."
+            curl -fL --retry 3 -o "$RUNNER_TEMP/$NAME.tar.xz" \
+              "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VER/$NAME.tar.xz"
+            tar -xJf "$RUNNER_TEMP/$NAME.tar.xz" -C "$ROOT"
+            rm -f "$RUNNER_TEMP/$NAME.tar.xz"
+          fi
+          if [ ! -x "$PREFIX/bin/llvm-config" ]; then
+            cfg="$(find "$ROOT" -maxdepth 4 -type f -path '*/bin/llvm-config' -print -quit)"
+            [ -n "$cfg" ] || { echo "llvm-config not found under $ROOT"; exit 1; }
+            PREFIX="$(dirname "$(dirname "$cfg")")"
+          fi
+          test -x "$PREFIX/bin/clang++"
+          echo "$PREFIX/bin" >> "$GITHUB_PATH"
+          echo "LLVM_ROOT=$PREFIX" >> "$GITHUB_ENV"
+          echo "VYN_LINKER=$PREFIX/bin/clang++" >> "$GITHUB_ENV"
+          "$PREFIX/bin/llvm-config" --version
+          "$PREFIX/bin/clang++" --version | head -n 1
+
+      - name: Toolchains (Rust, Zig, Python)
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --default-toolchain stable --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          ZIG_VER=0.13.0
+          ZIG_DIR="$HOME/zig-$ZIG_VER"
+          if [ ! -x "$ZIG_DIR/zig" ]; then
+            curl -fL --retry 3 -o "$RUNNER_TEMP/zig.tar.xz" \
+              "https://ziglang.org/download/$ZIG_VER/zig-linux-x86_64-$ZIG_VER.tar.xz"
+            mkdir -p "$ZIG_DIR"
+            tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$ZIG_DIR" --strip-components=1
+            rm -f "$RUNNER_TEMP/zig.tar.xz"
+          fi
+          echo "$ZIG_DIR" >> "$GITHUB_PATH"
+          echo "ZIG_DIR=$ZIG_DIR" >> "$GITHUB_ENV"
+          rustc --version
+          cargo --version
+          "$ZIG_DIR/zig" version
+          python3 --version
+
+      - name: Runner info
+        run: |
+          set -euo pipefail
+          INFO="$RUNNER_TEMP/runner-info-Linux.txt"
+          {
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "image=$ImageOS $ImageVersion"
+            echo "kernel=$(uname -a)"
+            echo "clang=$(clang++ --version | head -n 1)"
+            echo "clang_path=$(command -v clang++)"
+            echo "gxx=$(g++ --version | head -n 1)"
+            echo "ld=$(ld --version | head -n 1)"
+            echo "rustc=$(rustc --version)"
+            echo "cargo=$(cargo --version)"
+            echo "zig=$(zig version)"
+            echo "python3=$(python3 --version)"
+            echo "cpu_count=$(nproc)"
+            echo "--- lscpu ---"
+            lscpu || true
+            echo "--- df ---"
+            df -h || true
+          } | tee "$INFO"
+
+      - name: Bootstrap stage 1 and runtime (Linux)
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/z1_bootstrap"
+          rm -rf "$ROOT"
+          mkdir -p "$ROOT"
+          bash selfhost/build.sh \
+            --llvm-root "$LLVM_ROOT" \
+            --temp-root "$ROOT" \
+            --stage1-file "$RUNNER_TEMP/stage1_path.txt" \
+            | tee "$RUNNER_TEMP/bootstrap-Linux.log"
+          STAGE1="$(cat "$RUNNER_TEMP/stage1_path.txt")"
+          RT="$(find "$ROOT" -maxdepth 2 -name rt.o -print -quit)"
+          test -x "$STAGE1"
+          test -f "$RT"
+          echo "STAGE1=$STAGE1" >> "$GITHUB_ENV"
+          echo "VYNRT=$RT" >> "$GITHUB_ENV"
+          "$STAGE1" --version
+
+      - name: Run benchmark (Linux x64)
+        run: |
+          set -euo pipefail
+          python3 bench/run_bench.py \
+            --driver "$STAGE1" --runtime "$VYNRT" \
+            --platform linux --cargo-network \
+            --rounds 7 --n 100000000 \
+            --work "$RUNNER_TEMP/z1_work_linux" \
+            --out "$RUNNER_TEMP/bench-linux-x64.json" \
+            | tee "$RUNNER_TEMP/bench-linux-x64.txt"
+
+      - name: Upload result (Linux x64)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-linux-x64
+          path: |
+            ${{ runner.temp }}/bench-linux-x64.json
+            ${{ runner.temp }}/bench-linux-x64.txt
+            ${{ runner.temp }}/runner-info-Linux.txt
+            ${{ runner.temp }}/bootstrap-Linux.log
+          if-no-files-found: warn
+
+  bench-win64:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Mirrors selfhost-dogfood.yml (same cache key, full clang+llvm archive).
+      - name: Cache LLVM
+        uses: actions/cache@v4
+        with:
+          path: C:\LLVM
+          key: llvm-21.1.6-full-${{ runner.os }}-v1
+
+      - name: Install LLVM
+        run: |
+          $ver = "21.1.6"
+          $root = "C:\LLVM"
+          $name = "clang+llvm-$ver-x86_64-pc-windows-msvc"
+          $prefix = Join-Path $root $name
+          function Test-FullLlvm([string]$p) {
+            if (-not $p) { return $false }
+            return (Test-Path "$p\bin\clang.exe") -and
+                   (Test-Path "$p\bin\clang++.exe") -and
+                   (Test-Path "$p\bin\llvm-config.exe") -and
+                   (Test-Path "$p\lib\cmake\llvm\LLVMConfig.cmake")
+          }
+          if (-not (Test-FullLlvm $prefix)) {
+            $archive = Join-Path $env:RUNNER_TEMP "$name.tar.xz"
+            curl.exe -L --fail --retry 3 -o $archive `
+              "https://github.com/llvm/llvm-project/releases/download/llvmorg-$ver/$name.tar.xz"
+            if ($LASTEXITCODE -ne 0) { throw "LLVM download failed" }
+            New-Item -ItemType Directory -Force -Path $root | Out-Null
+            tar.exe -xf $archive -C $root
+            if ($LASTEXITCODE -ne 0) { throw "LLVM extraction failed" }
+          }
+          if (-not (Test-FullLlvm $prefix)) {
+            throw "full LLVM is not usable at $prefix"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value "$prefix\bin"
+          "LLVM_ROOT=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VYN_LINKER=$prefix\bin\clang++.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & "$prefix\bin\llvm-config.exe" --version
+
+      - name: Toolchains (Rust, Zig, Python)
+        run: |
+          if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+            throw "cargo not found on the runner"
+          }
+          $zigVer = "0.13.0"
+          $zigDir = Join-Path $env:RUNNER_TEMP "zig-$zigVer"
+          $zigExe = Join-Path $zigDir "zig.exe"
+          if (-not (Test-Path -LiteralPath $zigExe)) {
+            $zip = Join-Path $env:RUNNER_TEMP "zig.zip"
+            curl.exe -L --fail --retry 3 -o $zip `
+              "https://ziglang.org/download/$zigVer/zig-windows-x86_64-$zigVer.zip"
+            if ($LASTEXITCODE -ne 0) { throw "Zig download failed" }
+            New-Item -ItemType Directory -Force -Path $zigDir | Out-Null
+            Expand-Archive -LiteralPath $zip -DestinationPath $zigDir -Force
+            # The zip contains one top-level directory; flatten it.
+            $inner = Get-ChildItem -LiteralPath $zigDir -Directory | Select-Object -First 1
+            if ($inner) {
+              Get-ChildItem -LiteralPath $inner.FullName | Move-Item -Destination $zigDir
+              Remove-Item -LiteralPath $inner.FullName -Recurse -Force
+            }
+          }
+          if (-not (Test-Path -LiteralPath $zigExe)) { throw "zig.exe not found at $zigExe" }
+          Add-Content -Path $env:GITHUB_PATH -Value $zigDir
+          "ZIG_DIR=$zigDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & rustc --version
+          & cargo --version
+          & $zigExe version
+          & python --version
+
+      - name: Runner info
+        run: |
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $os = Get-CimInstance Win32_OperatingSystem
+          $info = @(
+            "runner_os=$env:RUNNER_OS",
+            "runner_arch=$env:RUNNER_ARCH",
+            "image=$env:ImageOS $env:ImageVersion",
+            "os=$($os.Caption) $($os.Version) build=$($os.BuildNumber)",
+            "cpu=$($cpu.Name) cores=$($cpu.NumberOfCores) logical=$($cpu.NumberOfLogicalProcessors)",
+            "clang=$(& clang++ --version | Select-Object -First 1)",
+            "clang_path=$((Get-Command clang++).Source)",
+            "rustc=$(& rustc --version)",
+            "cargo=$(& cargo --version)",
+            "zig=$(& zig version)",
+            "python=$(& python --version 2>&1)"
+          )
+          $info | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "runner-info-Win64.txt") | ForEach-Object { Write-Output $_ }
+
+      - name: Bootstrap stage 1 and runtime (Win64)
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "z1_bootstrap"
+          Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $stage1File = Join-Path $env:RUNNER_TEMP "stage1_path.txt"
+          pwsh -NoProfile -File selfhost\build.ps1 `
+            -LlvmRoot "$env:LLVM_ROOT" `
+            -TempRoot $root `
+            -Stage1File $stage1File
+          if ($LASTEXITCODE -ne 0) { throw "selfhost/build.ps1 failed (exit $LASTEXITCODE)" }
+          $stage1 = (Get-Content -LiteralPath $stage1File -Raw).Trim()
+          $rt = Get-ChildItem -Path $root -Recurse -Filter rt.obj | Select-Object -First 1
+          if (-not (Test-Path -LiteralPath $stage1)) { throw "stage 1 missing: $stage1" }
+          if (-not $rt) { throw "rt.obj missing under $root" }
+          "STAGE1=$stage1" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VYNRT=$($rt.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & $stage1 --version
+
+      - name: Run benchmark (Win64)
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "bench-win64.json"
+          $log = Join-Path $env:RUNNER_TEMP "bench-win64.txt"
+          & python bench/run_bench.py `
+            --driver "$env:STAGE1" --runtime "$env:VYNRT" `
+            --platform win64 --cargo-network `
+            --rounds 7 --n 100000000 `
+            --work (Join-Path $env:RUNNER_TEMP "z1_work_win64") `
+            --out $out 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw "benchmark failed (exit $LASTEXITCODE)" }
+
+      - name: Upload result (Win64)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-win64
+          path: |
+            ${{ runner.temp }}/bench-win64.json
+            ${{ runner.temp }}/bench-win64.txt
+            ${{ runner.temp }}/runner-info-Win64.txt
+          if-no-files-found: warn

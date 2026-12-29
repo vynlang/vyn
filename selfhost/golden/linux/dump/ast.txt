@@ -20915,3 +20915,170 @@ selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:40:6: error: cannot pass 'a' as
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:45:6: error: cannot pass 'p' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:52:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:62:11: error: cannot pass 'p' by mutable reference — it is already borrowed mutably
+@@ selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn 4200 1
+function 
+  return P make_p()
+  block
+    decl P p
+    expr
+      assign =
+        member . x
+          ident p        int 1    return
+      ident p
+function 
+  return void set(int32_t r)
+  block
+    expr
+      assign =
+        ident r        int 2
+function 
+  return void take(int32_t r)
+  block
+    expr
+      assign =
+        ident r        int 2
+function 
+  return void keep(const int32_t r)
+  block
+
+function 
+  return int32_t get(int32_t r)
+  block
+    return
+      ident r
+function 
+  return void const_local_mut_ref_rejected()
+  block
+    decl const int32_t x =
+      int 1    decl int32_t r =
+      ident x    decl int32_t y =
+      ident r
+function 
+  return void const_array_mut_ref_rejected()
+  block
+    decl const int32_t a
+    decl int32_t r =
+      index
+        ident a        int 0    decl int32_t y =
+      ident r
+function 
+  return void const_param_mut_ref_rejected(const int32_t p)
+  block
+    decl int32_t q =
+      ident p    decl int32_t y =
+      ident q
+function 
+  return void const_member_mut_ref_rejected()
+  block
+    decl const P p
+    decl int32_t r =
+      member . x
+        ident p    decl int32_t y =
+      ident r
+function 
+  return void call_rvalue_mut_ref_rejected()
+  block
+    expr
+      call
+        ident set        int 1
+function 
+  return void call_temp_member_mut_ref_rejected()
+  block
+    expr
+      call
+        ident take        member . x
+          call
+            ident make_p
+function 
+  return void call_const_local_mut_ref_rejected()
+  block
+    decl const int32_t c =
+      int 1    expr
+      call
+        ident set        ident c
+function 
+  return void call_method_rvalue_arg_rejected()
+  block
+    decl P p
+    expr
+      call
+        member . bump_by
+          ident p        int 1
+function 
+  return void const_local_const_ref_ok()
+  block
+    decl const int32_t c =
+      int 1    expr
+      call
+        ident keep        ident c
+function 
+  return void rvalue_const_ref_ok()
+  block
+    expr
+      call
+        ident keep        int 1
+function 
+  return void temp_member_const_ref_ok()
+  block
+    expr
+      call
+        ident keep        member . x
+          call
+            ident make_p
+function 
+  return void mutable_local_ref_ok()
+  block
+    decl int32_t x =
+      int 1    expr
+      call
+        ident set        ident x    decl int32_t r =
+      ident x    expr
+      call
+        ident keep        ident r    expr
+      assign =
+        ident r        int 3    decl int32_t y =
+      int 2    decl int32_t r2 =
+      call
+        ident get        ident y    expr
+      assign =
+        ident r2        int 4
+function 
+  return void temp_method_ok()
+  block
+    expr
+      call
+        member . bump
+          call
+            ident make_p    decl int32_t v =
+      call
+        member . peek
+          call
+            ident make_p    expr
+      call
+        ident keep        ident v
+function 
+  return void local_method_ok()
+  block
+    decl P p =
+      call
+        ident make_p    expr
+      call
+        member . bump
+          ident p    decl int32_t w =
+      int 2    expr
+      call
+        member . bump_by
+          ident p        ident w    decl int32_t v =
+      call
+        member . peek
+          ident p    expr
+      call
+        ident keep        ident v
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:27:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:33:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:38:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:44:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:49:8: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:53:9: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:58:8: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:63:14: error: cannot bind a temporary value to a non-const reference

@@ -26577,3 +26577,232 @@ selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:40:6: error: cannot pass 'a' as
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:45:6: error: cannot pass 'p' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:52:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:62:11: error: cannot pass 'p' by mutable reference — it is already borrowed mutably
+@@ selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn 4571 1
+function P::bump
+  return void(P& this)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          this
+        int 2
+
+function P::bump_by
+  return void(P& this, int32_t& v)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          this
+        ident v
+
+function P::peek
+  return int32_t(const P& this)
+  block
+    return
+      member . x
+        this
+
+function make_p
+  return P()
+  block
+    decl P p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 1
+    return
+      ident p
+
+function set
+  return void(int32_t& r)
+  block
+    expr
+      assign '=' : int32_t&
+        ident r
+        int 2
+
+function take
+  return void(int32_t& r)
+  block
+    expr
+      assign '=' : int32_t&
+        ident r
+        int 2
+
+function keep
+  return void(const int32_t& r)
+  block
+
+function get
+  return int32_t&(int32_t& r)
+  block
+    return
+      ident r
+
+function const_local_mut_ref_rejected
+  return void()
+  block
+    decl const int32_t x =
+      int 1
+    decl int32_t& r =
+      ident x
+    decl int32_t y =
+      ident r
+
+function const_array_mut_ref_rejected
+  return void()
+  block
+    decl const int32_t a
+    decl int32_t& r =
+      index : const int32_t
+        ident a
+        int 0
+    decl int32_t y =
+      ident r
+
+function const_param_mut_ref_rejected
+  return void(const int32_t& p)
+  block
+    decl int32_t& q =
+      ident p
+    decl int32_t y =
+      ident q
+
+function const_member_mut_ref_rejected
+  return void()
+  block
+    decl const P p
+    decl int32_t& r =
+      member . x
+        ident p
+    decl int32_t y =
+      ident r
+
+function call_rvalue_mut_ref_rejected
+  return void()
+  block
+    expr
+      call 'set' : void
+        int 1
+
+function call_temp_member_mut_ref_rejected
+  return void()
+  block
+    expr
+      call 'take' : void
+        member . x
+          call 'make_p' : P
+
+function call_const_local_mut_ref_rejected
+  return void()
+  block
+    decl const int32_t c =
+      int 1
+    expr
+      call 'set' : void
+        ident c
+
+function call_method_rvalue_arg_rejected
+  return void()
+  block
+    decl P p
+    expr
+      call 'P::bump_by' : void
+        ident p
+        int 1
+
+function const_local_const_ref_ok
+  return void()
+  block
+    decl const int32_t c =
+      int 1
+    expr
+      call 'keep' : void
+        ident c
+
+function rvalue_const_ref_ok
+  return void()
+  block
+    expr
+      call 'keep' : void
+        int 1
+
+function temp_member_const_ref_ok
+  return void()
+  block
+    expr
+      call 'keep' : void
+        member . x
+          call 'make_p' : P
+
+function mutable_local_ref_ok
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    expr
+      call 'set' : void
+        ident x
+    decl int32_t& r =
+      ident x
+    expr
+      call 'keep' : void
+        ident r
+    expr
+      assign '=' : int32_t&
+        ident r
+        int 3
+    decl int32_t y =
+      int 2
+    decl int32_t& r2 =
+      call 'get' : int32_t&
+        ident y
+    expr
+      assign '=' : int32_t&
+        ident r2
+        int 4
+
+function temp_method_ok
+  return void()
+  block
+    expr
+      call 'P::bump' : void
+        call 'make_p' : P
+    decl int32_t v =
+      call 'P::peek' : int32_t
+        call 'make_p' : P
+    expr
+      call 'keep' : void
+        ident v
+
+function local_method_ok
+  return void()
+  block
+    decl P p =
+      call 'make_p' : P
+    expr
+      call 'P::bump' : void
+        ident p
+    decl int32_t w =
+      int 2
+    expr
+      call 'P::bump_by' : void
+        ident p
+        ident w
+    decl int32_t v =
+      call 'P::peek' : int32_t
+        ident p
+    expr
+      call 'keep' : void
+        ident v
+
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:27:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:33:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:38:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:44:5: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:49:8: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:53:9: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:58:8: error: cannot bind a mutable reference to a const value
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:63:14: error: cannot bind a temporary value to a non-const reference

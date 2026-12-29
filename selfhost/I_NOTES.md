@@ -2832,3 +2832,48 @@ everything it builds goes to `--work` (default temp). The published table is
   and Low15 (HIR abort hides MIR borrow diagnostics) are queued in `Y1` (PLAN.md 6).
 
 
+
+## Z2.3 in 0.7.5 - const/rvalue reference binding fixes from the independent Z2 audit
+
+- **Scope**: the High/Medium const/rvalue findings from the Gemini/Antigravity audit of Z2
+  (grouped as `Z2.3` under the 0.7.5 rules, PLAN.md 6). No version bump/tag/seed.
+- **Fixes** (`selfhost/mir/mir_builder.vyn`, current tree):
+  1. A mutable reference cannot bind to a const place (const local, const array element,
+     const member, `const T&` parameter): `check_const_bind_l` emits `cannot bind a mutable
+     reference to a const value` (in `unverified` an audit B1 site `mutable reference bound
+     to a const value`). `st_decl` runs it for a non-const ref binding whose init is a
+     non-temporary place; `ex_call` runs it for a non-const reference parameter.
+  2. A non-const reference parameter rejects a temporary rvalue (`set(1)`,
+     `take(make_p().x)`, `p.bump_by(1)`, `int32& r = get(1);`): `expr_is_rvalue_arg_l` +
+     `check_rvalue_ref_l` emit `cannot bind a temporary value to a non-const reference`
+     (audit B1 `mutable reference bound to a temporary value`). The receiver `this` of a
+     method is exempt from the rvalue rule (`make_p().bump()` stays valid) but still gets
+     the const check. `const T&` parameters still accept const places and rvalues.
+  3. MIR overload resolution now ranks same-name same-arity HIR candidates against the
+     argument types (`rank_hfn_call_l`, first wins ties) and `find_hfn_l(name, an, argstart)`
+     picks the best candidate, so `f(int32&)` / `f(const int32&)` resolves as in HIR
+     instead of always taking the first candidate.
+- **Pin fixtures**: new `selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn` (8 negative
+  cases + positive cases); `selfhost/z2/manifest.txt` `g03_call_ref_rvalue_gap/hir` moves
+  from gap to `err` at 5:19 with `cannot bind a temporary value to a non-const reference`.
+  Golden Win64/Linux re-bless `-Reason I9` (+1 fixture, +10 records): Win64 1 207 fixtures /
+  14 283 checks / 0 failures; Linux 1 223 fixtures / 14 465 checks / 0 failures.
+- **Bootstrap**: Win64 stage1 == stage2 == self-link
+  `35CEDE1A6382946C20EDF3BA4266851B4307352B00AD6895EA624CA4A651A4A9` (38 960 640 B); Linux
+  `/tmp/z23_linux_build/h97_bootstrap_C2BWJl`: stage1 == stage2 == self-link
+  `58C91B7C98E683756EE26B868DD4309E97D38FEB3C59C0EDD1526B3C49691AA2` (1 425 576 B).
+- **Gates** (Win64, driver = same stage1):
+  - `o0_audit.ps1 -Check`: **CHECK OK** after rebaseline; blocks 2 214 (selfhost 2 138 + std
+    76), logical 51 759, unsafe_lines 21 619, unverified_lines 1 072, coverage 58.23 %.
+  - `audit_unsafe.ps1` corpus: `sites=457 files=1223 failed=440 diagnostics=440 errors=0
+    crashed=0 A=428 B1=43 B2=0 C1=0 C2=0`.
+  - `z2_audit.ps1`: 105 rows, 97 pass, 0 fail, 8 gap; `i8_provenance.ps1` PASS
+    (dataflow_notes=2 summary_notes=1 lint_warnings=2); `o4_provenance.ps1` PASS
+    (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1); `o2_accounting.ps1` PASS
+    (files=49 borrow_lines=248 scope_lines=80).
+  - Golden: Win64 1 207 fixtures / 14 283 checks / 0 failures; Linux 1 223 fixtures /
+    14 465 checks / 0 failures.
+- **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
+  `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed. `const int32& a = 1;` still
+  reports `binding a reference to a temporary value (dangling reference)` (existing
+  `check_ref_binding` behaviour).

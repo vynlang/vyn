@@ -61,7 +61,7 @@ e02_expected_discard_ok/hir	selfhost/z2/e02_expected_discard_ok.vyn	hir	ok		posi
 e03_expected_api_ok/hir	selfhost/z2/e03_expected_api_ok.vyn	hir	ok		positive: accepted by HIR
 g01_bool_to_int_gap/hir	selfhost/z2/g01_bool_to_int_gap.vyn	hir	gap	exit=0	Y1 gap: implicit bool to int32 conversion accepted
 g02_float_to_int_gap/hir	selfhost/z2/g02_float_to_int_gap.vyn	hir	gap	exit=0	Y1 gap: float literal truncating to int32 accepted
-g03_call_ref_rvalue_gap/hir	selfhost/z2/g03_call_ref_rvalue_gap.vyn	hir	gap	exit=0	Y1 gap: non-const T& bound to a rvalue from get(1) accepted
+g03_call_ref_rvalue_gap/hir	selfhost/z2/g03_call_ref_rvalue_gap.vyn	hir	err	5:19:cannot bind a temporary value to a non-const reference	negative: non-const T& bound to a rvalue from get(1) is rejected (Z2.3)
 g04_move_loop_backedge_gap/hir	selfhost/z2/g04_move_loop_backedge_gap.vyn	hir	gap	exit=0	Y1 gap: move on loop backedge not tracked
 g05_ref_field_gap/hir	selfhost/z2/g05_ref_field_gap.vyn	hir	gap	exit=0	Y1 gap: reference field in struct accepted, LLVM store is wrong
 g06_div_zero_gap/hir	selfhost/z2/g06_div_zero_gap.vyn	hir	gap	exit=0	Y1 gap: constant division by zero not diagnosed

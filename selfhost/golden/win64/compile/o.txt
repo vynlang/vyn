@@ -1263,3 +1263,4 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn 0 0

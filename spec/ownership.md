@@ -327,6 +327,22 @@ base Index/Member tới root IdentRef cho `T&`; pointer thô (`char*` trả memb
 - **Chưa sửa trong 0.7.5 (`Y1`)**: whole-root borrowing từ chối nhầm hai borrow tới field/phần
   tử rời nhau của cùng biến (Low14); HIR abort che chẩn đoán borrow của MIR (Low15).
 
+`Z2.3` (0.7.5): const/rvalue reference binding (chạy cả trong `unsafe`; `unverified` chỉ báo
+audit B1):
+- **Mut ref không bind const place** (`int32& r = x;` với `x` là const local, phần tử mảng
+  const, member const hoặc tham số `const T&`; `check_const_bind_l`):
+  `cannot bind a mutable reference to a const value`; biến const local (`set(c)`) cũng bị
+  từ chối. `const int32&` vẫn nhận const place và rvalue.
+- **Non-const ref không nhận rvalue** (`set(1)`, `take(make_p().x)`, `p.bump_by(1)`,
+  `int32& r = get(1);`; `expr_is_rvalue_arg_l` + `check_rvalue_ref_l`):
+  `cannot bind a temporary value to a non-const reference`. Receiver `this` của method được
+  miễn luật rvalue (`make_p().bump()` hợp lệ) nhưng vẫn kiểm const.
+- **Overload resolution ở MIR**: `find_hfn_l(name, an, argstart)` xếp hạng ứng viên cùng
+  tên+arity theo const/ref/ptr/array/base (`rank_hfn_call_l`) để chọn đúng overload
+  `f(int32&)` / `f(const int32&)` như HIR.
+- **Không đổi**: `const int32& a = 1;` cục bộ vẫn bị `check_ref_binding` báo
+  `binding a reference to a temporary value (dangling reference)` (hành vi sẵn có).
+
 ---
 
 ## 4. Null

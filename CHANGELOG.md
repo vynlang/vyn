@@ -1020,7 +1020,7 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
@@ -1277,6 +1277,37 @@ này chưa bump version/tag/seed.
   nhầm borrow hai field/phần tử rời nhau của cùng biến), Low15 HIR abort che chẩn đoán borrow
   của MIR.
 
+#### Z2.3 — const/rvalue ref binding (sửa lỗi kiểm toán độc lập Z2)
+
+- **Sửa lỗi** (0.7.5/Z2.3, commit `Z2.3:`): các lỗ const/rvalue lộ ra khi kiểm toán độc lập
+  `Z2` (Gemini/Antigravity) — chi tiết ở "Sửa lỗi" bên dưới: `int32& r = x;` bind được const
+  local/array/member/param; `set(1)`/`take(make().x)`/`p.bump_by(1)`/`get(1)` nhận rvalue cho
+  tham số `T&` non-const.
+- **Cơ chế mới** (`selfhost/mir/mir_builder.vyn`): helper `expr_is_rvalue_arg_l`,
+  `check_const_bind_l` (`cannot bind a mutable reference to a const value`, audit B1
+  `mutable reference bound to a const value`), `check_rvalue_ref_l` (`cannot bind a temporary
+  value to a non-const reference`, audit B1 `mutable reference bound to a temporary value`);
+  `ex_call` kiểm tham số ref non-const (receiver `this` miễn luật rvalue nhưng vẫn kiểm const);
+  `st_decl` kiểm bind mut ref vào place const; overload resolution ở MIR `rank_hfn_call_l` +
+  `find_hfn_l(name, an, argstart)` để chọn đúng `f(int32&)`/`f(const int32&)`.
+- **Fixture pin / golden**: `mir/lifetime/z23_const_rvalue_ref.vyn` (8 ca âm + ca dương); manifest
+  `g03_call_ref_rvalue_gap/hir` đổi gap → `err` (`5:19: cannot bind a temporary value to a
+  non-const reference`). Golden Win64/Linux re-bless `provenance=expected:I9` (+1 fixture, +10
+  record): Win64 **1 207 / 14 283 / 0**, Linux **1 223 / 14 465 / 0**.
+- **Gate** (Win64, driver = stage1 `35CEDE1A…`): `o0_audit.ps1 -Check` **CHECK OK** sau rebaseline
+  (blocks 2 214 = selfhost 2 138 + std 76, logical 51 759, unsafe_lines 21 619,
+  unverified_lines 1 072, coverage **58,23 %**); `audit_unsafe.ps1` corpus `sites=457 files=1223
+  failed=440 diagnostics=440 errors=0 crashed=0 A=428 B1=43 B2=0 C1=0 C2=0` (+1 fixture pin);
+  `z2_audit.ps1` 105 dòng / 97 pass / 0 fail / 8 gap (manifest `g03` đóng); `i8_provenance.ps1`
+  PASS (`dataflow_notes=2 summary_notes=1 lint_warnings=2`), `o4_provenance.ps1` PASS
+  (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`), `o2_accounting.ps1` PASS
+  (`files=49 borrow_lines=248 scope_lines=80`).
+- **Bootstrap**: Win64 stage1 == stage2 == self-link
+  `35CEDE1A6382946C20EDF3BA4266851B4307352B00AD6895EA624CA4A651A4A9` (38 960 640 B); Linux
+  `/tmp/z23_linux_build/h97_bootstrap_C2BWJl`: stage1 == stage2 == self-link
+  `58C91B7C98E683756EE26B868DD4309E97D38FEB3C59C0EDD1526B3C49691AA2` (1 425 576 B).
+- **Tài liệu**: `spec/ownership.md` (§3.5), `PLAN.md` (rev 17), `selfhost/I_NOTES.md` (mục Z2.3).
+
 ### Sửa lỗi
 
 - **`I9-fix`: bind tham chiếu vào member bị từ chối nhầm / vào ternary lọt lưới**
@@ -1353,13 +1384,27 @@ này chưa bump version/tag/seed.
 - **`Z2.2`: `move` do người dùng định nghĩa bị coi là builtin** (`selfhost/hir/hir_builder.vyn`
   ~8124 + `mir_builder.vyn` `ex_call` nhánh move): HIR chỉ coi `move(...)` là builtin khi
   `count_fns("move") == 0 && find_template("move") < 0`; MIR `is_move` kiểm
-  `find_hfn_l(sval_l, an) < 0`. `void move(int32 a) {}` do người dùng định nghĩa giờ được gọi
+  `find_hfn_l(sval_l, an, argstart) < 0`. `void move(int32 a) {}` do người dùng định nghĩa giờ được gọi
   như hàm thường (`34_fn_user_defined_move.vyn` exit 0 cả `--hir`/`--mir`;
   `hir/move/30_builtin_beats_user_function.vyn` đổi kỳ vọng sang user-defined thắng).
 - **`Z2.2`: `move(r)` trên tham chiếu tiêu thụ nhầm `x`** (`mir_builder.vyn`): builtin
   `move` trên biến tham chiếu nay tiêu thụ **handle tham chiếu** `r` (`r` moved-out:
   `use of moved-out variable 'r'`), còn biến gốc `x` vẫn hợp lệ (`27_fn_move_ref_var.vyn`
   exit 0; `f19_move_ref_var_leaves_x_valid.vyn` bị từ chối đúng).
+- **`Z2.3`: bind mutable reference vào const place lọt** (`selfhost/mir/mir_builder.vyn`,
+  `st_decl` + `ex_call` + `check_const_bind_l`): `int32& r = x;` với `x` const local, phần tử
+  mảng const, member const hoặc tham số `const T&`, và `set(c)` với `c` const local đều được
+  nhận. Nay bị báo `cannot bind a mutable reference to a const value` tại dòng bind/call;
+  trong `unverified` ghi audit B1 `mutable reference bound to a const value`.
+- **`Z2.3`: tham số `T&` non-const nhận rvalue lọt** (`mir_builder.vyn`, `ex_call` +
+  `expr_is_rvalue_arg_l`/`check_rvalue_ref_l`): `set(1)`, `take(make_p().x)`, `p.bump_by(1)`,
+  `int32& r = get(1);` (manifest `g03`) được nhận. Nay báo `cannot bind a temporary value to a
+  non-const reference`; receiver `this` của method được miễn luật rvalue (`make_p().bump()` và
+  `make_p().peek()` vẫn hợp lệ) nhưng vẫn kiểm const; `const int32&` vẫn nhận const place và rvalue.
+- **`Z2.3`: overload const/ref chọn sai ở MIR** (`mir_builder.vyn`, `rank_hfn_call_l` +
+  `find_hfn_l(name, an, argstart)`): trước đây `find_hfn_l` lấy ứng viên cùng tên+arity đầu
+  tiên nên cặp `f(int32&)`/`f(const int32&)` bị chọn nhầm gây false positive. Nay xếp hạng
+  ứng viên theo const/ref/ptr/array/base giống HIR `rank_overload` (hòa điểm: ứng viên đầu thắng).
 - **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): Low14 whole-root borrowing (từ chối
   nhầm hai borrow tới field/phần tử rời nhau của cùng biến), Low15 HIR abort che chẩn đoán
   borrow của MIR.

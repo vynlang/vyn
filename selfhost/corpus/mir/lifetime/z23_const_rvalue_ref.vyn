@@ -1,0 +1,103 @@
+// Z2.3: const/rvalue reference binding fixes after the independent audit of Z2:
+//   * a mutable reference cannot bind to a const local, array element, member or parameter;
+//   * a non-const reference parameter rejects a temporary rvalue (set(1), take(make_p().x));
+//   * const references still accept const places and temporaries;
+//   * a temporary receiver may call a method (make_p().bump()).
+struct P {
+    int32 x;
+    void bump() { this.x = 2; }
+    void bump_by(int32& v) { this.x = v; }
+    int32 peek() const { return this.x; }
+};
+
+P make_p() {
+    P p;
+    p.x = 1;
+    return p;
+}
+
+void set(int32& r) { r = 2; }
+void take(int32& r) { r = 2; }
+void keep(const int32& r) { }
+
+int32& get(int32& r) { return r; }
+
+void const_local_mut_ref_rejected() {
+    const int32 x = 1;
+    int32& r = x;
+    int32 y = r;
+}
+
+void const_array_mut_ref_rejected() {
+    const int32 a[2];
+    int32& r = a[0];
+    int32 y = r;
+}
+
+void const_param_mut_ref_rejected(const int32& p) {
+    int32& q = p;
+    int32 y = q;
+}
+
+void const_member_mut_ref_rejected() {
+    const P p;
+    int32& r = p.x;
+    int32 y = r;
+}
+
+void call_rvalue_mut_ref_rejected() {
+    set(1);
+}
+
+void call_temp_member_mut_ref_rejected() {
+    take(make_p().x);
+}
+
+void call_const_local_mut_ref_rejected() {
+    const int32 c = 1;
+    set(c);
+}
+
+void call_method_rvalue_arg_rejected() {
+    P p;
+    p.bump_by(1);
+}
+
+void const_local_const_ref_ok() {
+    const int32 c = 1;
+    keep(c);
+}
+
+void rvalue_const_ref_ok() {
+    keep(1);
+}
+
+void temp_member_const_ref_ok() {
+    keep(make_p().x);
+}
+
+void mutable_local_ref_ok() {
+    int32 x = 1;
+    set(x);
+    int32& r = x;
+    keep(r);
+    r = 3;
+    int32 y = 2;
+    int32& r2 = get(y);
+    r2 = 4;
+}
+
+void temp_method_ok() {
+    make_p().bump();
+    int32 v = make_p().peek();
+    keep(v);
+}
+
+void local_method_ok() {
+    P p = make_p();
+    p.bump();
+    int32 w = 2;
+    p.bump_by(w);
+    int32 v = p.peek();
+    keep(v);
+}

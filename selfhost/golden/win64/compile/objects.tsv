@@ -1204,3 +1204,4 @@ selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn	A205ECBB81974F0D9C544DAF16546B960DCC8CFE8237BDF9832CD145DF00F6D4	353	-	0
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn	-	0	-	0

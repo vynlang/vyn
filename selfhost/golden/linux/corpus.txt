@@ -1220,3 +1220,4 @@ selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn
 selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn
 selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn
+selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn

@@ -474,7 +474,13 @@ if ($Check) {
     # 2131, +58; std unchanged at 76).  Coverage rises (58.16% >= 58.01%):
     # logical=51580, unsafe_lines=21582, unverified_lines=1072.  Lexed count:
     # blocks=2207, std=76, selfhost=2131.
-    $expected = @{ blocks = 2207; std = 76; sh = 2131 }
+    # 0.7.5 Z2.3 rebaseline (2026-12-29): const/rvalue reference binding checks
+    # from the independent Z2 audit fix rounds added unsafe blocks for raw
+    # expression/type/parameter record access in `mir_builder.vyn` (selfhost
+    # 2131 -> 2138, +7; std unchanged at 76).  Coverage rises (58.23% >=
+    # 58.16%): logical=51759, unsafe_lines=21619, unverified_lines=1072.
+    # Lexed count: blocks=2214, std=76, selfhost=2138.
+    $expected = @{ blocks = 2214; std = 76; sh = 2138 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

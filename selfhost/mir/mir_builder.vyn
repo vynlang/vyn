@@ -1836,6 +1836,78 @@ export struct MirBuilder {
         return 1;
     }
 
+
+    // Z2.3 (Med11): an argument expression that is a value temporary rather
+    // than a place: a literal, a non-reference call result, a binary/unary
+    // value, a ternary value, or a member/element of a temporary rvalue.
+    // Identifiers, this, dereferences, pointer/array subscripts and calls
+    // returning a reference are places.
+    bool expr_is_rvalue_arg_l(int64 vi) {
+        int64 k = 0;
+        int64 a = -1;
+        int64 isref = 0;
+        unsafe {
+            k = this.mu.exprs[vi].kind;
+            a = this.mu.exprs[vi].a;
+            isref = this.mu.exprs[vi].type.is_ref ? 1 : 0;
+        }
+        if (k == 6 || k == 7) { return false; }
+        if (k == 8) {
+            bool d = false;
+            unsafe {
+                d = this.seq(this.mu.exprs[vi].sval, "*");
+            }
+            if (d) { return false; }
+            return true;
+        }
+        if (k == 12 || k == 13) {
+            return this.place_is_temp(vi);
+        }
+        if (k == 11 || k == 19 || k == 10) {
+            if (isref != 0) { return false; }
+            if (k == 19 && a >= 0) {
+                return this.expr_is_rvalue_arg_l(a);
+            }
+            return true;
+        }
+        return true;
+    }
+
+    // Z2.3 (High4): a mutable reference cannot bind to a const place.
+    // Returns false when the binding is rejected (or audited in unverified).
+    bool check_const_bind_l(int64 is_const_expr, int64 line, int64 col) {
+        if (is_const_expr == 0) { return true; }
+        if (this.in_unverified()) {
+            if (this.audit_ != 0) {
+                this.audit_site("B1", line, col,
+                                "mutable reference bound to a const value");
+            }
+            return false;
+        }
+        this.db_n_ = 0;
+        this.db_put("cannot bind a mutable reference to a const value");
+        this.db_ch(0);
+        this.diag(line, col, this.dbuf_);
+        return false;
+    }
+
+    // Z2.3 (Med11): a non-const reference parameter cannot take a temporary
+    // rvalue (set(1), take(make().x)); const references may.
+    bool check_rvalue_ref_l(int64 line, int64 col) {
+        if (this.in_unverified()) {
+            if (this.audit_ != 0) {
+                this.audit_site("B1", line, col,
+                                "mutable reference bound to a temporary value");
+            }
+            return false;
+        }
+        this.db_n_ = 0;
+        this.db_put("cannot bind a temporary value to a non-const reference");
+        this.db_ch(0);
+        this.diag(line, col, this.dbuf_);
+        return false;
+    }
+
     // The lifetime of a name: the innermost local that shadows it, then the
     // parameters.  The result is left in `lt_kind_` / `lt_name_`.
     void lookup(const char* name) {
@@ -3975,7 +4047,7 @@ export struct MirBuilder {
         // a reference argument conflicts with a live borrow of the same
         // variable (unless the argument is itself an active reference, which
         // is a reborrow).
-        int64 cfi_call = this.find_hfn_l(sval_l, an);
+        int64 cfi_call = this.find_hfn_l(sval_l, an, argstart);
         bool callee_dtor = false;
         unsafe {
             callee_dtor = this.name_is_dtor(reinterpret_cast<const char*>(sval_l));
@@ -4011,19 +4083,37 @@ export struct MirBuilder {
                         int64 mk_c = 0;
                         int64 mnm_c = 0;
                         int64 mlt_c = 0;
+                        int64 mconst_c = 0;
+                        int64 pthis_c = 0;
                         unsafe {
                             mk_c = this.mu.exprs[mi_c].kind;
                             mnm_c = (int64) this.mu.exprs[mi_c].sval;
                             mlt_c = this.mu.exprs[mi_c].lt;
+                            mconst_c = this.mu.exprs[mi_c].type.is_const ? 1 : 0;
+                            pthis_c = this.seq(this.hp[pstart_c + ci].name, "this") ? 1 : 0;
+                        }
+                        // Z2.3 (High4/Med11): a non-const reference parameter
+                        // rejects a const place and a temporary rvalue.  The
+                        // receiver `this` may be a temporary value
+                        // (make().bump()), so it is exempt from the rvalue
+                        // rule but not from the const rule.
+                        if (pconst_c == 0) {
+                            if (pthis_c == 0 && this.expr_is_rvalue_arg_l(mi_c)) {
+                                if (!this.check_rvalue_ref_l(eline, ecol)) {
+                                    call_conflict = 1;
+                                }
+                            } else if (!this.check_const_bind_l(mconst_c, eline, ecol)) {
+                                call_conflict = 1;
+                            }
                         }
                         bool act_ref = this.expr_is_active_ref_l(mi_c);
                         int64 root_c = this.place_root_var(mi_c);
-                        // Z2.3 placeholder: raw rvalue to a non-const T&
-                        // parameter is handled separately.
                         if (root_c != 0 && !act_ref) {
                             int64 canon_c = this.canon_root_l(root_c);
                             int64 cmut = pconst_c == 0 ? 1 : 0;
-                            call_conflict = this.check_call_borrow_l(canon_c, cmut, eline, ecol);
+                            if (this.check_call_borrow_l(canon_c, cmut, eline, ecol) != 0) {
+                                call_conflict = 1;
+                            }
                         }
                     }
                 }
@@ -4072,7 +4162,7 @@ export struct MirBuilder {
             }
         }
         if (rty_ref != 0 && call_conflict == 0) {
-            int64 cfi = this.find_hfn_l(sval_l, an);
+            int64 cfi = this.find_hfn_l(sval_l, an, argstart);
             if (cfi >= 0) {
                 int64 pstart = -1;
                 int64 pn = 0;
@@ -4144,7 +4234,7 @@ export struct MirBuilder {
         }
         // Z2.2 (Med9): a user-defined function named move shadows the builtin.
         if (is_move) {
-            if (this.find_hfn_l(sval_l, an) >= 0) {
+            if (this.find_hfn_l(sval_l, an, argstart) >= 0) {
                 is_move = false;
             }
         }
@@ -4230,7 +4320,7 @@ export struct MirBuilder {
                 // `return this.get();` inside a `const`/`T&` accessor keeps
                 // the declared result lifetime instead of Unknown.
                 int64 mth = 0;
-                int64 cfi = this.find_hfn_l(sval_l, an);
+                int64 cfi = this.find_hfn_l(sval_l, an, argstart);
                 if (cfi >= 0) {
                     int64 pstart = -1;
                     int64 pn = 0;
@@ -4663,6 +4753,33 @@ export struct MirBuilder {
             if (is_ref != 0) {
                 // H10.3 (H19): a reference must not bind to a temporary.
                 this.check_ref_binding(ii, line, col);
+                // Z2.3 (High4): a mutable reference cannot bind to a const
+                // place (a const local, array element, member or parameter).
+                if (is_const == 0) {
+                    int64 ik0 = 0;
+                    int64 iref0 = 0;
+                    bool deref0 = false;
+                    unsafe {
+                        ik0 = this.mu.exprs[ii].kind;
+                        iref0 = this.mu.exprs[ii].type.is_ref ? 1 : 0;
+                        deref0 = this.seq(this.mu.exprs[ii].sval, "*");
+                    }
+                    bool place0 = false;
+                    if (ik0 == 6 || ik0 == 7 || ik0 == 12 || ik0 == 13) {
+                        place0 = true;
+                    } else if (ik0 == 8) {
+                        if (deref0) { place0 = true; }
+                    } else if (ik0 == 11 || ik0 == 19) {
+                        if (iref0 != 0) { place0 = true; }
+                    }
+                    if (place0 && !this.place_is_temp(ii)) {
+                        int64 ce0 = 0;
+                        unsafe {
+                            ce0 = this.mu.exprs[ii].type.is_const ? 1 : 0;
+                        }
+                        this.check_const_bind_l(ce0, line, col);
+                    }
+                }
                 int64 ik = 0;
                 int64 inm = 0;
                 int64 init_kind = 0;
@@ -5418,15 +5535,90 @@ export struct MirBuilder {
         return false;
     }
 
+    // Z2.3: rank a same-name same-arity HIR candidate against the call's
+    // MIR argument types, so an overload set that differs only in the
+    // const/reference qualification resolves to the same candidate as the
+    // HIR rank_overload (0 when the candidate cannot take the call).
+    int64 rank_hfn_call_l(int64 fi, int64 an, int64 argstart) {
+        int64 pstart = 0;
+        int64 pn = 0;
+        unsafe {
+            pstart = this.hu.fns[fi].pstart;
+            pn = this.hu.fns[fi].pn;
+        }
+        if (pn != an) { return 0; }
+        int64 score = 1;
+        int64 j = 0;
+        while (j < an) {
+            int64 mi = -1;
+            unsafe {
+                mi = this.mu.args[argstart + j];
+            }
+            if (mi < 0) { return 0; }
+            int64 pname_l = 0;
+            int64 pbase_l = 0;
+            int64 pconst = 0;
+            int64 pref = 0;
+            int64 pptr = 0;
+            int64 parr = 0;
+            int64 abase_l = 0;
+            int64 aconst = 0;
+            int64 aptr = 0;
+            int64 aarr = 0;
+            unsafe {
+                pname_l = (int64) this.hp[pstart + j].name;
+                pbase_l = (int64) this.hp[pstart + j].type.base;
+                pconst = this.hp[pstart + j].type.is_const ? 1 : 0;
+                pref = this.hp[pstart + j].type.is_ref ? 1 : 0;
+                pptr = this.hp[pstart + j].type.ptr_depth;
+                parr = this.hp[pstart + j].type.array_size;
+                abase_l = (int64) this.mu.exprs[mi].type.base;
+                aconst = this.mu.exprs[mi].type.is_const ? 1 : 0;
+                aptr = this.mu.exprs[mi].type.ptr_depth;
+                aarr = this.mu.exprs[mi].type.array_size;
+            }
+            bool pthis = this.seq_p(pname_l, "this");
+            bool same_base = this.seq_l(pbase_l, abase_l);
+            if (pthis) {
+                if (pptr != aptr) { return 0; }
+                if (!same_base) { return 0; }
+                if (pconst == 0 && aconst != 0) { return 0; }
+                if (pconst != 0 && aconst != 0) {
+                    score = score + 100;
+                } else if (pconst != 0) {
+                    score = score + 90;
+                } else {
+                    score = score + 100;
+                }
+            } else if (same_base && pptr == aptr && parr == aarr &&
+                       pconst == aconst) {
+                score = score + 100;
+            } else if (same_base && pptr == aptr && parr == aarr &&
+                       (pconst != 0 || aconst == 0)) {
+                score = score + 50;
+            } else if (pref == 0 && pptr == 0 && parr == 0) {
+                score = score + 1;
+            } else {
+                return 0;
+            }
+            j = j + 1;
+        }
+        return score;
+    }
+
     // O5: the HIR function named `name` with `an` parameters (a matching
     // arity wins over a same-name overload with another arity; -1 none).
-    int64 find_hfn_l(int64 name, int64 an) {
+    // Z2.3: among same-arity overloads the best match against the argument
+    // types wins (the first candidate wins ties).
+    int64 find_hfn_l(int64 name, int64 an, int64 argstart) {
         int64 n = 0;
         // O5: read HIR function count from the union pool.
         unsafe {
             n = this.hu.fn_n;
         }
         int64 fallback = -1;
+        int64 best = -1;
+        int64 best_score = 0;
         int64 i = 0;
         while (i < n) {
             int64 fnm = 0;
@@ -5438,14 +5630,19 @@ export struct MirBuilder {
             }
             if (this.seq_l(fnm, name)) {
                 if (pn == an) {
-                    return i;
-                }
-                if (fallback < 0) {
+                    if (fallback < 0) { fallback = i; }
+                    int64 sc = this.rank_hfn_call_l(i, an, argstart);
+                    if (sc > best_score) {
+                        best_score = sc;
+                        best = i;
+                    }
+                } else if (fallback < 0) {
                     fallback = i;
                 }
             }
             i = i + 1;
         }
+        if (best >= 0) { return best; }
         return fallback;
     }
 

@@ -467,7 +467,14 @@ if ($Check) {
     # 2071 -> 2073, +2; std unchanged at 76).  logical=50805 (+80),
     # unsafe_lines=21334 (+32), unverified_lines=1072, coverage
     # 58.01% >= 57.86%.  Lexed count: blocks=2149, std=76, selfhost=2073.
-    $expected = @{ blocks = 2149; std = 76; sh = 2073 }
+    # 0.7.5 Z2.1/Z2.2 rebaseline (2026-12-29): the lifetime/borrow checks from
+    # the independent Z2 audit fix rounds (`mir_builder.vyn` lifetime and
+    # borrow helpers, `hir_builder.vyn` user-defined `move` test) added
+    # unsafe blocks for raw expression/type record access (selfhost 2073 ->
+    # 2131, +58; std unchanged at 76).  Coverage rises (58.16% >= 58.01%):
+    # logical=51580, unsafe_lines=21582, unverified_lines=1072.  Lexed count:
+    # blocks=2207, std=76, selfhost=2131.
+    $expected = @{ blocks = 2207; std = 76; sh = 2131 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

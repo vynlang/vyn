@@ -12740,7 +12740,7 @@ function
 selfhost/corpus/hir/move/28_move_function_name.vyn:6:10: error: function 'g' cannot be used as a value (no function pointers)
 @@ selfhost/corpus/hir/move/29_move_this.vyn 83 1
 selfhost/corpus/hir/move/29_move_this.vyn:5:9: error: undeclared identifier 'move'
-@@ selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn 308 1
+@@ selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn 205 0
 function 
   return void move(int32_t x)
   block
@@ -12753,7 +12753,6 @@ function
       call
         ident move        ident y    decl int32_t z =
       ident y
-selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn:7:15: error: use of moved-out variable 'y'
 @@ selfhost/corpus/hir/move/31_user_function_used_for_literal.vyn 137 0
 function 
   return void move(int32_t x)
@@ -20506,7 +20505,7 @@ function
           ident s          int 2    expr
       assign =
         ident a        int 3
-@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 2390 1
+@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 2377 1
 function 
   return int32_t get(int32_t r)
   block
@@ -20584,7 +20583,7 @@ function
       decl int32_t b =
         ident x
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:19: error: cannot pass 'x' by mutable reference — it is already borrowed mutably
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
 @@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn 1243 0
@@ -20787,3 +20786,132 @@ selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:26:9: error: returning a refe
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:31:5: error: returning a reference to a temporary value (dangling reference)
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:35:5: error: binding a reference to a temporary value (dangling reference)
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:40:5: error: returning a reference to a local variable (dangling reference)
+@@ selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn 3599 1
+function 
+  return void move(int32_t a)
+  block
+
+function 
+  return void g(int32_t a, int32_t b)
+  block
+    expr
+      assign =
+        ident a        int 1    expr
+      assign =
+        ident b        int 2
+function 
+  return void assign_member_rejected()
+  block
+    decl P p
+    expr
+      assign =
+        member . x
+          ident p        int 1    decl int32_t r =
+      member . x
+        ident p    expr
+      assign =
+        member . x
+          ident p        int 2    decl int32_t y =
+      ident r
+function 
+  return void assign_elem_rejected()
+  block
+    decl int32_t a
+    expr
+      assign =
+        index
+          ident a          int 0        int 1    decl int32_t r =
+      index
+        ident a        int 0    expr
+      assign =
+        index
+          ident a          int 0        int 2    decl int32_t y =
+      ident r
+function 
+  return void call_two_mut_same_var_rejected()
+  block
+    decl int32_t x =
+      int 1    expr
+      call
+        ident g        ident x        ident x
+function 
+  return void call_two_mut_same_elem_rejected()
+  block
+    decl int32_t a
+    expr
+      call
+        ident g        index
+          ident a          int 0        index
+          ident a          int 0
+function 
+  return void call_two_mut_same_member_rejected()
+  block
+    decl P p
+    expr
+      call
+        ident g        member . x
+          ident p        member . x
+          ident p
+function 
+  return void cast_ref_alias_rejected()
+  block
+    decl int32_t x =
+      int 1    decl int32_t a =
+      ident x    unsafe
+      block
+        decl int32_t b =
+          C-cast<int32_t>(
+            ident x          )
+        expr
+          assign =
+            ident a            int 2        expr
+          assign =
+            ident b            int 3
+function 
+  return void method_mutate_borrowed_rejected()
+  block
+    decl P p
+    expr
+      assign =
+        member . x
+          ident p        int 1    decl int32_t r =
+      member . x
+        ident p    expr
+      call
+        member . bump
+          ident p    decl int32_t y =
+      ident r
+function 
+  return void user_defined_move_ok()
+  block
+    decl int32_t x =
+      int 1    expr
+      call
+        ident move        ident x    decl int32_t y =
+      ident x
+function 
+  return void move_ref_consumes_handle_ok()
+  block
+    decl int32_t x =
+      int 1    decl int32_t r =
+      ident x    expr
+      call
+        ident move        ident r    expr
+      assign =
+        ident x        int 2
+function 
+  return void move_ref_use_after_rejected()
+  block
+    decl int32_t x =
+      int 1    decl int32_t r =
+      ident x    expr
+      call
+        ident move        ident r    decl int32_t y =
+      ident r
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:21:5: error: cannot assign to 'p' — it is mutably borrowed
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:29:5: error: cannot assign to 'a' — it is mutably borrowed
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:35:6: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:40:6: error: cannot pass 'a' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:45:6: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:52:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:62:11: error: cannot pass 'p' by mutable reference — it is already borrowed mutably

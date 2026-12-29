@@ -13,6 +13,7 @@
 - **Cập nhật**: 2026-12-28 — `I10` (0.7.5) đã xong: đóng C2 (§7.5.2) — `unsafe` thôi tắt bounds check runtime của array tĩnh (`emitter.vyn` `emit_bounds_check` luôn phát check, bỏ `cur_in_unsafe_`); `unsafe` giờ chỉ còn **A** (§7.1); fixture `i4_c2_bounds_pin.vyn` đổi kỳ vọng, `26_array_unsafe.vyn` panic runtime khi vượt bounds
 - **Cập nhật**: 2026-12-29 — `I7` (0.7.5) đã xong: `unverified fn` là effect ở chữ ký — parser desugar hàm thành `block { unverified { body } }` (AST compound kind 1 bọc stmt `unverified` kind 18; outer block giữ root thân hàm là block, `AFunction` 272 B không đổi); HIR kind 15 / MIR `st_unverified`; message local mới; fixture `i7_unverified_fn.vyn`, `i7_unverified_fn_no_a.vyn`, `parser/err/i7_unverified_fn_local.vyn`; golden Win64 1 202/14 228/0, Linux 1 218/14 410/0
 - **Cập nhật**: 2026-12-29 — `I9-fix` + `Z2` (0.7.5) đã xong: `I9-fix` siết lifetime/borrow — `int32& a = s.x` nhận đúng (Member kind 13), `c ? x : y` bị từ chối; trả tham chiếu tới member/phần tử của local hoặc tham số by-value bị reject dangling; `move(x)` khi `x` đang bị borrow bị reject; hai tham chiếu tới cùng phần tử/member bị reject `second mutable reference`; `Z2` kiểm toán `selfhost/z2/` + `selfhost/z2_audit.ps1` (105 dòng: 96 pass / 0 fail / 9 gap ghi `Y1`)
+- **Cập nhật**: 2026-12-29 — `Z2.1` + `Z2.2` (0.7.5) đã xong: `Z2.1` sửa lifetime (local che tham số, `make().x`, `s.p[0]`, `int32& r = x; return r;`, ternary); `Z2.2` siết borrow/alias — gán member/phần tử của biến đang bị borrow bị reject; call-site alias (tham số ref trùng place / trùng biến đang borrow, kể cả method non-const mutate biến bị borrow) bị reject cả trong `unsafe`; cast/deref không rửa alias (`check_bind_strict_l`), `&x` không bind được `T&<T>&`; `move(r)` tiêu thụ handle tham chiếu `r` (không phải `x`); user-defined `move` shadow builtin; destructor compiler-sinh bỏ qua call-site check (§3.5)
 
 ---
 
@@ -293,6 +294,38 @@ base Index/Member tới root IdentRef cho `T&`; pointer thô (`char*` trả memb
   trỏ tới storage ngoài frame nên được nhận;
 - biến local reference khởi tạo từ place ngoài frame (`int32& r = x;` với `x` là tham số
   ref) được phép trả về như chính tham số đó (`sc_ext_`).
+
+`Z2.2` (0.7.5): các ca borrow/alias kiểm toán `Z2` (luật ghi rõ ở đây):
+- **Gán qua place**: gán/compound-assign member hoặc phần tử (`p.x = 2`, `a[0] = 2`) khi root
+  đang bị borrow bị reject `cannot assign to 'p' — it is mutably borrowed` (trước đây chỉ
+  kiểm LHS là bare ident).
+- **Call site**: tham số ref không được trùng place với tham số ref khác khi ít nhất một bên
+  mutable (`cannot pass 'x' as multiple references when at least one is mutable`), và tham số
+  ref không được trùng biến đang có borrow sống (`cannot pass 'x' by mutable reference — it is
+  already borrowed mutably` / `cannot pass 'x' by reference — it is already borrowed mutably`),
+  trừ khi đối số là active reference (reborrow). Method non-const nhận `this` mutable nên
+  `p.bump()` khi `p` đang bị borrow cũng bị chặn. Check chạy cả trong `unsafe`; `unverified`
+  chỉ báo audit B1. Quy tắc **mut-vs-shared** tại call site: đối số mutable **được phép** khi
+  chỉ có const ref sống tới cùng biến (Vyn cho phép const view đọc song song với mutable call
+  arg — vd. `io::println("{} {} {}", r.get(), cr, rr)` trong `248_std_unique_ptr.vyn`); cặp
+  const+mutable cùng place vẫn bị chặn qua `check_call_alias_l`, còn alias mut+const ở
+  binding/gán vẫn chặt.
+- **Cast/deref không rửa alias**: `int32& b = (int32&)x;` và `int32& b = *p;` đi qua
+  `check_bind_strict_l` (kiểm mọi borrow sống kể cả scope ngoài) ngay cả trong `unsafe`;
+  `&x` không phải place nên không bind được vào tham chiếu con trỏ (`int32*&`), báo từ chối (`binding a reference to a temporary
+  value (dangling reference)`); `place_is_temp` bóc cast kind 19.
+- **`move(r)` trên tham chiếu**: tiêu thụ **handle tham chiếu** `r` (`r` thành moved-out,
+  dùng lại báo `use of moved-out variable 'r'`), còn biến gốc `x` vẫn hợp lệ.
+- **User-defined `move` shadow builtin**: `void move(int32 a) {}` do người dùng định nghĩa
+  được gọi như hàm thường (HIR chỉ coi `move(...)` là builtin khi không có hàm/template tên
+  `move`; MIR `is_move` kiểm `find_hfn_l(...) < 0`).
+- **Destructor compiler-sinh**: call destructor ở scope exit/return không phải call site của
+  người dùng — bỏ qua call-site borrow/alias check và không kéo last-use của reference tới
+  cuối scope (NLL-lite release reference sau lần dùng thực cuối).
+- **Không báo trùng**: khi call-site đã báo lỗi cho tham số ref, bind kết quả call trả ref
+  không báo lại lần nữa.
+- **Chưa sửa trong 0.7.5 (`Y1`)**: whole-root borrowing từ chối nhầm hai borrow tới field/phần
+  tử rời nhau của cùng biến (Low14); HIR abort che chẩn đoán borrow của MIR (Low15).
 
 ---
 

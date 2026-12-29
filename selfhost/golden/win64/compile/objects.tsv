@@ -391,7 +391,7 @@ selfhost/corpus/hir/move/26_move_nested_move.vyn	-	0	-	0
 selfhost/corpus/hir/move/27_move_enum_const.vyn	-	0	-	0
 selfhost/corpus/hir/move/28_move_function_name.vyn	-	0	-	0
 selfhost/corpus/hir/move/29_move_this.vyn	-	0	-	0
-selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn	-	0	-	0
+selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn	DB40672B0E6D86565FEE780B549B982F28150B38DC219F310A3FC87A32A4D0E2	383	-	0
 selfhost/corpus/hir/move/31_user_function_used_for_literal.vyn	DB40672B0E6D86565FEE780B549B982F28150B38DC219F310A3FC87A32A4D0E2	383	-	0
 selfhost/corpus/hir/move/32_builtin_beats_local_named_move.vyn	-	0	-	0
 selfhost/corpus/hir/move/33_template_named_move.vyn	03A01F782361FE4F63728A7268D02D62D1985FD7F12A8F2D0B732653F45F3DFD	389	-	0
@@ -1203,3 +1203,4 @@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn	A205ECBB81974F0D9C544DAF16546B960DCC8CFE8237BDF9832CD145DF00F6D4	353	-	0
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn	-	0	-	0

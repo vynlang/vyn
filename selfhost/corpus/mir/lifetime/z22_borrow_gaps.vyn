@@ -1,0 +1,84 @@
+// Z2.2: borrow/alias fixes after the independent audit of Z2:
+//   * assigning a member/element of a borrowed variable is rejected;
+//   * passing the same place twice as references (at least one mutable) is rejected;
+//   * a cast or dereference in unsafe does not launder a reference alias;
+//   * calling a method that mutates a borrowed struct variable is rejected;
+//   * a user-defined move shadows the builtin move;
+//   * move(r) consumes the reference handle r, not the variable x.
+struct P {
+    int32 x;
+    void bump() { this.x = 2; }
+};
+
+void move(int32 a) { }
+
+void g(int32& a, int32& b) { a = 1; b = 2; }
+
+void assign_member_rejected() {
+    P p;
+    p.x = 1;
+    int32& r = p.x;
+    p.x = 2;
+    int32 y = r;
+}
+
+void assign_elem_rejected() {
+    int32 a[3];
+    a[0] = 1;
+    int32& r = a[0];
+    a[0] = 2;
+    int32 y = r;
+}
+
+void call_two_mut_same_var_rejected() {
+    int32 x = 1;
+    g(x, x);
+}
+
+void call_two_mut_same_elem_rejected() {
+    int32 a[2];
+    g(a[0], a[0]);
+}
+
+void call_two_mut_same_member_rejected() {
+    P p;
+    g(p.x, p.x);
+}
+
+void cast_ref_alias_rejected() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32& b = (int32&)x;
+        a = 2;
+        b = 3;
+    }
+}
+
+void method_mutate_borrowed_rejected() {
+    P p;
+    p.x = 1;
+    int32& r = p.x;
+    p.bump();
+    int32 y = r;
+}
+
+void user_defined_move_ok() {
+    int32 x = 1;
+    move(x);
+    int32 y = x;
+}
+
+void move_ref_consumes_handle_ok() {
+    int32 x = 1;
+    int32& r = x;
+    move(r);
+    x = 2;
+}
+
+void move_ref_use_after_rejected() {
+    int32 x = 1;
+    int32& r = x;
+    move(r);
+    int32 y = r;
+}

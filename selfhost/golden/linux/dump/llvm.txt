@@ -27266,8 +27266,31 @@ selfhost/corpus/hir/move/27_move_enum_const.vyn:7:5: error: undeclared identifie
 selfhost/corpus/hir/move/28_move_function_name.vyn:6:10: error: function 'g' cannot be used as a value (no function pointers)
 @@ selfhost/corpus/hir/move/29_move_this.vyn 83 1
 selfhost/corpus/hir/move/29_move_this.vyn:5:9: error: undeclared identifier 'move'
-@@ selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn 103 1
-selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn:7:15: error: use of moved-out variable 'y'
+@@ selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn 513 0
+; LLVM IR emitted by vyn
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+define void @"_Z4movei"(i32 %arg0) {
+%x.0 = alloca i32
+store i32 %arg0, ptr %x.0
+br label %bb0
+bb0:
+ret void
+}
+
+define void @"_Z1fv"() {
+%y.0 = alloca i32
+%z.1 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %y.0
+%tmp.0 = load i32, ptr %y.0
+call void @"_Z4movei"(i32 %tmp.0)
+%tmp.1 = load i32, ptr %y.0
+store i32 %tmp.1, ptr %z.1
+ret void
+}
+
 @@ selfhost/corpus/hir/move/31_user_function_used_for_literal.vyn 367 0
 ; LLVM IR emitted by vyn
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
@@ -38377,9 +38400,9 @@ store i32 3, ptr %tmp.2
 ret void
 }
 
-@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 584 1
+@@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 571 1
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
-selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:19: error: cannot pass 'x' by mutable reference — it is already borrowed mutably
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
 @@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn 2401 0
@@ -38531,3 +38554,11 @@ selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:26:9: error: returning a refe
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:31:5: error: returning a reference to a temporary value (dangling reference)
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:35:5: error: binding a reference to a temporary value (dangling reference)
 selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:40:5: error: returning a reference to a local variable (dangling reference)
+@@ selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn 893 1
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:21:5: error: cannot assign to 'p' — it is mutably borrowed
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:29:5: error: cannot assign to 'a' — it is mutably borrowed
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:35:6: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:40:6: error: cannot pass 'a' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:45:6: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:52:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn:62:11: error: cannot pass 'p' by mutable reference — it is already borrowed mutably

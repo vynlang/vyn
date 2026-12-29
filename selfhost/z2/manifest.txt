@@ -72,8 +72,8 @@ i02_reborrow_chain_ok/hir	selfhost/z2/i02_reborrow_chain_ok.vyn	hir	ok		positive
 i02_reborrow_chain_ok/mir	selfhost/z2/i02_reborrow_chain_ok.vyn	mir	ok		positive on the MIR path
 i03_sibling_reborrow_err/hir	selfhost/z2/i03_sibling_reborrow_err.vyn	hir	err	6:9:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	negative: parse/type/borrow/move/unsafe diagnostic
 i03_sibling_reborrow_err/mir	selfhost/z2/i03_sibling_reborrow_err.vyn	mir	err	6:9:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	same diagnostics on the MIR path
-i04_call_ref_conflict_err/hir	selfhost/z2/i04_call_ref_conflict_err.vyn	hir	err	7:5:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	negative: parse/type/borrow/move/unsafe diagnostic
-i04_call_ref_conflict_err/mir	selfhost/z2/i04_call_ref_conflict_err.vyn	mir	err	7:5:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	same diagnostics on the MIR path
+i04_call_ref_conflict_err/hir	selfhost/z2/i04_call_ref_conflict_err.vyn	hir	err	7:19:cannot pass 'x' by mutable reference .*already borrowed mutably	negative: parse/type/borrow/move/unsafe diagnostic
+i04_call_ref_conflict_err/mir	selfhost/z2/i04_call_ref_conflict_err.vyn	mir	err	7:19:cannot pass 'x' by mutable reference .*already borrowed mutably	same diagnostics on the MIR path
 i05_cross_scope_shared_mut_err/hir	selfhost/z2/i05_cross_scope_shared_mut_err.vyn	hir	err	5:9:cannot create a mutable reference to 'x' .*it is already borrowed immutably	negative: parse/type/borrow/move/unsafe diagnostic
 i05_cross_scope_shared_mut_err/mir	selfhost/z2/i05_cross_scope_shared_mut_err.vyn	mir	err	5:9:cannot create a mutable reference to 'x' .*it is already borrowed immutably	same diagnostics on the MIR path
 i06_reborrow_param_ok/hir	selfhost/z2/i06_reborrow_param_ok.vyn	hir	ok		positive: accepted by HIR

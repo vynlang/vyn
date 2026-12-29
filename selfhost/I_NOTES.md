@@ -2769,3 +2769,66 @@ everything it builds goes to `--work` (default temp). The published table is
 - **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
   `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed.
 
+## Z2.2 in 0.7.5 - borrow/alias fixes from the independent Z2 audit
+
+- **Scope**: the High/Medium borrow/alias findings from the Gemini/Antigravity audit of Z2
+  (grouped as `Z2.2` under the 0.7.5 rules, PLAN.md 6). No version bump/tag/seed.
+- **Fixes** (`selfhost/mir/mir_builder.vyn`, `selfhost/hir/hir_builder.vyn`, current tree):
+  1. `ex_assign` walks `place_root_var(li)` and calls `check_assign_borrow`: assigning or
+     compound-assigning a member/element of a borrowed variable is rejected (`cannot assign
+     to 'p' — it is mutably borrowed`).
+  2. Call-site checks in `ex_call` for reference parameters: each reference argument is
+     checked with `check_call_borrow_l` (skipped for an active reference, which is a
+     reborrow), and each pair of reference arguments where at least one is mutable is
+     checked with `check_call_alias_l` + `place_same` + `expr_same` + `canon_root_l`
+     (`cannot pass 'x' as multiple references when at least one is mutable`; `cannot pass
+     'x' by mutable reference — it is already borrowed mutably` / `... by reference — it is
+     already borrowed mutably`). A non-const method call passes its receiver as a mutable
+     reference, so `p.bump()` on a borrowed `p` is rejected too (Med12). All of this runs
+     inside `unsafe`; `unverified` only emits a B1 audit site.
+  3. Cast/deref does not launder an alias: `check_return` strips a cast (kind 19) only when
+     the result is a reference; `check_ref_binding` accepts only places (ident/this/member/
+     index/deref/call returning ref/cast of a place), so `&x` cannot bind to `int32*&`;
+     `st_decl` place branch (`ik == 8 || 12 || 13 || 19`) uses `place_root_var` and
+     `check_bind_strict_l` for ik 8/19; `place_is_temp` strips cast kind 19.
+  4. `move(r)` on a reference consumes the reference **handle** `r`: `r` becomes moved-out
+     (`use of moved-out variable 'r'`), `x` stays valid (Med9).
+  5. A user-defined `move` shadows the builtin: HIR requires `count_fns("move") == 0 &&
+     find_template("move") < 0`; MIR `is_move` requires `find_hfn_l(sval_l, an) < 0`.
+  6. Compiler-synthesized destructor calls (scope exit/return, `name_is_dtor`) are not user
+     call sites: they skip the call-site borrow/alias checks, and `scan_expr_uses` ignores
+     destructor arguments so NLL-lite does not stretch a reference's last use to the end of
+     the scope (fixes corpus 236/237/238/248/249).
+  7. No duplicate diagnostic: when a call-site check reported a conflict for a reference
+     argument, binding the call's reference result does not report the conflict again
+     (`i04_call_ref_conflict_err` and `i9_borrow_graph` emit one error, at 7:19 / 58:19).
+- **Language rules pinned in Z2.2**: mutable call argument is allowed while only immutable
+  references to the same variable are alive (valid corpus `248_std_unique_ptr.vyn`:
+  `io::println("{} {} {}", r.get(), cr, rr)`); a const+mutable pair on the same place is still
+  rejected by `check_call_alias_l`, and mutable/const aliasing in bindings/assignments stays
+  strict. Documented in `spec/ownership.md` 3.5.
+- **Pin fixtures**: new `selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn` (negative +
+  positive); `selfhost/corpus/hir/move/30_builtin_beats_user_function.vyn` updated to the
+  Z2.2 rule (user-defined `move` wins, exit 0); `selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn`
+  now reports the call-site error at 58:19 as well; `selfhost/z2/manifest.txt` `i04` rows use
+  the 7:19 message. Golden Win64/Linux re-bless `-Reason I9` for `30_builtin_beats_user_function.vyn`,
+  `i9_borrow_graph.vyn`, `z22_borrow_gaps.vyn`: Win64 1 206 / 14 272 / 0, Linux 1 222 / 14 454 / 0.
+- **Bootstrap**: Win64 stage1 == stage2 == self-link
+  `9E2036E8BDE2866768211F8881EB1A01B9465AAE0886D29250C73092F19386B5` (38 958 080 B); Linux
+  `/tmp/z22_linux_build/h97_bootstrap_N8liYw`: stage1 == stage2 == self-link
+  `23B7713DC294C6A468EF43D458D1D60771C5ABDED0368191B003752E4D0E2333` (1 421 224 B).
+- **Gates** (Win64, driver = same stage1):
+  - `o0_audit.ps1 -Check`: **CHECK OK** after rebaseline; blocks 2 207 (selfhost 2 131 + std
+    76), logical 51 580, unsafe_lines 21 582, unverified_lines 1 072, coverage 58.16 %.
+  - `audit_unsafe.ps1` corpus: `sites=457 files=1222 failed=439 diagnostics=439 errors=0
+    crashed=0 A=428 B1=43 B2=0 C1=0 C2=0`.
+  - `z2_audit.ps1`: 105 rows, 96 pass, 0 fail, 9 gap; `i8_provenance.ps1` PASS
+    (dataflow_notes=2 summary_notes=1 lint_warnings=2); `o4_provenance.ps1` PASS
+    (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1); `o2_accounting.ps1` PASS
+    (files=48 borrow_lines=231 scope_lines=75).
+  - Golden: Win64 1 206 fixtures / 14 272 checks / 0 failures; Linux 1 222 fixtures / 14 454 checks / 0 failures.
+- **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
+  `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed. Low14 (whole-root borrowing)
+  and Low15 (HIR abort hides MIR borrow diagnostics) are queued in `Y1` (PLAN.md 6).
+
+

@@ -1020,7 +1020,7 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
@@ -1222,6 +1222,61 @@ này chưa bump version/tag/seed.
 - **Tài liệu**: `spec/ownership.md` (§3.5), `PLAN.md` (rev 15), `selfhost/I_NOTES.md` (mục
   Z2.1).
 
+#### Z2.2 — borrow/alias (sửa lỗi kiểm toán độc lập Z2)
+
+- **Sửa lỗi** (0.7.5/Z2.2, commit `Z2.2:`): các lỗ borrow/alias lộ ra khi kiểm toán độc lập
+  `Z2` (Gemini/Antigravity) — chi tiết từng mục ở "Sửa lỗi" bên dưới: gán member/phần tử của
+  biến đang bị borrow lọt; alias qua tham số lời gọi lọt (kể cả method mutate struct đang bị
+  borrow); cast/deref trong `unsafe` rửa alias và `&x` gán vào `int32*&`; `move` do người
+  dùng định nghĩa bị coi là builtin; `move(r)` trên tham chiếu tiêu thụ nhầm `x`.
+- **Cơ chế mới** (`selfhost/mir/mir_builder.vyn`, `selfhost/hir/hir_builder.vyn`): helper
+  `place_root_var`, `canon_root_l`, `expr_is_active_ref_l`, `expr_same`, `place_same`,
+  `check_call_borrow_l`, `check_call_alias_l`, `check_bind_strict_l`; `ex_assign` đi theo
+  root place; `ex_call` kiểm tham số ref ở call site (mọi check chạy cả trong `unsafe`, báo
+  audit B1 khi `unverified`); `st_decl` nhánh place (`ik == 8 || 12 || 13 || 19`) dùng
+  `place_root_var`/`check_bind_strict_l`; `place_is_temp` bóc cast kind 19.
+- **Luật ngôn ngữ chốt trong Z2.2**:
+  - cast/deref không "rửa" alias trong `unsafe`: `int32& b = (int32&)x;`/`int32& b = *p;` đi
+    qua borrow check chặt (`check_bind_strict_l`); `&x` không phải place nên không bind được
+    vào tham chiếu con trỏ (`int32*&`) (`binding a reference to a temporary value (dangling reference)`);
+  - call site: tham số ref không được trùng place với tham số ref khác khi ít nhất một bên
+    mutable (`cannot pass 'x' as multiple references when at least one is mutable`), và tham số
+    ref không được trùng biến đang có borrow sống (`cannot pass 'x' by mutable reference — it is
+    already borrowed mutably`, `cannot pass 'x' by reference — it is already borrowed mutably`),
+    trừ khi đối số là active reference (reborrow); method non-const nhận `this` mutable nên
+    `p.bump()` khi `p` đang bị borrow cũng bị chặn;
+  - quy tắc **mut-vs-shared tại call site**: đối số mutable **không** bị reject chỉ vì còn const
+    ref sống tới cùng biến (Vyn cho phép mutable call arg khi const view còn sống — corpus hợp lệ
+    `248_std_unique_ptr.vyn`: `io::println("{} {} {}", r.get(), cr, rr)`); cặp const+mutable
+    cùng place vẫn bị `check_call_alias_l` bắt, alias mut+const ở binding/gán vẫn chặt;
+  - destructor compiler-sinh ở scope exit/return không phải call site của người dùng: bỏ qua
+    call-site borrow/alias check và `scan_expr_uses` không kéo last-use của ref tới call
+    destructor (destructor chạy khi scope/borrow đã kết thúc; sửa hồi quy corpus 236/237/238/
+    248/249);
+  - `move(r)` trên tham chiếu tiêu thụ **handle tham chiếu** `r` (không phải `x`): `r` thành
+    moved-out (`use of moved-out variable 'r'`), `x` vẫn hợp lệ;
+  - `move` do người dùng định nghĩa **shadow** builtin `move` (HIR + MIR): `34_fn_user_defined_move.vyn`
+    exit 0 cả `--hir`/`--mir`; corpus `hir/move/30_builtin_beats_user_function.vyn` đổi luật
+    (user-defined thắng) và exit 0;
+  - không báo trùng: khi call-site đã báo lỗi cho tham số ref, bind kết quả call trả ref không
+    báo lại lần nữa (`i04_call_ref_conflict_err`/`i9_borrow_graph` 1 lỗi `7:19`).
+- **Fixture pin / golden**: thêm `mir/lifetime/z22_borrow_gaps.vyn` (âm+dương); đổi
+  `hir/move/30_builtin_beats_user_function.vyn`; golden Win64/Linux re-bless `provenance=expected:I9`
+  cho `30_builtin_beats_user_function.vyn`, `i9_borrow_graph.vyn`, `z22_borrow_gaps.vyn`.
+  Win64 **1 206 / 14 272 / 0**, Linux **1 222 / 14 454 / 0**.
+- **Gate** (Win64, driver = stage1 `9E2036E8BDE2866768211F8881EB1A01B9465AAE0886D29250C73092F19386B5`): `o0_audit.ps1 -Check` **CHECK OK** (blocks
+  2 207 = selfhost 2 131 + std 76, logical 51 580, unsafe_lines 21 582, unverified_lines 1 072, coverage **58,16 %**,
+  rebaseline lexed count `blocks=2207; std=76; sh=2131`); `audit_unsafe.ps1` corpus
+  `sites=457 files=1222 failed=439 diagnostics=439 errors=0 crashed=0 A=428 B1=43 B2=0 C1=0 C2=0`; `z2_audit.ps1` 105 dòng / 96 pass / 0 fail / 9 gap (manifest `i04` đổi message
+  `7:19`); ``i8_provenance.ps1` PASS (`dataflow_notes=2 summary_notes=1 lint_warnings=2`), `o4_provenance.ps1` PASS (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`), `o2_accounting.ps1` PASS (`files=48 borrow_lines=231 scope_lines=75`)`.
+- **Bootstrap**: Win64 stage1 == stage2 == self-link `9E2036E8BDE2866768211F8881EB1A01B9465AAE0886D29250C73092F19386B5` (38 958 080 B); Linux
+  `/tmp/z22_linux_build/h97_bootstrap_N8liYw`: stage1 == stage2 == self-link `23B7713DC294C6A468EF43D458D1D60771C5ABDED0368191B003752E4D0E2333` (1 421 224 B).
+- **Tài liệu**: `spec/ownership.md` (§3.5, §7), `PLAN.md` (rev 16), `selfhost/I_NOTES.md`
+  (mục Z2.2).
+- **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): Low14 whole-root borrowing (từ chối
+  nhầm borrow hai field/phần tử rời nhau của cùng biến), Low15 HIR abort che chẩn đoán borrow
+  của MIR.
+
 ### Sửa lỗi
 
 - **`I9-fix`: bind tham chiếu vào member bị từ chối nhầm / vào ternary lọt lưới**
@@ -1274,4 +1329,38 @@ này chưa bump version/tag/seed.
   `expression is not assignable` muộn.
 - **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): các gap `Z2` `g01`–`g07`, `t05`/`t07`
   và vị trí EOF `0:0` (parser, ngoài chủ đề an toàn bộ nhớ / cần quyết định semantics).
+
+- **`Z2.2`: gán member/phần tử của biến đang bị borrow lọt** (`selfhost/mir/mir_builder.vyn`,
+  `ex_assign`): trước đây chỉ kiểm root khi LHS là bare ident; `p.x = 2;`/`a[0] = 2;`/
+  `p.x += 1;` trong lúc `p`/`a` đang bị borrow lọt. Nay `ex_assign` đi theo
+  `place_root_var(li)` rồi gọi `check_assign_borrow`: `cannot assign to 'p' — it is mutably
+  borrowed`.
+- **`Z2.2`: alias qua tham số lời gọi lọt + method mutate biến bị borrow lọt**
+  (`mir_builder.vyn`, `ex_call` + `check_call_borrow_l`/`check_call_alias_l`/`place_same`/
+  `canon_root_l`/`expr_same`/`expr_is_active_ref_l`): call site kiểm từng tham số ref (trừ
+  active reference = reborrow) và từng cặp tham số ref có một bên mutable. `g(x, x)`,
+  `g(a[0], a[0])`, `g(p.x, p.x)` → `cannot pass 'x' as multiple references when at least one
+  is mutable`; `get(x)` khi `x` đang bị borrow → `cannot pass 'x' by mutable reference — it
+  is already borrowed mutably`; method non-const (`p.bump()` khi `p` đang bị borrow) cũng bị
+  chặn qua `this`. Check chạy cả trong `unsafe`; `unverified` chỉ báo audit B1.
+- **`Z2.2`: cast/deref trong `unsafe` rửa alias; `&x` vào `int32*&`**
+  (`mir_builder.vyn`, `check_return`/`check_ref_binding`/`st_decl`/`place_is_temp` +
+  `check_bind_strict_l`): `check_return` chỉ bóc cast kind 19 khi `isref != 0`;
+  `check_ref_binding` chỉ nhận place (ident/this/member/index/deref/call trả ref/cast của
+  place) nên `&x` gán vào `int32*&` bị từ chối; `st_decl` nhánh `ik == 8 || 12 || 13 || 19`
+  dùng `place_root_var` và `check_bind_strict_l` cho ik 8/19: `int32& b = (int32&)x;` và
+  `int32& b = *p;` kiểm chặt với mọi borrow sống (kể cả scope ngoài), không lọt trong `unsafe`.
+- **`Z2.2`: `move` do người dùng định nghĩa bị coi là builtin** (`selfhost/hir/hir_builder.vyn`
+  ~8124 + `mir_builder.vyn` `ex_call` nhánh move): HIR chỉ coi `move(...)` là builtin khi
+  `count_fns("move") == 0 && find_template("move") < 0`; MIR `is_move` kiểm
+  `find_hfn_l(sval_l, an) < 0`. `void move(int32 a) {}` do người dùng định nghĩa giờ được gọi
+  như hàm thường (`34_fn_user_defined_move.vyn` exit 0 cả `--hir`/`--mir`;
+  `hir/move/30_builtin_beats_user_function.vyn` đổi kỳ vọng sang user-defined thắng).
+- **`Z2.2`: `move(r)` trên tham chiếu tiêu thụ nhầm `x`** (`mir_builder.vyn`): builtin
+  `move` trên biến tham chiếu nay tiêu thụ **handle tham chiếu** `r` (`r` moved-out:
+  `use of moved-out variable 'r'`), còn biến gốc `x` vẫn hợp lệ (`27_fn_move_ref_var.vyn`
+  exit 0; `f19_move_ref_var_leaves_x_valid.vyn` bị từ chối đúng).
+- **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): Low14 whole-root borrowing (từ chối
+  nhầm hai borrow tới field/phần tử rời nhau của cùng biến), Low15 HIR abort che chẩn đoán
+  borrow của MIR.
 

@@ -8121,7 +8121,10 @@ export struct HirBuilder {
         // *built* argument and that argument is an identifier.  The call node
         // is kept (the dump shows `call 'move' : <operand type>`) and the
         // operand is marked as moved-out.
-        if (ca.kind == 8 && this.seq(ca.sval, "move") && e.an == 1) {
+        // Z2.2 (Med9): a user-defined function named move shadows the
+        // builtin instead of being turned into a move-out.
+        if (ca.kind == 8 && this.seq(ca.sval, "move") && e.an == 1 &&
+            this.count_fns(ca.sval) == 0 && this.find_template(ca.sval) < 0) {
             int64 ai = -1;
             unsafe {
                 ai = this.abuf_[slot];

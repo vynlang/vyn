@@ -1368,6 +1368,10 @@ export struct MirBuilder {
                 if (pd > 0) { return false; }
                 root = ra;
                 guard = guard + 1;
+            } else if (rk == 19) {
+                if (ra < 0) { return false; }
+                root = ra;
+                guard = guard + 1;
             } else {
                 break;
             }
@@ -1488,6 +1492,348 @@ export struct MirBuilder {
             return 5;
         }
         return 0;
+    }
+
+    // Z2.2: walk a place expression (Member, Index, Cast, unary dereference)
+    // to its root identifier.  Returns the root name register (0 when the
+    // expression is not rooted in an identifier, e.g. this, a call, a literal).
+    int64 place_root_var(int64 vi) {
+        int64 cur = vi;
+        int64 guard = 0;
+        while (guard < 64) {
+            int64 k = 0;
+            int64 a = -1;
+            int64 nm = 0;
+            unsafe {
+                k = this.mu.exprs[cur].kind;
+                a = this.mu.exprs[cur].a;
+                nm = (int64) this.mu.exprs[cur].sval;
+            }
+            if (k == 12 || k == 13 || k == 19) {
+                if (a < 0) { return 0; }
+                cur = a;
+                guard = guard + 1;
+            } else if (k == 8) {
+                bool d = false;
+                unsafe {
+                    d = this.seq(this.mu.exprs[cur].sval, "*");
+                }
+                if (!d || a < 0) { return 0; }
+                cur = a;
+                guard = guard + 1;
+            } else if (k == 6) {
+                return nm;
+            } else {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    // Z2.2: an expression that denotes a live reference (an identifier naming
+    // an active reference, possibly wrapped in a cast such as a base-class
+    // upcast) is a reborrow at a call site, not a fresh borrow of its root.
+    bool expr_is_active_ref_l(int64 vi) {
+        int64 cur = vi;
+        int64 guard = 0;
+        while (guard < 32) {
+            int64 k = 0;
+            int64 a = -1;
+            int64 nm = 0;
+            unsafe {
+                k = this.mu.exprs[cur].kind;
+                a = this.mu.exprs[cur].a;
+                nm = (int64) this.mu.exprs[cur].sval;
+            }
+            if (k == 19) {
+                if (a < 0) { return false; }
+                cur = a;
+                guard = guard + 1;
+            } else if (k == 6) {
+                return this.find_active_ref_l(nm) >= 0;
+            } else {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    // Z2.2: canonical root of a variable name through active references: a
+    // reference r aliases its source variable, so r and x share the root x.
+    int64 canon_root_l(int64 nm) {
+        int64 iar = this.find_active_ref_l(nm);
+        if (iar >= 0) {
+            return this.active_ref_src_l(iar);
+        }
+        return nm;
+    }
+
+    // Z2.2: structural equality of two simple MIR value expressions (used for
+    // array indices in place_same: a[0] and a[0] match, a[0] and a[1] do not).
+    bool expr_same(int64 ea, int64 eb, int64 depth) {
+        if (depth > 32) { return false; }
+        int64 ka = 0;
+        int64 kb = 0;
+        int64 sa = 0;
+        int64 sb = 0;
+        int64 ia = 0;
+        int64 ib = 0;
+        int64 aa = -1;
+        int64 ab = -1;
+        int64 ba = -1;
+        int64 bb = -1;
+        unsafe {
+            ka = this.mu.exprs[ea].kind;
+            kb = this.mu.exprs[eb].kind;
+            sa = (int64) this.mu.exprs[ea].sval;
+            sb = (int64) this.mu.exprs[eb].sval;
+            ia = this.mu.exprs[ea].ival;
+            ib = this.mu.exprs[eb].ival;
+            aa = this.mu.exprs[ea].a;
+            ab = this.mu.exprs[eb].a;
+            ba = this.mu.exprs[ea].b;
+            bb = this.mu.exprs[eb].b;
+        }
+        if (ka != kb) { return false; }
+        if (ka == 0 || ka == 4) { return ia == ib; }
+        if (ka == 2 || ka == 3) { return this.seq_l(sa, sb); }
+        if (ka == 6) { return this.seq_l(sa, sb); }
+        if (ka == 12) {
+            if (aa < 0 || ba < 0 || ab < 0 || bb < 0) { return false; }
+            return this.expr_same(aa, ab, depth + 1) &&
+                   this.expr_same(ba, bb, depth + 1);
+        }
+        if (ka == 13) {
+            if (aa < 0 || ab < 0) { return false; }
+            return this.seq_l(sa, sb) && this.expr_same(aa, ab, depth + 1);
+        }
+        if (ka == 8 || ka == 19) {
+            if (aa < 0 || ab < 0) { return false; }
+            return this.seq_l(sa, sb) && this.expr_same(aa, ab, depth + 1);
+        }
+        if (ka == 9 || ka == 10) {
+            if (aa < 0 || ab < 0 || ba < 0 || bb < 0) { return false; }
+            return this.seq_l(sa, sb) &&
+                   this.expr_same(aa, ab, depth + 1) &&
+                   this.expr_same(ba, bb, depth + 1);
+        }
+        return false;
+    }
+
+    // Z2.2: true when two MIR expressions denote the same place (the same
+    // root variable, member name and index), canonicalizing active references.
+    bool place_same(int64 ea, int64 eb, int64 depth) {
+        if (depth > 32) { return false; }
+        int64 ka = 0;
+        int64 kb = 0;
+        int64 sa = 0;
+        int64 sb = 0;
+        int64 aa = -1;
+        int64 ab = -1;
+        int64 ba = -1;
+        int64 bb = -1;
+        unsafe {
+            ka = this.mu.exprs[ea].kind;
+            kb = this.mu.exprs[eb].kind;
+            sa = (int64) this.mu.exprs[ea].sval;
+            sb = (int64) this.mu.exprs[eb].sval;
+            aa = this.mu.exprs[ea].a;
+            ab = this.mu.exprs[eb].a;
+            ba = this.mu.exprs[ea].b;
+            bb = this.mu.exprs[eb].b;
+        }
+        if (ka == 6 && kb == 6) {
+            return this.seq_l(this.canon_root_l(sa), this.canon_root_l(sb));
+        }
+        if (ka == 13 && kb == 13) {
+            if (aa < 0 || ab < 0) { return false; }
+            return this.seq_l(sa, sb) && this.place_same(aa, ab, depth + 1);
+        }
+        if (ka == 12 && kb == 12) {
+            if (aa < 0 || ab < 0 || ba < 0 || bb < 0) { return false; }
+            return this.place_same(aa, ab, depth + 1) &&
+                   this.expr_same(ba, bb, depth + 1);
+        }
+        if (ka == 19 && kb == 19) {
+            if (aa < 0 || ab < 0) { return false; }
+            return this.place_same(aa, ab, depth + 1);
+        }
+        if (ka == 8 && kb == 8) {
+            if (aa < 0 || ab < 0) { return false; }
+            if (this.seq_l(sa, sb)) {
+                return this.place_same(aa, ab, depth + 1);
+            }
+        }
+        return false;
+    }
+
+    // Z2.2: a mutable reference argument passed while the same variable has a
+    // live borrow conflicts with that borrow (aliasing XOR mutability).
+    int64 check_call_borrow_l(int64 name_l, int64 is_mut, int64 line, int64 col) {
+        if (this.bsc_n_ <= 0) {
+            return 0;
+        }
+        int64 hit = -1;
+        unsafe {
+            hit = this.find_borrow_state(reinterpret_cast<const char*>(name_l));
+        }
+        if (hit < 0) {
+            return 0;
+        }
+        int64 mut = this.bg_live_count(hit, 1);
+        if (is_mut != 0) {
+            // Vyn allows a mutable call argument while immutable references
+            // to the same variable are alive (the immutable views are only
+            // read; e.g. unique_ptr::get() while const refs into it live).
+            // A mutable call conflicts with a live *mutable* borrow only.
+            if (mut > 0) {
+                if (this.in_unverified()) {
+                    if (this.audit_ != 0) {
+                        this.audit_site("B1", line, col,
+                                        "mutable call argument aliases a mutable borrow");
+                    }
+                    return 1;
+                }
+                this.db_n_ = 0;
+                this.db_put("cannot pass '");
+                unsafe { this.db_put(reinterpret_cast<const char*>(name_l)); }
+                this.db_put("' by mutable reference — it is already borrowed mutably");
+                this.db_ch(0);
+                unsafe {
+                    this.diag_subject(line, col, this.dbuf_,
+                                      reinterpret_cast<const char*>(name_l));
+                }
+                return 1;
+            }
+            return 0;
+        }
+        if (mut > 0) {
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "call argument aliases a mutable borrow");
+                }
+                return 1;
+            }
+            this.db_n_ = 0;
+            this.db_put("cannot pass '");
+            unsafe { this.db_put(reinterpret_cast<const char*>(name_l)); }
+            this.db_put("' by reference — it is already borrowed mutably");
+            this.db_ch(0);
+            unsafe {
+                this.diag_subject(line, col, this.dbuf_,
+                                  reinterpret_cast<const char*>(name_l));
+            }
+            return 1;
+        }
+        return 0;
+    }
+
+    // Z2.2 (High6): a reference bound through a dereference or a cast is
+    // checked against every live borrow of the root, even one from an
+    // enclosing scope (unsafe/cast must not launder an alias).
+    bool check_bind_strict_l(int64 name_l, int64 is_mut, int64 line, int64 col) {
+        if (this.bsc_n_ <= 0) {
+            return true;
+        }
+        int64 hit = -1;
+        unsafe {
+            hit = this.find_borrow_state(reinterpret_cast<const char*>(name_l));
+        }
+        if (hit < 0) {
+            unsafe {
+                hit = this.add_borrow_state(reinterpret_cast<const char*>(name_l));
+            }
+        }
+        int64 mut = this.bg_live_count(hit, 1);
+        int64 shared = this.bg_live_count(hit, 0);
+        if (is_mut != 0) {
+            if (shared > 0) {
+                if (this.in_unverified()) {
+                    if (this.audit_ != 0) {
+                        this.audit_site("B1", line, col,
+                                        "mutable reference to immutably borrowed variable");
+                    }
+                    return false;
+                }
+                this.db_n_ = 0;
+                this.db_put("cannot create a mutable reference to '");
+                unsafe { this.db_put(reinterpret_cast<const char*>(name_l)); }
+                this.db_put("' — it is already borrowed immutably");
+                this.db_ch(0);
+                unsafe {
+                    this.diag_subject(line, col, this.dbuf_,
+                                      reinterpret_cast<const char*>(name_l));
+                }
+                return false;
+            }
+            if (mut > 0) {
+                if (this.in_unverified()) {
+                    if (this.audit_ != 0) {
+                        this.audit_site("B1", line, col,
+                                        "second mutable reference to the same variable");
+                    }
+                    return false;
+                }
+                this.db_n_ = 0;
+                this.db_put("cannot create a second mutable reference to '");
+                unsafe { this.db_put(reinterpret_cast<const char*>(name_l)); }
+                this.db_put("' — only one mutable borrow at a time");
+                this.db_ch(0);
+                unsafe {
+                    this.diag_subject(line, col, this.dbuf_,
+                                      reinterpret_cast<const char*>(name_l));
+                }
+                return false;
+            }
+            int64 node = this.add_borrow_node(hit, 1, -1);
+            this.pending_node_ = node;
+            return true;
+        }
+        if (mut > 0) {
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "immutable reference to a mutably borrowed variable");
+                }
+                return false;
+            }
+            this.db_n_ = 0;
+            this.db_put("cannot create an immutable reference to '");
+            unsafe { this.db_put(reinterpret_cast<const char*>(name_l)); }
+            this.db_put("' — it is already borrowed mutably");
+            this.db_ch(0);
+            unsafe {
+                this.diag_subject(line, col, this.dbuf_,
+                                  reinterpret_cast<const char*>(name_l));
+            }
+            return false;
+        }
+        int64 node2 = this.add_borrow_node(hit, 0, -1);
+        this.pending_node_ = node2;
+        return true;
+    }
+
+    // Z2.2: two reference arguments of one call denote the same place and at
+    // least one of them is mutable.
+    int64 check_call_alias_l(int64 name_l, int64 line, int64 col) {
+        if (this.in_unverified()) {
+            if (this.audit_ != 0) {
+                this.audit_site("B1", line, col,
+                                "aliasing mutable call arguments");
+            }
+            return 1;
+        }
+        this.db_n_ = 0;
+        this.db_put("cannot pass '");
+        unsafe { this.db_put(reinterpret_cast<const char*>(name_l)); }
+        this.db_put("' as multiple references when at least one is mutable");
+        this.db_ch(0);
+        unsafe {
+            this.diag_subject(line, col, this.dbuf_,
+                              reinterpret_cast<const char*>(name_l));
+        }
+        return 1;
     }
 
     // The lifetime of a name: the innermost local that shadows it, then the
@@ -2413,8 +2759,18 @@ export struct MirBuilder {
             return;
         }
         if (k == 12 || k == 19 || k == 20) {
+            // Z2.2: the synthesized destructor calls of scope exit take the
+            // object as an argument; they run after every user statement, so
+            // they must not stretch a reference's last use to the end of the
+            // scope.
+            bool dtor_call = false;
+            if (k == 12) {
+                unsafe {
+                    dtor_call = this.name_is_dtor(reinterpret_cast<const char*>(nm));
+                }
+            }
             int64 j = 0;
-            while (j < an) {
+            while (j < an && !dtor_call) {
                 int64 ai = -1;
                 // O5: read the HIR argument list while scanning uses.
                 unsafe {
@@ -2793,6 +3149,23 @@ export struct MirBuilder {
             n = (int64) this.mu.exprs[vi].ltname;
             ek = this.mu.exprs[vi].kind;
         }
+        // Z2.2 (High6): a cast to a reference does not launder the operand;
+        // unwrap the cast before checking what is actually returned.
+        int64 cguard = 0;
+        while (ek == 19 && isref != 0 && cguard < 64) {
+            int64 ca = -1;
+            unsafe {
+                ca = this.mu.exprs[vi].a;
+            }
+            if (ca < 0) { break; }
+            vi = ca;
+            unsafe {
+                k = this.mu.exprs[vi].lt;
+                n = (int64) this.mu.exprs[vi].ltname;
+                ek = this.mu.exprs[vi].kind;
+            }
+            cguard = cguard + 1;
+        }
         // The Local synthesis only for a bare IdentRef whose lifetime is None.
         if (k == 0 && ek == 6) {
             int64 nm = 0;
@@ -2962,20 +3335,35 @@ export struct MirBuilder {
             ptr = this.mu.exprs[vi].type.ptr_depth;
             deref = this.seq(this.mu.exprs[vi].sval, "*");
         }
-        // An expression that already denotes a reference or a pointer is a
-        // place: `T& y = f();` where `f` returns `T&`, and every raw-pointer
-        // initializer.
-        if (isref != 0 || ptr != 0) {
-            return;
-        }
+        // Z2.2 (High6): a reference binding requires a place.  An identifier,
+        // this, a member/index place, a dereference, a call returning a
+        // reference and a cast of a place are places; a raw-pointer temporary
+        // such as &x is not, even when the declared reference is a pointer
+        // reference.
         bool place = false;
         if (k == 6 || k == 7 || k == 12 || k == 13) {
-            // IdentRef, This, Index, Member (Z2/I9-fix: 10 was Ternary).
             place = true;
         } else if (k == 8) {
-            // A dereference is a place; every other unary result is not.
             if (deref) {
                 place = true;
+            }
+        } else if (k == 11) {
+            if (isref != 0) {
+                place = true;
+            }
+        } else if (k == 19) {
+            int64 ca = -1;
+            unsafe {
+                ca = this.mu.exprs[vi].a;
+            }
+            if (ca >= 0) {
+                int64 ck = 0;
+                unsafe {
+                    ck = this.mu.exprs[ca].kind;
+                }
+                if (ck == 6 || ck == 7 || ck == 12 || ck == 13 || ck == 11 || ck == 19) {
+                    place = true;
+                }
             }
         }
         // Z2.1 (High2): a member or element of a temporary rvalue
@@ -3582,7 +3970,108 @@ export struct MirBuilder {
             rty_ref = this.ep[idx].type.is_ref != 0 ? 1 : 0;
             rty_const = this.ep[idx].type.is_const ? 1 : 0;
         }
-        if (rty_ref != 0) {
+        // Z2.2 (High5/Med12): reference arguments at a call site.  Passing the
+        // same place twice with at least one mutable reference aliases it, and
+        // a reference argument conflicts with a live borrow of the same
+        // variable (unless the argument is itself an active reference, which
+        // is a reborrow).
+        int64 cfi_call = this.find_hfn_l(sval_l, an);
+        bool callee_dtor = false;
+        unsafe {
+            callee_dtor = this.name_is_dtor(reinterpret_cast<const char*>(sval_l));
+        }
+        // Z2.2: when a call-site check already reported a conflict for a
+        // reference argument, binding the call's reference result to a
+        // new reference must not report the same conflict a second time.
+        int64 call_conflict = 0;
+        // Z2.2: compiler-inserted destructor calls (scope exit / return) take
+        // the object as a mutable receiver; they run when the scope (and its
+        // borrows) ends, so they are not user call sites and are not checked.
+        if (cfi_call >= 0 && an > 0 && !callee_dtor) {
+            int64 pstart_c = -1;
+            int64 pn_c = 0;
+            unsafe {
+                pstart_c = this.hu.fns[cfi_call].pstart;
+                pn_c = this.hu.fns[cfi_call].pn;
+            }
+            int64 ci = 0;
+            while (ci < an && ci < pn_c) {
+                int64 pref_c = 0;
+                int64 pconst_c = 0;
+                unsafe {
+                    pref_c = this.hp[pstart_c + ci].type.is_ref ? 1 : 0;
+                    pconst_c = this.hp[pstart_c + ci].type.is_const ? 1 : 0;
+                }
+                if (pref_c != 0) {
+                    int64 mi_c = -1;
+                    unsafe {
+                        mi_c = this.mu.args[argstart + ci];
+                    }
+                    if (mi_c >= 0) {
+                        int64 mk_c = 0;
+                        int64 mnm_c = 0;
+                        int64 mlt_c = 0;
+                        unsafe {
+                            mk_c = this.mu.exprs[mi_c].kind;
+                            mnm_c = (int64) this.mu.exprs[mi_c].sval;
+                            mlt_c = this.mu.exprs[mi_c].lt;
+                        }
+                        bool act_ref = this.expr_is_active_ref_l(mi_c);
+                        int64 root_c = this.place_root_var(mi_c);
+                        // Z2.3 placeholder: raw rvalue to a non-const T&
+                        // parameter is handled separately.
+                        if (root_c != 0 && !act_ref) {
+                            int64 canon_c = this.canon_root_l(root_c);
+                            int64 cmut = pconst_c == 0 ? 1 : 0;
+                            call_conflict = this.check_call_borrow_l(canon_c, cmut, eline, ecol);
+                        }
+                    }
+                }
+                ci = ci + 1;
+            }
+            int64 pi1 = 0;
+            while (pi1 < an && pi1 < pn_c) {
+                int64 pr1 = 0;
+                int64 pc1 = 0;
+                unsafe {
+                    pr1 = this.hp[pstart_c + pi1].type.is_ref ? 1 : 0;
+                    pc1 = this.hp[pstart_c + pi1].type.is_const ? 1 : 0;
+                }
+                if (pr1 != 0) {
+                    int64 pi2 = pi1 + 1;
+                    while (pi2 < an && pi2 < pn_c) {
+                        int64 pr2 = 0;
+                        int64 pc2 = 0;
+                        unsafe {
+                            pr2 = this.hp[pstart_c + pi2].type.is_ref ? 1 : 0;
+                            pc2 = this.hp[pstart_c + pi2].type.is_const ? 1 : 0;
+                        }
+                        if (pr2 != 0 && (pc1 == 0 || pc2 == 0)) {
+                            int64 m1 = -1;
+                            int64 m2 = -1;
+                            unsafe {
+                                m1 = this.mu.args[argstart + pi1];
+                                m2 = this.mu.args[argstart + pi2];
+                            }
+                            if (m1 >= 0 && m2 >= 0) {
+                                if (this.place_same(m1, m2, 0)) {
+                                    int64 r1 = this.place_root_var(m1);
+                                    if (r1 != 0) {
+                                        if (this.check_call_alias_l(
+                                                this.canon_root_l(r1), eline, ecol) != 0) {
+                                            call_conflict = 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        pi2 = pi2 + 1;
+                    }
+                }
+                pi1 = pi1 + 1;
+            }
+        }
+        if (rty_ref != 0 && call_conflict == 0) {
             int64 cfi = this.find_hfn_l(sval_l, an);
             if (cfi >= 0) {
                 int64 pstart = -1;
@@ -3652,6 +4141,12 @@ export struct MirBuilder {
         bool is_move = false;
         unsafe {
             is_move = this.seq(this.ep[idx].sval, "move") && an == 1;
+        }
+        // Z2.2 (Med9): a user-defined function named move shadows the builtin.
+        if (is_move) {
+            if (this.find_hfn_l(sval_l, an) >= 0) {
+                is_move = false;
+            }
         }
         if (is_move) {
             // H28: the builtin borrows its operand's lifetime.  The oracle
@@ -3855,15 +4350,10 @@ export struct MirBuilder {
         int64 li = this.build_expr(lhs);
         this.in_assign_lhs_ = 0;
         // H10.3 (H19): assigning to a variable that has a live borrow.
-        int64 lkind = 0;
-        int64 lnm = 0;
-        unsafe {
-            lkind = this.mu.exprs[li].kind;
-            lnm = (int64) this.mu.exprs[li].sval;
-        }
-        if (lkind == 6) {
+        int64 lroot = this.place_root_var(li);
+        if (lroot != 0) {
             unsafe {
-                this.check_assign_borrow(reinterpret_cast<const char*>(lnm),
+                this.check_assign_borrow(reinterpret_cast<const char*>(lroot),
                                          this.ep[idx].line, this.ep[idx].col);
             }
         }
@@ -4217,35 +4707,15 @@ export struct MirBuilder {
                     if (allowed) {
                         this.register_borrower_l(name_l, rsrc, is_mut, line, col);
                     }
-                } else if (ik == 12 || ik == 13) {
+                } else if (ik == 8 || ik == 12 || ik == 13 || ik == 19) {
                     // I9-fix (Z2): a reference bound to an element or member
                     // place borrows the root variable, so two references to
                     // the same place are caught as aliasing (they used to
-                    // skip the borrow check entirely).
-                    int64 root = ii;
-                    int64 guard = 0;
-                    while (guard < 64) {
-                        int64 rk = 0;
-                        int64 ra = -1;
-                        unsafe {
-                            rk = this.mu.exprs[root].kind;
-                            ra = this.mu.exprs[root].a;
-                        }
-                        if (rk == 12 || rk == 13) {
-                            if (ra < 0) { break; }
-                            root = ra;
-                            guard = guard + 1;
-                        } else {
-                            break;
-                        }
-                    }
-                    int64 rk2 = 0;
-                    int64 rnm = 0;
-                    unsafe {
-                        rk2 = this.mu.exprs[root].kind;
-                        rnm = (int64) this.mu.exprs[root].sval;
-                    }
-                    if (rk2 == 6) {
+                    // skip the borrow check entirely).  Z2.2 (High6): a
+                    // dereference (*p) or a cast to reference ((T&)x) is
+                    // rooted the same way, so unsafe does not bypass B1.
+                    int64 rnm = this.place_root_var(ii);
+                    if (rnm != 0) {
                         int64 is_mut = is_const != 0 ? 0 : 1;
                         int64 isrc = rnm;
                         int64 iar = this.find_active_ref_l(isrc);
@@ -4254,6 +4724,8 @@ export struct MirBuilder {
                             isrc = this.active_ref_src_l(iar);
                             int64 par = this.active_ref_node_l(iar);
                             allowed = this.reborrow_into_l(isrc, is_mut, par, line, col);
+                        } else if (ik == 8 || ik == 19) {
+                            allowed = this.check_bind_strict_l(isrc, is_mut, line, col);
                         } else {
                             allowed = this.check_borrow_l(isrc, is_mut, line, col);
                         }

@@ -1,4 +1,4 @@
-// H4.6 rule: a user-defined move function does not shadow the builtin (phase-1 fixture: e01_user_defined_move)
+// Z2.2 rule: a user-defined move function shadows the builtin; the call is an ordinary function call
 void move(int32 x) {
 }
 void f() {

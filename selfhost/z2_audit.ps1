@@ -4,13 +4,21 @@
 # selfhost/z2/ listed in selfhost/z2/manifest.txt (6 TAB-separated columns:
 # id, file, mode, expect, expect_detail, note) and checks every row:
 #
-#   ok   exit 0 and every '||'-separated regex in expect_detail matches
-#        the driver output (empty detail = just exit 0);
-#   err  exit != 0, every diagnostic line 'file:line:col: error: msg'
-#        matches exactly one expected 'line:col:regex' (and every
-#        expectation is matched by some error line); warnings are ignored;
+#   ok   exit 0 and every ';;'-separated regex in expect_detail matches
+#        the driver output (empty detail = just exit 0); mode c also
+#        requires a non-empty object file to be written;
+#   err  exit != 0, every diagnostic line 'file:line:col: error: msg' refers
+#        to the row's fixture file and matches exactly one expected
+#        'line:col:regex' (and every expectation is matched by some error
+#        line); a warning fails, and so does a non-diagnostic line that looks
+#        like error/crash text (c mode: any non-diagnostic line; hir/mir/llvm
+#        dumps printed before the error are allowed); mode c also requires
+#        that no object file was written;
 #   gap  a known gap queued for Y1: only the recorded 'exit=N' is checked;
 #        a changed exit code fails the audit so the manifest can be updated.
+#
+# Duplicate ids and duplicate (file, mode) pairs fail before any driver run.
+# expect_detail is split on ';;' (not '||') so regexes can alternate with '|'.
 #
 # The .vyn files themselves must not be valid fixtures for the golden corpus:
 # they live here (not in selfhost/corpus/) so golden counts stay untouched.
@@ -113,6 +121,8 @@ foreach ($line in [System.IO.File]::ReadAllLines($manifestPath)) {
 }
 
 $listed = @{}
+$seenIds = @{}
+$seenFileModes = @{}
 foreach ($e in $entries) {
     if ($e.Mode -notin @("hir", "mir", "llvm", "c")) {
         Write-Output ("FAILED: " + $e.Id + ": unknown mode '" + $e.Mode + "'")
@@ -122,6 +132,17 @@ foreach ($e in $entries) {
         Write-Output ("FAILED: " + $e.Id + ": unknown expect '" + $e.Expect + "'")
         exit 1
     }
+    if ($seenIds.ContainsKey($e.Id)) {
+        Write-Output ("FAILED: duplicate id '" + $e.Id + "'")
+        exit 1
+    }
+    $seenIds[$e.Id] = $true
+    $fmKey = ($e.File -replace "\\", "/") + "|" + $e.Mode
+    if ($seenFileModes.ContainsKey($fmKey)) {
+        Write-Output ("FAILED: duplicate (file, mode) for " + $e.Id + ": " + $e.File + " [" + $e.Mode + "]")
+        exit 1
+    }
+    $seenFileModes[$fmKey] = $true
     if (-not (Test-Path -LiteralPath $e.File -PathType Leaf)) {
         Write-Output ("FAILED: " + $e.Id + ": fixture not found: " + $e.File)
         exit 1
@@ -157,7 +178,13 @@ foreach ($e in $entries) {
         }
     }
     $res = Invoke-Driver $argv
-    if ($objPath -ne "" -and (Test-Path -LiteralPath $objPath)) {
+    $objExists = $false
+    $objSize = [long]0
+    if ($objPath -ne "") {
+        if (Test-Path -LiteralPath $objPath -PathType Leaf) {
+            $objExists = $true
+            $objSize = (Get-Item -LiteralPath $objPath).Length
+        }
         Remove-Item -LiteralPath $objPath -Force -ErrorAction SilentlyContinue
     }
 
@@ -182,9 +209,15 @@ foreach ($e in $entries) {
         $why = ""
         if (-not $ok) {
             $why = "exit=" + $res.Exit + ", expected 0"
+        } elseif ($e.Mode -eq "c" -and -not $objExists) {
+            $ok = $false
+            $why = "no object file produced"
+        } elseif ($e.Mode -eq "c" -and $objSize -le 0) {
+            $ok = $false
+            $why = "empty object file"
         } else {
             $all = ($res.Lines -join ([string][char]10))
-            foreach ($rx in ($e.Detail -split "\|\|")) {
+            foreach ($rx in ($e.Detail -split ";;")) {
                 if ($rx.Trim() -eq "") { continue }
                 if (-not [regex]::IsMatch($all, $rx)) {
                     $ok = $false
@@ -202,21 +235,42 @@ foreach ($e in $entries) {
 
     # expect = err
     $diagRx = "^(?<file>.*):(?<line>\d+):(?<col>\d+): (?<sev>error|warning): (?<msg>.*)$"
+    $suspiciousRx = "(?i)\berror\b|\bwarning\b|\bpanic(ed|ked)?\b|\bassertion\b|\bassert\b|\bfatal\b|\bsegmentation\b|\bcrash(ed)?\b|\bexception\b|\babort(ed)?\b|\bunhandled\b|LLVM ERROR"
+    $relNorm = ($rel -replace "\\", "/")
+    while ($relNorm.StartsWith("./")) { $relNorm = $relNorm.Substring(2) }
+    $relFull = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($repo, $rel))
     $errs = New-Object System.Collections.Generic.List[hashtable]
-    $warns = 0
+    $warns = New-Object System.Collections.Generic.List[string]
+    $stray = New-Object System.Collections.Generic.List[string]
     foreach ($l in $res.Lines) {
-        $m = [regex]::Match($l, $diagRx)
-        if (-not $m.Success) { continue }
-        if ($m.Groups["sev"].Value -eq "warning") { $warns++; continue }
+        $t = $l.Trim()
+        if ($t -eq "") { continue }
+        $m = [regex]::Match($t, $diagRx)
+        if (-not $m.Success) {
+            if ($e.Mode -eq "c" -or $t -match $suspiciousRx) { $stray.Add($t) }
+            continue
+        }
+        if ($m.Groups["sev"].Value -eq "warning") { $warns.Add($t); continue }
+        $df = $m.Groups["file"].Value
+        $dfNorm = ($df -replace "\\", "/")
+        while ($dfNorm.StartsWith("./")) { $dfNorm = $dfNorm.Substring(2) }
+        $fileOk = ($dfNorm -ieq $relNorm)
+        if (-not $fileOk) {
+            try {
+                if ([System.IO.Path]::GetFullPath($df) -ieq $relFull) { $fileOk = $true }
+            } catch { }
+        }
         $errs.Add(@{
-            Line = [int]$m.Groups["line"].Value
-            Col  = [int]$m.Groups["col"].Value
-            Msg  = $m.Groups["msg"].Value
-            Used = $false
+            File   = $df
+            FileOk = $fileOk
+            Line   = [int]$m.Groups["line"].Value
+            Col    = [int]$m.Groups["col"].Value
+            Msg    = $m.Groups["msg"].Value
+            Used   = $false
         })
     }
     $exp = New-Object System.Collections.Generic.List[hashtable]
-    foreach ($part in ($e.Detail -split "\|\|")) {
+    foreach ($part in ($e.Detail -split ";;")) {
         if ($part.Trim() -eq "") { continue }
         $pm = [regex]::Match($part, "^(?<line>\d+):(?<col>\d+):(?<rx>.*)$")
         if (-not $pm.Success) {
@@ -236,6 +290,21 @@ foreach ($e in $entries) {
     } elseif ($exp.Count -eq 0) {
         $ok = $false
         $why = "no expectations in manifest"
+    } elseif ($warns.Count -gt 0) {
+        $ok = $false
+        $why = "unexpected warning: " + $warns[0]
+    } elseif ($stray.Count -gt 0) {
+        $ok = $false
+        $why = "unexpected non-diagnostic output line: " + $stray[0]
+    }
+    if ($ok) {
+        foreach ($d in $errs) {
+            if (-not $d.FileOk) {
+                $ok = $false
+                $why = "error points at another file: " + $d.File + ":" + $d.Line + ":" + $d.Col
+                break
+            }
+        }
     }
     if ($ok) {
         foreach ($x in $exp) {
@@ -264,6 +333,10 @@ foreach ($e in $entries) {
                 break
             }
         }
+    }
+    if ($ok -and $e.Mode -eq "c" -and $objExists) {
+        $ok = $false
+        $why = "object file written despite error"
     }
     if ($ok) { $pass++ } else {
         $fail++

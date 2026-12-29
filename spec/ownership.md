@@ -280,8 +280,11 @@ fn bad() -> int32& {
 ```
 
 `I9-fix` (0.7.5): cùng lỗi cho `return s.x;` (member của local) và `return a[0];` (phần tử
-của local), và cho tham số by-value (`int32& f(int32 x) { return x; }`) — đi ngược chuỗi
-base Index/Member tới root IdentRef cho `T&`; pointer thô (`char*` trả member) không đổi.
+của local) — đi ngược chuỗi base Index/Member tới root IdentRef cho `T&`; tham số by-value
+root IdentRef (`int32& f(int32 x) { return x; }`) đi nhánh `ek == 6` (không qua chuỗi
+Index/Member); pointer thô (`char*` trả member) không đổi. False positive `s.p[0]` (field
+pointer của struct local/by-value) được nhận nhờ dừng chuỗi khi base có `ptr_depth > 0`
+(xem bullet `Z2.1` bên dưới).
 
 `Z2.1` (0.7.5): bổ sung các ca kiểm toán `Z2`:
 - local che tham số reference vẫn là local (`int32& f(int32& x) { { int32 x = 1; return x; } }`

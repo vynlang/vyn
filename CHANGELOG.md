@@ -1020,12 +1020,12 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
-`I9-fix` lộ ra nhờ `Z2`. Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản
-này chưa bump version/tag/seed.
+`I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`.
+Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed.
 
 ### Breaking
 
@@ -1148,7 +1148,6 @@ này chưa bump version/tag/seed.
   `o4_provenance.ps1` PASS (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`);
   bootstrap Win64 `D9D90E8D…` / Linux `770EB18A…` PASS (`std-vym` 6 module build đủ).
 - **Tài liệu**: `spec/ownership.md` (§7.1, §7.7, §8), `docs/Ownership/Unsafe_vs_Unverified.md`
-- **Tài liệu**: `spec/ownership.md` (§7.1, §7.7, §8), `docs/Ownership/Unsafe_vs_Unverified.md`
   (status, §7, §9), `PLAN.md` (rev 13), `selfhost/I_NOTES.md` (mục I7).
 
 #### Kiểm toán âm/dương (`Z2`)
@@ -1268,7 +1267,7 @@ này chưa bump version/tag/seed.
   2 207 = selfhost 2 131 + std 76, logical 51 580, unsafe_lines 21 582, unverified_lines 1 072, coverage **58,16 %**,
   rebaseline lexed count `blocks=2207; std=76; sh=2131`); `audit_unsafe.ps1` corpus
   `sites=457 files=1222 failed=439 diagnostics=439 errors=0 crashed=0 A=428 B1=43 B2=0 C1=0 C2=0`; `z2_audit.ps1` 105 dòng / 96 pass / 0 fail / 9 gap (manifest `i04` đổi message
-  `7:19`); ``i8_provenance.ps1` PASS (`dataflow_notes=2 summary_notes=1 lint_warnings=2`), `o4_provenance.ps1` PASS (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`), `o2_accounting.ps1` PASS (`files=48 borrow_lines=231 scope_lines=75`)`.
+  `7:19`); `i8_provenance.ps1` PASS (`dataflow_notes=2 summary_notes=1 lint_warnings=2`), `o4_provenance.ps1` PASS (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`), `o2_accounting.ps1` PASS (`files=48 borrow_lines=231 scope_lines=75`).
 - **Bootstrap**: Win64 stage1 == stage2 == self-link `9E2036E8BDE2866768211F8881EB1A01B9465AAE0886D29250C73092F19386B5` (38 958 080 B); Linux
   `/tmp/z22_linux_build/h97_bootstrap_N8liYw`: stage1 == stage2 == self-link `23B7713DC294C6A468EF43D458D1D60771C5ABDED0368191B003752E4D0E2333` (1 421 224 B).
 - **Tài liệu**: `spec/ownership.md` (§3.5, §7), `PLAN.md` (rev 16), `selfhost/I_NOTES.md`
@@ -1307,6 +1306,30 @@ này chưa bump version/tag/seed.
   `/tmp/z23_linux_build/h97_bootstrap_C2BWJl`: stage1 == stage2 == self-link
   `58C91B7C98E683756EE26B868DD4309E97D38FEB3C59C0EDD1526B3C49691AA2` (1 425 576 B).
 - **Tài liệu**: `spec/ownership.md` (§3.5), `PLAN.md` (rev 17), `selfhost/I_NOTES.md` (mục Z2.3).
+
+#### Z2.4 — runner/manifest/tài liệu (sửa lỗi kiểm toán độc lập Z2)
+
+- **Sửa lỗi** (0.7.5/Z2.4, commit `Z2.4:`): Med13/Low16/Low17 từ kiểm toán độc lập `Z2`
+  (Gemini/Antigravity) — chi tiết ở "Sửa lỗi" bên dưới. Không đổi mã compiler nên golden
+  Win64 **1 207 / 14 283 / 0**, Linux **1 223 / 14 465 / 0** và bootstrap `35CEDE1A…` /
+  `58C91B7C…` giữ nguyên.
+- **Runner `selfhost/z2_audit.ps1`**: fail trước khi chạy khi trùng `id` hoặc trùng
+  `(file, mode)`; `expect=err` so `file` trong chẩn đoán với fixture của dòng và fail khi có
+  warning hoặc dòng lỗi/crash không khớp `file:line:col: error: msg` (mode `c`: mọi dòng
+  non-diagnostic fail; `hir`/`mir`/`llvm`: cho phép dump in trước lỗi); `expect_detail` tách
+  bằng `;;` (dùng được alternation `|`); mode `c`: `ok` cần object tồn tại + size > 0, `err`
+  cần không có object.
+- **Manifest `selfhost/z2/manifest.txt`**: 31 dòng `ok` hir/mir/llvm pin toàn bộ output
+  (`\A...\z`); 4 dòng `c` kiểm bằng object non-empty; id `a04/llvm`/`b09/llvm`/`n01/llvm` đổi
+  thành `a04_raw_ops_unsafe_ok/llvm`/`b09_member_ref_bind_ok/llvm`/`n01_bounds_unsafe_llvm_ok/llvm`;
+  `p02_unclosed_brace/hir` chuyển `err` → `gap` `exit=1` (Y1 EOF 0:0); note `c03`/`c04` ghi
+  đúng nguyên nhân builtin `move` chỉ nhận identifier → `undeclared identifier 'move'`.
+- **Low17**: bỏ dòng `- **Tài liệu**:` trùng trong `CHANGELOG.md` (I7), sửa backtick lỗi ở
+  gate `Z2.2`; `spec/ownership.md` §3.5 nêu `I9-fix` tham số by-value root IdentRef đi nhánh
+  `ek == 6` và ghi FP `s.p[0]` nhận nhờ dừng chuỗi khi base `ptr_depth > 0`.
+- **Gate** (Win64, driver = stage1 `35CEDE1A…`): `z2_audit.ps1` **105 dòng / 96 pass / 0 fail
+  / 9 gap** (8 gap + `p02`); `o0_audit.ps1 -Check` CHECK OK (blocks 2 214 không đổi).
+- **Tài liệu**: `PLAN.md` (rev 18), `selfhost/I_NOTES.md` (mục Z2.4).
 
 ### Sửa lỗi
 
@@ -1358,8 +1381,9 @@ này chưa bump version/tag/seed.
   MIR kind 10, đệ quy từng nhánh với chain): `return c ? x : y;` với local `x` (hoặc
   `c ? p.x : y`, `c ? v : y` tham số by-value) bị từ chối ngay ở MIR thay vì lỗi
   `expression is not assignable` muộn.
-- **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): các gap `Z2` `g01`–`g07`, `t05`/`t07`
-  và vị trí EOF `0:0` (parser, ngoài chủ đề an toàn bộ nhớ / cần quyết định semantics).
+- **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): các gap `Z2` còn lại (`g01`/`g02`/
+  `g04`–`g07`, `t05`/`t07`, `g03` đóng ở `Z2.3`) và vị trí EOF `0:0` (parser, ngoài chủ đề an
+  toàn bộ nhớ / cần quyết định semantics; `p02_unclosed_brace/hir` ghi `gap` `exit=1` từ `Z2.4`).
 
 - **`Z2.2`: gán member/phần tử của biến đang bị borrow lọt** (`selfhost/mir/mir_builder.vyn`,
   `ex_assign`): trước đây chỉ kiểm root khi LHS là bare ident; `p.x = 2;`/`a[0] = 2;`/
@@ -1408,4 +1432,18 @@ này chưa bump version/tag/seed.
 - **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): Low14 whole-root borrowing (từ chối
   nhầm hai borrow tới field/phần tử rời nhau của cùng biến), Low15 HIR abort che chẩn đoán
   borrow của MIR.
+- **`Z2.4`: `z2_audit.ps1` bỏ lọt trùng/`file` chẩn đoán/warning/dòng lỗi lạ và assertion `ok` lỏng**
+  (`selfhost/z2_audit.ps1`, `selfhost/z2/manifest.txt`): thêm kiểm trùng `id`/`(file, mode)`;
+  `expect=err` so `file` trong chẩn đoán với đúng fixture của dòng, fail khi có warning hoặc
+  dòng lỗi/crash không khớp `file:line:col: error: msg` (mode `c`: mọi dòng non-diagnostic;
+  `hir`/`mir`/`llvm`: cho phép dump in trước lỗi); `expect_detail` tách bằng `;;` thay `||`;
+  mode `c` yêu cầu object non-empty khi `ok` và không tạo object khi `err`; 31 dòng `ok`
+  hir/mir/llvm pin toàn bộ output (`\A...\z`).
+- **`Z2.4`: phân loại manifest sai + tài liệu lệch** (Low16/Low17): id `a04/llvm`/`b09/llvm`/
+  `n01/llvm` đổi thành `a04_raw_ops_unsafe_ok/llvm`/`b09_member_ref_bind_ok/llvm`/
+  `n01_bounds_unsafe_llvm_ok/llvm`; `p02_unclosed_brace/hir` chuyển `err` → `gap` `exit=1`
+  (Y1 EOF 0:0); note `c03`/`c04` ghi đúng nguyên nhân builtin `move` chỉ nhận identifier →
+  `undeclared identifier 'move'`; bỏ dòng `- **Tài liệu**:` trùng trong `CHANGELOG.md` (I7) +
+  sửa backtick lỗi ở gate `Z2.2`; `spec/ownership.md` §3.5 nêu `I9-fix` tham số by-value root
+  IdentRef đi nhánh `ek == 6` và ghi FP `s.p[0]` nhận nhờ dừng chuỗi khi base `ptr_depth > 0`.
 

@@ -2877,3 +2877,36 @@ everything it builds goes to `--work` (default temp). The published table is
   `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed. `const int32& a = 1;` still
   reports `binding a reference to a temporary value (dangling reference)` (existing
   `check_ref_binding` behaviour).
+
+## Z2.4 in 0.7.5 - Z2 audit runner, manifest and docs hardening (independent Z2 audit)
+
+- **Scope**: Med13 + Low16 + Low17 from the Gemini/Antigravity audit of Z2. No compiler,
+  golden or bootstrap changes; no version bump/tag/seed.
+- **Runner hardening** (`selfhost/z2_audit.ps1`):
+  - fails before running any driver on duplicate `id` or duplicate `(file, mode)`;
+  - `expect=err` compares the diagnostic `file` field with the row's fixture (relative
+    or absolute path) and fails on warnings or non-diagnostic lines that look like
+    error/crash text (`c` mode: any non-diagnostic line; `hir`/`mir`/`llvm`: dump lines
+    printed before the error are allowed);
+  - `expect_detail` is split on `;;` instead of `||` so regexes can use alternation;
+  - mode `c` requires a non-empty object file when `ok` and no object file when `err`;
+  - self-test (temporary manifest edits, restored): duplicate id, duplicate (file, mode),
+    wrong expected line and wrong output pin all exit 1.
+  - 31 `ok` hir/mir/llvm rows pin the complete driver output (`\A...\z`); 4 `c` rows leave
+    the detail empty and are checked by the object-file rule.
+- **Manifest** (`selfhost/z2/manifest.txt`): `a04/llvm`, `b09/llvm`, `n01/llvm` renamed to
+  `a04_raw_ops_unsafe_ok/llvm`, `b09_member_ref_bind_ok/llvm`,
+  `n01_bounds_unsafe_llvm_ok/llvm`. `p02_unclosed_brace/hir` moved from `err` to `gap`
+  (`exit=1`, note Y1 parser EOF reported at 0:0). Notes for `c03`/`c04` now state that
+  builtin `move` only accepts identifiers, so `move(42)`/`move(s.v)` falls through to
+  ordinary lookup and reports `undeclared identifier 'move'`.
+- **Docs (Low17)**: removed the duplicated `- **Tài liệu**:` line in `CHANGELOG.md` (I7)
+  and the stray backticks in the Z2.2 gate line; `spec/ownership.md` section 3.5 now
+  states that the by-value parameter root IdentRef goes through the `ek == 6` branch and
+  records the `s.p[0]` false positive as accepted via stopping the chain at a base with
+  `ptr_depth > 0`.
+- **Result**: `z2_audit.ps1 -Driver <stage1> -VymDir <std-vym>` -> **105 rows, 96 pass,
+  0 fail, 9 gap (known Y1)** (8 gaps + `p02`). `o0_audit.ps1 -Check` CHECK OK (blocks
+  2 214 unchanged). Golden Win64 1 207 fixtures / 14 283 checks / 0 failures, Linux 1 223
+  fixtures / 14 465 checks / 0 failures; bootstrap Win64 `35CEDE1A...` / Linux
+  `58C91B7C...` unchanged.

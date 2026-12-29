@@ -2725,3 +2725,47 @@ everything it builds goes to `--work` (default temp). The published table is
 - **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
   `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed.
 
+## Z2.1 in 0.7.5 - lifetime fixes from the independent Z2 audit
+
+- **Scope**: the High/Medium lifetime findings from the Gemini/Antigravity audit of Z2
+  (grouped as `Z2.1` under the 0.7.5 rules, PLAN.md 6). No version bump/tag/seed.
+- **Fixes** (`selfhost/mir/mir_builder.vyn`, current tree):
+  1. `sc_ext_` side-table per scope (allocated with `sc_*`, resized and zeroed in
+     `declare`) + `local_ext`/`mark_local_ext`: a reference local initialized from an
+     external place (reference/pointer parameter, `this`, dereference, pointer field)
+     aliases storage that outlives the frame.
+  2. `check_return` bare ident: the local is classified before a same-named parameter
+     (the old `loc && !par` let a local shadowing a reference parameter dangle), and a
+     local with `local_ext` escapes instead of being treated as Local.
+  3. `place_is_external` (walk Index/Member, stop at a base with `ptr_depth > 0`; root
+     IdentRef local `local_ext` / param `!is_byval_param`; `this`; `*p`; call returning
+     ref/ptr), `place_is_temp` (chain root is a call returning by value or another
+     non-place), `synth_ret_danger` (3 = local/by-value parameter, 5 = temporary place,
+     0 = may escape; handles ternary recursively and chains when `allow_chain`).
+  4. `check_ref_binding`: `place_is_temp` clears `place` for `make().x`; `check_return`
+     chain/ternary synthesis rejects with the new message `returning a reference to a
+     temporary value (dangling reference)` (kind 5, no `MExpr` field change).
+  5. `st_decl`: after `declare`, `place_is_external(ii)` marks `local_ext` (Med8 FP:
+     `int32& r = x; return r;` accepted; `int32& r = p.x;` with local `p` still rejected).
+  6. `s.p[0]` through a pointer field of a by-value struct stops the chain at
+     `ptr_depth > 0` and is accepted again (Med7 FP).
+- **Pin fixture**: `selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn` (negative + positive,
+  10 new records); golden Win64/Linux re-bless `-Reason I9` (+1 fixture).
+- **Bootstrap**: Win64 stage1 == stage2 == self-link
+  `1618A27A0B45A43A4697BE7B59F395C6863D97650BDFF504D21B572CE2D04244` (38 946 816 B); Linux
+  `/tmp/z21_linux_build/h97_bootstrap_Ko4EPN`: stage1 == stage2 == self-link
+  `709C00F5AB13EAA4AAC7512E0BB8BC5295C6BF200CC09D21BCDD393B930D3CFC` (1 412 544 B).
+- **Gates** (Win64, driver = same stage1):
+  - `o0_audit.ps1 -Check`: **CHECK OK**; blocks 2 177 (selfhost 2 101 + std 76), logical
+    51 167, unsafe_lines 21 472, unverified_lines 1 072, coverage 58.04 %.
+  - `audit_unsafe.ps1` corpus: `sites=450 files=1221 failed=439 diagnostics=439 errors=0
+    crashed=0 A=427 B1=37 B2=0 C1=0 C2=0`.
+  - `z2_audit.ps1`: 105 rows, 96 pass, 0 fail, 9 gap; `i8_provenance.ps1` PASS
+    (dataflow_notes=2 summary_notes=1 lint_warnings=2); `o4_provenance.ps1` PASS
+    (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1); `o2_accounting.ps1` PASS
+    (files=47 borrow_lines=213 scope_lines=69).
+  - Golden: Win64 1 205 fixtures / 14 261 checks / 0 failures; Linux 1 221 fixtures /
+    14 443 checks / 0 failures.
+- **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
+  `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed.
+

@@ -1020,7 +1020,7 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
@@ -1191,6 +1191,37 @@ này chưa bump version/tag/seed.
   Linux `/tmp/z2_linux_build/h97_bootstrap_rBqudd`: stage1 == stage2 == self-link
   `B8285D956C2CD181F9AFCF9A10DAA1BC715006A84B00331230E9F0A647C5751A` (1 408 160 B).
 
+#### Z2.1 — lifetime (sửa lỗi kiểm toán độc lập Z2)
+
+- **Sửa lỗi** (0.7.5/Z2.1, commit `Z2.1:`): sáu lỗ/false positive lifetime lộ ra khi kiểm toán
+  độc lập `Z2` (Gemini/Antigravity) — chi tiết từng mục ở "Sửa lỗi" bên dưới: local che tham
+  số reference vẫn lọt `check_return`; trả/bind member hoặc phần tử của lời gọi tạm
+  (`make().x`); FP `return s.p[0]` qua field con trỏ của struct by-value; FP trả tham số
+  reference qua biến local ref (`int32& r = x; return r;`); ternary trả local/tham số
+  by-value lọt tới LLVM.
+- **Cơ chế mới** (`selfhost/mir/mir_builder.vyn`): side-table `sc_ext_` theo scope (resize
+  cùng `sc_*`, khởi tạo 0 trong `declare`) + `local_ext`/`mark_local_ext`; helper
+  `place_is_external`/`place_is_temp`/`synth_ret_danger`; message mới `returning a
+  reference to a temporary value (dangling reference)` (lifetime tổng hợp kind 5, không thêm
+  trường vào `MExpr`/MIR dump).
+- **Fixture pin / golden**: `mir/lifetime/z21_lifetime_gaps.vyn` (âm+dương); golden Win64/Linux
+  re-bless `provenance=expected:I9` (+1 fixture, +11 check mỗi nền): Win64 **1 205 / 14 261 /
+  0**, Linux **1 221 / 14 443 / 0**.
+- **Gate** (Win64, driver = stage1 `1618A27A…`): `o0_audit.ps1 -Check` **CHECK OK** (blocks
+  2 177 = selfhost 2 101 + std 76, logical 51 167, unsafe_lines 21 472, unverified_lines 1 072,
+  coverage **58,04 %**); `audit_unsafe.ps1` corpus `sites=450 files=1221 failed=439
+  diagnostics=439 errors=0 crashed=0 A=427 B1=37 B2=0 C1=0 C2=0` (+1 fixture pin); `z2_audit.ps1`
+  105 dòng / 96 pass / 0 fail / 9 gap; `i8_provenance.ps1` PASS (`dataflow_notes=2
+  summary_notes=1 lint_warnings=2`), `o4_provenance.ps1` PASS (`discard_lines=2 chain='b <- a <-
+  r' expr=1 drop_exit=1`), `o2_accounting.ps1` PASS (`files=47 borrow_lines=213
+  scope_lines=69`).
+- **Bootstrap**: Win64 stage1 == stage2 == self-link
+  `1618A27A0B45A43A4697BE7B59F395C6863D97650BDFF504D21B572CE2D04244` (38 946 816 B); Linux
+  `/tmp/z21_linux_build/h97_bootstrap_Ko4EPN`: stage1 == stage2 == self-link
+  `709C00F5AB13EAA4AAC7512E0BB8BC5295C6BF200CC09D21BCDD393B930D3CFC` (1 412 544 B).
+- **Tài liệu**: `spec/ownership.md` (§3.5), `PLAN.md` (rev 15), `selfhost/I_NOTES.md` (mục
+  Z2.1).
+
 ### Sửa lỗi
 
 - **`I9-fix`: bind tham chiếu vào member bị từ chối nhầm / vào ternary lọt lưới**
@@ -1219,6 +1250,28 @@ này chưa bump version/tag/seed.
   như nhánh ident: `4:5: cannot create a second mutable reference to 'a' — only one mutable
   borrow at a time`; `const int32& first = cv[0]` (shared) vẫn hợp lệ. Fixture
   `mir/lifetime/i9fix_lifetime_gaps.vyn`.
+- **`Z2.1`: local che tham số reference vẫn trả con trỏ stack** (`mir_builder.vyn`,
+  `check_return`): điều kiện cũ `loc && !par` bỏ qua local khi có tham số trùng tên, nên
+  `int32& f(int32& x) { { int32 x = 1; return x; } }` lọt. Nay local được phân loại trước
+  tham số; local ref gắn storage ngoài frame (`sc_ext_`) được phép escape, còn lại báo
+  `returning a reference to a local variable (dangling reference)`.
+- **`Z2.1`: member/phần tử của lời gọi tạm lọt** (`check_ref_binding` + `check_return`):
+  `int32& r = make().x;` và `return make().x;` trước đây exit 0 (con trỏ vào frame tạm). Nay
+  `place_is_temp` loại member/index có root là call trả by-value/giá trị khỏi danh sách
+  place (`binding a reference to a temporary value (dangling reference)`), và `check_return`
+  tổng hợp lifetime kind 5 cho chain root call by-value/temporary
+  (`returning a reference to a temporary value (dangling reference)`).
+- **`Z2.1`: FP `return s.p[0]` qua field con trỏ của struct by-value**
+  (`place_is_external`/`synth_ret_danger`): walk Index/Member dừng ở base có `ptr_depth > 0`
+  (pointee nằm ngoài frame) — `s.p[0]`/`copy.p[0]` được nhận lại.
+- **`Z2.1`: FP trả tham số reference qua biến local reference**
+  (`st_decl` + `mark_local_ext`): `int32& r = x;` với `x` là tham số ref ghi `sc_ext_`;
+  `return r;` được nhận (đồng nhất với `return x;`), còn `int32& r = p.x;` với `p` local vẫn
+  bị từ chối.
+- **`Z2.1`: ternary trả local/tham số by-value lọt tới LLVM** (`synth_ret_danger` nhánh
+  MIR kind 10, đệ quy từng nhánh với chain): `return c ? x : y;` với local `x` (hoặc
+  `c ? p.x : y`, `c ? v : y` tham số by-value) bị từ chối ngay ở MIR thay vì lỗi
+  `expression is not assignable` muộn.
 - **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): các gap `Z2` `g01`–`g07`, `t05`/`t07`
   và vị trí EOF `0:0` (parser, ngoài chủ đề an toàn bộ nhớ / cần quyết định semantics).
 

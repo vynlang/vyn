@@ -1202,3 +1202,4 @@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn	2530C5FBC9FA7ED23B2E715422BEC8
 selfhost/corpus/parser/err/i7_unverified_fn_local.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn	A205ECBB81974F0D9C544DAF16546B960DCC8CFE8237BDF9832CD145DF00F6D4	353	-	0
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn	-	0	-	0

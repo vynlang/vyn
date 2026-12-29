@@ -38526,3 +38526,8 @@ store i32 2, ptr %tmp.2
 ret void
 }
 
+@@ selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn 508 1
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:26:9: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:31:5: error: returning a reference to a temporary value (dangling reference)
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:35:5: error: binding a reference to a temporary value (dangling reference)
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:40:5: error: returning a reference to a local variable (dangling reference)

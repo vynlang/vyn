@@ -26305,3 +26305,73 @@ function member_ref_accepted
         ident a
         int 2
 
+@@ selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn 1607 1
+function make_p
+  return P()
+  block
+    decl P p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 1
+    return
+      ident p
+
+function shadow_param_return_rejected
+  return int32_t&(int32_t& x)
+  block
+    block
+      decl int32_t x =
+        int 1
+      return
+        ident x
+
+function temp_member_return_rejected
+  return int32_t&()
+  block
+    return
+      member . x
+        call 'make_p' : P
+
+function temp_member_bind_rejected
+  return void()
+  block
+    decl int32_t& r =
+      member . x
+        call 'make_p' : P
+
+function ternary_local_return_rejected
+  return int32_t&(bool c, int32_t& y)
+  block
+    decl int32_t x =
+      int 1
+    return
+      ternary ?: : int32_t
+        ident c
+        ident x
+        ident y
+
+function param_via_local_ref_accepted
+  return int32_t&(int32_t& x)
+  block
+    decl int32_t& r =
+      ident x
+    return
+      ident r
+
+function byval_ptr_field_accepted
+  return int32_t&(Box b)
+  block
+    unsafe
+      block
+        return
+          index : int32_t
+            member . p
+              ident b
+            int 0
+
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:26:9: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:31:5: error: returning a reference to a temporary value (dangling reference)
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:35:5: error: binding a reference to a temporary value (dangling reference)
+selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn:40:5: error: returning a reference to a local variable (dangling reference)

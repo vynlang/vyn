@@ -104,6 +104,10 @@ export struct MirBuilder {
     int64* sc_name_;      // (long) const char* - the variable names
     int64* sc_lt_;        // the lifetime kinds
     int64* sc_ltn_;       // (long) const char* - the lifetime names
+    // Z2.1: a reference local initialized from an external place (a reference/
+    // pointer parameter, `this`, a dereference, or through a pointer field)
+    // aliases storage that outlives the frame; returning it does not dangle.
+    int64* sc_ext_;
     // H10.4 (C1): unique binding id per declaration.  The emitter keys its
     // stack-slot table by this id (not by the source name), so two locals that
     // shadow each other in different scopes get different slots.
@@ -792,6 +796,7 @@ export struct MirBuilder {
             this.sc_name_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
             this.sc_lt_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
             this.sc_ltn_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
+            this.sc_ext_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
             this.sc_bid_ = (int64*) this.arena_.alloc_bytes(nsc * 8);
             this.sc_n_ = 0;
             this.hn_cap_ = nsc;
@@ -1134,6 +1139,13 @@ export struct MirBuilder {
                     k = k + 1;
                 }
                 this.sc_bid_ = b;
+                int64* x = (int64*) this.arena_.alloc_bytes(ncap * 8);
+                k = 0;
+                while (k < this.sc_n_) {
+                    x[k] = this.sc_ext_[k];
+                    k = k + 1;
+                }
+                this.sc_ext_ = x;
             }
             this.sc_cap_ = ncap;
         }
@@ -1143,6 +1155,7 @@ export struct MirBuilder {
             this.sc_name_[this.sc_n_] = (int64) name;
             this.sc_lt_[this.sc_n_] = kind;
             this.sc_ltn_[this.sc_n_] = (int64) lname;
+            this.sc_ext_[this.sc_n_] = 0;
             this.sc_bid_[this.sc_n_] = bid;
         }
         this.sc_n_ = this.sc_n_ + 1;
@@ -1226,6 +1239,255 @@ export struct MirBuilder {
             i = i - 1;
         }
         return false;
+    }
+
+    // Z2.1: true when the innermost local with this name is a reference bound
+    // to an external place (a reference/pointer parameter, this, a dereference
+    // or an access through a pointer field).  Returning it does not dangle.
+    bool local_ext(const char* name) {
+        int64 i = this.sc_n_ - 1;
+        while (i >= 0) {
+            int64 hit = 0;
+            int64 ex = 0;
+            unsafe {
+                if (this.seq(reinterpret_cast<const char*>(this.sc_name_[i]), name)) {
+                    ex = this.sc_ext_[i];
+                    hit = 1;
+                }
+            }
+            if (hit != 0) {
+                return ex != 0;
+            }
+            i = i - 1;
+        }
+        return false;
+    }
+
+    void mark_local_ext(const char* name) {
+        int64 i = this.sc_n_ - 1;
+        while (i >= 0) {
+            int64 hit = 0;
+            unsafe {
+                if (this.seq(reinterpret_cast<const char*>(this.sc_name_[i]), name)) {
+                    this.sc_ext_[i] = 1;
+                    hit = 1;
+                }
+            }
+            if (hit != 0) {
+                return;
+            }
+            i = i - 1;
+        }
+    }
+
+    // Z2.1: walk an Index/Member chain to its root.  Pointer indirection
+    // (the base has ptr_depth > 0) means the pointee lives outside the frame.
+    bool place_is_external(int64 vi) {
+        int64 root = vi;
+        int64 guard = 0;
+        while (guard < 64) {
+            int64 rk = 0;
+            int64 ra = -1;
+            unsafe {
+                rk = this.mu.exprs[root].kind;
+                ra = this.mu.exprs[root].a;
+            }
+            if (rk == 12 || rk == 13) {
+                if (ra < 0) { return true; }
+                int64 pd = 0;
+                unsafe {
+                    pd = this.mu.exprs[ra].type.ptr_depth;
+                }
+                if (pd > 0) { return true; }
+                root = ra;
+                guard = guard + 1;
+            } else {
+                break;
+            }
+        }
+        int64 rk2 = 0;
+        int64 rnm = 0;
+        int64 risref = 0;
+        unsafe {
+            rk2 = this.mu.exprs[root].kind;
+            rnm = (int64) this.mu.exprs[root].sval;
+            risref = this.mu.exprs[root].type.is_ref ? 1 : 0;
+        }
+        if (rk2 == 6) {
+            unsafe {
+                const char* nm = reinterpret_cast<const char*>(rnm);
+                if (this.is_local(nm)) {
+                    return this.local_ext(nm);
+                }
+                if (this.is_param(nm)) {
+                    return !this.is_byval_param(nm);
+                }
+            }
+            return false;
+        }
+        if (rk2 == 7) { return true; }
+        if (rk2 == 8) {
+            int64 sv = 0;
+            unsafe {
+                sv = (int64) this.mu.exprs[root].sval;
+            }
+            unsafe {
+                if (this.seq(reinterpret_cast<const char*>(sv), "*")) { return true; }
+            }
+            return false;
+        }
+        if (rk2 == 11) {
+            int64 pd2 = 0;
+            unsafe {
+                pd2 = this.mu.exprs[root].type.ptr_depth;
+            }
+            if (risref != 0 || pd2 > 0) { return true; }
+            return false;
+        }
+        return false;
+    }
+
+    // Z2.1: is the Index/Member chain rooted in a temporary rvalue (a call
+    // returning a value, a literal, ...) rather than a place?
+    bool place_is_temp(int64 vi) {
+        int64 root = vi;
+        int64 guard = 0;
+        while (guard < 64) {
+            int64 rk = 0;
+            int64 ra = -1;
+            unsafe {
+                rk = this.mu.exprs[root].kind;
+                ra = this.mu.exprs[root].a;
+            }
+            if (rk == 12 || rk == 13) {
+                if (ra < 0) { return false; }
+                int64 pd = 0;
+                unsafe {
+                    pd = this.mu.exprs[ra].type.ptr_depth;
+                }
+                if (pd > 0) { return false; }
+                root = ra;
+                guard = guard + 1;
+            } else {
+                break;
+            }
+        }
+        int64 rk2 = 0;
+        int64 risref = 0;
+        int64 rpd = 0;
+        unsafe {
+            rk2 = this.mu.exprs[root].kind;
+            risref = this.mu.exprs[root].type.is_ref ? 1 : 0;
+            rpd = this.mu.exprs[root].type.ptr_depth;
+        }
+        if (rk2 == 11) {
+            if (risref != 0 || rpd > 0) { return false; }
+            return true;
+        }
+        if (rk2 == 6 || rk2 == 7 || rk2 == 8) { return false; }
+        return true;
+    }
+
+    // Z2.1: synthetic return lifetime when the expression's own lifetime is
+    // None: 3 = local / by-value parameter (dangling), 5 = temporary place
+    // (dangling), 0 = anything that may escape.
+    int64 synth_ret_danger(int64 vi, int64 allow_chain) {
+        int64 ek = 0;
+        unsafe {
+            ek = this.mu.exprs[vi].kind;
+        }
+        if (ek == 6) {
+            int64 nmv = 0;
+            unsafe {
+                nmv = (int64) this.mu.exprs[vi].sval;
+            }
+            unsafe {
+                const char* nm = reinterpret_cast<const char*>(nmv);
+                if (this.is_local(nm)) {
+                    if (this.local_ext(nm)) { return 0; }
+                    return 3;
+                }
+                if (this.is_param(nm)) {
+                    if (this.is_byval_param(nm)) { return 3; }
+                    return 0;
+                }
+            }
+            return 0;
+        }
+        if (ek == 10) {
+            int64 tb = -1;
+            int64 eb = -1;
+            unsafe {
+                tb = this.mu.exprs[vi].b;
+                eb = this.mu.exprs[vi].c;
+            }
+            int64 k1 = 0;
+            int64 k2 = 0;
+            if (tb >= 0) {
+                k1 = this.synth_ret_danger(tb, 1);
+            }
+            if (eb >= 0) {
+                k2 = this.synth_ret_danger(eb, 1);
+            }
+            if (k1 == 3 || k2 == 3) { return 3; }
+            if (k1 == 5 || k2 == 5) { return 5; }
+            return 0;
+        }
+        if (allow_chain != 0 && (ek == 12 || ek == 13)) {
+            int64 root = vi;
+            int64 guard = 0;
+            while (guard < 64) {
+                int64 rk = 0;
+                int64 ra = -1;
+                unsafe {
+                    rk = this.mu.exprs[root].kind;
+                    ra = this.mu.exprs[root].a;
+                }
+                if (rk == 12 || rk == 13) {
+                    if (ra < 0) { break; }
+                    int64 pd = 0;
+                    unsafe {
+                        pd = this.mu.exprs[ra].type.ptr_depth;
+                    }
+                    if (pd > 0) { return 0; }
+                    root = ra;
+                    guard = guard + 1;
+                } else {
+                    break;
+                }
+            }
+            int64 rk2 = 0;
+            int64 rnm = 0;
+            int64 risref = 0;
+            int64 rpd = 0;
+            unsafe {
+                rk2 = this.mu.exprs[root].kind;
+                rnm = (int64) this.mu.exprs[root].sval;
+                risref = this.mu.exprs[root].type.is_ref ? 1 : 0;
+                rpd = this.mu.exprs[root].type.ptr_depth;
+            }
+            if (rk2 == 6) {
+                unsafe {
+                    const char* nm = reinterpret_cast<const char*>(rnm);
+                    if (this.is_local(nm)) {
+                        if (this.local_ext(nm)) { return 0; }
+                        return 3;
+                    }
+                    if (this.is_param(nm)) {
+                        if (this.is_byval_param(nm)) { return 3; }
+                        return 0;
+                    }
+                }
+                return 0;
+            }
+            if (rk2 == 7 || rk2 == 8) { return 0; }
+            if (rk2 == 11) {
+                if (risref != 0 || rpd > 0) { return 0; }
+                return 5;
+            }
+            return 5;
+        }
+        return 0;
     }
 
     // The lifetime of a name: the innermost local that shadows it, then the
@@ -2543,9 +2805,19 @@ export struct MirBuilder {
                 loc = this.is_local(reinterpret_cast<const char*>(nm));
                 par = this.is_param(reinterpret_cast<const char*>(nm));
             }
-            if (loc && !par) {
-                k = 3;
-                n = 0;
+            // Z2.1: a local shadows a parameter of the same name; classify the
+            // local first.  A local reference bound to external storage
+            // (sc_ext_) may escape.  A skipped shadowed parameter must not
+            // hide the local (or vice versa).
+            if (loc) {
+                bool ext = false;
+                unsafe {
+                    ext = this.local_ext(reinterpret_cast<const char*>(nm));
+                }
+                if (!ext) {
+                    k = 3;
+                    n = 0;
+                }
             } else if (par) {
                 unsafe {
                     this.lookup_param(reinterpret_cast<const char*>(nm));
@@ -2561,60 +2833,25 @@ export struct MirBuilder {
                 }
             }
         }
-        // Z2/I9-fix: a member or element of a local (or by-value parameter)
-        // is just as dangling as the local itself.  The base expression
-        // carries kind None, so walk the place chain to its root and apply
-        // the same Local/parameter synthesis as for a bare identifier.
+        // Z2/I9-fix (Z2.1): a member or element of a local (or by-value
+        // parameter) is just as dangling as the local itself; a member or
+        // element of a temporary call result is dangling too.  The base
+        // expression carries kind None, so walk the place chain to its root:
+        // pointer indirection means the pointee lives outside the frame.
         if (k == 0 && isref != 0 && (ek == 12 || ek == 13)) {
-            int64 root = vi;
-            int64 guard = 0;
-            while (guard < 64) {
-                int64 rk = 0;
-                int64 ra = -1;
-                unsafe {
-                    rk = this.mu.exprs[root].kind;
-                    ra = this.mu.exprs[root].a;
-                }
-                if (rk == 12 || rk == 13) {
-                    if (ra < 0) { break; }
-                    root = ra;
-                    guard = guard + 1;
-                } else {
-                    break;
-                }
+            int64 d = this.synth_ret_danger(vi, 1);
+            if (d != 0) {
+                k = d;
+                n = 0;
             }
-            int64 rk2 = 0;
-            unsafe {
-                rk2 = this.mu.exprs[root].kind;
-            }
-            if (rk2 == 6) {
-                int64 rnm = 0;
-                unsafe {
-                    rnm = (int64) this.mu.exprs[root].sval;
-                }
-                bool rloc = false;
-                bool rpar = false;
-                unsafe {
-                    rloc = this.is_local(reinterpret_cast<const char*>(rnm));
-                    rpar = this.is_param(reinterpret_cast<const char*>(rnm));
-                }
-                if (rloc && !rpar) {
-                    k = 3;
-                    n = 0;
-                } else if (rpar) {
-                    unsafe {
-                        this.lookup_param(reinterpret_cast<const char*>(rnm));
-                        n = (int64) this.lt_name_;
-                    }
-                    k = this.lt_kind_;
-                    if (k == 0) {
-                        bool bv = false;
-                        unsafe {
-                            bv = this.is_byval_param(reinterpret_cast<const char*>(rnm));
-                        }
-                        if (bv) { k = 3; }
-                    }
-                }
+        }
+        // Z2.1 (Med10): a ternary returning a local/by-value parameter or a
+        // temporary is dangling even when its lifetime is None at MIR.
+        if (k == 0 && isref != 0 && ek == 10) {
+            int64 d = this.synth_ret_danger(vi, 0);
+            if (d != 0) {
+                k = d;
+                n = 0;
             }
         }
         if (k == 1) {
@@ -2664,6 +2901,20 @@ export struct MirBuilder {
             }
             this.db_n_ = 0;
             this.db_put("returning a reference to a local variable (dangling reference)");
+            this.db_ch(0);
+            this.diag(line, col, this.dbuf_);
+            return;
+        }
+        if (k == 5) {
+            if (this.in_unverified()) {
+                if (this.audit_ != 0) {
+                    this.audit_site("B1", line, col,
+                                    "returning a reference to a temporary value");
+                }
+                return;
+            }
+            this.db_n_ = 0;
+            this.db_put("returning a reference to a temporary value (dangling reference)");
             this.db_ch(0);
             this.diag(line, col, this.dbuf_);
             return;
@@ -2726,6 +2977,12 @@ export struct MirBuilder {
             if (deref) {
                 place = true;
             }
+        }
+        // Z2.1 (High2): a member or element of a temporary rvalue
+        // (make().x, make()[0]) is not a place; it binds to storage that
+        // dies at the end of the full expression.
+        if (place && this.place_is_temp(vi)) {
+            place = false;
         }
         if (!place) {
             if (this.in_unverified()) {
@@ -4010,6 +4267,14 @@ export struct MirBuilder {
             unsafe {
                 int64 bid = this.declare(this.sp[idx].sval, lk, this.mu.exprs[ii].ltname);
                 this.mu.insts[inst].b = bid;
+            }
+            // Z2.1 (Med8): a reference local initialized from an external
+            // place aliases storage that outlives this frame; remember that
+            // so returning the local does not look like returning a local.
+            if (is_ref != 0 && this.place_is_external(ii)) {
+                unsafe {
+                    this.mark_local_ext(this.sp[idx].sval);
+                }
             }
         } else {
             unsafe {

@@ -282,6 +282,18 @@ fn bad() -> int32& {
 của local), và cho tham số by-value (`int32& f(int32 x) { return x; }`) — đi ngược chuỗi
 base Index/Member tới root IdentRef cho `T&`; pointer thô (`char*` trả member) không đổi.
 
+`Z2.1` (0.7.5): bổ sung các ca kiểm toán `Z2`:
+- local che tham số reference vẫn là local (`int32& f(int32& x) { { int32 x = 1; return x; } }`
+  → lỗi local) — local được phân loại trước tham số;
+- member/phần tử của lời gọi tạm (`make().x`) không phải place: bind báo
+  `binding a reference to a temporary value`, trả về báo `returning a reference to a
+  temporary value (dangling reference)`;
+- ternary trả local/tham số by-value/tạm (`c ? x : y`) bị từ chối ở MIR;
+- chain đi qua base có `ptr_depth > 0` (vd. `s.p[0]` với `int32* p` trong struct by-value)
+  trỏ tới storage ngoài frame nên được nhận;
+- biến local reference khởi tạo từ place ngoài frame (`int32& r = x;` với `x` là tham số
+  ref) được phép trả về như chính tham số đó (`sc_ext_`).
+
 ---
 
 ## 4. Null

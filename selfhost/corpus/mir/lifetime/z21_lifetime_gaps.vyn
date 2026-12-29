@@ -1,0 +1,52 @@
+// Z2.1: lifetime fixes after the independent audit of Z2:
+//   * a local shadowing a reference parameter dangles when returned;
+//   * returning a member/element of a temporary call result dangles;
+//   * binding a reference to a member of a temporary is rejected;
+//   * a ternary returning a local or by-value parameter is rejected;
+//   * returning through a pointer field of a by-value struct escapes (no FP);
+//   * returning an unannotated reference parameter through a local reference
+//     is accepted (no FP).
+struct P {
+    int32 x;
+};
+
+struct Box {
+    int32* p;
+};
+
+P make_p() {
+    P p;
+    p.x = 1;
+    return p;
+}
+
+int32& shadow_param_return_rejected(int32& x) {
+    {
+        int32 x = 1;
+        return x;
+    }
+}
+
+int32& temp_member_return_rejected() {
+    return make_p().x;
+}
+
+void temp_member_bind_rejected() {
+    int32& r = make_p().x;
+}
+
+int32& ternary_local_return_rejected(bool c, int32& y) {
+    int32 x = 1;
+    return c ? x : y;
+}
+
+int32& param_via_local_ref_accepted(int32& x) {
+    int32& r = x;
+    return r;
+}
+
+int32& byval_ptr_field_accepted(Box b) {
+    unsafe {
+        return b.p[0];
+    }
+}

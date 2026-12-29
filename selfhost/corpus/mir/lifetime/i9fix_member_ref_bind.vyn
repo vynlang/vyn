@@ -1,0 +1,14 @@
+// I9-fix (Z2): a reference may bind to a member place (Member is kind 13;
+// the old kind list checked Ternary 10 instead), and the borrow graph tracks
+// the root variable so a second mutable reference to the same place conflicts.
+struct Pair {
+    int32 x;
+    int32 y;
+};
+
+void member_ref_accepted() {
+    Pair p;
+    p.x = 1;
+    int32& a = p.x;
+    a = 2;
+}

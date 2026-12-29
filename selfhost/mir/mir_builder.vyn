@@ -1307,6 +1307,37 @@ export struct MirBuilder {
         }
     }
 
+    // Z2/I9-fix: a by-value parameter lives in the callee's frame like a
+    // local, so a reference returned to it dangles.  Reference and
+    // raw-pointer parameters are not by-value.  The lifetime table stores
+    // kind None for an unannotated parameter, so use the HIR signature to
+    // tell the two apart without changing the lifetime dump.
+    bool is_byval_param(const char* name) {
+        int64 ps = 0;
+        int64 pn = 0;
+        unsafe {
+            ps = this.hu.fns[this.cur_fn_].pstart;
+            pn = this.hu.fns[this.cur_fn_].pn;
+        }
+        int64 j = 0;
+        while (j < pn) {
+            int64 ref = 0;
+            int64 ptr = 0;
+            bool same = false;
+            unsafe {
+                ref = this.hp[ps + j].type.is_ref;
+                ptr = this.hp[ps + j].type.ptr_depth;
+                same = this.seq(reinterpret_cast<const char*>(this.hp[ps + j].name), name);
+            }
+            if (same) {
+                if (ref == 0 && ptr == 0) { return true; }
+                return false;
+            }
+            j = j + 1;
+        }
+        return false;
+    }
+
     // True when the name is a parameter of the current function (the oracle's
     // `params_.contains(name)`).  Unlike `lookup_param` this does not write
     // the out-parameters.
@@ -2521,6 +2552,69 @@ export struct MirBuilder {
                     n = (int64) this.lt_name_;
                 }
                 k = this.lt_kind_;
+                if (k == 0) {
+                    bool bv = false;
+                    unsafe {
+                        bv = this.is_byval_param(reinterpret_cast<const char*>(nm));
+                    }
+                    if (bv) { k = 3; }
+                }
+            }
+        }
+        // Z2/I9-fix: a member or element of a local (or by-value parameter)
+        // is just as dangling as the local itself.  The base expression
+        // carries kind None, so walk the place chain to its root and apply
+        // the same Local/parameter synthesis as for a bare identifier.
+        if (k == 0 && isref != 0 && (ek == 12 || ek == 13)) {
+            int64 root = vi;
+            int64 guard = 0;
+            while (guard < 64) {
+                int64 rk = 0;
+                int64 ra = -1;
+                unsafe {
+                    rk = this.mu.exprs[root].kind;
+                    ra = this.mu.exprs[root].a;
+                }
+                if (rk == 12 || rk == 13) {
+                    if (ra < 0) { break; }
+                    root = ra;
+                    guard = guard + 1;
+                } else {
+                    break;
+                }
+            }
+            int64 rk2 = 0;
+            unsafe {
+                rk2 = this.mu.exprs[root].kind;
+            }
+            if (rk2 == 6) {
+                int64 rnm = 0;
+                unsafe {
+                    rnm = (int64) this.mu.exprs[root].sval;
+                }
+                bool rloc = false;
+                bool rpar = false;
+                unsafe {
+                    rloc = this.is_local(reinterpret_cast<const char*>(rnm));
+                    rpar = this.is_param(reinterpret_cast<const char*>(rnm));
+                }
+                if (rloc && !rpar) {
+                    k = 3;
+                    n = 0;
+                } else if (rpar) {
+                    unsafe {
+                        this.lookup_param(reinterpret_cast<const char*>(rnm));
+                        n = (int64) this.lt_name_;
+                    }
+                    k = this.lt_kind_;
+                    if (k == 0) {
+                        bool bv = false;
+                        unsafe {
+                            bv = this.is_byval_param(reinterpret_cast<const char*>(rnm));
+                        }
+                        if (bv) { k = 3; }
+                    }
+                }
             }
         }
         if (k == 1) {
@@ -2624,8 +2718,8 @@ export struct MirBuilder {
             return;
         }
         bool place = false;
-        if (k == 6 || k == 7 || k == 10 || k == 12) {
-            // IdentRef, This, Index, Member.
+        if (k == 6 || k == 7 || k == 12 || k == 13) {
+            // IdentRef, This, Index, Member (Z2/I9-fix: 10 was Ternary).
             place = true;
         } else if (k == 8) {
             // A dereference is a place; every other unary result is not.
@@ -3343,6 +3437,13 @@ export struct MirBuilder {
                         this.db_ch(0);
                         this.diag(eline, ecol, this.dbuf_);
                     }
+                    // I9-fix (Z2): moving out a variable that has a live borrow
+                    // would leave the reference dangling; reuse the assignment
+                    // borrow guard (B1 runs in unsafe, suppressed in unverified).
+                    unsafe {
+                        this.check_assign_borrow(reinterpret_cast<const char*>(anm),
+                                                 eline, ecol);
+                    }
                     unsafe {
                         this.mark_moved_out(reinterpret_cast<const char*>(anm));
                     }
@@ -3858,6 +3959,50 @@ export struct MirBuilder {
                     }
                     if (allowed) {
                         this.register_borrower_l(name_l, rsrc, is_mut, line, col);
+                    }
+                } else if (ik == 12 || ik == 13) {
+                    // I9-fix (Z2): a reference bound to an element or member
+                    // place borrows the root variable, so two references to
+                    // the same place are caught as aliasing (they used to
+                    // skip the borrow check entirely).
+                    int64 root = ii;
+                    int64 guard = 0;
+                    while (guard < 64) {
+                        int64 rk = 0;
+                        int64 ra = -1;
+                        unsafe {
+                            rk = this.mu.exprs[root].kind;
+                            ra = this.mu.exprs[root].a;
+                        }
+                        if (rk == 12 || rk == 13) {
+                            if (ra < 0) { break; }
+                            root = ra;
+                            guard = guard + 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    int64 rk2 = 0;
+                    int64 rnm = 0;
+                    unsafe {
+                        rk2 = this.mu.exprs[root].kind;
+                        rnm = (int64) this.mu.exprs[root].sval;
+                    }
+                    if (rk2 == 6) {
+                        int64 is_mut = is_const != 0 ? 0 : 1;
+                        int64 isrc = rnm;
+                        int64 iar = this.find_active_ref_l(isrc);
+                        bool allowed = false;
+                        if (iar >= 0) {
+                            isrc = this.active_ref_src_l(iar);
+                            int64 par = this.active_ref_node_l(iar);
+                            allowed = this.reborrow_into_l(isrc, is_mut, par, line, col);
+                        } else {
+                            allowed = this.check_borrow_l(isrc, is_mut, line, col);
+                        }
+                        if (allowed) {
+                            this.register_borrower_l(name_l, isrc, is_mut, line, col);
+                        }
                     }
                 }
             }

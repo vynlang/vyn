@@ -1020,12 +1020,12 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
-trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương). Mỗi gói một chuỗi
-commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed; mục dưới
-đây ghi phần `I9`, `I10` và `I7` đã xong.
+trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
+`I9-fix` lộ ra nhờ `Z2`. Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản
+này chưa bump version/tag/seed.
 
 ### Breaking
 
@@ -1148,5 +1148,77 @@ commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/ta
   `o4_provenance.ps1` PASS (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`);
   bootstrap Win64 `D9D90E8D…` / Linux `770EB18A…` PASS (`std-vym` 6 module build đủ).
 - **Tài liệu**: `spec/ownership.md` (§7.1, §7.7, §8), `docs/Ownership/Unsafe_vs_Unverified.md`
+- **Tài liệu**: `spec/ownership.md` (§7.1, §7.7, §8), `docs/Ownership/Unsafe_vs_Unverified.md`
   (status, §7, §9), `PLAN.md` (rev 13), `selfhost/I_NOTES.md` (mục I7).
+
+#### Kiểm toán âm/dương (`Z2`)
+
+- **Mới** (0.7.5/Z2): bộ kiểm toán riêng `selfhost/z2/` (59 fixture) + `selfhost/z2/manifest.txt`
+  (6 cột TAB: id / file / mode / expect / expect_detail / note) + `selfhost/z2_audit.ps1`
+  (tham số `-Driver`, `-Root`, `-VymDir`; tự tìm `std-vym` cạnh runDir của driver).
+  Fixture đặt **ngoài** `selfhost/corpus/` để không đổi golden. 105 dòng kiểm tra qua bốn
+  mode: `hir` (`--hir`), `mir` (`--mir`), `llvm` (`--llvm`), `c` (`-c -o obj`).
+  - Ca **dương** (`expect=ok`): exit 0 và mọi regex trong `expect_detail` khớp output (vd
+    `n01` có `__vyn_panic` + `icmp`, `a04` có `define i32`, `u01` HIR có `unverified`).
+  - Ca **âm** (`expect=err`): exit != 0, mọi dòng `<file>:<dòng>:<cột>: error: <message>`
+    phải khớp **đúng** một kỳ vọng `dòng:cột:regex` và mọi kỳ vọng đều phải được khớp (không
+    thừa/thiếu), dùng chung cho HIR, MIR, LLVM và `-c`. Nhóm: parser/cú pháp (`p*`), kiểu/
+    HIR (`t*`), A raw ops (`a*`), B1 borrow (`b*`), I9 borrow graph (`i*`), C1 move
+    (`c*`), I7 `unverified` (`u*`), I10 bounds check (`n01`), `expected` must-use (`e*`).
+  - Ca **khoảng trống đã biết** (`expect=gap`): chỉ kiểm exit hiện tại (`exit=N`); exit đổi
+    thì audit FAIL để nhắc cập nhật manifest; báo `GAP` riêng, không tính FAIL. Toàn bộ gap
+    được ghi vào hàng đợi `Y1` ở `PLAN.md` §6.
+  - **Kết quả** (stage1 sau `I9-fix`): `Z2 audit: 105 rows, 96 pass, 0 fail, 9 gap (known Y1)`.
+  - **Lỗi tìm thấy & sửa trong 0.7.5** (nhóm `I9-fix`, mục "Sửa lỗi" bên dưới): bind tham
+    chiếu vào member bị từ chối nhầm (kind 13); bind tham chiếu vào ternary lọt lưới; trả
+    tham chiếu tới member/phần tử của local hoặc tham số by-value lọt lưới; `move` biến đang
+    bị borrow lọt lưới; hai tham chiếu tới cùng phần tử/member lọt lưới borrow check.
+  - **Lỗi còn lại vào `Y1` (không sửa trong 0.7.5)**: implicit `bool -> int32`, float literal
+    sang `int32`, `T&` non-const nhận rvalue từ lời gọi hàm (`get(1)`), `move` xuyên loop
+    backedge, reference field trong struct, chia cho 0 hằng, array field bị parser từ chối,
+    `break`/`continue` ngoài vòng lặp được nhận, lỗi EOF báo vị trí `0:0`.
+- **Fixture pin / golden** (`I9-fix`): thêm `mir/lifetime/i9fix_member_ref_bind.vyn` (dương)
+  và `mir/lifetime/i9fix_lifetime_gaps.vyn` (âm, 6 lỗi lifetime/borrow/move); golden Win64/Linux
+  re-bless `provenance=expected:I9` (+2 fixture, +20 record mỗi nền; `+20 ~0 -0`).
+- **Gate** (Win64, driver = stage1 `C09F36C9…`): `o0_audit.ps1 -Check` **CHECK OK** (blocks
+  2 161 = selfhost 2 085 + std 76, logical 50 933, unsafe_lines 21 379, unverified_lines
+  1 072, coverage **58,03 %**); `audit_unsafe.ps1` corpus `sites=449 files=1220 failed=438
+  diagnostics=438 errors=0 crashed=0 A=426 B1=37 B2=0 C1=0 C2=0`; `i8_provenance.ps1`,
+  `o4_provenance.ps1`, `o2_accounting.ps1` PASS (`files=46 borrow_lines=210 scope_lines=68`);
+  `z2_audit.ps1` 96 pass / 0 fail / 9 gap.
+- **Bootstrap** (sau `I9-fix`): Win64 stage1 == stage2 == self-link
+  `C09F36C971195E3C1AD04A0FE9609E1F165048A701061ED1C58F54FAD45413C6` (38 944 256 B);
+  Linux `/tmp/z2_linux_build/h97_bootstrap_rBqudd`: stage1 == stage2 == self-link
+  `B8285D956C2CD181F9AFCF9A10DAA1BC715006A84B00331230E9F0A647C5751A` (1 408 160 B).
+
+### Sửa lỗi
+
+- **`I9-fix`: bind tham chiếu vào member bị từ chối nhầm / vào ternary lọt lưới**
+  (`selfhost/mir/mir_builder.vyn`, `check_ref_binding`): danh sách kind kiểm tra "place hợp
+  lệ" ghi nhầm `10` (Ternary) thay vì `13` (Member), nên `int32& a = s.x;` bị báo
+  `binding a reference to a temporary value` còn `int32& r = c ? x : y;` lại lọt. Sửa thành
+  `6 || 7 || 12 || 13` (IdentRef, This, Index, Member): member bind chạy đúng, ternary bị từ
+  chối đúng `4:5: binding a reference to a temporary value (dangling reference)`. Fixture
+  `mir/lifetime/i9fix_member_ref_bind.vyn` (dương, có borrow check cho member place).
+- **`I9-fix`: trả tham chiếu tới member/phần tử của local hoặc tham số by-value**
+  (`mir_builder.vyn`, `is_byval_param` mới + `check_return`): trước đây chỉ chặn `return x;`
+  trên biến local; `return s.x;`, `return a[0];` và `return x;` với `int32 x` by-value đều
+  lọt (trả con trỏ vào frame đã chết). Nay `check_return` đi ngược chuỗi base (Index/Member)
+  tới root IdentRef cho `T&` (`isref != 0`) và áp luật local/by-value param như bare
+  identifier; pointer thô (`char* msg() { return d.msg; }`) không bị ảnh hưởng (điều kiện
+  `isref != 0`). Fixture `mir/lifetime/i9fix_lifetime_gaps.vyn` (`7:5`, `4:5`, `2:5`
+  `returning a reference to a local variable (dangling reference)`).
+- **`I9-fix`: `move(x)` khi `x` đang bị borrow** (`mir_builder.vyn`, `ex_call` nhánh move
+  bare ident): trước đây `move(x)` bỏ qua borrow guard nên tham chiếu sống trỏ vào biến đã
+  move. Nay gọi `check_assign_borrow` trước `mark_moved_out`: `4:9: cannot assign to 'x' —
+  it is immutably borrowed`. Fixture `mir/lifetime/i9fix_lifetime_gaps.vyn`.
+- **`I9-fix`: hai tham chiếu tới cùng phần tử/member lọt borrow check**
+  (`mir_builder.vyn`, `st_decl` nhánh `ik == 12 || ik == 13`): `int32& p = a[0]; int32& q =
+  a[0];` (hoặc `s.x`/`s.y`) trước đây không đi qua borrow graph. Nay đi ngược base tới root
+  IdentRef rồi dùng `find_active_ref_l`/`reborrow_into_l`/`check_borrow_l`/`register_borrower_l`
+  như nhánh ident: `4:5: cannot create a second mutable reference to 'a' — only one mutable
+  borrow at a time`; `const int32& first = cv[0]` (shared) vẫn hợp lệ. Fixture
+  `mir/lifetime/i9fix_lifetime_gaps.vyn`.
+- **Không sửa trong 0.7.5** (ghi `Y1` ở `PLAN.md` §6): các gap `Z2` `g01`–`g07`, `t05`/`t07`
+  và vị trí EOF `0:0` (parser, ngoài chủ đề an toàn bộ nhớ / cần quyết định semantics).
 

@@ -38498,3 +38498,31 @@ selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:5:16: error: C-style cast
 selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:6:20: error: C-style cast requires an unsafe block
 @@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 161 1
 selfhost/corpus/parser/err/i7_unverified_fn_local.vyn:4:5: error: 'unverified fn' is only allowed at namespace scope; use 'unverified { ... }' inside a function
+@@ selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn 783 1
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:17:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:23:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:27:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:33:5: error: binding a reference to a temporary value (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:39:5: error: cannot create a second mutable reference to 'a' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:45:9: error: cannot assign to 'x' — it is immutably borrowed
+@@ selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn 592 0
+; LLVM IR emitted by vyn
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+%struct.Pair = type { i32, i32 }
+
+define void @"_Z19member_ref_acceptedv"() {
+%p.0 = alloca %struct.Pair
+%a.1 = alloca ptr
+br label %bb0
+bb0:
+store %struct.Pair zeroinitializer, ptr %p.0
+%tmp.0 = getelementptr %struct.Pair, ptr %p.0, i32 0, i32 0
+store i32 1, ptr %tmp.0
+%tmp.1 = getelementptr %struct.Pair, ptr %p.0, i32 0, i32 0
+store ptr %tmp.1, ptr %a.1
+%tmp.2 = load ptr, ptr %a.1
+store i32 2, ptr %tmp.2
+ret void
+}
+

@@ -1216,3 +1216,5 @@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn
 selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn
 selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn
 selfhost/corpus/parser/err/i7_unverified_fn_local.vyn
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn
+selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn

@@ -1,0 +1,47 @@
+// I9-fix (Z2): lifetime and borrow holes closed after the Z2 audit:
+//   * returning a reference to a member or element of a local dangles just
+//     like returning the local itself;
+//   * returning a reference to a by-value parameter dangles (the parameter
+//     lives in the callee's frame);
+//   * binding a reference to a ternary temporary is rejected;
+//   * two references to the same array element / member place alias and
+//     conflict (they used to skip the borrow check);
+//   * moving a variable that has a live borrow is rejected.
+struct Pair {
+    int32 x;
+};
+
+int32& member_local_return_rejected() {
+    Pair p;
+    p.x = 1;
+    return p.x;
+}
+
+int32& array_elem_return_rejected() {
+    int32 a[2];
+    a[0] = 1;
+    return a[0];
+}
+
+int32& byval_param_return_rejected(int32 x) {
+    return x;
+}
+
+void ternary_ref_bind_rejected(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    int32& r = c ? x : y;
+}
+
+void array_elem_alias_rejected() {
+    int32 a[3];
+    int32& p = a[0];
+    int32& q = a[0];
+}
+
+void move_while_borrowed_rejected() {
+    int32 x = 1;
+    const int32& r = x;
+    move(x);
+    int32 y = r;
+}

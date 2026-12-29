@@ -25152,3 +25152,26 @@ function nested
 
 @@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 161 1
 selfhost/corpus/parser/err/i7_unverified_fn_local.vyn:4:5: error: 'unverified fn' is only allowed at namespace scope; use 'unverified { ... }' inside a function
+@@ selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn 783 1
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:17:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:23:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:27:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:33:5: error: binding a reference to a temporary value (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:39:5: error: cannot create a second mutable reference to 'a' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:45:9: error: cannot assign to 'x' — it is immutably borrowed
+@@ selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn 238 0
+function member_ref_accepted
+  return void()
+  block 0
+    alloca Pair p
+    store
+      member .x : int32_t
+        ident p
+      int 1
+    alloca int32_t& a
+      member .x : int32_t
+        ident p
+    store
+      ident a
+      int 2
+

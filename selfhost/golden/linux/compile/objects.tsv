@@ -1216,3 +1216,5 @@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn	-	0	-	0
 selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn	546EC1F0678EBF49E028E3AE771EB7DB4478D7486DC93CBB2B4FA0D84C61A6DA	816	-	0
 selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn	-	0	-	0
 selfhost/corpus/parser/err/i7_unverified_fn_local.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn	9B81ABB95766CC720D085338FAB02D77853DD4E1EA88E30E42BCF9CEEFAF1BD2	544	-	0

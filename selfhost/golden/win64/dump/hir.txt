@@ -26207,3 +26207,101 @@ function nested
 
 @@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 161 1
 selfhost/corpus/parser/err/i7_unverified_fn_local.vyn:4:5: error: 'unverified fn' is only allowed at namespace scope; use 'unverified { ... }' inside a function
+@@ selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn 2034 1
+function member_local_return_rejected
+  return int32_t&()
+  block
+    decl Pair p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 1
+    return
+      member . x
+        ident p
+
+function array_elem_return_rejected
+  return int32_t&()
+  block
+    decl int32_t a
+    expr
+      assign '=' : int32_t
+        index : int32_t
+          ident a
+          int 0
+        int 1
+    return
+      index : int32_t
+        ident a
+        int 0
+
+function byval_param_return_rejected
+  return int32_t&(int32_t x)
+  block
+    return
+      ident x
+
+function ternary_ref_bind_rejected
+  return void(bool c)
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t y =
+      int 2
+    decl int32_t& r =
+      ternary ?: : int32_t
+        ident c
+        ident x
+        ident y
+
+function array_elem_alias_rejected
+  return void()
+  block
+    decl int32_t a
+    decl int32_t& p =
+      index : int32_t
+        ident a
+        int 0
+    decl int32_t& q =
+      index : int32_t
+        ident a
+        int 0
+
+function move_while_borrowed_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl const int32_t& r =
+      ident x
+    expr
+      call 'move' : int32_t
+        ident x
+    decl int32_t y =
+      ident r
+
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:17:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:23:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:27:5: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:33:5: error: binding a reference to a temporary value (dangling reference)
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:39:5: error: cannot create a second mutable reference to 'a' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn:45:9: error: cannot assign to 'x' — it is immutably borrowed
+@@ selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn 279 0
+function member_ref_accepted
+  return void()
+  block
+    decl Pair p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 1
+    decl int32_t& a =
+      member . x
+        ident p
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 2
+

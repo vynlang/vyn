@@ -1275,3 +1275,5 @@ selfhost/corpus/pp/predef/undef_vyn.vyn:1:8: error: cannot #undef predefined mac
 @@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn 0 0
 @@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/i9fix_lifetime_gaps.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn 0 0

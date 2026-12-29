@@ -1,0 +1,5 @@
+// I7 (0.7.5): the `unverified fn` effect is namespace-scope only; inside a
+// function the block form `unverified { ... }` is required.
+void f() {
+    unverified fn g() -> void;
+}

@@ -24415,8 +24415,7 @@ function unknown_ref
           call 'get' : const int32_t&
             ident a
 
-@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 446 1
-selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
+@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 268 1
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
 @@ selfhost/corpus/codegen/o4_expected_api.vyn 3297 0
@@ -26104,3 +26103,107 @@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a se
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn 337 1
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:5:5: error: raw pointer variable declaration requires an unsafe block
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:5:16: error: C-style cast requires an unsafe block
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:6:20: error: C-style cast requires an unsafe block
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn 1800 0
+function Box::bump
+  return int32_t(Box& this, int32_t n)
+  block
+    unverified
+      block
+        decl int32_t x =
+          member . v
+            this
+        decl int32_t& a =
+          ident x
+        decl int32_t& b =
+          ident x
+        expr
+          assign '=' : int32_t
+            member . v
+              this
+            binary '+' : int32_t
+              binary '+' : int32_t
+                ident a
+                ident b
+              ident n
+        return
+          member . v
+            this
+
+function two_mut
+  return void()
+  block
+    unverified
+      block
+        decl int32_t x =
+          int 1
+        decl int32_t& a =
+          ident x
+        decl int32_t& b =
+          ident x
+        decl int32_t y =
+          ident a
+
+function assign_while_shared
+  return void()
+  block
+    unverified
+      block
+        decl int32_t x =
+          int 1
+        decl const int32_t& a =
+          ident x
+        expr
+          assign '=' : int32_t
+            ident x
+            int 2
+        decl int32_t y =
+          ident a
+
+function local_ref
+  return const int32_t&()
+  block
+    unverified
+      block
+        decl int32_t x =
+          int 1
+        return
+          ident x
+
+function exported_two_mut
+  return int32_t()
+  block
+    unverified
+      block
+        decl int32_t x =
+          int 1
+        decl int32_t& a =
+          ident x
+        decl int32_t& b =
+          ident x
+        decl int32_t y =
+          ident a
+        return
+          ident y
+
+function nested
+  return void()
+  block
+    unverified
+      block
+        decl int32_t x =
+          int 1
+        unverified
+          block
+            decl int32_t& a =
+              ident x
+            decl int32_t& b =
+              ident x
+            decl int32_t y =
+              ident a
+
+@@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 161 1
+selfhost/corpus/parser/err/i7_unverified_fn_local.vyn:4:5: error: 'unverified fn' is only allowed at namespace scope; use 'unverified { ... }' inside a function

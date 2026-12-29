@@ -2571,3 +2571,80 @@ everything it builds goes to `--work` (default temp). The published table is
 - **Unchanged**: `unverified fn` / parser message (`I7`), C1, `rt.*` (`rt.obj`/`rt.o`
   byte-identical), no version bump/tag/seed.
 
+## I7 in 0.7.5 — `unverified fn` effect on function signatures
+
+- **Scope**: `unverified fn` was rejected by the parser (`planned for 0.7.1 / I7` internal
+  message, `spec/ownership.md` §7.1). I7 makes `unverified` a function-level effect: it
+  suppresses B1 diagnostics for the whole body, like `unverified { body }`, and does not
+  grant A, does not change B2/C1/C2, and does not add a field to `AFunction` (272 B) or
+  `HFunction` (184 B). No version bump/tag/seed.
+- **Design** (desugar in `selfhost/parsing/parser.vyn`):
+  - New `wrap_unverified_body(body, line, col)` (`:1750`): builds an AST stmt kind 18
+    (`unverified`) whose `a` operand is the original body block, then builds a new compound
+    block kind 1 (`sstart = <kind 18 index>`, `sn = 1`, `line`/`col` from the `unverified`
+    token) and returns its index. `wrap_fn_body_unverified(idx, line, col)` (`:1765`) reads
+    `fpool_[idx]` through two new `unsafe` blocks, wraps `f.body`, and writes it back.
+  - **Bug found and fixed during I7**: the first version returned the kind-18 node itself
+    as the function body root. HIR and MIR `build_fn` read `sp[body].sstart` expecting a
+    compound block, so HIR/MIR dumps showed only an empty `block` (the body silently
+    disappeared). The fix adds the outer compound block kind 1 (the wrapper), so the root
+    stays a block and the body survives: verified on free fn, method `Box::bump`,
+    `export unverified`, ctor/dtor/operator/virtual method (AST dumps do not print struct
+    methods, but HIR/MIR/LLVM show them fully).
+  - Accepted forms: `unverified fn f(...)`, `unverified <type> f(...)`, `export unverified
+    fn ...`, `export unverified <type> ...` (`parse_top` `:5795`, `parse_export` `:5608`),
+    and struct members `unverified` method / ctor / dtor / operator / virtual method
+    (`parse_struct_members` `:4625`, call sites `:4659`, `:4697`, `:4735`, `:4767`, `:4789`).
+    `unverified` field still rejected (`expected a method after 'unverified' in struct
+    body`); `unverified;` rejected (`expected 'fn' or a return type after 'unverified'`);
+    `unverified class S {}` rejected. Local fn inside a body is still rejected by the
+    parser with the new message (fixture `parser/err/i7_unverified_fn_local.vyn`);
+    `unverified template ...` / `template <typename T> unverified ...` are not supported
+    yet (parser says `expected 'fn' or a return type after 'unverified'`).
+  - HIR kind 15 / MIR `st_unverified`: the desugared kind 18 is the exact node of the
+    block form, so `in_unverified()` (B1 suppression), B2 bookkeeping, C1 move guard, C2
+    bounds check and A enforcement are unchanged. `unverified fn` still needs `unsafe` for
+    raw pointers/casts (`i7_unverified_fn_no_a.vyn`: 3 A errors).
+- **Fixtures**:
+  - `selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn` (positive: free `unverified fn`,
+    struct method `Box::bump`, `export unverified fn`, ctor, dtor, operator, virtual method).
+  - `selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn` (negative: raw pointer /
+    C-style cast / nullptr inside `unverified fn` still rejected, 3 A diagnostics).
+  - `selfhost/corpus/parser/err/i7_unverified_fn_local.vyn` (local fn: new parser message).
+  - `selfhost/corpus/parser/err/o3_unverified_fn.vyn` re-blessed: message changed from the
+    old planned-for-0.7.1 text to the new parser message (2 errors `1:19`/`1:21`).
+- **Golden re-bless** `expected:I7` (Win64 + Linux): +3 corpus fixtures, records `+30 ~5
+  -0` per platform. Full checks after re-bless: Win64 **1 202 fixtures / 14 228 checks /
+  0 failures**; Linux **1 218 fixtures / 14 410 checks / 0 failures** (`GOLDEN_WIN64_EXIT=0`,
+  `GOLDEN_LINUX_EXIT=0`; Linux `26_array_unsafe.vyn` abort `core dumped` expected).
+- **Bootstrap**: the parser change needs only one round from the I10 stage1 seed (the
+  seed already has the same lexer and can parse the new syntax; F2 objects identical):
+  - Win64: `i7_build2/h95_bootstrap_20261229_145642_849_11308` — stage1 == stage2 ==
+    self-link `D9D90E8D5AD2C5C5B10B43B8509B6CD3AE3A4A961E4FA89FF81867E02D96E627`
+    (38 943 232 B). (An earlier working build `i7_build/h95_bootstrap_20261229_004526_439_23208`
+    gave `D8B0958E…`, 38 944 256 B, before the final parser comment/cleanup.)
+  - Linux: `/tmp/i7_build/h97_bootstrap_xXH4Eu` — stage1 == stage2 == self-link
+    `770EB18AF9E8BC92B56CC2F332F88C80BD4944B2FF28FE1761C18BF409AE2FBF` (1 408 096 B).
+  - `std-vym` (6 modules) built on both platforms.
+  - Seed refresh is part of the 0.7.5 release bump, not this commit.
+- **Gates** (Win64, driver = `i7_build2` stage1):
+  - `o0_audit.ps1 -Check`: **CHECK OK** after rebaseline; blocks `2149` (selfhost 2 073 +
+    std 76; the two new `unsafe` blocks are the `fpool_[idx]` read/write in
+    `wrap_fn_body_unverified`), logical 50 805, unsafe_lines 21 334, unverified_lines
+    1 072, coverage 58.01 % (>= 57.86 % floor; baseline comment records I7). Negative
+    corpus 12/6/6/0 unchanged.
+  - `audit_unsafe.ps1 -Driver <stage1>` (corpus, no `-VymDir`): `mode=audit-unsafe
+    sites=449 files=1218 failed=437 diagnostics=437 errors=0 crashed=0 A=426 B1=37 B2=0
+    C1=0 C2=0` (B1 +6 from the 3 new fixtures; before I7: `sites=443 files=1215
+    failed=435 B1=31`).
+  - `i8_provenance.ps1`: **PASS** (`dataflow_notes=2 summary_notes=1 lint_warnings=2`);
+    `o4_provenance.ps1`: **PASS** (`discard_lines=2 chain='b <- a <- r' expr=1
+    drop_exit=1`); `o2_accounting.ps1`: **PASS** (`files=44 borrow_lines=201
+    scope_lines=65`).
+- **Docs**: `spec/ownership.md` (header, §7.1 parser paragraph, §7.7 I7 row + paragraph,
+  §8 checklist), `docs/Ownership/Unsafe_vs_Unverified.md` (status, §7 bullet, §9 row +
+  shipped gates), `PLAN.md` (rev 13, 0.7.5 tables, §6 I7 + Z2, §7 G1/G1b/G3/G6),
+  `CHANGELOG.md` (0.7.5 Added: `unverified fn`), this file.
+- **Unchanged**: A/B1/B2/C1/C2, `AFunction` 272 B / `HFunction` 184 B, `rt.*`
+  (`rt.obj`/`rt.o` byte-identical), no version bump/tag/seed.
+

@@ -2692,8 +2692,7 @@ vyn: '<OUT>/<OBJ>' generated
 selfhost/corpus/mir/lifetime/o3_unverified_ref_temp.vyn:9:20: error: expression is not assignable [nodeIdx=0 type.base=int isRef=0]
 @@ selfhost/corpus/mir/lifetime/o3_unverified_return.vyn 29 0
 vyn: '<OUT>/<OBJ>' generated
-@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 446 1
-selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
+@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 268 1
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
 @@ selfhost/corpus/codegen/o4_expected_api.vyn 29 0
@@ -2737,3 +2736,11 @@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a se
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn 337 1
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:5:5: error: raw pointer variable declaration requires an unsafe block
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:5:16: error: C-style cast requires an unsafe block
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:6:20: error: C-style cast requires an unsafe block
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn 29 0
+vyn: '<OUT>/<OBJ>' generated
+@@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 161 1
+selfhost/corpus/parser/err/i7_unverified_fn_local.vyn:4:5: error: 'unverified fn' is only allowed at namespace scope; use 'unverified { ... }' inside a function

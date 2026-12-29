@@ -1020,12 +1020,12 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
-trong `unsafe`) → `I7` (`unverified fn`). Mỗi gói một chuỗi commit riêng, quy tắc fix ở
-`PLAN.md` §6. Bản này chưa bump version/tag/seed; mục dưới đây ghi phần `I9` và `I10`
-đã xong.
+trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương). Mỗi gói một chuỗi
+commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed; mục dưới
+đây ghi phần `I9`, `I10` và `I7` đã xong.
 
 ### Breaking
 
@@ -1102,4 +1102,51 @@ trong `unsafe`) → `I7` (`unverified fn`). Mỗi gói một chuỗi commit riê
   (hoặc cố ý dùng con trỏ thô trong `unsafe`); không có từ khóa nào tái tạo hành vi cũ. Code
   dùng `unsafe` đúng cách (chỉ raw operations) không đổi gì ngoài việc có thêm bounds check
   runtime (chi phí nhỏ; mọi truy cập hợp lệ chạy như trước).
+
+### Added
+
+#### `unverified fn` — effect ở chữ ký hàm (`I7`)
+
+- **Mới** (0.7.5/I7): `unverified` trước đây chỉ nhận dạng block `unverified { ... }`; gặp
+  `unverified fn ...` parser báo `expected 'fn' or a return type after 'unverified'` (còn
+  message nội bộ ghi `planned for 0.7.1 / I7`). Nay `unverified` là effect ở mức chữ ký hàm:
+  `unverified fn f(...) { ... }`, `unverified <return-type> f(...) { ... }`,
+  `export unverified ...`, và trong struct `unverified` method / constructor / destructor /
+  operator / virtual method (`virtual unverified int32 get() { ... }`). `unverified` field
+  vẫn bị từ chối (`expected a method after 'unverified' in struct body`).
+  - Parser desugar thân hàm thành `block { unverified { body } }`
+    (`wrap_unverified_body`/`wrap_fn_body_unverified` trong `selfhost/parsing/parser.vyn`):
+    stmt `unverified` AST kind 18 bọc block thân gốc, một compound block kind 1 bọc ngoài giữ
+    root thân hàm vẫn là block (HIR/MIR đọc `sp[body].sstart`; bản đầu thiếu outer block làm
+    dump HIR/MIR chỉ còn `block` rỗng — đã sửa). HIR kind 15 / MIR `st_unverified`, nên
+    `unverified fn` chạy **đúng** đường của `unverified { }`: suppress B1 message, B2/C1/C2
+    chạy đầy đủ, **không** cấp A (raw pointer/C-style cast/nullptr vẫn cần `unsafe`).
+  - Không thêm field nào vào `AFunction` (stride 272 B giữ nguyên) hay `HFunction`
+    (184 B giữ nguyên). `unverified template ...` / `template <typename T> unverified ...`
+    chưa được parser hỗ trợ (parser báo `expected 'fn' or a return type after 'unverified'`)
+    — ghi nhận cho đợt sau.
+    - Local function (`fn` lồng trong thân hàm): parser vẫn từ chối với message mới (fixture
+      `selfhost/corpus/parser/err/i7_unverified_fn_local.vyn`); `unverified` không dùng làm tên
+      biến/hàm được nữa vì là keyword.
+- **Không breaking**: chương trình trước đây không compile được với `unverified fn`; code dùng
+  `unverified { }` giữ nguyên hành vi. **Migrate**: có thể thay `fn f(...) { unverified { body } }`
+  bằng `unverified fn f(...) { body }` khi toàn bộ thân hàm cần suppress B1; nếu chỉ một đoạn
+  cần suppress thì giữ block hẹp hơn. `unverified fn` không thay thế `unsafe`.
+- **Fixture / golden**: thêm `mir/lifetime/i7_unverified_fn.vyn` (dương: free fn, method
+  `Box::bump`, `export unverified`, ctor/dtor/operator/virtual method), `i7_unverified_fn_no_a.vyn`
+  (âm: raw pointer/cast trong `unverified fn` vẫn bị từ chối 3 lỗi A),
+  `parser/err/i7_unverified_fn_local.vyn`; `parser/err/o3_unverified_fn.vyn` đổi golden (message
+  mới, 2 lỗi `1:19`/`1:21`); golden Win64/Linux re-bless `provenance=expected:I7`
+  (**1 202 fixture / 14 228 check / 0 lỗi** Win64; **1 218 fixture / 14 410 check / 0 lỗi**
+  Linux).
+- **Gate**: `audit_unsafe.ps1` corpus `sites=449 files=1218 failed=437 diagnostics=437
+  errors=0 crashed=0 A=426 B1=37 B2=0 C1=0 C2=0` (B1 +6 do 3 fixture mới); `o0_audit.ps1
+  -Check` **CHECK OK** sau rebaseline (`blocks=2149` = selfhost 2 073 + std 76, logical
+  50 805, unsafe_lines 21 334, unverified_lines 1 072, coverage **58,01 %**);
+  `o2_accounting.ps1` PASS (`files=44 borrow_lines=201 scope_lines=65`);
+  `i8_provenance.ps1` PASS (`dataflow_notes=2 summary_notes=1 lint_warnings=2`);
+  `o4_provenance.ps1` PASS (`discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1`);
+  bootstrap Win64 `D9D90E8D…` / Linux `770EB18A…` PASS (`std-vym` 6 module build đủ).
+- **Tài liệu**: `spec/ownership.md` (§7.1, §7.7, §8), `docs/Ownership/Unsafe_vs_Unverified.md`
+  (status, §7, §9), `PLAN.md` (rev 13), `selfhost/I_NOTES.md` (mục I7).
 

@@ -1,0 +1,52 @@
+// I7 (0.7.5): `unverified fn` puts the `unverified` effect on the
+// function (or method) signature instead of wrapping the body in a block.
+// The body is treated exactly like `unverified { ... }`: B1 messages are
+// suppressed, B2 bookkeeping and A/C1/C2 are unchanged; every function here
+// would be rejected if its body were plain safe code.
+unverified fn two_mut() -> void {
+    int32 x = 1;
+    int32& a = x;
+    int32& b = x;
+    int32 y = a;
+}
+
+unverified void assign_while_shared() {
+    int32 x = 1;
+    const int32& a = x;
+    x = 2;
+    int32 y = a;
+}
+
+unverified fn local_ref() -> const int32& {
+    int32 x = 1;
+    return x;
+}
+
+export unverified fn exported_two_mut() -> int32 {
+    int32 x = 1;
+    int32& a = x;
+    int32& b = x;
+    int32 y = a;
+    return y;
+}
+
+unverified fn nested() -> void {
+    int32 x = 1;
+    unverified {
+        int32& a = x;
+        int32& b = x;
+        int32 y = a;
+    }
+}
+
+struct Box {
+    int32 v;
+
+    unverified int32 bump(int32 n) {
+        int32 x = this.v;
+        int32& a = x;
+        int32& b = x;
+        this.v = a + b + n;
+        return this.v;
+    }
+};

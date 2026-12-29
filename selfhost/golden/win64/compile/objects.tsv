@@ -1197,3 +1197,6 @@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn	55A44ED5D990BA10D9DD45B5A
 selfhost/corpus/codegen/i4_c2_bounds_pin.vyn	2CE1710DBBDF914D74C1C0258F1F080207BB288BBEEC5BDFF4C4E50796009EFA	994	-	0
 selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn	CF58856E9B3073DBCD0AA25D9B1BDAD1CEEF59E53DAA2B5D92438804E4AF22D3	414	-	0
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn	-	0	-	0
+selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn	2530C5FBC9FA7ED23B2E715422BEC82C96C069B333639E72332C9575074F9665	620	-	0
+selfhost/corpus/parser/err/i7_unverified_fn_local.vyn	-	0	-	0

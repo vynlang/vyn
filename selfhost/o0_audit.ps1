@@ -461,7 +461,13 @@ if ($Check) {
     # no unsafe block changed).  logical=50725 (-10), unsafe_lines=21302,
     # unverified_lines=1072, coverage 58.00% >= 57.86%.  Lexed count unchanged:
     # blocks=2147, std=76, selfhost=2071.
-    $expected = @{ blocks = 2147; std = 76; sh = 2071 }
+    # 0.7.5 I7 (2026-12-29): `unverified fn` desugaring in `parser.vyn`
+    # (`wrap_unverified_body`/`wrap_fn_body_unverified`; the helper reads
+    # and rewrites `fpool_[idx]` through two new `unsafe` blocks, selfhost
+    # 2071 -> 2073, +2; std unchanged at 76).  logical=50805 (+80),
+    # unsafe_lines=21334 (+32), unverified_lines=1072, coverage
+    # 58.01% >= 57.86%.  Lexed count: blocks=2149, std=76, selfhost=2073.
+    $expected = @{ blocks = 2149; std = 76; sh = 2073 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

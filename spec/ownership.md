@@ -11,6 +11,7 @@
 - **Cập nhật**: 2026-12-28 — `I8` (0.7.4) đã ship: note provenance cho giá trị đi qua `unverified` (whitelist §7.6 + summary callee + dataflow đầy đủ), lint opt-in `--warn-unverified-escape`; fixture `selfhost/i8/`, cổng `selfhost/i8_provenance.ps1`
 - **Cập nhật**: 2026-12-28 — `I9` (0.7.5) đã xong: borrow graph thật thay counter `mutable_depth`/`has_mutable` (§3.3.2, §7.5.1), chấp nhận nested mutable khác binding đúng nghĩa nhưng chặt hơn với sibling reborrow và call trả ref trên biến thường; `check_store` giữ guard `unsafe` (§7.1); fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn`
 - **Cập nhật**: 2026-12-28 — `I10` (0.7.5) đã xong: đóng C2 (§7.5.2) — `unsafe` thôi tắt bounds check runtime của array tĩnh (`emitter.vyn` `emit_bounds_check` luôn phát check, bỏ `cur_in_unsafe_`); `unsafe` giờ chỉ còn **A** (§7.1); fixture `i4_c2_bounds_pin.vyn` đổi kỳ vọng, `26_array_unsafe.vyn` panic runtime khi vượt bounds
+- **Cập nhật**: 2026-12-29 — `I7` (0.7.5) đã xong: `unverified fn` là effect ở chữ ký — parser desugar hàm thành `block { unverified { body } }` (AST compound kind 1 bọc stmt `unverified` kind 18; outer block giữ root thân hàm là block, `AFunction` 272 B không đổi); HIR kind 15 / MIR `st_unverified`; message local mới; fixture `i7_unverified_fn.vyn`, `i7_unverified_fn_no_a.vyn`, `parser/err/i7_unverified_fn_local.vyn`; golden Win64 1 202/14 228/0, Linux 1 218/14 410/0
 
 ---
 
@@ -413,7 +414,7 @@ và **giữ guard** vì cùng lý do (interpreter vẫn lưu `&<local>` trong `u
 `st_unsafe` (`mir_builder.vyn:3809`) là nơi `unsafe_depth_` được tăng/giảm; `st_unverified`
 (`:3822`) là nơi `unverified_depth_` được tăng/giảm. Cả hai chỉ có tác dụng ở MIR — HIR đã
 chặn move-state độc lập với chúng (§2.6). Parser nhận `unverified { }` là **block** (không phải
-effect trên hàm); `unverified fn` đã xếp vào 0.7.5/I7, parser hiện vẫn báo lỗi sạch `planned for 0.7.1 / I7` (chỉ sửa message khi mở I7).
+effect trên hàm); từ 0.7.5/I7, `unverified fn` (kể cả `unverified <type>`, `export unverified`, method/ctor/dtor/operator/virtual trong struct) là effect ở chữ ký: parser desugar thành `block { unverified { body } }` (`wrap_unverified_body`/`wrap_fn_body_unverified` trong `parser.vyn` — stmt `unverified` kind 18 bọc block thân gốc, compound block kind 1 bọc ngoài để root thân hàm vẫn là block). HIR thấy AST stmt kind 18 (HIR kind 15), MIR thấy `st_unverified` (`:3822`); A/B1/B2/C1/C2 không đổi. Local function (`fn` lồng trong thân hàm) vẫn bị parser từ chối với message mới (fixture `parser/err/i7_unverified_fn_local.vyn`).
 
 ### 7.2. Ngữ nghĩa của `unverified { }`
 
@@ -669,15 +670,16 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.1 | I4 | Pin ba lỗ hổng (không sửa): nested mutable §7.5.1, `check_store` giữ cho interpreter §7.1, C2 §7.5.2; fixture `i4_nested_mutable_pin.vyn`, `i4_c2_bounds_pin.vyn` | không đổi compiler/codegen |
 | 0.7.5 | I9 | **đã xong**: `mutable_depth` → borrow graph thật: chấp nhận nested mutable khác binding; chặt hơn sibling reborrow/call trả ref trên biến thường; fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn` | không đụng C2 |
 | 0.7.5 | I10 | **đã xong**: C2 đóng — `unsafe` thôi tắt bounds check array tĩnh (luôn phát check); fixture C2 đổi kỳ vọng, `26_array_unsafe.vyn` panic runtime | không đổi cú pháp |
-| 0.7.5 | I7 | `unverified fn`: effect ở chữ ký | mở trong 0.7.5 (cùng `I9` → `I10` → `I7`) |
+| 0.7.5 | I7 | **đã xong**: `unverified fn` effect ở chữ ký — parser desugar `unverified fn` / `unverified <type>` / `export unverified` / method/ctor/dtor/operator/virtual trong struct thành `block { unverified { body } }`; AST kind 18, HIR kind 15, MIR `st_unverified`; fixture `i7_unverified_fn.vyn`, `i7_unverified_fn_no_a.vyn`, `parser/err/i7_unverified_fn_local.vyn` | không đổi layout `AFunction` (272 B), không đổi A/B1/B2/C1/C2 |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
 | 0.7.4 | I8 | **đã ship**: provenance side-table theo whitelist §7.6 + summary callee + note dataflow + lint opt-in `--warn-unverified-escape` (mặc định tắt) | không đổi cú pháp/ngữ nghĩa/exit code |
 | sau 0.7.4 | — | provenance mở rộng thêm (field/element/cast/con trỏ, nhiều block phức tạp) | chưa có lịch |
 
-`unverified fn` **không** có slot effect trên `AFn`: bước I3/O3 không tạo `AFn` nào (kiểu hàm
-nằm trong `AFunction`, stride 264), nên không có layout nào để giữ chỗ. O3 chỉ ship `unverified
-{ }`; `unverified fn` đã xếp vào 0.7.5/I7, parser hiện vẫn báo lỗi sạch trỏ tới 0.7.1/I7 nếu gặp
-(chỉ sửa message khi mở I7).
+`unverified fn` **không** cần slot effect trên `AFunction` (stride 272 B): I7 chọn desugar ở
+parser thay vì thêm field effect — thân hàm thành `block { unverified { body } }`, nên HIR/MIR
+đi đúng đường của `unverified { }` (AST kind 18 → HIR kind 15 → MIR `st_unverified`) mà không
+đổi layout pool nào. `unverified template ...` / `template <typename T> unverified ...` chưa được
+parser hỗ trợ (ghi nhận cho đợt sau, xem `PLAN.md`).
 
 ---
 
@@ -706,7 +708,7 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 - [x] MIR: suppress tại nhánh reject của B1 (`in_unverified()`), không mutate state (§7.2); B2 luôn chạy.
 - [x] Fixture: escape hợp lệ trong arena; escape bị reject nhưng suppress; accounting không âm sau block.
 - [x] `I3b`: bỏ early-return B1/B2 khỏi `unsafe`; cập nhật `docs/Ownership/Unsafe_vs_Unverified.md` sang *shipped*.
-- [x] Slot effect trên `AFn` cho `unverified fn`: **không áp dụng** — không có `AFn` trong code; `unverified fn` xếp vào 0.7.5/I7 (parser hiện vẫn báo lỗi sạch trỏ 0.7.1/I7; sửa khi mở I7).
+- [x] Slot effect trên `AFn` cho `unverified fn`: **không áp dụng** — không có `AFn` trong code; I7 (0.7.5) desugar ở parser thay vì thêm field vào `AFunction`.
 
 ### 0.7.1 — I3b (issue 0002): C1 trong `unsafe`
 
@@ -737,7 +739,9 @@ nằm trong `AFunction`, stride 264), nên không có layout nào để giữ ch
 
 ### 0.7.5 — I7: `unverified fn`
 
-- [ ] `unverified fn`: effect ở chữ ký; mở trong 0.7.5 (sau `I9` → `I10`), sửa parser message `planned for 0.7.1 / I7` khi mở.
+- [x] `unverified fn`: effect ở chữ ký — `wrap_unverified_body`/`wrap_fn_body_unverified` trong `parser.vyn` desugar thành `block { unverified { body } }` (outer compound block kind 1 giữ root thân hàm là block, tránh bug HIR/MIR chỉ thấy block rỗng); áp dụng cho `unverified fn`, `unverified <type>`, `export unverified`, method/ctor/dtor/operator/virtual trong struct; message local fn mới.
+- [x] Fixture `mir/lifetime/i7_unverified_fn.vyn` (dương: free fn, method, `export unverified`, ctor/dtor/operator/virtual), `i7_unverified_fn_no_a.vyn` (âm: `unverified fn` không cấp A), `parser/err/i7_unverified_fn_local.vyn`; golden Win64 1 202/14 228/0, Linux 1 218/14 410/0.
+- [x] Cập nhật `spec/ownership.md`, `docs/Ownership/Unsafe_vs_Unverified.md`, `PLAN.md`, `CHANGELOG.md`, `selfhost/I_NOTES.md`; bootstrap Win64 SHA `D9D90E8D…`, Linux `770EB18A…`; gates PASS.
 
 ### Olympia/O4 - I8 (một phần): `expected` must-use + `discard`
 

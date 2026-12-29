@@ -1740,6 +1740,41 @@ export struct Parser {
         this.fn_n_ = this.fn_n_ + 1;
     }
 
+    // I7 (0.7.5): `unverified fn` is a function-level effect.  The parser
+    // desugars it exactly like `fn f(...) { unverified { body } }`: the
+    // original body block becomes the operand of an AST `unverified`
+    // statement (kind 18), and a new outer compound block keeps the
+    // function body root a block (HIR/MIR expect a compound root).  HIR and
+    // MIR then see the same node as `unverified { ... }` (B1 jobs,
+    // provenance marks, A/C1/C2 unchanged).
+    int64 wrap_unverified_body(int64 body, int64 line, int64 col) {
+        if (body < 0) { return body; }
+        AStmt u = this.fresh_stmt(18);
+        u.a = body;
+        u.line = line;
+        u.col = col;
+        int64 ui = this.push_stmt(u);
+        AStmt b = this.fresh_stmt(1);
+        b.sstart = ui;
+        b.sn = 1;
+        b.line = line;
+        b.col = col;
+        return this.push_stmt(b);
+    }
+
+    void wrap_fn_body_unverified(int64 idx, int64 line, int64 col) {
+        if (idx < 0 || idx >= this.fn_n_) { return; }
+        AFunction f;
+        unsafe {
+            f = this.fpool_[idx];
+        }
+        if (f.body < 0) { return; }
+        int64 w = this.wrap_unverified_body(f.body, line, col);
+        unsafe {
+            this.fpool_[idx].body = w;
+        }
+    }
+
     void push_param(AParam p) {
         if (this.pp_n_ >= this.pp_cap_) {
             return;
@@ -3558,18 +3593,19 @@ export struct Parser {
             return this.push_stmt(s);
         }
         // O3 (I3): `unverified { ... }` suppresses B1 messages only.  It never
-        // grants A (`in_unsafe_` is left untouched) and only the block form is
-        // accepted (`unverified fn` is planned for I7 / 0.7.1).
+        // grants A (`in_unsafe_` is left untouched).  I7 (0.7.5): the
+        // `unverified fn` effect is a namespace-scope form; inside a function
+        // only the block form is accepted.
         if (this.kw("unverified")) {
             Token ustart = this.peek(0);
             this.next();
             if (!this.at("{")) {
                 if (this.kw("fn")) {
                     this.error_at(ustart,
-                        "'unverified fn' is not supported yet (planned for 0.7.1 / I7); use 'unverified { ... }' inside a function");
+                        "'unverified fn' is only allowed at namespace scope; use 'unverified { ... }' inside a function");
                 } else {
                     this.error_at(ustart,
-                        "expected '{' after 'unverified' (only the block form is supported)");
+                        "expected '{' after 'unverified' (the function effect form is only allowed at namespace scope)");
                 }
                 this.synchronize();
                 AStmt sn = this.fresh_stmt(14);
@@ -4586,6 +4622,16 @@ export struct Parser {
                     is_virtual = 1;
                     this.next();
                 }
+                // I7 (0.7.5): `unverified <type> method(...) { ... }` /
+                // `unverified Name(...) { ... }` puts the effect on the method;
+                // its body block is wrapped below like `unverified { ... }`.
+                int64 is_unverified = 0;
+                Token utok = this.peek(0);
+                if (this.kw("unverified")) {
+                    utok = this.peek(0);
+                    is_unverified = 1;
+                    this.next();
+                }
                 // Constructor: `Name(params) [: inits] { body }`.
                 if (this.at("identifier") && this.lexeme_eq(this.peek(0).off, this.peek(0).len, bare) != 0 &&
                     this.kind_eq(this.peek(1), "(")) {
@@ -4608,6 +4654,9 @@ export struct Parser {
                         body = this.parse_compound();
                     } else {
                         this.expect(";", "expected '{' for constructor body or ';' for a declaration");
+                    }
+                    if (is_unverified != 0) {
+                        body = this.wrap_unverified_body(body, utok.line, utok.col);
                     }
                     const char* qn = this.intern_join3(bare, "::", bare);
                     this.method_noexcept_ = ctor_noexcept;
@@ -4644,6 +4693,9 @@ export struct Parser {
                     } else {
                         this.expect(";", "expected '{' for destructor body or ';' for a declaration");
                     }
+                    if (is_unverified != 0) {
+                        body = this.wrap_unverified_body(body, utok.line, utok.col);
+                    }
                     const char* qn = this.intern_join3(bare, "::~", bare);
                     this.method_noexcept_ = dtor_noexcept;
                     this.push_method_record(qn, ret, pl, body, is_virtual, is_pure_dtor, 0,
@@ -4679,6 +4731,9 @@ export struct Parser {
                     AParamList pl = this.parse_params();
                     this.expect(")", "expected ')' to close method parameter list");
                     int64 body = this.parse_method_tail();
+                    if (is_unverified != 0) {
+                        body = this.wrap_unverified_body(body, utok.line, utok.col);
+                    }
                     const char* qn = this.intern_join3(bare, "::", member);
                     this.push_method_record(qn, ftype, pl, body,
                                             is_virtual != 0 ? 1 : this.pure_virtual_,
@@ -4708,6 +4763,9 @@ export struct Parser {
                     AParamList pl = this.parse_params();
                     this.expect(")", "expected ')' to close operator parameter list");
                     int64 body = this.parse_method_tail();
+                    if (is_unverified != 0) {
+                        body = this.wrap_unverified_body(body, utok.line, utok.col);
+                    }
                     const char* qn = this.intern_join3(bare, "::operator", op);
                     this.push_method_record(qn, ftype, pl, body,
                                             is_virtual != 0 ? 1 : this.pure_virtual_,
@@ -4727,12 +4785,19 @@ export struct Parser {
                     AParamList pl = this.parse_params();
                     this.expect(")", "expected ')' to close method parameter list");
                     int64 body = this.parse_method_tail();
+                    if (is_unverified != 0) {
+                        body = this.wrap_unverified_body(body, utok.line, utok.col);
+                    }
                     const char* qn = this.intern_join3(bare, "::", member);
                     this.push_method_record(qn, ftype, pl, body,
                                             is_virtual != 0 ? 1 : this.pure_virtual_,
                                             this.pure_virtual_, this.is_override_,
                                             access, nametok.line, nametok.col);
                     continue;
+                }
+                if (is_unverified != 0) {
+                    this.error_at(utok,
+                        "expected a method after 'unverified' in struct body");
                 }
                 if (this.at("=")) {
                     this.next();
@@ -5540,6 +5605,30 @@ export struct Parser {
             this.mark_fn_exported(this.fn_count() - 1);
             return;
         }
+        // I7 (0.7.5): `export unverified fn ...` / `export unverified <type> ...`.
+        if (this.kw("unverified")) {
+            Token utok = this.peek(0);
+            this.next();
+            int64 fn0 = this.fn_count();
+            if (this.kw("fn")) {
+                this.next();
+                AAttrList a = this.parse_attrs();
+                this.parse_fn_trailing(a, 0, 0, 0, this.no_tpl(), this.no_lt(), dline, dcol);
+            } else if (this.is_type_start() != 0) {
+                AAttrList a = this.parse_attrs();
+                this.parse_function(a, 0, 0, 0, this.no_tpl(), this.no_lt(), dline, dcol);
+            } else {
+                this.error_at(this.peek(0),
+                              "expected 'fn' or a return type after 'unverified'");
+                this.synchronize();
+                return;
+            }
+            if (this.fn_count() > fn0) {
+                this.wrap_fn_body_unverified(this.fn_count() - 1, utok.line, utok.col);
+                this.mark_fn_exported(this.fn_count() - 1);
+            }
+            return;
+        }
         if (this.kw("fn")) {
             this.next();
             AAttrList a = this.parse_attrs();
@@ -5703,14 +5792,13 @@ export struct Parser {
                                     dstart.line, dstart.col);
                 continue;
             }
-            // O3 (I3): `unverified` is a block keyword only; `unverified fn`
-            // is planned for 0.7.1 (I7).  Report it once and parse the
-            // following declaration so the unit still makes progress.
+            // I7 (0.7.5): `unverified fn ...` / `unverified <type> name(...)`
+            // puts the unverified effect on the function signature; the
+            // parser wraps the body block in an AST unverified statement.
             if (this.kw("unverified")) {
                 Token utok = this.peek(0);
-                this.error_at(utok,
-                    "'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead");
                 this.next();
+                int64 fn0 = this.fn_count();
                 if (this.kw("fn")) {
                     Token dstart = this.peek(0);
                     this.next();
@@ -5723,7 +5811,13 @@ export struct Parser {
                     this.parse_function(a, 0, 0, 0, this.no_tpl(), this.no_lt(),
                                         dstart.line, dstart.col);
                 } else {
+                    this.error_at(this.peek(0),
+                                  "expected 'fn' or a return type after 'unverified'");
                     this.synchronize();
+                    continue;
+                }
+                if (this.fn_count() > fn0) {
+                    this.wrap_fn_body_unverified(this.fn_count() - 1, utok.line, utok.col);
                 }
                 continue;
             }

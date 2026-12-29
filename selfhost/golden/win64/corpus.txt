@@ -1197,3 +1197,6 @@ selfhost/corpus/codegen/279_a1_import_order_layout.vyn
 selfhost/corpus/codegen/i4_c2_bounds_pin.vyn
 selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn
+selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn
+selfhost/corpus/parser/err/i7_unverified_fn_local.vyn

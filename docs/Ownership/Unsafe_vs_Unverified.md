@@ -1,19 +1,20 @@
 # 🛡️ `unsafe` vs `unverified`
 
-> **Status: shipped — Olympia/O3, updated in 0.7.1; 0.7.2–0.7.3 unchanged; 0.7.4 shipped `I8` (provenance notes + `--warn-unverified-escape`); 0.7.5 in progress — `I9` and `I10` done, updated 2026-12-28.** `unverified { }` is a real keyword and
+> **Status: shipped — Olympia/O3, updated in 0.7.1; 0.7.2–0.7.3 unchanged; 0.7.4 shipped `I8` (provenance notes + `--warn-unverified-escape`); 0.7.5 in progress — `I9`, `I10` and `I7` done, updated 2026-12-29.** `unverified { }` is a real keyword and
 > `unsafe` no longer switches ownership checking off: `unsafe` = `A` only from 0.7.5 (`I10`,
 > C2 closed), `unverified` = `B1` message suppression + `B2` bookkeeping (`I3` + `I3b` in
 > `PLAN.md`, 0.7.0). **0.7.1** (issue 0002) closed the MIR move guard hole: `C1` now runs
 > inside `unsafe` too. **0.7.4** (`I8`) added the provenance note (§4) and the opt-in
-> `--warn-unverified-escape` lint. **0.7.5** closes the last two holes: `I9` replaces the
+> `--warn-unverified-escape` lint. **0.7.5** closes the last three holes: `I9` replaces the
 > borrow counters with a real borrow graph (nested mutable borrows accepted, sibling reborrows
 > rejected), `I10` (breaking) turns the runtime bounds check on for static arrays inside
-> `unsafe` as well. `unverified fn` is not shipped yet — scheduled for **0.7.5** (`I7`) —
-> the release table in §9 is the only part of this page that is not shipped.
+> `unsafe` as well, and `I7` ships `unverified fn` as a function-level effect
+> (parser desugars it to `block { unverified { body } }`, so the checks are the same as the
+> block form). The release table in §9 is the only part of this page that is not shipped.
 >
-> **Shipped checks (0.7.5 I9+I10, not bumped yet):** golden Win64 **1 199 fixtures / 14 195
-> checks / 0 failures**, golden Linux **1 215 fixtures / 14 377 checks / 0 failures**; audit
-> corpus `sites=443` with `C2=0` (see below). 0.7.4 (`I8`):
+> **Shipped checks (0.7.5 I9+I10+I7, not bumped yet):** golden Win64 **1 202 fixtures / 14 228
+> checks / 0 failures**, golden Linux **1 218 fixtures / 14 410 checks / 0 failures**; audit
+> corpus `sites=449` (`A=426`, `B1=37`, `B2=0`, `C1=0`, `C2=0`, see below). 0.7.4 (`I8`):
 > golden Win64 **1 198 fixtures / 14 184 checks / 0 failures**, golden Linux **1 214 fixtures /
 > 14 366 checks / 0 failures**; audit corpus `sites=448` (`A=426`, `B1=31`, `B2=0`, `C1=0`,
 > `C2=5`), MIR-after-HIR `sites=35` (`C1=35`); `selfhost/i8_provenance.ps1` **PASS**. The one
@@ -353,8 +354,13 @@ runs inside `unverified`.)
 - You need a raw pointer, `nullptr`, pointer arithmetic, or `reinterpret_cast` → `unsafe`.
 - You want the compiler to stop warning you about something you have not reasoned about.
   That is the case this keyword is designed to make visible, not to hide.
-- You need a per-function marker on a public API. `unverified fn` is scheduled for **0.7.5**
-  (`I7`) and is not shipped yet. Use the block for now.
+- You need a per-function marker on a public API. Since **0.7.5** (`I7`) you can write
+  `unverified fn f(...)` (or `unverified <type> f(...)`, `export unverified ...`, and
+  `unverified` method / constructor / destructor / operator / virtual inside a struct).
+  The parser desugars the body into `block { unverified { body } }`, so it suppresses the same
+  `B1` diagnostics as the block form and keeps `A`/`B2`/`C1`/`C2` unchanged — `unverified fn`
+  does **not** grant `unsafe`. If the effect is only needed for one statement, the block form
+  is narrower and preferred; `unverified fn` marks the whole body.
 - **The ownership model can express your case.** Before reaching for the keyword, check the
   model: `expected<T, E>` for a fallible result, `optional<T>` for a maybe-value, a lifetime
   annotation when the only problem is that a borrow's validity is not visible to the caller.
@@ -453,7 +459,7 @@ is the only thing they can check against.
 | **0.7.1** (issue 0002 = `I3b`; `A1`–`A4b`, `I4` on the same branch) | **shipped** | MIR move guard (`C1`) now runs inside `unsafe` too — **breaking** for code relying on the old hole; three remaining holes pinned by fixtures as named limits in `spec/ownership.md` §7.1/§7.5, compiler unchanged by `I4`; `unverified fn` (`I7`) not shipped in 0.7.1, scheduled for 0.7.5 |
 | **0.7.2**, **0.7.3** | **shipped** | no ownership or `unverified` changes (optimized codegen, C++ ABI/bindings, benchmarks, Linux x64); `I8` moved to 0.7.4 |
 | **0.7.4** (`I8`) | **shipped** | provenance notes for provable paths (side-table + callee summaries, dataflow order), opt-in `--warn-unverified-escape` lint; no syntax/semantics change |
-| **0.7.5** (`I9`, `I10`, `I7`) | in progress — `I9` ✅, `I10` ✅, `I7` pending | "memory safety" close-out: borrow graph (`I9`) ✅, bounds checks always on in `unsafe` (`I10`, **breaking**) ✅, `unverified fn` effect on signatures (`I7`) |
+| **0.7.5** (`I9`, `I10`, `I7`) | in progress — `I9` ✅, `I10` ✅, `I7` ✅ (not bumped yet) | "memory safety" close-out: borrow graph (`I9`) ✅, bounds checks always on in `unsafe` (`I10`, **breaking**) ✅, `unverified fn` effect on signatures (`I7`) ✅ — parser desugars `unverified fn` / `unverified <type>` / `export unverified` / struct member to `block { unverified { body } }` |
 | **later 0.7.x** | planned | wider provenance path shapes |
 | **0.8** | planned | libraries only: no new syntax, no language design changes |
 
@@ -461,6 +467,13 @@ Shipped gates on 0.7.4: golden Win64 **1 198 fixtures / 14 184 checks / 0 failur
 Linux **1 214 fixtures / 14 366 checks / 0 failures**; `audit_unsafe` corpus `sites=448`
 (`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR error `sites=35` (`C1=35`);
 `selfhost/i8_provenance.ps1` **PASS**.
+
+Gates after 0.7.5 `I9`+`I10`+`I7` (not bumped yet): golden Win64 **1 202 fixtures / 14 228
+checks / 0 failures**, golden Linux **1 218 fixtures / 14 410 checks / 0 failures**;
+`audit_unsafe` corpus `sites=449` (`A=426`, `B1=37`, `B2=0`, `C1=0`, `C2=0`);
+`o0_audit.ps1 -Check` **OK** (coverage **58.01 %**, `blocks=2149`); `o2_accounting.ps1`
+`files=44 borrow_lines=201 scope_lines=65`; `o4_provenance.ps1` **PASS**;
+`i8_provenance.ps1` **PASS**.
 
 Two honest caveats:
 

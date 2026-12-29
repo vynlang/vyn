@@ -36747,8 +36747,7 @@ selfhost/corpus/parser/err/i1_union.vyn:4:2: error: expected a type (void, bool,
 selfhost/corpus/parser/err/i1_union.vyn:4:2: error: expected ',' between parameters
 @@ selfhost/corpus/parser/err/i1_using_namespace.vyn 145 1
 selfhost/corpus/parser/err/i1_using_namespace.vyn:1:7: error: 'using namespace' is not supported in the Vyn subset; import the module explicitly
-@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 446 1
-selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:1: error: 'unverified fn' is not supported yet (planned for 0.7.1 / I7); wrap the function body in 'unverified { ... }' instead
+@@ selfhost/corpus/parser/err/o3_unverified_fn.vyn 268 1
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:19: error: expected '->' after parameter list in 'fn' declaration
 selfhost/corpus/parser/err/o3_unverified_fn.vyn:1:21: error: expected a type (void, bool, int8, int16, int32, int64, uint8, ..., float32, float64, ...)
 @@ selfhost/corpus/parser/err/o4_discard_syntax.vyn 90 1
@@ -38383,3 +38382,119 @@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:52:5: error: cannot create a se
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:58:5: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:66:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn:74:9: error: cannot create a mutable reference to 'x' — it is already borrowed immutably
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn 2401 0
+; LLVM IR emitted by vyn
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+target triple = "x86_64-unknown-linux-gnu"
+%struct.Box = type { i32 }
+
+define i32 @"_ZN3Box4bumpEi"(ptr %arg0, i32 %arg1) {
+%this.0 = alloca ptr
+store ptr %arg0, ptr %this.0
+%n.1 = alloca i32
+store i32 %arg1, ptr %n.1
+%x.2 = alloca i32
+%a.3 = alloca ptr
+%b.4 = alloca ptr
+br label %bb0
+bb0:
+%tmp.0 = load ptr, ptr %this.0
+%tmp.1 = getelementptr %struct.Box, ptr %tmp.0, i32 0, i32 0
+%tmp.2 = load i32, ptr %tmp.1
+store i32 %tmp.2, ptr %x.2
+store ptr %x.2, ptr %a.3
+store ptr %x.2, ptr %b.4
+%tmp.3 = load ptr, ptr %this.0
+%tmp.4 = getelementptr %struct.Box, ptr %tmp.3, i32 0, i32 0
+%tmp.5 = load ptr, ptr %a.3
+%tmp.6 = load i32, ptr %tmp.5
+%tmp.7 = load ptr, ptr %b.4
+%tmp.8 = load i32, ptr %tmp.7
+%tmp.9 = add i32 %tmp.6, %tmp.8
+%tmp.10 = load i32, ptr %n.1
+%tmp.11 = add i32 %tmp.9, %tmp.10
+store i32 %tmp.11, ptr %tmp.4
+%tmp.12 = load ptr, ptr %this.0
+%tmp.13 = getelementptr %struct.Box, ptr %tmp.12, i32 0, i32 0
+%tmp.14 = load i32, ptr %tmp.13
+ret i32 %tmp.14
+}
+
+define void @"_Z7two_mutv"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+ret void
+}
+
+define void @"_Z19assign_while_sharedv"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%y.2 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store i32 2, ptr %x.0
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.2
+ret void
+}
+
+define ptr @"_Z9local_refv"() {
+%x.0 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+ret ptr %x.0
+}
+
+define i32 @"_Z16exported_two_mutv"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+%tmp.2 = load i32, ptr %y.3
+ret i32 %tmp.2
+}
+
+define void @"_Z6nestedv"() {
+%x.0 = alloca i32
+%a.1 = alloca ptr
+%b.2 = alloca ptr
+%y.3 = alloca i32
+br label %bb0
+bb0:
+store i32 1, ptr %x.0
+store ptr %x.0, ptr %a.1
+store ptr %x.0, ptr %b.2
+%tmp.0 = load ptr, ptr %a.1
+%tmp.1 = load i32, ptr %tmp.0
+store i32 %tmp.1, ptr %y.3
+ret void
+}
+
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn 337 1
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:5:5: error: raw pointer variable declaration requires an unsafe block
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:5:16: error: C-style cast requires an unsafe block
+selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn:6:20: error: C-style cast requires an unsafe block
+@@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 161 1
+selfhost/corpus/parser/err/i7_unverified_fn_local.vyn:4:5: error: 'unverified fn' is only allowed at namespace scope; use 'unverified { ... }' inside a function

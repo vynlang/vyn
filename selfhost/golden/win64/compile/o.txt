@@ -1256,3 +1256,6 @@ selfhost/corpus/pp/predef/undef_line.vyn:1:8: error: cannot #undef predefined ma
 @@ selfhost/corpus/codegen/i4_c2_bounds_pin.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/i4_nested_mutable_pin.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/i9_borrow_graph.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn_no_a.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/i7_unverified_fn.vyn 0 0
+@@ selfhost/corpus/parser/err/i7_unverified_fn_local.vyn 0 0

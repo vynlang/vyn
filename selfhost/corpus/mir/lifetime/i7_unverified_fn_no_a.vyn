@@ -1,0 +1,7 @@
+// I7 (0.7.5): `unverified fn` is the same effect as `unverified { ... }`:
+// it suppresses B1 only and never grants A (raw operations still need
+// `unsafe`).
+unverified fn raw_cast() -> void {
+    int32* p = (int32*)0;
+    int32 x = p == (int32*)0;
+}

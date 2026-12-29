@@ -1,0 +1,13 @@
+import expected;
+
+expected<int32, int32> make(int32 x) {
+    expected<int32, int32> r;
+    r.hasValue = true;
+    r.value = x;
+    return r;
+}
+
+int32 main() {
+    discard make(3);
+    return 0;
+}

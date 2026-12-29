@@ -1,0 +1,8 @@
+int32 main() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        *p = 2;
+        return *p;
+    }
+}

@@ -1,0 +1,6 @@
+void f() {
+    int32 x = 1;
+    const int32& r = x;
+    move(x);
+    int32 y = r;
+}

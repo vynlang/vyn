@@ -1,0 +1,4 @@
+void take(int32 x) { }
+void f() {
+    take("s");
+}

@@ -1,0 +1,8 @@
+void set(int32& p) {
+    p = 5;
+}
+void f() {
+    int32 x = 1;
+    int32& r = x;
+    set(r);
+}

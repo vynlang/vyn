@@ -2648,3 +2648,80 @@ everything it builds goes to `--work` (default temp). The published table is
 - **Unchanged**: A/B1/B2/C1/C2, `AFunction` 272 B / `HFunction` 184 B, `rt.*`
   (`rt.obj`/`rt.o` byte-identical), no version bump/tag/seed.
 
+## I9-fix + Z2 in 0.7.5 — memory-safety audit and lifetime/borrow fixes
+
+- **Scope**: Z2 audit suite (user-requested, after I7) plus the memory-safety fixes it
+  exposed (grouped as `I9-fix` under the 0.7.5 rules, PLAN.md §6). No version
+  bump/tag/seed.
+- **Audit suite** (outside the golden corpus so golden counts only change via pin fixtures):
+  - `selfhost/z2/` — 59 fixtures: parser `p*`, types/HIR `t*`, A raw ops `a*`, B1 borrow
+    `b*`, I9 borrow graph `i*`, C1 move `c*`, I7 `unverified` `u*`, I10 bounds `n01`,
+    `expected` must-use `e*`, known gaps `g*`/`t05`/`t07`.
+  - `selfhost/z2/manifest.txt` — 6 TAB-separated columns: id / file / mode / expect /
+    expect_detail / note. Modes: `hir` (`--hir`), `mir` (`--mir`), `llvm` (`--llvm`),
+    `c` (`-c -o obj`).
+  - `selfhost/z2_audit.ps1` — parameters `-Driver` (required), `-Root`,
+    `-VymDir` (auto-detected at `runDir/std-vym` or next to the driver). Checks every
+    `.vyn` in `selfhost/z2/` is listed; `ok` = exit 0 and every `||`-separated regex
+    matches the output; `err` = exit != 0, every `file:line:col: error: msg` line must
+    match exactly one `line:col:regex` expectation and every expectation must be matched
+    (warnings ignored); `gap` = known Y1 gap, only the recorded `exit=N` is checked (a
+    changed exit fails so the manifest can be updated); prints GAP lines and
+    `Z2 audit: 105 rows, 96 pass, 0 fail, 9 gap (known Y1)`, exit 1 on any FAIL.
+- **Fixes** (`selfhost/mir/mir_builder.vyn`, commit `I9-fix:`):
+  1. `check_ref_binding`: place-kind list checked `10` (Ternary) instead of `13` (Member);
+     now `k == 6 || k == 7 || k == 12 || k == 13`. `int32& a = s.x;` accepted again,
+     `int32& r = c ? x : y;` rejected `binding a reference to a temporary value
+     (dangling reference)`.
+  2. New `is_byval_param` (reads `hu.fns[cur_fn_].pstart/pn` + `hp[].type.is_ref/ptr_depth`,
+     no table/stride change) and `check_return`: a by-value parameter is Local (kind 3);
+     for `T&` (`isref != 0`) walk Index/Member base to the root IdentRef and apply the
+     Local/by-value-param synthesis. Catches `return s.x;`, `return a[0];`,
+     `int32& id(int32 x) { return x; }`; `char* msg() { return d.msg; }` (raw pointer,
+     `selfhost/common/diagnostic.vyn:229`) stays accepted thanks to `isref != 0`.
+  3. `ex_call` move on bare ident calls `check_assign_borrow` before `mark_moved_out`:
+     `move(x)` while `x` is borrowed is rejected `cannot assign to 'x' — it is immutably
+     borrowed`. (B1 guard, suppressed in `unverified`.)
+  4. `st_decl` new branch `ik == 12 || ik == 13`: walk Index/Member base to the root
+     IdentRef and run `find_active_ref_l`/`reborrow_into_l`/`check_borrow_l`/
+     `register_borrower_l`, so two references to the same element/member place conflict
+     (`cannot create a second mutable reference to 'a' — only one mutable borrow at a
+     time`); shared refs and `const int32& first = cv[0]` (std vector) still pass.
+- **Pin fixtures**: `selfhost/corpus/mir/lifetime/i9fix_member_ref_bind.vyn` (positive
+  member bind) and `i9fix_lifetime_gaps.vyn` (negative, 6 diagnostics). Golden re-bless
+  `-Reason I9 -Fixture "i9fix_*"` on Win64 and Linux (+2 fixtures, +20 records each;
+  `provenance=expected:I9`).
+- **Bootstrap** (after I9-fix; no codegen change since I10):
+  - Win64: round 1 from the 0.7.4 seed `h95_bootstrap_20261229_190040_235_9984` failed F2
+    on `diagnostic` (the 0.7.4 seed lacks the `isref != 0` guard, so its own
+    `diagnostic.vyn` build differs); round 2 from that stage1
+    `h95_bootstrap_20261229_190157_968_26060` PASS; self-link
+    `C09F36C971195E3C1AD04A0FE9609E1F165048A701061ED1C58F54FAD45413C6` (38 944 256 B).
+    Final `-SelfLink -Golden` round `h95_bootstrap_20261229_190301_441_26752` identical.
+  - Linux: `/tmp/z2_linux_build/h97_bootstrap_rBqudd` (stage0 = I10 Linux stage1):
+    stage1 == stage2 == self-link
+    `B8285D956C2CD181F9AFCF9A10DAA1BC715006A84B00331230E9F0A647C5751A` (1 408 160 B);
+    `std-vym` 6 modules built.
+- **Gates** (Win64, driver = `190301` stage1):
+  - `z2_audit.ps1`: 105 rows, 96 pass, 0 fail, 9 gap.
+  - `o0_audit.ps1 -Check`: **CHECK OK**; blocks `2161` (selfhost 2085 + std 76; +12
+    unsafe blocks in the I9-fix code), logical 50 933, unsafe_lines 21 379,
+    unverified_lines 1 072, coverage 58.03 %; negative corpus 12/6/6/0 unchanged.
+  - `audit_unsafe.ps1 -Driver <stage1>` (corpus): `sites=449 files=1220 failed=438
+    diagnostics=438 errors=0 crashed=0 A=426 B1=37 B2=0 C1=0 C2=0` (+2 pin fixtures: one
+    more failed input; no new audit site).
+  - `i8_provenance.ps1` PASS (dataflow_notes=2 summary_notes=1 lint_warnings=2);
+    `o4_provenance.ps1` PASS (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1);
+    `o2_accounting.ps1` PASS (files=46 borrow_lines=210 scope_lines=68).
+  - Golden after re-bless: Win64 1 204 fixtures / 14 250 checks / 0 failures; Linux
+    1 220 fixtures / 14 432 checks / 0 failures (`GOLDEN_LINUX_EXIT=0`).
+- **Gaps queued for Y1** (`PLAN.md` §6; fixtures `selfhost/z2/g*`, `t05`/`t07`):
+  implicit bool->int32 (`g01`), float literal->int32 (`g02`), non-const `T&` bound to a
+  rvalue returned by `get(1)` (`g03`), move across a loop backedge (`g04`), reference
+  field in struct (accepted; LLVM emits a mismatched store) (`g05`), constant division by
+  zero not diagnosed (`g06`), array field rejected by parser (`g07`), `break`/`continue`
+  outside a loop accepted (empty `ret void` body) (`t05`/`t07`), parser EOF error
+  reported at `0:0` (`p02`).
+- **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
+  `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed.
+

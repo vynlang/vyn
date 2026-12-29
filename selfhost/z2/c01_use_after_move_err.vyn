@@ -1,0 +1,6 @@
+void f() {
+    int32 x = 1;
+    int32 y = x;
+    move(x);
+    int32 z = x;
+}

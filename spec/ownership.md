@@ -12,6 +12,7 @@
 - **Cập nhật**: 2026-12-28 — `I9` (0.7.5) đã xong: borrow graph thật thay counter `mutable_depth`/`has_mutable` (§3.3.2, §7.5.1), chấp nhận nested mutable khác binding đúng nghĩa nhưng chặt hơn với sibling reborrow và call trả ref trên biến thường; `check_store` giữ guard `unsafe` (§7.1); fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn`
 - **Cập nhật**: 2026-12-28 — `I10` (0.7.5) đã xong: đóng C2 (§7.5.2) — `unsafe` thôi tắt bounds check runtime của array tĩnh (`emitter.vyn` `emit_bounds_check` luôn phát check, bỏ `cur_in_unsafe_`); `unsafe` giờ chỉ còn **A** (§7.1); fixture `i4_c2_bounds_pin.vyn` đổi kỳ vọng, `26_array_unsafe.vyn` panic runtime khi vượt bounds
 - **Cập nhật**: 2026-12-29 — `I7` (0.7.5) đã xong: `unverified fn` là effect ở chữ ký — parser desugar hàm thành `block { unverified { body } }` (AST compound kind 1 bọc stmt `unverified` kind 18; outer block giữ root thân hàm là block, `AFunction` 272 B không đổi); HIR kind 15 / MIR `st_unverified`; message local mới; fixture `i7_unverified_fn.vyn`, `i7_unverified_fn_no_a.vyn`, `parser/err/i7_unverified_fn_local.vyn`; golden Win64 1 202/14 228/0, Linux 1 218/14 410/0
+- **Cập nhật**: 2026-12-29 — `I9-fix` + `Z2` (0.7.5) đã xong: `I9-fix` siết lifetime/borrow — `int32& a = s.x` nhận đúng (Member kind 13), `c ? x : y` bị từ chối; trả tham chiếu tới member/phần tử của local hoặc tham số by-value bị reject dangling; `move(x)` khi `x` đang bị borrow bị reject; hai tham chiếu tới cùng phần tử/member bị reject `second mutable reference`; `Z2` kiểm toán `selfhost/z2/` + `selfhost/z2_audit.ps1` (105 dòng: 96 pass / 0 fail / 9 gap ghi `Y1`)
 
 ---
 
@@ -276,6 +277,10 @@ fn bad() -> int32& {
     return x;              // lỗi — returning a reference to a local variable
 }
 ```
+
+`I9-fix` (0.7.5): cùng lỗi cho `return s.x;` (member của local) và `return a[0];` (phần tử
+của local), và cho tham số by-value (`int32& f(int32 x) { return x; }`) — đi ngược chuỗi
+base Index/Member tới root IdentRef cho `T&`; pointer thô (`char*` trả member) không đổi.
 
 ---
 
@@ -671,6 +676,7 @@ zero-cost thật, đó là một gói 7.x riêng, không phải sửa lén ở I
 | 0.7.5 | I9 | **đã xong**: `mutable_depth` → borrow graph thật: chấp nhận nested mutable khác binding; chặt hơn sibling reborrow/call trả ref trên biến thường; fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng, thêm `i9_borrow_graph.vyn` | không đụng C2 |
 | 0.7.5 | I10 | **đã xong**: C2 đóng — `unsafe` thôi tắt bounds check array tĩnh (luôn phát check); fixture C2 đổi kỳ vọng, `26_array_unsafe.vyn` panic runtime | không đổi cú pháp |
 | 0.7.5 | I7 | **đã xong**: `unverified fn` effect ở chữ ký — parser desugar `unverified fn` / `unverified <type>` / `export unverified` / method/ctor/dtor/operator/virtual trong struct thành `block { unverified { body } }`; AST kind 18, HIR kind 15, MIR `st_unverified`; fixture `i7_unverified_fn.vyn`, `i7_unverified_fn_no_a.vyn`, `parser/err/i7_unverified_fn_local.vyn` | không đổi layout `AFunction` (272 B), không đổi A/B1/B2/C1/C2 |
+| 0.7.5 | I9-fix + Z2 | **đã xong**: `mir_builder.vyn` sửa 4 lỗ lifetime/borrow (`check_ref_binding` Member 13 thay Ternary 10; `is_byval_param` + `check_return` member/element/by-value param; `move` gọi `check_assign_borrow`; `st_decl` nhánh Index/Member qua borrow graph); fixture `i9fix_member_ref_bind.vyn`, `i9fix_lifetime_gaps.vyn`; `selfhost/z2/` + `z2_audit.ps1` (96 pass / 0 fail / 9 gap → `Y1`) | chặt hơn, không đổi layout; gap còn lại (implicit bool/float, `T&` rvalue từ call, move xuyên loop, ref field, div 0, array field, break/continue ngoài loop, EOF 0:0) ghi `Y1` |
 | Olympia/O4 | I8 (một phần) | `expected<T,E>` must-use + `discard e;` dưới provenance (`--audit-provenance`, whitelist ident→ident) + API `has`/`value_or`/`map` | chưa có summary callee, chưa có `--warn-unverified-escape` |
 | 0.7.4 | I8 | **đã ship**: provenance side-table theo whitelist §7.6 + summary callee + note dataflow + lint opt-in `--warn-unverified-escape` (mặc định tắt) | không đổi cú pháp/ngữ nghĩa/exit code |
 | sau 0.7.4 | — | provenance mở rộng thêm (field/element/cast/con trỏ, nhiều block phức tạp) | chưa có lịch |

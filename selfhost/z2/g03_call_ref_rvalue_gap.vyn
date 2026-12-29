@@ -1,0 +1,6 @@
+int32& get(int32& r) {
+    return r;
+}
+void f() {
+    int32& r = get(1);
+}

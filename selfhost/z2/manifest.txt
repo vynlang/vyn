@@ -1,0 +1,109 @@
+# Z2 audit manifest: TAB-separated id / file / mode / expect / expect_detail / note
+# mode: hir (--hir), mir (--mir), llvm (--llvm), c (-c -o obj)
+# expect: ok (exit 0, regexes match output) | err (exit != 0, every error line matched exactly by line:col:regex) | gap (known Y1 gap, exit=N expected)
+# expect_detail: ok -> '||'-separated regexes; err -> '||'-separated line:col:regex; gap -> exit=N
+a01_raw_ptr_decl_no_unsafe/c	selfhost/z2/a01_raw_ptr_decl_no_unsafe.vyn	c	err	2:5:raw pointer variable declaration requires an unsafe block||2:16:C-style cast requires an unsafe block	frontend error before codegen (-c)
+a01_raw_ptr_decl_no_unsafe/hir	selfhost/z2/a01_raw_ptr_decl_no_unsafe.vyn	hir	err	2:5:raw pointer variable declaration requires an unsafe block||2:16:C-style cast requires an unsafe block	negative: parse/type/borrow/move/unsafe diagnostic
+a01_raw_ptr_decl_no_unsafe/mir	selfhost/z2/a01_raw_ptr_decl_no_unsafe.vyn	mir	err	2:5:raw pointer variable declaration requires an unsafe block||2:16:C-style cast requires an unsafe block	same diagnostics on the MIR path
+a02_raw_deref_no_unsafe/hir	selfhost/z2/a02_raw_deref_no_unsafe.vyn	hir	err	1:12:raw pointer parameter type requires an unsafe block||1:31:pointer dereference requires an unsafe block	negative: parse/type/borrow/move/unsafe diagnostic
+a02_raw_deref_no_unsafe/mir	selfhost/z2/a02_raw_deref_no_unsafe.vyn	mir	err	1:12:raw pointer parameter type requires an unsafe block||1:31:pointer dereference requires an unsafe block	same diagnostics on the MIR path
+a03_unverified_fn_raw_no_a/hir	selfhost/z2/a03_unverified_fn_raw_no_a.vyn	hir	err	2:5:raw pointer variable declaration requires an unsafe block||2:16:C-style cast requires an unsafe block||3:19:C-style cast requires an unsafe block	negative: parse/type/borrow/move/unsafe diagnostic
+a03_unverified_fn_raw_no_a/mir	selfhost/z2/a03_unverified_fn_raw_no_a.vyn	mir	err	2:5:raw pointer variable declaration requires an unsafe block||2:16:C-style cast requires an unsafe block||3:19:C-style cast requires an unsafe block	same diagnostics on the MIR path
+a04/llvm	selfhost/z2/a04_raw_ops_unsafe_ok.vyn	llvm	ok	define i32	raw pointer ops in unsafe lower to LLVM
+a04_raw_ops_unsafe_ok/c	selfhost/z2/a04_raw_ops_unsafe_ok.vyn	c	ok		compiles to an object file (-c)
+a04_raw_ops_unsafe_ok/hir	selfhost/z2/a04_raw_ops_unsafe_ok.vyn	hir	ok		positive: accepted by HIR
+a05_unverified_unsafe_ok/hir	selfhost/z2/a05_unverified_unsafe_ok.vyn	hir	ok		positive: accepted by HIR
+a05_unverified_unsafe_ok/mir	selfhost/z2/a05_unverified_unsafe_ok.vyn	mir	ok		positive on the MIR path
+b01_second_mutable_err/hir	selfhost/z2/b01_second_mutable_err.vyn	hir	err	4:5:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	negative: parse/type/borrow/move/unsafe diagnostic
+b01_second_mutable_err/mir	selfhost/z2/b01_second_mutable_err.vyn	mir	err	4:5:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	same diagnostics on the MIR path
+b02_assign_mut_borrowed_err/hir	selfhost/z2/b02_assign_mut_borrowed_err.vyn	hir	err	4:5:cannot assign to 'a' .*it is mutably borrowed	negative: parse/type/borrow/move/unsafe diagnostic
+b02_assign_mut_borrowed_err/mir	selfhost/z2/b02_assign_mut_borrowed_err.vyn	mir	err	4:5:cannot assign to 'a' .*it is mutably borrowed	same diagnostics on the MIR path
+b03_ref_to_temp_err/hir	selfhost/z2/b03_ref_to_temp_err.vyn	hir	err	2:5:binding a reference to a temporary value	negative: parse/type/borrow/move/unsafe diagnostic
+b03_ref_to_temp_err/mir	selfhost/z2/b03_ref_to_temp_err.vyn	mir	err	2:5:binding a reference to a temporary value	same diagnostics on the MIR path
+b04_return_local_ref_err/hir	selfhost/z2/b04_return_local_ref_err.vyn	hir	err	3:5:returning a reference to a local variable	negative: parse/type/borrow/move/unsafe diagnostic
+b04_return_local_ref_err/mir	selfhost/z2/b04_return_local_ref_err.vyn	mir	err	3:5:returning a reference to a local variable	same diagnostics on the MIR path
+b05_member_local_return_err/c	selfhost/z2/b05_member_local_return_err.vyn	c	err	7:5:returning a reference to a local variable	frontend error before codegen (-c)
+b05_member_local_return_err/hir	selfhost/z2/b05_member_local_return_err.vyn	hir	err	7:5:returning a reference to a local variable	negative: parse/type/borrow/move/unsafe diagnostic
+b05_member_local_return_err/mir	selfhost/z2/b05_member_local_return_err.vyn	mir	err	7:5:returning a reference to a local variable	same diagnostics on the MIR path
+b06_array_elem_return_err/hir	selfhost/z2/b06_array_elem_return_err.vyn	hir	err	4:5:returning a reference to a local variable	negative: parse/type/borrow/move/unsafe diagnostic
+b06_array_elem_return_err/mir	selfhost/z2/b06_array_elem_return_err.vyn	mir	err	4:5:returning a reference to a local variable	same diagnostics on the MIR path
+b07_byval_param_return_err/hir	selfhost/z2/b07_byval_param_return_err.vyn	hir	err	2:5:returning a reference to a local variable	negative: parse/type/borrow/move/unsafe diagnostic
+b07_byval_param_return_err/mir	selfhost/z2/b07_byval_param_return_err.vyn	mir	err	2:5:returning a reference to a local variable	same diagnostics on the MIR path
+b08_ternary_ref_bind_err/hir	selfhost/z2/b08_ternary_ref_bind_err.vyn	hir	err	4:5:binding a reference to a temporary value	negative: parse/type/borrow/move/unsafe diagnostic
+b08_ternary_ref_bind_err/mir	selfhost/z2/b08_ternary_ref_bind_err.vyn	mir	err	4:5:binding a reference to a temporary value	same diagnostics on the MIR path
+b09/llvm	selfhost/z2/b09_member_ref_bind_ok.vyn	llvm	ok	define void	member reference lowers to an alloca pointer
+b09_member_ref_bind_ok/c	selfhost/z2/b09_member_ref_bind_ok.vyn	c	ok		compiles to an object file (-c)
+b09_member_ref_bind_ok/hir	selfhost/z2/b09_member_ref_bind_ok.vyn	hir	ok	int32_t&	positive: accepted by HIR
+b09_member_ref_bind_ok/mir	selfhost/z2/b09_member_ref_bind_ok.vyn	mir	ok		positive on the MIR path
+b10_array_alias_err/c	selfhost/z2/b10_array_alias_err.vyn	c	err	4:5:cannot create a second mutable reference to 'a' .*only one mutable borrow at a time	frontend error before codegen (-c)
+b10_array_alias_err/hir	selfhost/z2/b10_array_alias_err.vyn	hir	err	4:5:cannot create a second mutable reference to 'a' .*only one mutable borrow at a time	negative: parse/type/borrow/move/unsafe diagnostic
+b10_array_alias_err/mir	selfhost/z2/b10_array_alias_err.vyn	mir	err	4:5:cannot create a second mutable reference to 'a' .*only one mutable borrow at a time	same diagnostics on the MIR path
+b11_const_shared_ok/hir	selfhost/z2/b11_const_shared_ok.vyn	hir	ok		positive: accepted by HIR
+b11_const_shared_ok/mir	selfhost/z2/b11_const_shared_ok.vyn	mir	ok		positive on the MIR path
+b12_move_while_borrowed_err/c	selfhost/z2/b12_move_while_borrowed_err.vyn	c	err	4:9:cannot assign to 'x' .*it is immutably borrowed	frontend error before codegen (-c)
+b12_move_while_borrowed_err/hir	selfhost/z2/b12_move_while_borrowed_err.vyn	hir	err	4:9:cannot assign to 'x' .*it is immutably borrowed	negative: parse/type/borrow/move/unsafe diagnostic
+b12_move_while_borrowed_err/mir	selfhost/z2/b12_move_while_borrowed_err.vyn	mir	err	4:9:cannot assign to 'x' .*it is immutably borrowed	same diagnostics on the MIR path
+c01_use_after_move_err/c	selfhost/z2/c01_use_after_move_err.vyn	c	err	5:15:use of moved-out variable 'x'	frontend error before codegen (-c)
+c01_use_after_move_err/hir	selfhost/z2/c01_use_after_move_err.vyn	hir	err	5:15:use of moved-out variable 'x'	negative: parse/type/borrow/move/unsafe diagnostic
+c01_use_after_move_err/mir	selfhost/z2/c01_use_after_move_err.vyn	mir	err	5:15:use of moved-out variable 'x'	same diagnostics on the MIR path
+c02_double_move_err/hir	selfhost/z2/c02_double_move_err.vyn	hir	err	4:10:use of moved-out variable 'x'||4:9:'x' is already moved-out	negative: parse/type/borrow/move/unsafe diagnostic
+c02_double_move_err/mir	selfhost/z2/c02_double_move_err.vyn	mir	err	4:10:use of moved-out variable 'x'||4:9:'x' is already moved-out	same diagnostics on the MIR path
+c03_move_literal_err/hir	selfhost/z2/c03_move_literal_err.vyn	hir	err	2:5:undeclared identifier 'move'	negative: parse/type/borrow/move/unsafe diagnostic
+c03_move_literal_err/mir	selfhost/z2/c03_move_literal_err.vyn	mir	err	2:5:undeclared identifier 'move'	same diagnostics on the MIR path
+c04_move_field_err/hir	selfhost/z2/c04_move_field_err.vyn	hir	err	7:5:undeclared identifier 'move'	negative: parse/type/borrow/move/unsafe diagnostic
+c04_move_field_err/mir	selfhost/z2/c04_move_field_err.vyn	mir	err	7:5:undeclared identifier 'move'	same diagnostics on the MIR path
+c05_reassign_after_move_ok/hir	selfhost/z2/c05_reassign_after_move_ok.vyn	hir	ok		positive: accepted by HIR
+c05_reassign_after_move_ok/mir	selfhost/z2/c05_reassign_after_move_ok.vyn	mir	ok		positive on the MIR path
+e01_expected_drop_err/c	selfhost/z2/e01_expected_drop_err.vyn	c	err	7:5:unused expected value	frontend error before codegen (-c)
+e01_expected_drop_err/hir	selfhost/z2/e01_expected_drop_err.vyn	hir	err	7:5:unused expected value	negative: parse/type/borrow/move/unsafe diagnostic
+e01_expected_drop_err/mir	selfhost/z2/e01_expected_drop_err.vyn	mir	err	7:5:unused expected value	same diagnostics on the MIR path
+e02_expected_discard_ok/hir	selfhost/z2/e02_expected_discard_ok.vyn	hir	ok		positive: accepted by HIR
+e03_expected_api_ok/hir	selfhost/z2/e03_expected_api_ok.vyn	hir	ok		positive: accepted by HIR
+g01_bool_to_int_gap/hir	selfhost/z2/g01_bool_to_int_gap.vyn	hir	gap	exit=0	Y1 gap: implicit bool to int32 conversion accepted
+g02_float_to_int_gap/hir	selfhost/z2/g02_float_to_int_gap.vyn	hir	gap	exit=0	Y1 gap: float literal truncating to int32 accepted
+g03_call_ref_rvalue_gap/hir	selfhost/z2/g03_call_ref_rvalue_gap.vyn	hir	gap	exit=0	Y1 gap: non-const T& bound to a rvalue from get(1) accepted
+g04_move_loop_backedge_gap/hir	selfhost/z2/g04_move_loop_backedge_gap.vyn	hir	gap	exit=0	Y1 gap: move on loop backedge not tracked
+g05_ref_field_gap/hir	selfhost/z2/g05_ref_field_gap.vyn	hir	gap	exit=0	Y1 gap: reference field in struct accepted, LLVM store is wrong
+g06_div_zero_gap/hir	selfhost/z2/g06_div_zero_gap.vyn	hir	gap	exit=0	Y1 gap: constant division by zero not diagnosed
+g07_array_field_gap/hir	selfhost/z2/g07_array_field_gap.vyn	hir	gap	exit=1	Y1 gap: array field rejected by parser
+i01_nested_mutable_ok/hir	selfhost/z2/i01_nested_mutable_ok.vyn	hir	ok		positive: accepted by HIR
+i01_nested_mutable_ok/mir	selfhost/z2/i01_nested_mutable_ok.vyn	mir	ok		positive on the MIR path
+i02_reborrow_chain_ok/hir	selfhost/z2/i02_reborrow_chain_ok.vyn	hir	ok		positive: accepted by HIR
+i02_reborrow_chain_ok/mir	selfhost/z2/i02_reborrow_chain_ok.vyn	mir	ok		positive on the MIR path
+i03_sibling_reborrow_err/hir	selfhost/z2/i03_sibling_reborrow_err.vyn	hir	err	6:9:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	negative: parse/type/borrow/move/unsafe diagnostic
+i03_sibling_reborrow_err/mir	selfhost/z2/i03_sibling_reborrow_err.vyn	mir	err	6:9:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	same diagnostics on the MIR path
+i04_call_ref_conflict_err/hir	selfhost/z2/i04_call_ref_conflict_err.vyn	hir	err	7:5:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	negative: parse/type/borrow/move/unsafe diagnostic
+i04_call_ref_conflict_err/mir	selfhost/z2/i04_call_ref_conflict_err.vyn	mir	err	7:5:cannot create a second mutable reference to 'x' .*only one mutable borrow at a time	same diagnostics on the MIR path
+i05_cross_scope_shared_mut_err/hir	selfhost/z2/i05_cross_scope_shared_mut_err.vyn	hir	err	5:9:cannot create a mutable reference to 'x' .*it is already borrowed immutably	negative: parse/type/borrow/move/unsafe diagnostic
+i05_cross_scope_shared_mut_err/mir	selfhost/z2/i05_cross_scope_shared_mut_err.vyn	mir	err	5:9:cannot create a mutable reference to 'x' .*it is already borrowed immutably	same diagnostics on the MIR path
+i06_reborrow_param_ok/hir	selfhost/z2/i06_reborrow_param_ok.vyn	hir	ok		positive: accepted by HIR
+i06_reborrow_param_ok/mir	selfhost/z2/i06_reborrow_param_ok.vyn	mir	ok		positive on the MIR path
+n01/llvm	selfhost/z2/n01_bounds_unsafe_llvm_ok.vyn	llvm	ok	__vyn_panic||icmp	I10: bounds checks stay in unsafe code
+n01_bounds_unsafe_llvm_ok/c	selfhost/z2/n01_bounds_unsafe_llvm_ok.vyn	c	ok		compiles to an object file (-c)
+n01_bounds_unsafe_llvm_ok/hir	selfhost/z2/n01_bounds_unsafe_llvm_ok.vyn	hir	ok		positive: accepted by HIR
+p01_missing_semicolon/hir	selfhost/z2/p01_missing_semicolon.vyn	hir	err	3:5:expected ';' after declaration	negative: parse/type/borrow/move/unsafe diagnostic
+p02_unclosed_brace/hir	selfhost/z2/p02_unclosed_brace.vyn	hir	err	0:0:expected '}' to close block	negative: parse/type/borrow/move/unsafe diagnostic
+p03b_unknown_param_type/hir	selfhost/z2/p03b_unknown_param_type.vyn	hir	err	1:8:expected a type||1:15:expected ',' between parameters	negative: parse/type/borrow/move/unsafe diagnostic
+p03c_unknown_return_type/hir	selfhost/z2/p03c_unknown_return_type.vyn	hir	err	1:1:expected a type||3:1:expected a type	negative: parse/type/borrow/move/unsafe diagnostic
+p04_redefined_local/hir	selfhost/z2/p04_redefined_local.vyn	hir	err	3:5:redefinition of variable 'x'	negative: parse/type/borrow/move/unsafe diagnostic
+p05_undeclared_ident/hir	selfhost/z2/p05_undeclared_ident.vyn	hir	err	2:12:undeclared identifier 'missing'	negative: parse/type/borrow/move/unsafe diagnostic
+p06_return_type_mismatch/hir	selfhost/z2/p06_return_type_mismatch.vyn	hir	err	2:5:cannot return value of type 'const char\*' from function returning 'int32_t'	negative: parse/type/borrow/move/unsafe diagnostic
+p07_unverified_fn_local/hir	selfhost/z2/p07_unverified_fn_local.vyn	hir	err	2:5:'unverified fn' is only allowed at namespace scope||3:1:expected a type	negative: parse/type/borrow/move/unsafe diagnostic
+t01_assign_const/hir	selfhost/z2/t01_assign_const.vyn	hir	err	3:5:cannot assign to const variable	negative: parse/type/borrow/move/unsafe diagnostic
+t02_missing_argument/hir	selfhost/z2/t02_missing_argument.vyn	hir	err	5:15:call to 'add' missing argument 2	negative: parse/type/borrow/move/unsafe diagnostic
+t03_argument_type/hir	selfhost/z2/t03_argument_type.vyn	hir	err	3:10:argument 1 of 'take' expects 'int32_t', got 'const char\*'	negative: parse/type/borrow/move/unsafe diagnostic
+t04_void_return_value/hir	selfhost/z2/t04_void_return_value.vyn	hir	err	2:5:void function cannot return a value	negative: parse/type/borrow/move/unsafe diagnostic
+t05_break_outside_loop/hir	selfhost/z2/t05_break_outside_loop.vyn	hir	gap	exit=0	Y1 gap: break outside a loop accepted (empty body)
+t06_unknown_member/hir	selfhost/z2/t06_unknown_member.vyn	hir	err	6:6:struct 'S' has no member 'y'||6:5:left-hand side of assignment is not assignable	negative: parse/type/borrow/move/unsafe diagnostic
+t07_continue_outside_loop/hir	selfhost/z2/t07_continue_outside_loop.vyn	hir	gap	exit=0	Y1 gap: continue outside a loop accepted
+u01_unverified_fn_two_mut_ok/c	selfhost/z2/u01_unverified_fn_two_mut_ok.vyn	c	ok		compiles to an object file (-c)
+u01_unverified_fn_two_mut_ok/hir	selfhost/z2/u01_unverified_fn_two_mut_ok.vyn	hir	ok	unverified	positive: accepted by HIR
+u01_unverified_fn_two_mut_ok/mir	selfhost/z2/u01_unverified_fn_two_mut_ok.vyn	mir	ok		positive on the MIR path
+u02_unverified_method_ok/hir	selfhost/z2/u02_unverified_method_ok.vyn	hir	ok	unverified	positive: accepted by HIR
+u02_unverified_method_ok/mir	selfhost/z2/u02_unverified_method_ok.vyn	mir	ok		positive on the MIR path
+u03_unverified_return_local_ok/hir	selfhost/z2/u03_unverified_return_local_ok.vyn	hir	ok	unverified	positive: accepted by HIR
+u03_unverified_return_local_ok/mir	selfhost/z2/u03_unverified_return_local_ok.vyn	mir	ok		positive on the MIR path
+u04_unverified_export_ok/hir	selfhost/z2/u04_unverified_export_ok.vyn	hir	ok	unverified	positive: accepted by HIR
+u04_unverified_export_ok/mir	selfhost/z2/u04_unverified_export_ok.vyn	mir	ok		positive on the MIR path
+u05_unverified_nested_ok/hir	selfhost/z2/u05_unverified_nested_ok.vyn	hir	ok	unverified	positive: accepted by HIR
+u05_unverified_nested_ok/mir	selfhost/z2/u05_unverified_nested_ok.vyn	mir	ok		positive on the MIR path

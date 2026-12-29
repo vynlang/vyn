@@ -1,0 +1,10 @@
+struct Box {
+    int32 v;
+    unverified int32 bump(int32 n) {
+        int32 x = this.v;
+        int32& a = x;
+        int32& b = x;
+        this.v = a + b + n;
+        return this.v;
+    }
+};

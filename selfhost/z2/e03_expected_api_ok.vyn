@@ -1,0 +1,14 @@
+import expected;
+
+int32 main() {
+    expected<int32, int32> r;
+    r.hasValue = true;
+    r.value = 7;
+    if (!r.has()) {
+        return 1;
+    }
+    if (r.value_or(0) != 7) {
+        return 2;
+    }
+    return 0;
+}

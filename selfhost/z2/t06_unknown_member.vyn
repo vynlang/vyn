@@ -1,0 +1,7 @@
+struct S {
+    int32 x;
+};
+void f() {
+    S s;
+    s.y = 1;
+}

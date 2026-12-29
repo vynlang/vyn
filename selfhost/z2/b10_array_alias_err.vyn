@@ -1,0 +1,5 @@
+void f() {
+    int32 a[3];
+    int32& p = a[0];
+    int32& q = a[0];
+}

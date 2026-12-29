@@ -1,0 +1,7 @@
+unverified fn raw_ok() -> int32 {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        return *p;
+    }
+}

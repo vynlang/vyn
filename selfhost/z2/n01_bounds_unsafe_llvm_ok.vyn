@@ -1,0 +1,20 @@
+int32 safe_read(int32 i) {
+    int32 a[3];
+    a[0] = 10;
+    a[1] = 20;
+    a[2] = 30;
+    return a[i];
+}
+
+void unsafe_write(int32 i) {
+    int32 a[3];
+    unsafe {
+        a[i] = 7;
+    }
+}
+
+int32 main() {
+    int32 v = safe_read(1);
+    unsafe_write(1);
+    return v - 20;
+}

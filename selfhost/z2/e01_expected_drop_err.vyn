@@ -1,0 +1,9 @@
+import expected;
+
+int32 main() {
+    expected<int32, int32> r;
+    r.hasValue = true;
+    r.value = 1;
+    r;
+    return 0;
+}

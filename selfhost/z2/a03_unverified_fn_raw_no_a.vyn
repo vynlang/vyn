@@ -1,0 +1,4 @@
+unverified fn raw_cast() -> void {
+    int32* p = (int32*)0;
+    bool b = p == (int32*)0;
+}

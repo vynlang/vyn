@@ -1,0 +1,8 @@
+struct S {
+    int32 x;
+};
+int32& f() {
+    S s;
+    s.x = 1;
+    return s.x;
+}

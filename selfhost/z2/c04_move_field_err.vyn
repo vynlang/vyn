@@ -1,0 +1,8 @@
+struct S {
+    int32 v;
+};
+void f() {
+    S s;
+    s.v = 1;
+    move(s.v);
+}

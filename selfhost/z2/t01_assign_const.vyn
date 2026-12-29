@@ -1,0 +1,4 @@
+void f() {
+    const int32 x = 1;
+    x = 2;
+}

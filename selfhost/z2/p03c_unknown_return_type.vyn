@@ -1,0 +1,3 @@
+Widget f() {
+    return 0;
+}

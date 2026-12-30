@@ -6801,33 +6801,83 @@ export struct HirBuilder {
         this.err_condition(e.line, e.col, t);
     }
 
-    // Z2.5: true when a returned expression denotes a const value or place
-    // (through casts, ternaries, members or elements), so returning it as a
-    // mutable reference would drop const.
-    bool hir_expr_const(int64 ei, int64 depth) {
-        if (ei < 0 || depth > 32) { return false; }
-        HExpr e;
+    // Z2.7: true when a pointer expression's pointee is const (the pointer
+    // itself carries the const qualifier, through casts or ternaries).  A
+    // plain mutable field pointer on a const object stays mutable.
+    bool hir_ptr_const(int64 ei, int64 depth) {
+        if (ei < 0) { return false; }
+        if (depth > 128) { return true; }
+        int64 k = 0;
+        int64 a = -1;
+        int64 b = -1;
+        int64 c = -1;
+        int64 isconst = 0;
+        int64 pd = 0;
         unsafe {
-            e = this.u.exprs[ei];
+            k = this.u.exprs[ei].kind;
+            a = this.u.exprs[ei].a;
+            b = this.u.exprs[ei].b;
+            c = this.u.exprs[ei].c;
+            isconst = this.u.exprs[ei].type.is_const ? 1 : 0;
+            pd = this.u.exprs[ei].type.ptr_depth;
         }
-        if (e.type.is_const != 0) { return true; }
-        if (e.kind == 18 && e.a >= 0) {
-            return this.hir_expr_const(e.a, depth + 1);
+        if (k == 18) {
+            if (a < 0) { return false; }
+            return this.hir_ptr_const(a, depth + 1);
         }
-        if (e.kind == 11) {
-            if (e.b >= 0 && this.hir_expr_const(e.b, depth + 1)) { return true; }
-            if (e.c >= 0 && this.hir_expr_const(e.c, depth + 1)) { return true; }
+        if (k == 11) {
+            if (b >= 0 && this.hir_ptr_const(b, depth + 1)) { return true; }
+            if (c >= 0 && this.hir_ptr_const(c, depth + 1)) { return true; }
             return false;
         }
-        if ((e.kind == 13 || e.kind == 14) && e.a >= 0) {
-            // The pointee of a pointer base is not const just because the
-            // pointer itself is (s.p[0] / s.p->v on a const S).
-            HExpr be;
+        if (pd > 0 && isconst != 0) { return true; }
+        return false;
+    }
+
+    // Z2.5: true when a returned expression denotes a const value or place
+    // (through casts, ternaries, members, elements or a pointer
+    // dereference), so returning it as a mutable reference would drop const.
+    bool hir_expr_const(int64 ei, int64 depth) {
+        if (ei < 0) { return false; }
+        if (depth > 128) { return true; }
+        int64 k = 0;
+        int64 a = -1;
+        int64 b = -1;
+        int64 c = -1;
+        int64 isconst = 0;
+        unsafe {
+            k = this.u.exprs[ei].kind;
+            a = this.u.exprs[ei].a;
+            b = this.u.exprs[ei].b;
+            c = this.u.exprs[ei].c;
+            isconst = this.u.exprs[ei].type.is_const ? 1 : 0;
+        }
+        if (isconst != 0) { return true; }
+        if (k == 18 && a >= 0) {
+            return this.hir_expr_const(a, depth + 1);
+        }
+        if (k == 11) {
+            if (b >= 0 && this.hir_expr_const(b, depth + 1)) { return true; }
+            if (c >= 0 && this.hir_expr_const(c, depth + 1)) { return true; }
+            return false;
+        }
+        if (k == 9 && a >= 0) {
+            bool deref = false;
             unsafe {
-                be = this.u.exprs[e.a];
+                deref = this.seq(this.u.exprs[ei].sval, "*");
             }
-            if (be.type.ptr_depth > 0) { return false; }
-            return this.hir_expr_const(e.a, depth + 1);
+            if (deref) {
+                return this.hir_ptr_const(a, depth + 1);
+            }
+            return false;
+        }
+        if ((k == 13 || k == 14) && a >= 0) {
+            int64 bpd = 0;
+            unsafe {
+                bpd = this.u.exprs[a].type.ptr_depth;
+            }
+            if (bpd > 0) { return this.hir_ptr_const(a, depth + 1); }
+            return this.hir_expr_const(a, depth + 1);
         }
         return false;
     }

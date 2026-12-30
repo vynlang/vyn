@@ -1,0 +1,171 @@
+// Z2.7: third-round audit fixes (MIR lifetime checks):
+//   * pointer/member/deref call arguments aliasing the pointee are rejected;
+//   * pointer receiver pointees alias arguments at call sites;
+//   * every branch of a ternary pointer is considered for alias checks;
+//   * pointer chains longer than 64 links still resolve to the pointee;
+//   * a pointer receiver passed its own pointer variable stays accepted;
+//   * distinct ternary pointer roots and mutable pointer fields stay accepted.
+//   (HIR-stage const-return cases are pinned by the z27 fixtures in selfhost/z2.)
+struct S {
+    int32 x;
+    void m(S& o) { this.x = 1; o.x = 2; }
+    void p(S*& q) { this.x = 1; unsafe { q = nullptr; } }
+};
+struct Q {
+    int32 z;
+};
+struct P {
+    Q q;
+    void n(int32& a) { this.q.z = 1; a = 2; }
+};
+struct C {
+    int32* p;
+};
+
+void g(int32& a, int32& b) { a = 1; b = 2; }
+void gp(S& a, int32& b) { a.x = 1; b = 2; }
+
+void receiver_param_ok() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* pp = &s;
+        pp->p(pp);
+    }
+}
+
+void ternary_distinct_ok(bool c) {
+    int32 w = 1;
+    int32 x = 2;
+    int32 y = 3;
+    int32 z = 4;
+    unsafe {
+        int32* p = c ? &w : &x;
+        int32* q = c ? &y : &z;
+        g(*p, *q);
+    }
+}
+
+int32& mutable_field_ok(const C& s) {
+    unsafe {
+        return s.p[0];
+    }
+}
+
+void call_ptr_place_rejected() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        g(x, *p);
+        g(p[0], *p);
+    }
+    S s;
+    s.x = 0;
+    unsafe {
+        S* ps = &s;
+        gp(s, ps->x);
+    }
+}
+
+void call_ptr_recv_rejected() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* pp = &s;
+        pp->m(s);
+    }
+    P p;
+    p.q.z = 0;
+    unsafe {
+        P* pq = &p;
+        pq->n(p.q.z);
+    }
+}
+
+void ternary_ptr_alias_rejected(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    int32& ay = y;
+    unsafe {
+        int32* p = c ? &x : &y;
+        int32& b = *p;
+        ay = 3;
+        b = 4;
+    }
+}
+
+void ptr_chain_rejected() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p0 = &x;
+        int32* p1 = p0;
+        int32* p2 = p1;
+        int32* p3 = p2;
+        int32* p4 = p3;
+        int32* p5 = p4;
+        int32* p6 = p5;
+        int32* p7 = p6;
+        int32* p8 = p7;
+        int32* p9 = p8;
+        int32* p10 = p9;
+        int32* p11 = p10;
+        int32* p12 = p11;
+        int32* p13 = p12;
+        int32* p14 = p13;
+        int32* p15 = p14;
+        int32* p16 = p15;
+        int32* p17 = p16;
+        int32* p18 = p17;
+        int32* p19 = p18;
+        int32* p20 = p19;
+        int32* p21 = p20;
+        int32* p22 = p21;
+        int32* p23 = p22;
+        int32* p24 = p23;
+        int32* p25 = p24;
+        int32* p26 = p25;
+        int32* p27 = p26;
+        int32* p28 = p27;
+        int32* p29 = p28;
+        int32* p30 = p29;
+        int32* p31 = p30;
+        int32* p32 = p31;
+        int32* p33 = p32;
+        int32* p34 = p33;
+        int32* p35 = p34;
+        int32* p36 = p35;
+        int32* p37 = p36;
+        int32* p38 = p37;
+        int32* p39 = p38;
+        int32* p40 = p39;
+        int32* p41 = p40;
+        int32* p42 = p41;
+        int32* p43 = p42;
+        int32* p44 = p43;
+        int32* p45 = p44;
+        int32* p46 = p45;
+        int32* p47 = p46;
+        int32* p48 = p47;
+        int32* p49 = p48;
+        int32* p50 = p49;
+        int32* p51 = p50;
+        int32* p52 = p51;
+        int32* p53 = p52;
+        int32* p54 = p53;
+        int32* p55 = p54;
+        int32* p56 = p55;
+        int32* p57 = p56;
+        int32* p58 = p57;
+        int32* p59 = p58;
+        int32* p60 = p59;
+        int32* p61 = p60;
+        int32* p62 = p61;
+        int32* p63 = p62;
+        int32* p64 = p63;
+        int32* p65 = p64;
+        int32& b = *p65;
+        a = 2;
+        b = 3;
+    }
+}

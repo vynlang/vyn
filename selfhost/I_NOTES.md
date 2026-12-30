@@ -2999,3 +2999,52 @@ everything it builds goes to `--work` (default temp). The published table is
   0 fail, 9 gap (known Y1)**. Golden Win64 1 208 fixtures / 14 294 checks / 0 failures,
   Linux 1 224 / 14 476 / 0; bootstrap Win64 `454E0EA8...` / Linux `ED30A33F...`
   unchanged.
+
+## Z2.7 in 0.7.5 - third audit round fixes (8 findings in MIR/HIR lifetime checks)
+
+- **Scope**: fix the 8 findings of the independent round-3 audit (Gemini/Antigravity;
+  7 soundness bugs + 1 false positive), all reproduced locally with the official driver
+  before touching the code. No change to the Z2.2 call-site mut-vs-shared rule, to the
+  Y1 gaps, or to ABI/rt.*; no version bump/tag/seed.
+- **Call-site alias through pointer/member/deref/ternary places** (`mir_builder.vyn`,
+  `origins_into`/`ptr_origins_l`/`place_origins_l`/`place_overlap_l`/`place_overlap_deref_l`
+  + normalized place paths `path_overlap_l`/`path_reverse_steps_l`): each place is
+  reduced to the **union of all its origins** (canonical variable root / `this`, through
+  deref, member/index and every ternary branch, transparent casts; path stored root->leaf)
+  and every pair of origins is compared for overlap. Fixes `f(x, *p)`, `f(p[0], *p)`,
+  `g(s, ps->x)`, `g(p.q, p.q.z)`, `set(*p, x)`, `set(*p, y)`, `ay = 3; b = 4;` on a
+  ternary pointer. Distinct ternary roots (`c ? &w : &x` vs `c ? &y : &z`) stay accepted.
+- **Pointer receiver** (`ex_call` + `place_overlap_deref_l`): `pp->m(...)` now takes the
+  receiver pointee `*pp` (deref depth 1) as `this`, so `pp->m(s)`, `pq->n(p.q.z)`,
+  `pq->n(pq2->q.z)` are rejected; it no longer confuses the pointee with the variable `pp`,
+  so the false positive `pp->m(pp)` (passing the pointer variable itself to `S*&`) is
+  accepted again.
+- **Const pointee through casts/deref/index** (`ptr_const_l`/`expr_const_l` +
+  `hir_ptr_const`/`hir_expr_const`): const tracking no longer stops at a base with
+  `ptr_depth > 0` when the expression walks through casts, ternary, deref and indexing;
+  `*(int32*)s.p` and `((int32*)s.p)[0]` on a `const int32*` field are rejected for `T&`
+  (mutable pointer fields and const returns stay accepted).
+- **Depth limits**: pointer origin/place chains now resolve up to 256 links (was 64), so a
+  66-link chain still reaches `x`; const cast/ternary chains now run to depth 128 (was
+  32) in both MIR and HIR, so 33-level casts and 34-level ternaries are still rejected.
+- **Pin fixtures**: golden corpus `selfhost/corpus/mir/lifetime/z27_audit_round3.vyn`
+  (7 MIR diagnostics + positive cases; HIR-stage const-return cases live in the z27
+  fixtures so HIR does not abort before the MIR checks run); 9 fixtures `selfhost/z2/z27_*`
+  (8 negative + `z27_ptr_receiver_param_ok.vyn` positive); manifest 165 lines / 161 rows
+  = **152 pass, 0 fail, 9 gap (known Y1)**.
+- **Golden** (re-bless `-Reason I9 -Fixture "z27_audit_round3.vyn"`): Win64 **1 209
+  fixtures / 14 305 checks / 0 failures**; Linux **1 225 / 14 487 / 0**.
+- **Bootstrap** (official, stage0 = previous 0.7.5 stage1): Win64 stage1 == stage2 ==
+  self-link `A593D0A058CA610BD71AFD4C470A1855DD5247D7A2F1A1EFD436F8539D77B79C`
+  (38 966 272 B); Linux `D9F7AA8650CB150867D6F24CD29DAA4ECC8D4D44693639172C25DD4E867C610D`
+  (1 435 016 B).
+- **Gates** (Win64, driver = same stage1):
+  - `o0_audit.ps1 -Check`: CHECK OK after rebaseline; blocks 2 259 (selfhost 2 183 + std 76),
+    logical 52 431, unsafe_lines 21 806, unverified_lines 1 072, coverage 58.41 %.
+  - `z2_audit.ps1`: 161 rows, 152 pass, 0 fail, 9 gap.
+  - `i8_provenance.ps1` PASS (dataflow_notes=2 summary_notes=1 lint_warnings=2);
+    `o4_provenance.ps1` PASS (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1);
+    `o2_accounting.ps1` PASS (files=51 borrow_lines=261 scope_lines=85).
+  - `audit_unsafe.ps1`: sites=592 files=1225 failed=436 diagnostics=436 errors=0 crashed=0 A=568 B1=24 B2=0 C1=0 C2=0
+- **Unchanged**: Z2.2 call-site rules, Low14/Low15 and Y1 gaps, `rt.obj`/`rt.o`,
+  `AFunction` 272 B / `HFunction` 184 B, no version bump/tag/seed.

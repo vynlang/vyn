@@ -1,0 +1,11 @@
+void set(int32& a, int32& b) { a = 1; b = 2; }
+
+void test_ternary_call(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        set(*p, x);
+        set(*p, y);
+    }
+}

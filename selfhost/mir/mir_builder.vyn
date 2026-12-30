@@ -173,6 +173,11 @@ export struct MirBuilder {
     // I9: the node of the borrow that `check_borrow`/`reborrow_into` just
     // granted, consumed by the `register_borrower` call in `st_decl`.
     int64 pending_node_;
+    // Z2.7: scratch buffers for place normalization and pointer origins
+    // (two place paths and one small root-name list).
+    int64* pp_a_;
+    int64* pp_b_;
+    int64* pp_orig_;
 
     // The active reference bindings: one flat pool, released per scope.  The
     // scope stack (`ars_`) marks the first entry of every scope, like the
@@ -844,6 +849,9 @@ export struct MirBuilder {
             this.bg_n_ = 0;
             this.pending_node_ = -1;
             this.ar_node_ = (int64*) this.arena_.alloc_bytes(this.ar_cap_ * 8);
+            this.pp_a_ = (int64*) this.arena_.alloc_bytes(256 * 8);
+            this.pp_b_ = (int64*) this.arena_.alloc_bytes(256 * 8);
+            this.pp_orig_ = (int64*) this.arena_.alloc_bytes(64 * 8);
 
             this.mv_cap_ = u.st_n * 2 + 64;
             this.mv_ = (MoveState*) this.arena_.alloc_bytes(this.mv_cap_ * 16);
@@ -1497,110 +1505,236 @@ export struct MirBuilder {
         return 0;
     }
 
-    // Z2.5: resolve the variable a pointer value points at through a local
-    // pointer's initializer (int32* p = &x; *p aliases x).  Returns 0 when the
-    // pointer is a parameter, nil, reassigned or otherwise unknown.
-    int64 ptr_origin_root_l(int64 pe, int64 depth) {
-        if (depth > 64 || pe < 0) { return 0; }
+    // Z2.7: collect every root variable a pointer expression may point at.
+    // `&` contributes the address-taken place root, a local pointer follows
+    // its initializer (a chain of any length), a ternary contributes both
+    // branches and casts are transparent.  `mode` selects the entry point:
+    // 0 normalizes a place expression, 1 normalizes a pointer value.  Raw
+    // root names are returned; callers canonicalize through active refs.
+    int64 origins_add_l(int64* out, int64 cap, int64 n, int64 nm) {
+        if (nm == 0) { return n; }
+        int64 i = 0;
+        while (i < n) {
+            int64 cur = 0;
+            unsafe {
+                cur = out[i];
+            }
+            if (this.seq_l(cur, nm)) { return n; }
+            i = i + 1;
+        }
+        if (n < cap) {
+            unsafe {
+                out[n] = nm;
+            }
+            return n + 1;
+        }
+        return n;
+    }
+
+    int64 origins_into(int64 mode, int64 vi, int64* out, int64 cap, int64 n,
+                       int64 depth) {
+        if (vi < 0 || depth > 256) { return n; }
         int64 k = 0;
         int64 a = -1;
         int64 b = -1;
         int64 c = -1;
+        int64 sv = 0;
         unsafe {
-            k = this.mu.exprs[pe].kind;
-            a = this.mu.exprs[pe].a;
-            b = this.mu.exprs[pe].b;
-            c = this.mu.exprs[pe].c;
+            k = this.mu.exprs[vi].kind;
+            a = this.mu.exprs[vi].a;
+            b = this.mu.exprs[vi].b;
+            c = this.mu.exprs[vi].c;
+            sv = (int64) this.mu.exprs[vi].sval;
+        }
+        if (mode == 1) {
+            if (k == 19) {
+                if (a < 0) { return n; }
+                return this.origins_into(1, a, out, cap, n, depth + 1);
+            }
+            if (k == 10) {
+                int64 r = n;
+                if (b >= 0) {
+                    r = this.origins_into(1, b, out, cap, r, depth + 1);
+                }
+                if (c >= 0) {
+                    r = this.origins_into(1, c, out, cap, r, depth + 1);
+                }
+                return r;
+            }
+            if (k == 8) {
+                bool addr = false;
+                unsafe {
+                    addr = this.seq(this.mu.exprs[vi].sval, "&");
+                }
+                if (addr && a >= 0) {
+                    return this.origins_into(0, a, out, cap, n, depth + 1);
+                }
+                return n;
+            }
+            if (k == 6) {
+                int64 nmv = 0;
+                unsafe {
+                    nmv = (int64) this.mu.exprs[vi].sval;
+                }
+                int64 saved_bid = this.bind_id_;
+                unsafe {
+                    this.lookup_binding(reinterpret_cast<const char*>(nmv));
+                }
+                int64 bid = this.bind_id_;
+                this.bind_id_ = saved_bid;
+                if (bid < 0) { return n; }
+                int64 init = -1;
+                int64 init_pos = -1;
+                int64 cnt = this.mu.in_n;
+                int64 si = this.fn_inst_start_;
+                while (si < cnt) {
+                    int64 ik = 0;
+                    int64 ia = -1;
+                    int64 ib = -1;
+                    unsafe {
+                        ik = this.mu.insts[si].kind;
+                        ia = this.mu.insts[si].a;
+                        ib = this.mu.insts[si].b;
+                    }
+                    if (ik == 0 && ib == bid) {
+                        init = ia;
+                        init_pos = si;
+                    }
+                    si = si + 1;
+                }
+                if (init < 0) { return n; }
+                // Only a store after the alloca can reassign this binding (an
+                // earlier same-named binding in a closed scope is unrelated).
+                si = init_pos + 1;
+                while (si < cnt) {
+                    int64 ik = 0;
+                    int64 ia = -1;
+                    unsafe {
+                        ik = this.mu.insts[si].kind;
+                        ia = this.mu.insts[si].a;
+                    }
+                    if (ik == 1 && ia >= 0) {
+                        int64 tk = 0;
+                        int64 tsb = -1;
+                        unsafe {
+                            tk = this.mu.exprs[ia].kind;
+                            tsb = this.mu.exprs[ia].b;
+                        }
+                        if (tk == 6 && tsb == bid) {
+                            return n;
+                        }
+                    }
+                    si = si + 1;
+                }
+                return this.origins_into(1, init, out, cap, n, depth + 1);
+            }
+            return n;
+        }
+        // mode 0: a place expression.
+        if (k == 6) {
+            return this.origins_add_l(out, cap, n, sv);
+        }
+        if (k == 7) {
+            return n;
         }
         if (k == 19) {
-            if (a < 0) { return 0; }
-            return this.ptr_origin_root_l(a, depth + 1);
+            if (a < 0) { return n; }
+            return this.origins_into(0, a, out, cap, n, depth + 1);
         }
         if (k == 10) {
-            // A ternary pointer either branch may alias its origin.
+            int64 r = n;
             if (b >= 0) {
-                int64 ob = this.ptr_origin_root_l(b, depth + 1);
-                if (ob != 0) { return ob; }
+                r = this.origins_into(0, b, out, cap, r, depth + 1);
             }
             if (c >= 0) {
-                return this.ptr_origin_root_l(c, depth + 1);
+                r = this.origins_into(0, c, out, cap, r, depth + 1);
             }
-            return 0;
+            return r;
+        }
+        if (k == 12 || k == 13) {
+            if (a < 0) { return n; }
+            int64 bpd = 0;
+            unsafe {
+                bpd = this.mu.exprs[a].type.ptr_depth;
+            }
+            if (bpd > 0) {
+                int64 r = this.origins_into(1, a, out, cap, n, depth + 1);
+                if (r != n) { return r; }
+            }
+            return this.origins_into(0, a, out, cap, n, depth + 1);
         }
         if (k == 8) {
-            bool addr = false;
+            bool deref = false;
             unsafe {
-                addr = this.seq(this.mu.exprs[pe].sval, "&");
+                deref = this.seq(this.mu.exprs[vi].sval, "*");
             }
-            if (addr && a >= 0) {
-                return this.place_root_var(a);
+            if (deref && a >= 0) {
+                int64 r = this.origins_into(1, a, out, cap, n, depth + 1);
+                if (r != n) { return r; }
+                return this.origins_into(0, a, out, cap, n, depth + 1);
             }
-            return 0;
+            return n;
         }
-        if (k == 6) {
-            int64 nmv = 0;
-            unsafe {
-                nmv = (int64) this.mu.exprs[pe].sval;
-            }
-            int64 saved_bid = this.bind_id_;
-            unsafe {
-                this.lookup_binding(reinterpret_cast<const char*>(nmv));
-            }
-            int64 bid = this.bind_id_;
-            this.bind_id_ = saved_bid;
-            if (bid < 0) { return 0; }
-            int64 init = -1;
-            int64 init_pos = -1;
-            int64 n = this.mu.in_n;
-            int64 si = this.fn_inst_start_;
-            while (si < n) {
-                int64 ik = 0;
-                int64 ia = -1;
-                int64 ib = -1;
-                unsafe {
-                    ik = this.mu.insts[si].kind;
-                    ia = this.mu.insts[si].a;
-                    ib = this.mu.insts[si].b;
-                }
-                if (ik == 0 && ib == bid) {
-                    init = ia;
-                    init_pos = si;
-                }
-                si = si + 1;
-            }
-            if (init < 0) { return 0; }
-            // Only a store after the alloca can reassign this binding (an
-            // earlier same-named binding in a closed scope is unrelated).
-            si = init_pos + 1;
-            while (si < n) {
-                int64 ik = 0;
-                int64 ia = -1;
-                unsafe {
-                    ik = this.mu.insts[si].kind;
-                    ia = this.mu.insts[si].a;
-                }
-                if (ik == 1 && ia >= 0) {
-                    int64 tk = 0;
-                    int64 tsb = -1;
-                    unsafe {
-                        tk = this.mu.exprs[ia].kind;
-                        tsb = this.mu.exprs[ia].b;
-                    }
-                    if (tk == 6 && tsb == bid) {
-                        return 0;
-                    }
-                }
-                si = si + 1;
-            }
-            return this.ptr_origin_root_l(init, depth + 1);
+        return n;
+    }
+
+    int64 ptr_origins_l(int64 pe, int64* out, int64 cap, int64 depth) {
+        return this.origins_into(1, pe, out, cap, 0, depth);
+    }
+
+    int64 place_origins_l(int64 vi, int64* out, int64 cap, int64 depth) {
+        return this.origins_into(0, vi, out, cap, 0, depth);
+    }
+
+    int64 ptr_origin_first_l(int64 pe) {
+        int64 n = this.ptr_origins_l(pe, this.pp_orig_, 64, 0);
+        if (n <= 0) { return 0; }
+        unsafe {
+            return this.pp_orig_[0];
         }
         return 0;
     }
 
-    // Z2.5: true when an expression evaluates to a const value/place (the
-    // expression type is const, or a cast/ternary/member/index wraps one).
+    // Z2.7: true when a pointer expression's pointee is const (the pointer
+    // itself is const-qualified through casts/ternaries).  A plain mutable
+    // field pointer on a const object stays mutable.
+    bool ptr_const_l(int64 vi, int64 depth) {
+        if (vi < 0) { return false; }
+        if (depth > 128) { return true; }
+        int64 k = 0;
+        int64 a = -1;
+        int64 b = -1;
+        int64 c = -1;
+        int64 isconst = 0;
+        int64 pd = 0;
+        unsafe {
+            k = this.mu.exprs[vi].kind;
+            a = this.mu.exprs[vi].a;
+            b = this.mu.exprs[vi].b;
+            c = this.mu.exprs[vi].c;
+            isconst = this.mu.exprs[vi].type.is_const ? 1 : 0;
+            pd = this.mu.exprs[vi].type.ptr_depth;
+        }
+        if (k == 19) {
+            if (a < 0) { return false; }
+            return this.ptr_const_l(a, depth + 1);
+        }
+        if (k == 10) {
+            if (b >= 0 && this.ptr_const_l(b, depth + 1)) { return true; }
+            if (c >= 0 && this.ptr_const_l(c, depth + 1)) { return true; }
+            return false;
+        }
+        if (pd > 0 && isconst != 0) { return true; }
+        return false;
+    }
+
+    // Z2.7: true when an expression evaluates to a const value/place (the
+    // expression type is const, or a cast/ternary/member/index/dereference
+    // wraps one).  A pointer base is checked for pointee constness so const
+    // pointer fields cannot be cast/dereferenced into a mutable reference.
     bool expr_const_l(int64 vi, int64 depth) {
-        if (vi < 0 || depth > 32) { return false; }
+        if (vi < 0) { return false; }
+        if (depth > 128) { return true; }
         int64 k = 0;
         int64 a = -1;
         int64 b = -1;
@@ -1622,12 +1756,22 @@ export struct MirBuilder {
             if (c >= 0 && this.expr_const_l(c, depth + 1)) { return true; }
             return false;
         }
+        if (k == 8 && a >= 0) {
+            bool deref = false;
+            unsafe {
+                deref = this.seq(this.mu.exprs[vi].sval, "*");
+            }
+            if (deref) {
+                return this.ptr_const_l(a, depth + 1);
+            }
+            return false;
+        }
         if ((k == 12 || k == 13) && a >= 0) {
             int64 bpd = 0;
             unsafe {
                 bpd = this.mu.exprs[a].type.ptr_depth;
             }
-            if (bpd > 0) { return false; }
+            if (bpd > 0) { return this.ptr_const_l(a, depth + 1); }
             return this.expr_const_l(a, depth + 1);
         }
         return false;
@@ -1702,7 +1846,7 @@ export struct MirBuilder {
                 if (a < 0) { return 0; }
                 if (resolve != 0 && k != 19) {
                     // p[0] / p->x on a local pointer aliases the pointee.
-                    int64 orig2 = this.ptr_origin_root_l(a, 0);
+                    int64 orig2 = this.ptr_origin_first_l(a);
                     if (orig2 != 0) { return orig2; }
                 }
                 cur = a;
@@ -1714,7 +1858,7 @@ export struct MirBuilder {
                 }
                 if (!d || a < 0) { return 0; }
                 if (resolve != 0) {
-                    int64 orig = this.ptr_origin_root_l(a, 0);
+                    int64 orig = this.ptr_origin_first_l(a);
                     if (orig != 0) { return orig; }
                 }
                 cur = a;
@@ -1818,94 +1962,283 @@ export struct MirBuilder {
         return false;
     }
 
-    // Z2.2: true when two MIR expressions denote the same place (the same
-    // root variable, member name and index), canonicalizing active references.
-    bool place_same(int64 ea, int64 eb, int64 depth) {
-        if (depth > 32) { return false; }
+    // Z2.7: normalized place path layout in a scratch buffer:
+    //   p[0] = root count; p[1 + 2*i], p[2 + 2*i] = root kind/name
+    //   p[33] = step count; p[34 + 2*i], p[35 + 2*i] = step kind/value
+    // Root kind 0 is a variable name (canonical through active refs), 1 is
+    // `this`.  Step kind 1 is a member name, 2 an index expression.  Steps
+    // are stored root-to-leaf.  Pointer dereferences (`*p`, `p[i]`, `p->m`)
+    // resolve through the pointer's origins, so they share one path with the
+    // plain pointee place.
+    int64 path_add_root_l(int64* p, int64 kind, int64 nm) {
+        int64 n = 0;
+        unsafe {
+            n = p[0];
+        }
+        if (n >= 16) { return 0; }
+        unsafe {
+            p[1 + n * 2] = kind;
+            p[2 + n * 2] = nm;
+            p[0] = n + 1;
+        }
+        return 1;
+    }
+
+    int64 path_add_step_l(int64* p, int64 kind, int64 val) {
+        int64 n = 0;
+        unsafe {
+            n = p[33];
+        }
+        if (n >= 96) { return 0; }
+        unsafe {
+            p[34 + n * 2] = kind;
+            p[35 + n * 2] = val;
+            p[33] = n + 1;
+        }
+        return 1;
+    }
+
+    void path_reverse_steps_l(int64* p) {
+        int64 n = 0;
+        unsafe {
+            n = p[33];
+        }
+        int64 i = 0;
+        while (i < n / 2) {
+            int64 j = n - 1 - i;
+            int64 k1 = 0;
+            int64 v1 = 0;
+            int64 k2 = 0;
+            int64 v2 = 0;
+            unsafe {
+                k1 = p[34 + i * 2];
+                v1 = p[35 + i * 2];
+                k2 = p[34 + j * 2];
+                v2 = p[35 + j * 2];
+                p[34 + i * 2] = k2;
+                p[35 + i * 2] = v2;
+                p[34 + j * 2] = k1;
+                p[35 + j * 2] = v1;
+            }
+            i = i + 1;
+        }
+    }
+
+    bool path_add_ptr_roots_l(int64 pe, int64* p, int64 depth) {
+        int64 n = this.ptr_origins_l(pe, this.pp_orig_, 64, depth);
+        int64 i = 0;
+        while (i < n) {
+            int64 nm = 0;
+            unsafe {
+                nm = this.pp_orig_[i];
+            }
+            this.path_add_root_l(p, 0, this.canon_root_l(nm));
+            i = i + 1;
+        }
+        if (n > 0) { return true; }
+        // Unknown pointer: fall back to the raw place root of the pointer
+        // expression (conservative, the same root the old walk used).
+        int64 rv = this.place_root_var(pe);
+        if (rv == 0) { return false; }
+        this.path_add_root_l(p, 0, this.canon_root_l(rv));
+        return true;
+    }
+
+    bool place_path_l(int64 vi, int64 deref, int64* p, int64 depth) {
+        if (vi < 0 || depth > 256) { return false; }
+        unsafe {
+            p[0] = 0;
+            p[33] = 0;
+        }
+        if (deref != 0) {
+            if (!this.path_add_ptr_roots_l(vi, p, depth + 1)) { return false; }
+            return true;
+        }
+        int64 cur = vi;
+        int64 guard = 0;
+        while (guard < 256 && cur >= 0) {
+            int64 k = 0;
+            int64 a = -1;
+            int64 b = -1;
+            int64 sv = 0;
+            unsafe {
+                k = this.mu.exprs[cur].kind;
+                a = this.mu.exprs[cur].a;
+                b = this.mu.exprs[cur].b;
+                sv = (int64) this.mu.exprs[cur].sval;
+            }
+            if (k == 19) {
+                if (a < 0) { return false; }
+                cur = a;
+                guard = guard + 1;
+            } else if (k == 13) {
+                if (a < 0) { return false; }
+                int64 bpd = 0;
+                unsafe {
+                    bpd = this.mu.exprs[a].type.ptr_depth;
+                }
+                if (bpd > 0) {
+                    this.path_add_step_l(p, 1, sv);
+                    if (!this.path_add_ptr_roots_l(a, p, depth + 1)) { return false; }
+                    this.path_reverse_steps_l(p);
+                    return true;
+                }
+                this.path_add_step_l(p, 1, sv);
+                cur = a;
+                guard = guard + 1;
+            } else if (k == 12) {
+                if (a < 0) { return false; }
+                int64 bpd = 0;
+                unsafe {
+                    bpd = this.mu.exprs[a].type.ptr_depth;
+                }
+                if (b >= 0) {
+                    this.path_add_step_l(p, 2, b);
+                }
+                if (bpd > 0) {
+                    if (b < 0) { return false; }
+                    if (!this.path_add_ptr_roots_l(a, p, depth + 1)) { return false; }
+                    this.path_reverse_steps_l(p);
+                    return true;
+                }
+                cur = a;
+                guard = guard + 1;
+            } else if (k == 8) {
+                bool deref_op = false;
+                unsafe {
+                    deref_op = this.seq(this.mu.exprs[cur].sval, "*");
+                }
+                if (!deref_op || a < 0) { return false; }
+                if (!this.path_add_ptr_roots_l(a, p, depth + 1)) { return false; }
+                this.path_reverse_steps_l(p);
+                return true;
+            } else if (k == 7) {
+                this.path_add_root_l(p, 1, 0);
+                this.path_reverse_steps_l(p);
+                return true;
+            } else if (k == 6) {
+                this.path_add_root_l(p, 0, this.canon_root_l(sv));
+                this.path_reverse_steps_l(p);
+                return true;
+            } else {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    bool path_overlap_l(int64* pa, int64* pb) {
+        int64 nra = 0;
+        int64 nrb = 0;
+        unsafe {
+            nra = pa[0];
+            nrb = pb[0];
+        }
+        if (nra <= 0 || nrb <= 0) { return false; }
+        bool root_match = false;
+        int64 ra = 0;
+        while (ra < nra && !root_match) {
+            int64 ka = 0;
+            int64 na = 0;
+            unsafe {
+                ka = pa[1 + ra * 2];
+                na = pa[2 + ra * 2];
+            }
+            int64 rb = 0;
+            while (rb < nrb && !root_match) {
+                int64 kb = 0;
+                int64 nb = 0;
+                unsafe {
+                    kb = pb[1 + rb * 2];
+                    nb = pb[2 + rb * 2];
+                }
+                if (ka == kb && (ka == 1 || this.seq_l(na, nb))) {
+                    root_match = true;
+                }
+                rb = rb + 1;
+            }
+            ra = ra + 1;
+        }
+        if (!root_match) { return false; }
+        int64 nsa = 0;
+        int64 nsb = 0;
+        unsafe {
+            nsa = pa[33];
+            nsb = pb[33];
+        }
+        int64 mn = nsa;
+        if (nsb < mn) { mn = nsb; }
+        int64 i = 0;
+        while (i < mn) {
+            int64 ka = 0;
+            int64 kb = 0;
+            int64 va = 0;
+            int64 vb = 0;
+            unsafe {
+                ka = pa[34 + i * 2];
+                kb = pb[34 + i * 2];
+                va = pa[35 + i * 2];
+                vb = pb[35 + i * 2];
+            }
+            if (ka != kb) { return false; }
+            if (ka == 1) {
+                if (!this.seq_l(va, vb)) { return false; }
+            } else if (ka == 2) {
+                if (!this.expr_same(va, vb, 0)) { return false; }
+            } else {
+                return false;
+            }
+            i = i + 1;
+        }
+        // One path is a prefix of the other: same place or parent/child.
+        return true;
+    }
+
+    // Z2.7: two reference arguments alias when their normalized place paths
+    // share a root and one path is a prefix of the other.  A ternary place
+    // checks both branches.
+    bool place_overlap_l(int64 ea, int64 eb, int64 depth) {
+        if (ea < 0 || eb < 0 || depth > 64) { return false; }
         int64 ka = 0;
         int64 kb = 0;
-        int64 sa = 0;
-        int64 sb = 0;
-        int64 aa = -1;
-        int64 ab = -1;
         int64 ba = -1;
+        int64 ca = -1;
         int64 bb = -1;
+        int64 cb = -1;
         unsafe {
             ka = this.mu.exprs[ea].kind;
             kb = this.mu.exprs[eb].kind;
-            sa = (int64) this.mu.exprs[ea].sval;
-            sb = (int64) this.mu.exprs[eb].sval;
-            aa = this.mu.exprs[ea].a;
-            ab = this.mu.exprs[eb].a;
             ba = this.mu.exprs[ea].b;
+            ca = this.mu.exprs[ea].c;
             bb = this.mu.exprs[eb].b;
+            cb = this.mu.exprs[eb].c;
         }
-        if (ka == 6 && kb == 6) {
-            return this.seq_l(this.canon_root_l(sa), this.canon_root_l(sb));
+        if (ka == 10) {
+            if (ba >= 0 && this.place_overlap_l(ba, eb, depth + 1)) { return true; }
+            if (ca >= 0 && this.place_overlap_l(ca, eb, depth + 1)) { return true; }
+            return false;
         }
-        if (ka == 7 && kb == 7) {
-            return true;
+        if (kb == 10) {
+            if (bb >= 0 && this.place_overlap_l(ea, bb, depth + 1)) { return true; }
+            if (cb >= 0 && this.place_overlap_l(ea, cb, depth + 1)) { return true; }
+            return false;
         }
-        if (ka == 13 && kb == 13) {
-            if (aa < 0 || ab < 0) { return false; }
-            return this.seq_l(sa, sb) && this.place_same(aa, ab, depth + 1);
-        }
-        if (ka == 12 && kb == 12) {
-            if (aa < 0 || ab < 0 || ba < 0 || bb < 0) { return false; }
-            return this.place_same(aa, ab, depth + 1) &&
-                   this.expr_same(ba, bb, depth + 1);
-        }
-        if (ka == 19 && kb == 19) {
-            if (aa < 0 || ab < 0) { return false; }
-            return this.place_same(aa, ab, depth + 1);
-        }
-        if (ka == 8 && kb == 8) {
-            if (aa < 0 || ab < 0) { return false; }
-            if (this.seq_l(sa, sb)) {
-                return this.place_same(aa, ab, depth + 1);
-            }
-        }
-        return false;
+        if (!this.place_path_l(ea, 0, this.pp_a_, 0)) { return false; }
+        if (!this.place_path_l(eb, 0, this.pp_b_, 0)) { return false; }
+        return this.path_overlap_l(this.pp_a_, this.pp_b_);
     }
 
-    // Z2.5: true when place eb is a sub-place of place ea (a member, element,
-    // cast or dereference whose base chain contains ea): p.x overlaps p and
-    // p.q.z overlaps p.q.
-    bool place_contains_l(int64 ea, int64 eb, int64 depth) {
-        if (depth > 32 || eb < 0) { return false; }
-        int64 kb = 0;
-        int64 ab = -1;
-        int64 sb = 0;
-        unsafe {
-            kb = this.mu.exprs[eb].kind;
-            ab = this.mu.exprs[eb].a;
-            sb = (int64) this.mu.exprs[eb].sval;
+    // Z2.7: overlap where one or both sides denote a pointer dereference
+    // (`this` of a pointer receiver is the pointee of the pointer expression).
+    bool place_overlap_deref_l(int64 ea, int64 da, int64 eb, int64 db,
+                               int64 depth) {
+        if (ea < 0 || eb < 0 || depth > 64) { return false; }
+        if (da == 0 && db == 0) {
+            return this.place_overlap_l(ea, eb, depth);
         }
-        if (kb == 12 || kb == 13 || kb == 19) {
-            if (ab < 0) { return false; }
-            if (this.place_same(ea, ab, 0)) { return true; }
-            return this.place_contains_l(ea, ab, depth + 1);
-        }
-        if (kb == 8) {
-            bool d = false;
-            unsafe {
-                d = this.seq(this.mu.exprs[eb].sval, "*");
-            }
-            if (d && ab >= 0) {
-                if (this.place_same(ea, ab, 0)) { return true; }
-                return this.place_contains_l(ea, ab, depth + 1);
-            }
-        }
-        return false;
-    }
-
-    // Z2.5: two reference arguments alias when they denote the same place or
-    // one is a sub-place of the other.
-    bool place_overlap_l(int64 ea, int64 eb, int64 depth) {
-        if (this.place_same(ea, eb, depth)) { return true; }
-        if (this.place_contains_l(ea, eb, 0)) { return true; }
-        if (this.place_contains_l(eb, ea, 0)) { return true; }
-        return false;
+        if (!this.place_path_l(ea, da, this.pp_a_, 0)) { return false; }
+        if (!this.place_path_l(eb, db, this.pp_b_, 0)) { return false; }
+        return this.path_overlap_l(this.pp_a_, this.pp_b_);
     }
 
     // Z2.2: a mutable reference argument passed while the same variable has a
@@ -4390,12 +4723,20 @@ export struct MirBuilder {
                             }
                         }
                         bool act_ref = this.expr_is_active_ref_l(mi_c);
-                        int64 root_c = this.place_root_var_origin(mi_c);
-                        if (root_c != 0 && !act_ref) {
-                            int64 canon_c = this.canon_root_l(root_c);
+                        if (!act_ref) {
+                            int64 on_c = this.place_origins_l(mi_c, this.pp_orig_, 64, 0);
+                            int64 oi_c = 0;
                             int64 cmut = pconst_c == 0 ? 1 : 0;
-                            if (this.check_call_borrow_l(canon_c, cmut, eline, ecol) != 0) {
-                                call_conflict = 1;
+                            while (oi_c < on_c && call_conflict == 0) {
+                                int64 rc = 0;
+                                unsafe {
+                                    rc = this.pp_orig_[oi_c];
+                                }
+                                int64 canon_c = this.canon_root_l(rc);
+                                if (this.check_call_borrow_l(canon_c, cmut, eline, ecol) != 0) {
+                                    call_conflict = 1;
+                                }
+                                oi_c = oi_c + 1;
                             }
                         }
                     }
@@ -4449,15 +4790,17 @@ export struct MirBuilder {
                                     b1 = this.mu.exprs[m1].a;
                                     b2 = this.mu.exprs[m2].a;
                                 }
+                                int64 d1 = 0;
+                                int64 d2 = 0;
                                 if (t1 != 0 && k1 == 13 && b1 >= 0) {
                                     unsafe { pd1 = this.mu.exprs[b1].type.ptr_depth; }
-                                    if (pd1 > 0) { e1 = b1; }
+                                    if (pd1 > 0) { e1 = b1; d1 = 1; }
                                 }
                                 if (t2 != 0 && k2 == 13 && b2 >= 0) {
                                     unsafe { pd2 = this.mu.exprs[b2].type.ptr_depth; }
-                                    if (pd2 > 0) { e2 = b2; }
+                                    if (pd2 > 0) { e2 = b2; d2 = 1; }
                                 }
-                                if (this.place_overlap_l(e1, e2, 0)) {
+                                if (this.place_overlap_deref_l(e1, d1, e2, d2, 0)) {
                                     int64 r1 = this.place_root_var_origin(e1);
                                     int64 nm1 = 0;
                                     if (r1 != 0) {
@@ -5146,25 +5489,38 @@ export struct MirBuilder {
                     // skip the borrow check entirely).  Z2.2 (High6): a
                     // dereference (*p) or a cast to reference ((T&)x) is
                     // rooted the same way, so unsafe does not bypass B1.
-                    int64 rnm = this.place_root_var_origin(ii);
-                    if (rnm != 0) {
-                        int64 is_mut = is_const != 0 ? 0 : 1;
-                        int64 isrc = rnm;
-                        int64 iar = this.find_active_ref_l(isrc);
-                        bool allowed = false;
-                        if (iar >= 0) {
-                            isrc = this.active_ref_src_l(iar);
-                            int64 par = this.active_ref_node_l(iar);
-                            allowed = this.reborrow_into_l(isrc, is_mut, par, line, col);
-                        } else if (ik == 8 || ik == 19 ||
-                                   this.place_is_ptr_deref_l(ii)) {
-                            allowed = this.check_bind_strict_l(isrc, is_mut, line, col);
-                        } else {
-                            allowed = this.check_borrow_l(isrc, is_mut, line, col);
+                    // Z2.7: a place may denote several origins (a pointer
+                    // chosen by a ternary); every origin must accept the
+                    // borrow and each gets its own active-ref binding.
+                    int64 on = this.place_origins_l(ii, this.pp_orig_, 64, 0);
+                    int64 oi = 0;
+                    while (oi < on) {
+                        int64 rnm = 0;
+                        unsafe {
+                            rnm = this.pp_orig_[oi];
                         }
-                        if (allowed) {
-                            this.register_borrower_l(name_l, isrc, is_mut, line, col);
+                        if (rnm != 0) {
+                            int64 is_mut = is_const != 0 ? 0 : 1;
+                            int64 isrc = rnm;
+                            int64 iar = this.find_active_ref_l(isrc);
+                            bool allowed = false;
+                            if (iar >= 0) {
+                                isrc = this.active_ref_src_l(iar);
+                                int64 par = this.active_ref_node_l(iar);
+                                allowed = this.reborrow_into_l(isrc, is_mut, par, line, col);
+                            } else if (ik == 8 || ik == 19 ||
+                                       this.place_is_ptr_deref_l(ii)) {
+                                allowed = this.check_bind_strict_l(isrc, is_mut, line, col);
+                            } else {
+                                allowed = this.check_borrow_l(isrc, is_mut, line, col);
+                            }
+                            if (allowed) {
+                                this.register_borrower_l(name_l, isrc, is_mut, line, col);
+                            } else {
+                                break;
+                            }
                         }
+                        oi = oi + 1;
                     }
                 }
             }

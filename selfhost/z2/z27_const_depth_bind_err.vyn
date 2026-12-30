@@ -1,0 +1,6 @@
+void bind_cast(const int32& cx) {
+    unsafe {
+        int32& r = (int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)cx;
+        r = 1;
+    }
+}

@@ -1,0 +1,19 @@
+void test_ternary_alias(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    int32 z = 3;
+    int32& ay = y;
+    unsafe {
+        int32* p = c ? &x : &y;
+        int32& b = *p;
+        ay = 3;
+        b = 4;
+    }
+    int32& az = z;
+    unsafe {
+        int32* q = c ? &x : &z;
+        int32& d = *q;
+        az = 5;
+        d = 6;
+    }
+}

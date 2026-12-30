@@ -1,0 +1,26 @@
+struct S {
+    int32 x;
+    void m(S*& q) { this.x = 1; unsafe { q = nullptr; } }
+};
+void set(int32& a, int32& b) { a = 1; b = 2; }
+
+void receiver_ptr_param_ok() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* pp = &s;
+        pp->m(pp);
+    }
+}
+
+void ternary_distinct_ok(bool c) {
+    int32 w = 1;
+    int32 x = 2;
+    int32 y = 3;
+    int32 z = 4;
+    unsafe {
+        int32* p = c ? &w : &x;
+        int32* q = c ? &y : &z;
+        set(*p, *q);
+    }
+}

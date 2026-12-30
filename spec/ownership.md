@@ -14,6 +14,7 @@
 - **Cập nhật**: 2026-12-29 — `I7` (0.7.5) đã xong: `unverified fn` là effect ở chữ ký — parser desugar hàm thành `block { unverified { body } }` (AST compound kind 1 bọc stmt `unverified` kind 18; outer block giữ root thân hàm là block, `AFunction` 272 B không đổi); HIR kind 15 / MIR `st_unverified`; message local mới; fixture `i7_unverified_fn.vyn`, `i7_unverified_fn_no_a.vyn`, `parser/err/i7_unverified_fn_local.vyn`; golden Win64 1 202/14 228/0, Linux 1 218/14 410/0
 - **Cập nhật**: 2026-12-29 — `I9-fix` + `Z2` (0.7.5) đã xong: `I9-fix` siết lifetime/borrow — `int32& a = s.x` nhận đúng (Member kind 13), `c ? x : y` bị từ chối; trả tham chiếu tới member/phần tử của local hoặc tham số by-value bị reject dangling; `move(x)` khi `x` đang bị borrow bị reject; hai tham chiếu tới cùng phần tử/member bị reject `second mutable reference`; `Z2` kiểm toán `selfhost/z2/` + `selfhost/z2_audit.ps1` (105 dòng: 96 pass / 0 fail / 9 gap ghi `Y1`)
 - **Cập nhật**: 2026-12-29 — `Z2.1` + `Z2.2` (0.7.5) đã xong: `Z2.1` sửa lifetime (local che tham số, `make().x`, `s.p[0]`, `int32& r = x; return r;`, ternary); `Z2.2` siết borrow/alias — gán member/phần tử của biến đang bị borrow bị reject; call-site alias (tham số ref trùng place / trùng biến đang borrow, kể cả method non-const mutate biến bị borrow) bị reject cả trong `unsafe`; cast/deref không rửa alias (`check_bind_strict_l`), `&x` không bind được `T&<T>&`; `move(r)` tiêu thụ handle tham chiếu `r` (không phải `x`); user-defined `move` shadow builtin; destructor compiler-sinh bỏ qua call-site check (§3.5)
+- **Cập nhật**: 2026-12-30 — `Z2.7` (0.7.5) đã xong: 8 finding kiểm toán độc lập vòng 3 (§3.5) — call-site alias truy origin pointee cho pointer/member/deref/ternary, receiver `pp->m` nhận diện pointee (không nhầm với biến `pp`), place path chuẩn hoá root→leaf cho overlap cha/con, const pointee xuyên C cast/deref/index, chuỗi con trỏ tới 256 mắt, cast/ternary depth 128, giới hạn mắt; fixture pin `selfhost/z2/z27_*` (161 dòng: 152 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z27_audit_round3.vyn`
 - **Cập nhật**: 2026-12-30 — `Z2.5` (0.7.5) đã xong: 6 lỗi compiler từ kiểm toán độc lập vòng 2 + các fix review vòng 3 (§3.5) — const-drop khi trả `T&`, alias cha/con ở call site, deref con trỏ thô truy pointee gốc (phạm vi function theo binding id), cast trong ternary trả về, cast tạo tham chiếu là rvalue, const sau cast ở binding, probe `&x` không tạo borrow node, place qua `p[0]`/`p->x`/ternary/chuỗi con trỏ, `this` + receiver `pp->m`, const xuyên base con trỏ, const-drop trong `unverified`; fixture pin `selfhost/z2/z25_*` (142 dòng: 133 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z25_audit_round2.vyn`
 
 ---
@@ -398,6 +399,37 @@ HIR và/hoặc MIR, không lọt tới `--llvm`/`-c`):
 - **Không đổi**: luật mut-vs-shared tại call site của `Z2.2` (const view sống song song với
   mutable call arg vẫn được phép — corpus `248_std_unique_ptr.vyn`); Low14/Low15 và các gap
   `Y1` giữ nguyên.
+
+`Z2.7` (0.7.5): 8 finding kiểm toán độc lập vòng 3 (7 lỗi soundness + 1 false positive; chạy cả
+trong `unsafe`):
+- **Alias qua place con trỏ/member/deref** (`place_overlap_l` + `origins_into`/
+  `ptr_origins_l`/`place_origins_l`/`place_overlap_deref_l`): call site hợp nhất **mọi**
+  origin của mỗi place (root biến chuẩn hoá / `this`, đi qua deref, member/index và ternary,
+  cast trong suốt) rồi so overlap theo path chuẩn hoá root→leaf; `f(x, *p)`, `f(p[0], *p)`,
+  `g(s, ps->x)`, `g(p.q, p.q.z)` bị từ chối khi ít nhất một bên mutable. Path member/index
+  được đảo lại đúng thứ tự root→leaf (`path_reverse_steps_l`), nên quan hệ cha–con
+  `p.q`/`p.q.z` được nhận đúng.
+- **Receiver qua con trỏ** (`ex_call` + `place_overlap_deref_l`): `pp->m(...)` dùng pointee
+  của receiver (`*pp`) làm `this` nên `pp->m(s)`, `pq->n(p.q.z)`, `pq->n(pq2->q.z)` bị từ
+  chối; ngược lại **false positive** `pp->m(pp)` (truyền chính biến con trỏ `pp` cho tham số
+  `S*&`) được nhận lại vì `pp` (biến) khác pointee `*pp`.
+- **Mọi nhánh ternary** (`ptr_origins_l`/`place_origins_l`/`ptr_origin_first_l`): origin của
+  ternary là hợp mọi nhánh thay vì chỉ nhánh non-zero đầu tiên, nên `c ? &x : &y` bắt alias
+  ở cả hai nhánh (`ay = 3; b = 4`, `set(*p, x)`, `set(*p, y)`).
+- **Const pointee xuyên cast/deref/index** (`ptr_const_l`/`expr_const_l` +
+  `hir_ptr_const`/`hir_expr_const`): const không còn dừng ở base `ptr_depth > 0` khi đi qua
+  cast/ternary/deref/index — `*(int32*)s.p` và `((int32*)s.p)[0]` trên field `const int32*`
+  bị từ chối khi trả `int32&`; member con trỏ mutable (`int32*`) vẫn hợp lệ.
+- **Chuỗi con trỏ/độ sâu lớn**: chuỗi con trỏ tới 256 mắt (`ptr_origins_l`/`place_origins_l`/
+  `ptr_const_l`, trước 64) nên chuỗi 66 mắt vẫn resolve về pointee; cast/ternary lồng nhau
+  tới depth 128 (`expr_const_l`/`ptr_const_l` + HIR `hir_expr_const`/`hir_ptr_const`, trước
+  32) nên const-drop ở tầng sâu vẫn bị từ chối.
+- **Fixture pin**: corpus `selfhost/corpus/mir/lifetime/z27_audit_round3.vyn` (7 lỗi MIR alias/
+  chain + ca dương `receiver_param_ok`/`ternary_distinct_ok`/`mutable_field_ok`) + 9 fixture
+  `selfhost/z2/z27_*` (8 âm + 1 dương `z27_ptr_receiver_param_ok`); manifest 165 dòng (161
+  rows = 152 pass / 0 fail / 9 gap).
+- **Không đổi**: luật mut-vs-shared tại call site của `Z2.2`; HIR chỉ báo const-return (các
+  ca MIR thuần pin trong corpus để MIR thực sự chạy), Low14/Low15 và gap `Y1` giữ nguyên.
 
 ---
 

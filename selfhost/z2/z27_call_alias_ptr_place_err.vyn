@@ -1,0 +1,18 @@
+void f(int32& a, int32& b) { a = 1; b = 2; }
+struct S { int32 x; };
+void g(S& a, int32& b) { a.x = 1; b = 2; }
+
+void test_calls() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        f(x, *p);
+        f(p[0], *p);
+    }
+    S s;
+    s.x = 0;
+    unsafe {
+        S* ps = &s;
+        g(s, ps->x);
+    }
+}

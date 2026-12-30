@@ -21072,3 +21072,230 @@ selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:89:9: error: returning a refer
 selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:96:12: error: cannot bind a temporary value to a non-const reference
 selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:102:12: error: cannot bind a temporary value to a non-const reference
 selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:109:9: error: cannot bind a mutable reference to a const value
+@@ selfhost/corpus/mir/lifetime/z27_audit_round3.vyn 7790 1
+function 
+  return void g(int32_t a, int32_t b)
+  block
+    expr
+      assign =
+        ident a        int 1    expr
+      assign =
+        ident b        int 2
+function 
+  return void gp(S a, int32_t b)
+  block
+    expr
+      assign =
+        member . x
+          ident a        int 1    expr
+      assign =
+        ident b        int 2
+function 
+  return void receiver_param_ok()
+  block
+    decl S s
+    expr
+      assign =
+        member . x
+          ident s        int 0    unsafe
+      block
+        decl S* pp =
+          prefix &
+            ident s        expr
+          call
+            member -> p
+              ident pp            ident pp
+function 
+  return void ternary_distinct_ok(bool c)
+  block
+    decl int32_t w =
+      int 1    decl int32_t x =
+      int 2    decl int32_t y =
+      int 3    decl int32_t z =
+      int 4    unsafe
+      block
+        decl int32_t* p =
+          ternary ?:
+            ident c            prefix &
+              ident w            prefix &
+              ident x        decl int32_t* q =
+          ternary ?:
+            ident c            prefix &
+              ident y            prefix &
+              ident z        expr
+          call
+            ident g            prefix *
+              ident p            prefix *
+              ident q
+function 
+  return int32_t mutable_field_ok(const C s)
+  block
+    unsafe
+      block
+        return
+          index
+            member . p
+              ident s            int 0
+function 
+  return void call_ptr_place_rejected()
+  block
+    decl int32_t x =
+      int 1    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        expr
+          call
+            ident g            ident x            prefix *
+              ident p        expr
+          call
+            ident g            index
+              ident p              int 0            prefix *
+              ident p    decl S s
+    expr
+      assign =
+        member . x
+          ident s        int 0    unsafe
+      block
+        decl S* ps =
+          prefix &
+            ident s        expr
+          call
+            ident gp            ident s            member -> x
+              ident ps
+function 
+  return void call_ptr_recv_rejected()
+  block
+    decl S s
+    expr
+      assign =
+        member . x
+          ident s        int 0    unsafe
+      block
+        decl S* pp =
+          prefix &
+            ident s        expr
+          call
+            member -> m
+              ident pp            ident s    decl P p
+    expr
+      assign =
+        member . z
+          member . q
+            ident p        int 0    unsafe
+      block
+        decl P* pq =
+          prefix &
+            ident p        expr
+          call
+            member -> n
+              ident pq            member . z
+              member . q
+                ident p
+function 
+  return void ternary_ptr_alias_rejected(bool c)
+  block
+    decl int32_t x =
+      int 1    decl int32_t y =
+      int 2    decl int32_t ay =
+      ident y    unsafe
+      block
+        decl int32_t* p =
+          ternary ?:
+            ident c            prefix &
+              ident x            prefix &
+              ident y        decl int32_t b =
+          prefix *
+            ident p        expr
+          assign =
+            ident ay            int 3        expr
+          assign =
+            ident b            int 4
+function 
+  return void ptr_chain_rejected()
+  block
+    decl int32_t x =
+      int 1    decl int32_t a =
+      ident x    unsafe
+      block
+        decl int32_t* p0 =
+          prefix &
+            ident x        decl int32_t* p1 =
+          ident p0        decl int32_t* p2 =
+          ident p1        decl int32_t* p3 =
+          ident p2        decl int32_t* p4 =
+          ident p3        decl int32_t* p5 =
+          ident p4        decl int32_t* p6 =
+          ident p5        decl int32_t* p7 =
+          ident p6        decl int32_t* p8 =
+          ident p7        decl int32_t* p9 =
+          ident p8        decl int32_t* p10 =
+          ident p9        decl int32_t* p11 =
+          ident p10        decl int32_t* p12 =
+          ident p11        decl int32_t* p13 =
+          ident p12        decl int32_t* p14 =
+          ident p13        decl int32_t* p15 =
+          ident p14        decl int32_t* p16 =
+          ident p15        decl int32_t* p17 =
+          ident p16        decl int32_t* p18 =
+          ident p17        decl int32_t* p19 =
+          ident p18        decl int32_t* p20 =
+          ident p19        decl int32_t* p21 =
+          ident p20        decl int32_t* p22 =
+          ident p21        decl int32_t* p23 =
+          ident p22        decl int32_t* p24 =
+          ident p23        decl int32_t* p25 =
+          ident p24        decl int32_t* p26 =
+          ident p25        decl int32_t* p27 =
+          ident p26        decl int32_t* p28 =
+          ident p27        decl int32_t* p29 =
+          ident p28        decl int32_t* p30 =
+          ident p29        decl int32_t* p31 =
+          ident p30        decl int32_t* p32 =
+          ident p31        decl int32_t* p33 =
+          ident p32        decl int32_t* p34 =
+          ident p33        decl int32_t* p35 =
+          ident p34        decl int32_t* p36 =
+          ident p35        decl int32_t* p37 =
+          ident p36        decl int32_t* p38 =
+          ident p37        decl int32_t* p39 =
+          ident p38        decl int32_t* p40 =
+          ident p39        decl int32_t* p41 =
+          ident p40        decl int32_t* p42 =
+          ident p41        decl int32_t* p43 =
+          ident p42        decl int32_t* p44 =
+          ident p43        decl int32_t* p45 =
+          ident p44        decl int32_t* p46 =
+          ident p45        decl int32_t* p47 =
+          ident p46        decl int32_t* p48 =
+          ident p47        decl int32_t* p49 =
+          ident p48        decl int32_t* p50 =
+          ident p49        decl int32_t* p51 =
+          ident p50        decl int32_t* p52 =
+          ident p51        decl int32_t* p53 =
+          ident p52        decl int32_t* p54 =
+          ident p53        decl int32_t* p55 =
+          ident p54        decl int32_t* p56 =
+          ident p55        decl int32_t* p57 =
+          ident p56        decl int32_t* p58 =
+          ident p57        decl int32_t* p59 =
+          ident p58        decl int32_t* p60 =
+          ident p59        decl int32_t* p61 =
+          ident p60        decl int32_t* p62 =
+          ident p61        decl int32_t* p63 =
+          ident p62        decl int32_t* p64 =
+          ident p63        decl int32_t* p65 =
+          ident p64        decl int32_t b =
+          prefix *
+            ident p65        expr
+          assign =
+            ident a            int 2        expr
+          assign =
+            ident b            int 3
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:59:10: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:60:10: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:66:11: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:75:14: error: cannot pass 'pp' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:81:14: error: cannot pass 'pq' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:91:9: error: cannot create a second mutable reference to 'y' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:167:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time

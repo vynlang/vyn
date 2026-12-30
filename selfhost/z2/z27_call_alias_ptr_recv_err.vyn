@@ -1,0 +1,26 @@
+struct S {
+    int32 x;
+    void m(S& o) { this.x = 1; o.x = 2; }
+};
+struct Q { int32 z; };
+struct P {
+    Q q;
+    void n(int32& a) { this.q.z = 1; a = 2; }
+};
+
+void test_recv() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* pp = &s;
+        pp->m(s);
+    }
+    P p;
+    p.q.z = 0;
+    unsafe {
+        P* pq = &p;
+        pq->n(p.q.z);
+        P* pq2 = &p;
+        pq->n(pq2->q.z);
+    }
+}

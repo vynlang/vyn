@@ -1020,13 +1020,13 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅, `Z2.7` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
 `I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`,
-`Z2.5` sửa 6 lỗi compiler từ kiểm toán độc lập vòng 2 (kèm fix review vòng 3) và `Z2.6` dọn
-manifest/tài liệu kiểm toán.
+`Z2.5` sửa 6 lỗi compiler từ kiểm toán độc lập vòng 2 (kèm fix review vòng 3), `Z2.6` dọn
+manifest/tài liệu kiểm toán và `Z2.7` sửa 8 finding kiểm toán độc lập vòng 3.
 Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed.
 
 ### Breaking
@@ -1371,8 +1371,60 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
   golden Win64 1 208 / 14 294 / 0, Linux 1 224 / 14 476 / 0; self-link Win64 `454E0EA8…` /
   Linux `ED30A33F…`.
 
+#### Z2.7 — sửa 8 finding kiểm toán độc lập vòng 3
+
+- **Sửa lỗi** (0.7.5/Z2.7, commit `Z2.7:`): 8 finding kiểm toán độc lập vòng 3
+  (Gemini/Antigravity): 7 lỗi soundness + 1 false positive — chi tiết ở "Sửa lỗi" bên dưới.
+  Không đổi luật mut-vs-shared tại call site (Z2.2) hay gap `Y1`.
+- **Fixture pin**: corpus `selfhost/corpus/mir/lifetime/z27_audit_round3.vyn` (7 lỗi MIR
+  alias/chain + ca dương) và 9 fixture `selfhost/z2/z27_*` (8 âm + 1 dương
+  `z27_ptr_receiver_param_ok`); manifest 165 dòng / 161 rows.
+- **Golden** (re-bless `-Reason I9 -Fixture "z27_audit_round3.vyn"`): Win64 **1 209 fixture /
+  14 305 check / 0 lỗi**; Linux **1 225 fixture / 14 487 check / 0 lỗi**.
+- **Bootstrap chính thức** (stage0 = stage1 0.7.5 trước Z2.7): Win64 `A593D0A0…` (38 966 272 B);
+  Linux `D9F7AA86…` (1 435 016 B).
+- **Gate** (Win64, driver = stage1 `A593D0A0…`): `z2_audit.ps1` **161 dòng / 152 pass /
+  0 fail / 9 gap**; `o0_audit.ps1 -Check` CHECK OK sau rebaseline (blocks 2 259 / selfhost
+  2 183 + std 76, logical 52 431, unsafe_lines 21 806, unverified_lines 1 072, coverage
+  58.41 %); `audit_unsafe.ps1` corpus: sites=592 files=1225 failed=436 diagnostics=436 errors=0 crashed=0 A=568 B1=24 B2=0 C1=0 C2=0;
+  `i8_provenance.ps1` / `o4_provenance.ps1` / `o2_accounting.ps1` PASS (`o2` files=51
+  borrow_lines=261 scope_lines=85).
+- **Tài liệu**: `spec/ownership.md` (§3.5 + header), `PLAN.md` (rev 22),
+  `selfhost/I_NOTES.md` (mục Z2.7).
+
 ### Sửa lỗi
 
+- **`Z2.7`: alias qua place con trỏ/member/deref/ternary lọt call-site check**
+  (`selfhost/mir/mir_builder.vyn`, `origins_into`/`ptr_origins_l`/`place_origins_l`/
+  `place_overlap_l`/`place_overlap_deref_l` + `path_overlap_l`/`path_reverse_steps_l`): call
+  site trước đây chỉ so `place_same`/kind trực tiếp nên `f(x, *p)`, `f(p[0], *p)`,
+  `g(s, ps->x)`, `g(p.q, p.q.z)` và `set(*p, x)`/`set(*p, y)` lọt. Nay mỗi place được quy về
+  **hợp mọi origin** (root biến chuẩn hoá / `this`, qua deref/member/index/ternary, cast trong
+  suốt; path root→leaf chuẩn hoá) rồi so overlap mọi cặp origin; `p.q` vs `p.q.z` nhận đúng
+  quan hệ cha–con. Fixture `z27_call_alias_ptr_place_err.vyn`,
+  `z27_call_alias_ternary_ptr_err.vyn`, `z27_call_alias_ternary_call_err.vyn`.
+- **`Z2.7`: receiver qua con trỏ không resolve pointee + FP `pp->m(pp)`** (`mir_builder.vyn`,
+  `ex_call` + `place_overlap_deref_l`): `pp->m(...)` trước đây dùng `pp` thay vì pointee `*pp`
+  làm `this` nên `pp->m(s)`, `pq->n(p.q.z)`, `pq->n(pq2->q.z)` lọt; đồng thời `pp->m(pp)`
+  (truyền chính biến `pp` cho tham số `S*&`) bị từ chối nhầm. Nay receiver lấy origin pointee
+  của receiver (deref depth 1) còn tham số `pp` giữ origin biến `pp` → các ca alias bị từ
+  chối, FP được nhận. Fixture `z27_call_alias_ptr_recv_err.vyn`,
+  `z27_ptr_receiver_param_ok.vyn`.
+- **`Z2.7`: mọi nhánh ternary** (`ptr_origins_l`/`place_origins_l`/`ptr_origin_first_l`):
+  origin của ternary trước đây chỉ lấy nhánh non-zero đầu tiên nên `int32* p = c ? &x : &y;`
+  bỏ sót `y` (`ay = 3; b = 4;` lọt). Nay hợp origin của tất cả nhánh → `cannot create a
+  second mutable reference to 'y'`; nhánh `w/x` và `y/z` rời nhau vẫn được nhận.
+- **`Z2.7`: const pointee dừng ở `ptr_depth > 0`** (`ptr_const_l`/`expr_const_l` +
+  `hir_ptr_const`/`hir_expr_const`): `*(int32*)s.p` và `((int32*)s.p)[0]` trên field
+  `const int32*` trước đây lọt const-return vì phép kiểm dừng khi base là con trỏ. Nay const
+  đi xuyên cast/deref/index (field con trỏ mutable `int32*` vẫn được nhận) → từ chối
+  `cannot return a mutable reference to a const value`. Fixture `z27_const_ptr_deref_ret_err.vyn`.
+- **`Z2.7`: chuỗi con trỏ/độ sâu cast–ternary bị cắt** (`ptr_origins_l`/`place_origins_l`/
+  `ptr_const_l` depth 256; `expr_const_l`/`ptr_const_l` + HIR `hir_expr_const`/`hir_ptr_const`
+  depth 128): chuỗi 66 con trỏ trước đây vượt giới hạn 64 nên `int32& b = *p65;` không truy
+  về `x` (lọt second mutable reference); cast lồng 33 lớp / ternary 34 lớp vượt giới hạn 32
+  nên lọt const-drop. Nay đều bị từ chối. Fixture `z27_call_alias_ptr_chain_err.vyn`,
+  `z27_const_depth_ret_err.vyn`, `z27_const_depth_bind_err.vyn`.
 - **`Z2.5`: const-drop khi trả tham chiếu** (`selfhost/hir/hir_builder.vyn`,
   `hir_expr_const` + `build_return`; `selfhost/mir/mir_builder.vyn`, `expr_const_l` +
   `check_return`): trả place/value const dưới dạng `T&` (`int32& f(const int32& p) { return

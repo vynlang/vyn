@@ -38581,3 +38581,11 @@ selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:89:9: error: returning a refer
 selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:96:12: error: cannot bind a temporary value to a non-const reference
 selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:102:12: error: cannot bind a temporary value to a non-const reference
 selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:109:9: error: cannot bind a mutable reference to a const value
+@@ selfhost/corpus/mir/lifetime/z27_audit_round3.vyn 961 1
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:59:10: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:60:10: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:66:11: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:75:14: error: cannot pass 'pp' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:81:14: error: cannot pass 'pq' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:91:9: error: cannot create a second mutable reference to 'y' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:167:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time

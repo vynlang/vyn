@@ -496,7 +496,15 @@ if ($Check) {
     # 2157, +9; std unchanged at 76).  Coverage rises (58.33% >= 58.30%):
     # logical=52059, unsafe_lines=21692, unverified_lines=1072.
     # Lexed count: blocks=2233, std=76, selfhost=2157.
-    $expected = @{ blocks = 2233; std = 76; sh = 2157 }
+    # 0.7.5 Z2.7 rebaseline (2026-12-30): third-round audit fixes added unsafe
+    # blocks for raw expression/type record access in `mir_builder.vyn`
+    # (multi-origin union + normalized place-path overlap helpers, const-l
+    # depth/loops, call-alias receiver pointee origins) and `hir_builder.vyn`
+    # (deep const-cast/ternary walk) (selfhost 2157 -> 2183, +26; std unchanged
+    # at 76).  Coverage rises (58.41% >= 58.33%): logical=52431,
+    # unsafe_lines=21806, unverified_lines=1072.
+    # Lexed count: blocks=2259, std=76, selfhost=2183.
+    $expected = @{ blocks = 2259; std = 76; sh = 2183 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

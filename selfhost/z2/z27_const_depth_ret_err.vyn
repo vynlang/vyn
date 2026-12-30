@@ -1,0 +1,13 @@
+int32& ret_cast(const int32& cx) {
+    unsafe {
+        return (int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)cx;
+    }
+}
+
+int32& ret_ternary_cast(bool c, const int32& cx, int32& x) {
+    unsafe {
+        return c ? (int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)cx : x;
+    }
+}
+
+int32& ret_ternary_deep(bool c, int32& x, const int32& cx) { return (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : (c ? x : cx)))))))))))))))))))))))))))))))))); }

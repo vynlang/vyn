@@ -1,0 +1,17 @@
+struct S { const int32* p; };
+struct Q { int32 x; };
+struct T { const Q* q; };
+void set(int32& r) { r = 1; }
+
+void call_const_ptr_cast(S& s) {
+    unsafe {
+        set(*(int32*)s.p);
+        set(((int32*)s.p)[0]);
+    }
+}
+
+void call_const_member_cast(T& t) {
+    unsafe {
+        set(((Q*)t.q)->x);
+    }
+}

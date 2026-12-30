@@ -15,6 +15,7 @@
 - **Cập nhật**: 2026-12-29 — `I9-fix` + `Z2` (0.7.5) đã xong: `I9-fix` siết lifetime/borrow — `int32& a = s.x` nhận đúng (Member kind 13), `c ? x : y` bị từ chối; trả tham chiếu tới member/phần tử của local hoặc tham số by-value bị reject dangling; `move(x)` khi `x` đang bị borrow bị reject; hai tham chiếu tới cùng phần tử/member bị reject `second mutable reference`; `Z2` kiểm toán `selfhost/z2/` + `selfhost/z2_audit.ps1` (105 dòng: 96 pass / 0 fail / 9 gap ghi `Y1`)
 - **Cập nhật**: 2026-12-29 — `Z2.1` + `Z2.2` (0.7.5) đã xong: `Z2.1` sửa lifetime (local che tham số, `make().x`, `s.p[0]`, `int32& r = x; return r;`, ternary); `Z2.2` siết borrow/alias — gán member/phần tử của biến đang bị borrow bị reject; call-site alias (tham số ref trùng place / trùng biến đang borrow, kể cả method non-const mutate biến bị borrow) bị reject cả trong `unsafe`; cast/deref không rửa alias (`check_bind_strict_l`), `&x` không bind được `T&<T>&`; `move(r)` tiêu thụ handle tham chiếu `r` (không phải `x`); user-defined `move` shadow builtin; destructor compiler-sinh bỏ qua call-site check (§3.5)
 - **Cập nhật**: 2026-12-30 — `Z2.7` (0.7.5) đã xong: 8 finding kiểm toán độc lập vòng 3 (§3.5) — call-site alias truy origin pointee cho pointer/member/deref/ternary, receiver `pp->m` nhận diện pointee (không nhầm với biến `pp`), place path chuẩn hoá root→leaf cho overlap cha/con, const pointee xuyên C cast/deref/index, chuỗi con trỏ tới 256 mắt, cast/ternary depth 128, giới hạn mắt; fixture pin `selfhost/z2/z27_*` (161 dòng: 152 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z27_audit_round3.vyn`
+- **Cập nhật**: 2026-12-30 — `Z2.8` (0.7.5) đã xong: 8 finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ (§3.5) — root con trỏ chuẩn hoá cho con trỏ đôi (`**pp`, `(*pp)->m`), tham chiếu đa origin nhả hết origin khi kết thúc, origin base offset + receiver ternary, const qua place ternary, `p[0]` dùng chung path với `*p`, ternary 17 root, chuỗi 65 cast trả local bị từ chối, const pointee xuyên cast/số học con trỏ (vòng lặp + stack, HIR tương ứng); fixture pin `selfhost/z2/z28_*` (176 rows: 167 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z28_audit_round4.vyn`
 - **Cập nhật**: 2026-12-30 — `Z2.5` (0.7.5) đã xong: 6 lỗi compiler từ kiểm toán độc lập vòng 2 + các fix review vòng 3 (§3.5) — const-drop khi trả `T&`, alias cha/con ở call site, deref con trỏ thô truy pointee gốc (phạm vi function theo binding id), cast trong ternary trả về, cast tạo tham chiếu là rvalue, const sau cast ở binding, probe `&x` không tạo borrow node, place qua `p[0]`/`p->x`/ternary/chuỗi con trỏ, `this` + receiver `pp->m`, const xuyên base con trỏ, const-drop trong `unverified`; fixture pin `selfhost/z2/z25_*` (142 dòng: 133 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z25_audit_round2.vyn`
 
 ---
@@ -428,6 +429,49 @@ trong `unsafe`):
   chain + ca dương `receiver_param_ok`/`ternary_distinct_ok`/`mutable_field_ok`) + 9 fixture
   `selfhost/z2/z27_*` (8 âm + 1 dương `z27_ptr_receiver_param_ok`); manifest 165 dòng (161
   rows = 152 pass / 0 fail / 9 gap).
+- **Không đổi**: luật mut-vs-shared tại call site của `Z2.2`; HIR chỉ báo const-return (các
+  ca MIR thuần pin trong corpus để MIR thực sự chạy), Low14/Low15 và gap `Y1` giữ nguyên.
+
+`Z2.8` (0.7.5): 8 finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ (chạy cả
+trong `unsafe`):
+- **Root con trỏ chuẩn hoá / con trỏ đôi** (`path_add_canon_roots_l`,
+  `check_call_borrow_roots_l`, `bind_ref_source_l`): place đi qua `**pp` quy về cùng root
+  chuẩn hoá với biến được trỏ nên `g(x, **pp)`, `int32& b = **pp` (second mutable
+  reference) và `(*pp)->m(s)` bị từ chối; `st_decl` dùng `bind_ref_source_l` cho cả ba
+  nhánh binding.
+- **Tham chiếu đa origin** (`release_early`): tham chiếu có nhiều origin nhả mọi borrow
+  liền kề cùng `ref_var`, nên re-borrow một trong hai nhánh ternary (`int32& ax = x` /
+  `int32& ay = y` sau `int32& b = *p`) bị từ chối thay vì false positive.
+- **Origin base offset / receiver ternary** (`origins_var_l`/`origins_into`, base offset
+  + mode 1 deref): receiver qua biểu thức con trỏ và cả hai nhánh ternary đều được kiểm
+  (receiver const `pp->mc(c ? s : t)` bị từ chối khi callee sửa nhánh còn lại).
+- **Const qua place đa origin/ternary** (`mconst_c = expr_const_l(mi_c, 0)`): tham chiếu
+  const bind từ con trỏ ternary vẫn là const tại call site (`gc(b, x)` / `gc(b, y)` bị
+  từ chối).
+- **Con trỏ subscript vs path member** (`place_path_l` kind 12 bỏ index step khi base và
+  index đều 0): `p[0]` dùng chung path với `*p` nên `gp(p[0], s.x)`, `gp(p[0], p->x)`,
+  `g((*p).x, p[0].x)` bị từ chối.
+- **Ternary nhiều root** (layout place path: roots `p[0]/p[1+2i]`, steps
+  `p[129]/p[130+2i]`, overflow `p[386]`; root dedup cap 64, step cap 128;
+  `path_overlap_l` offset mới + overflow conservative): ternary 17 root (`g(*p, x17)`)
+  vẫn bị từ chối thay vì bị cắt ở 16 root.
+- **Chuỗi cast sâu trả local** (`check_return` guard 4096 thay vì 64; `synth_ret_danger`
+  loop guard 4096): chuỗi 65 cast trả local `x` bị từ chối là dangling reference.
+- **Const pointee xuyên cast/số học con trỏ** (`ptr_const_l`/`expr_const_l` viết lại
+  thành vòng lặp dùng stack `cs_pstk_`/`cs_stk_` 1024*8, guard 100000, tràn stack trả
+  true bảo thủ; binary `+`/`-` unwrap toán hạng có `ptr_depth > 0`; HIR
+  `hir_ptr_const`/`hir_expr_const` dùng `he_stk_`/`hp_stk_`): `*(int32*)s.p`,
+  `((int32*)s.p)[0]`, `((Q*)t.q)->x` và `*((int32*)s.p + 1)` giữ const trong đối số
+  call và giá trị trả; chuỗi cast/ternary sâu trên tham chiếu mutable
+  (`z28_deep_const_mut_ok`) vẫn được nhận.
+- **False positive cặp receiver** (`ex_call` bỏ qua cặp receiver/tham số khi
+  `d1 == 1 && expr_same(e1, e2, 0) && hp[pstart_c + pi2].type.ptr_depth > 0`):
+  `pp->p(pp)` sau `pp = &t` và `h.p->p(h.p)` được nhận lại.
+- **Fixture pin**: corpus `selfhost/corpus/mir/lifetime/z28_audit_round4.vyn` (11 chẩn
+  đoán MIR + ca dương) + 7 fixture `selfhost/z2/z28_*` (5 âm: `z28_double_ptr_alias_err`,
+  `z28_const_ptr_bind_err`, `z28_const_ptr_arith_ret_err`, `z28_ternary_wide_err`,
+  `z28_ret_local_casts_err`; 2 dương: `z28_recv_ptr_param_ok`, `z28_deep_const_mut_ok`);
+  manifest 180 dòng (176 rows = 167 pass / 0 fail / 9 gap).
 - **Không đổi**: luật mut-vs-shared tại call site của `Z2.2`; HIR chỉ báo const-return (các
   ca MIR thuần pin trong corpus để MIR thực sự chạy), Low14/Low15 và gap `Y1` giữ nguyên.
 

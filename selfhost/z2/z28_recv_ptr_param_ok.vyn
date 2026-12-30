@@ -1,0 +1,49 @@
+struct S {
+    int32 x;
+    void p(S*& q) { this.x = 1; unsafe { q = nullptr; } }
+};
+struct H {
+    S* p;
+};
+
+void early_release_x(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        int32& b = *p;
+        b = 3;
+        int32& ax = x;
+        ax = 4;
+    }
+}
+
+void early_release_y(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        int32& b = *p;
+        b = 3;
+        int32& ay = y;
+        ay = 4;
+    }
+}
+
+void recv_reassign_param(S& s, S& t) {
+    unsafe {
+        S* pp = &s;
+        pp = &t;
+        pp->p(pp);
+    }
+}
+
+void field_ptr_recv() {
+    S s;
+    s.x = 0;
+    H h;
+    unsafe {
+        h.p = &s;
+        h.p->p(h.p);
+    }
+}

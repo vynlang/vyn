@@ -3048,3 +3048,67 @@ everything it builds goes to `--work` (default temp). The published table is
   - `audit_unsafe.ps1`: sites=592 files=1225 failed=436 diagnostics=436 errors=0 crashed=0 A=568 B1=24 B2=0 C1=0 C2=0
 - **Unchanged**: Z2.2 call-site rules, Low14/Low15 and Y1 gaps, `rt.obj`/`rt.o`,
   `AFunction` 272 B / `HFunction` 184 B, no version bump/tag/seed.
+
+## Z2.8 in 0.7.5 - fourth audit round fixes (8 soundness findings + 3 follow-up false positives)
+
+- **Scope**: fix the fourth-round audit findings (Gemini/Antigravity), all reproduced
+  locally with the official driver before touching the code. No change to the Z2.2
+  call-site mut-vs-shared rule, to the Y1 gaps, or to ABI/rt.*; no version bump/tag/seed.
+- **Canonical pointer roots / double pointers** (`path_add_canon_roots_l`,
+  `check_call_borrow_roots_l`, `bind_ref_source_l`): places reached through a double
+  pointer (`**pp`) now resolve to the same canonical root as the aliased variable, so
+  `g(x, **pp)`, `int32& b = **pp` (second mutable reference) and `(*pp)->m(s)` are
+  rejected. `st_decl` uses `bind_ref_source_l` for all three binding branches.
+- **Multi-origin references** (`release_early`): a reference whose place has several
+  origins releases every adjacent borrow of the same `ref_var`, so re-borrowing either
+  ternary branch (`int32& ax = x` / `int32& ay = y` after `int32& b = *p`) is rejected
+  instead of a false positive.
+- **Origin base offsets / ternary receivers** (`origins_var_l`/`origins_into`, base
+  offset plus deref mode 1): receiver places through pointer expressions and both
+  ternary branches are checked (const receiver `pp->mc(c ? s : t)` is rejected when
+  the callee mutates the other branch).
+- **Const through multi-origin/ternary places** (`mconst_c = expr_const_l(mi_c, 0)`):
+  a const reference bound from a ternary pointer stays const at call sites
+  (`gc(b, x)` / `gc(b, y)` rejected).
+- **Pointer subscript vs member paths** (`place_path_l` kind 12 skips the index step
+  when base and index are both 0): `p[0]` shares the path of `*p`, so `gp(p[0], s.x)`,
+  `gp(p[0], p->x)` and `g((*p).x, p[0].x)` are rejected.
+- **Wide ternary roots** (place path layout: roots `p[0]/p[1+2i]`, steps
+  `p[129]/p[130+2i]`, overflow `p[386]`; root dedup cap 64, step cap 128;
+  `path_overlap_l` new offsets + conservative overflow): a 17-root ternary
+  (`g(*p, x17)`) is still rejected instead of being cut at 16 roots.
+- **Deep cast chains returning a local** (`check_return` guard 4096 instead of 64;
+  `synth_ret_danger` loop guard 4096): a 65-cast chain returning a local `x` is
+  rejected as a dangling reference.
+- **Const pointee through pointer casts/arithmetic** (`ptr_const_l`/`expr_const_l`
+  rewritten as iterative walks using `cs_pstk_`/`cs_stk_` stacks 1024*8, guard 100000,
+  stack overflow conservatively returns true; binary `+`/`-` unwrap operands with
+  `ptr_depth > 0`; HIR `hir_ptr_const`/`hir_expr_const` iterative with `he_stk_`/
+  `hp_stk_`): `*(int32*)s.p`, `((int32*)s.p)[0]`, `((Q*)t.q)->x` and
+  `*((int32*)s.p + 1)` stay const in call arguments and returns; deep cast/ternary
+  chains on mutable references (`z28_deep_const_mut_ok`) stay accepted.
+- **Receiver self-pair false positive** (`ex_call` skips the receiver/argument pair when
+  `d1 == 1 && expr_same(e1, e2, 0) && hp[pstart_c + pi2].type.ptr_depth > 0`):
+  `pp->p(pp)` after `pp = &t` and `h.p->p(h.p)` are accepted again.
+- **Pin fixtures**: corpus `selfhost/corpus/mir/lifetime/z28_audit_round4.vyn` (11
+  MIR diagnostics + positive cases) and 7 fixtures `selfhost/z2/z28_*` (5 negative:
+  `z28_double_ptr_alias_err`, `z28_const_ptr_bind_err`, `z28_const_ptr_arith_ret_err`,
+  `z28_ternary_wide_err`, `z28_ret_local_casts_err`; 2 positive:
+  `z28_recv_ptr_param_ok`, `z28_deep_const_mut_ok`); manifest 180 lines / 176 rows =
+  **167 pass, 0 fail, 9 gap (known Y1)**.
+- **Golden** (re-bless `-Reason I9 -Fixture "z28_audit_round4.vyn"`): Win64 **1 210
+  fixtures / 14 316 checks / 0 failures**; Linux **1 226 / 14 498 / 0**.
+- **Bootstrap** (official, stage0 = previous 0.7.5 stage1): Win64 stage1 == stage2 ==
+  self-link `4D95A7C7D3C88EF54A4F7371B3C0511B52B05EF72454EB4BB54BEDA211AA31BB`
+  (38 967 808 B); Linux `713418E68EE6B8A5B3466ED95B178A101ADCCE516564F049A7B88474E72F92A7`
+  (1 435 288 B).
+- **Gates** (Win64, driver = same stage1):
+  - `o0_audit.ps1 -Check`: CHECK OK after rebaseline; blocks 2 283 (selfhost 2 207 + std 76),
+    logical 52 703, unsafe_lines 21 869, unverified_lines 1 072, coverage 58.51 %.
+  - `z2_audit.ps1`: 176 rows, 167 pass, 0 fail, 9 gap.
+  - `i8_provenance.ps1` PASS (dataflow_notes=2 summary_notes=1 lint_warnings=2);
+    `o4_provenance.ps1` PASS (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1);
+    `o2_accounting.ps1` PASS (files=52 borrow_lines=261 scope_lines=85).
+  - `audit_unsafe.ps1`: sites=725 files=1226 failed=437 diagnostics=437 errors=0 crashed=0 A=701 B1=24 B2=0 C1=0 C2=0
+- **Unchanged**: Z2.2 call-site rules, Low14/Low15 and Y1 gaps, `rt.obj`/`rt.o`,
+  `AFunction` 272 B / `HFunction` 184 B, no version bump/tag/seed.

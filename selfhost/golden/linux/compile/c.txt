@@ -2825,3 +2825,15 @@ selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:75:14: error: cannot pass 'pp'
 selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:81:14: error: cannot pass 'pq' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:91:9: error: cannot create a second mutable reference to 'y' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:167:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/z28_audit_round4.vyn 1470 1
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:32:10: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:42:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:54:17: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:64:11: error: cannot pass 'y' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:74:11: error: cannot pass 'y' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:98:10: error: cannot pass 'x1' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:109:15: error: cannot pass 'pp' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:118:11: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:127:11: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:136:10: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:143:9: error: returning a reference to a local variable (dangling reference)

@@ -1020,13 +1020,14 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅, `Z2.7` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅, `Z2.7` ✅, `Z2.8` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
 `I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`,
 `Z2.5` sửa 6 lỗi compiler từ kiểm toán độc lập vòng 2 (kèm fix review vòng 3), `Z2.6` dọn
-manifest/tài liệu kiểm toán và `Z2.7` sửa 8 finding kiểm toán độc lập vòng 3.
+manifest/tài liệu kiểm toán, `Z2.7` sửa 8 finding kiểm toán độc lập vòng 3 và `Z2.8` sửa 8
+finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ.
 Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed.
 
 ### Breaking
@@ -1392,6 +1393,29 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
 - **Tài liệu**: `spec/ownership.md` (§3.5 + header), `PLAN.md` (rev 22),
   `selfhost/I_NOTES.md` (mục Z2.7).
 
+#### Z2.8 — sửa 8 finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ
+
+- **Sửa lỗi** (0.7.5/Z2.8, commit `Z2.8:`): 8 finding kiểm toán độc lập vòng 4
+  (Gemini/Antigravity): 8 lỗi soundness + 3 nhóm false positive phụ — chi tiết ở "Sửa lỗi"
+  bên dưới. Không đổi luật mut-vs-shared tại call site (Z2.2) hay gap `Y1`.
+- **Fixture pin**: corpus `selfhost/corpus/mir/lifetime/z28_audit_round4.vyn` (11 chẩn
+  đoán MIR + ca dương) và 7 fixture `selfhost/z2/z28_*` (5 âm: `z28_double_ptr_alias_err`,
+  `z28_const_ptr_bind_err`, `z28_const_ptr_arith_ret_err`, `z28_ternary_wide_err`,
+  `z28_ret_local_casts_err`; 2 dương: `z28_recv_ptr_param_ok`, `z28_deep_const_mut_ok`);
+  manifest 180 dòng / 176 rows (bỏ `z28_const_ptr_arith_err.vyn` cũ).
+- **Golden** (re-bless `-Reason I9 -Fixture "z28_audit_round4.vyn"`): Win64 **1 210 fixture /
+  14 316 check / 0 lỗi**; Linux **1 226 fixture / 14 498 check / 0 lỗi**.
+- **Bootstrap chính thức** (stage0 = stage1 0.7.5 trước Z2.8): Win64 `4D95A7C7…` (38 967 808 B);
+  Linux `713418E6…` (1 435 288 B).
+- **Gate** (Win64, driver = stage1 `4D95A7C7…`): `z2_audit.ps1` **176 dòng / 167 pass /
+  0 fail / 9 gap**; `o0_audit.ps1 -Check` CHECK OK sau rebaseline (blocks 2 283 / selfhost
+  2 207 + std 76, logical 52 703, unsafe_lines 21 869, unverified_lines 1 072, coverage
+  58.51 %); `audit_unsafe.ps1` corpus: sites=725 files=1226 failed=437 diagnostics=437 errors=0 crashed=0 A=701 B1=24 B2=0 C1=0 C2=0;
+  `i8_provenance.ps1` / `o4_provenance.ps1` / `o2_accounting.ps1` PASS (`o2` files=52
+  borrow_lines=261 scope_lines=85).
+- **Tài liệu**: `spec/ownership.md` (§3.5 + header), `PLAN.md` (rev 23),
+  `selfhost/I_NOTES.md` (mục Z2.8).
+
 ### Sửa lỗi
 
 - **`Z2.7`: alias qua place con trỏ/member/deref/ternary lọt call-site check**
@@ -1425,6 +1449,47 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
   về `x` (lọt second mutable reference); cast lồng 33 lớp / ternary 34 lớp vượt giới hạn 32
   nên lọt const-drop. Nay đều bị từ chối. Fixture `z27_call_alias_ptr_chain_err.vyn`,
   `z27_const_depth_ret_err.vyn`, `z27_const_depth_bind_err.vyn`.
+- **`Z2.8`: con trỏ đôi và root con trỏ chuẩn hoá lọt** (`selfhost/mir/mir_builder.vyn`,
+  `path_add_canon_roots_l`/`check_call_borrow_roots_l`/`bind_ref_source_l`): place qua
+  `**pp` trước đây không quy về root biến được trỏ nên `g(x, **pp)`, `int32& b = **pp` và
+  `(*pp)->m(s)` lọt. Nay mọi path cộng thêm root chuẩn hoá (strict khi `ik == 8 || ik == 19 ||
+  place_is_ptr_deref_l`), `st_decl` dùng `bind_ref_source_l` cho cả 3 nhánh → báo
+  `cannot pass 'x' as multiple references...`, `cannot create a second mutable reference to 'x'`,
+  `cannot pass 'p' as multiple references...`. Fixture `z28_double_ptr_alias_err.vyn`.
+- **`Z2.8`: tham chiếu đa origin không nhả hết origin** (`release_early`): `int32& b = *p`
+  với `p = c ? &x : &y` chỉ nhả một origin nên `int32& ax = x` / `int32& ay = y` sau đó bị
+  từ chối nhầm (3 FP phụ). Nay nhả cả nhóm liền kề cùng `ref_var`. Fixture
+  `z28_recv_ptr_param_ok.vyn`.
+- **`Z2.8`: origin base offset, receiver ternary và const qua place ternary**
+  (`origins_var_l`/`origins_into` base offset + mode 1 deref `*`; `mconst_c =
+  expr_const_l(mi_c, 0)`): receiver `pp->mc(c ? s : t)` và `gc(b, x)`/`gc(b, y)` với
+  `const int32& b = *p` (p ternary) trước đây lọt. Nay bị từ chối (`cannot pass 's'/'y' as
+  multiple references...`). Fixture `z28_double_ptr_alias_err.vyn`, `z28_ternary_wide_err.vyn`.
+- **`Z2.8`: `p[0]` khác path với `*p`/`p->m`/`(*p).m`** (`place_path_l` kind 12 bỏ
+  index step khi `bk == 0 && bi == 0`): `gp(p[0], s.x)`, `gp(p[0], p->x)`,
+  `g((*p).x, p[0].x)` trước đây lọt. Nay bị từ chối `cannot pass 's'/'p' as multiple
+  references...`. Fixture `z28_ternary_wide_err.vyn`.
+- **`Z2.8`: ternary 17 root bị cắt + layout path mới** (`path_overlap_l` + layout roots
+  `p[0]/p[1+2i]`, steps `p[129]/p[130+2i]`, overflow `p[386]`; root dedup cap 64, step
+  cap 128, overflow conservative): `g(*p, x17)` với ternary 17 root trước đây lọt. Nay bị từ
+  chối. Fixture `z28_ternary_wide_err.vyn`.
+- **`Z2.8`: chuỗi 65 cast trả local lọt** (`check_return` guard 4096 thay vì 64;
+  `synth_ret_danger` loop guard 4096; `place_is_ptr_deref_l`/`place_root_var_core` guard
+  1024): `return (int32&)...(int32&)x` 65 lớp trước đây lọt dangling. Nay báo `returning a
+  reference to a local variable (dangling reference)`. Fixture `z28_ret_local_casts_err.vyn`.
+- **`Z2.8`: const pointee xuyên cast/số học con trỏ lọt** (`ptr_const_l`/`expr_const_l`
+  viết lại thành vòng lặp dùng `cs_pstk_`/`cs_stk_` 1024*8, guard 100000, tràn stack trả
+  true; binary `+`/`-` unwrap toán hạng có `ptr_depth > 0`; HIR `hir_ptr_const`/
+  `hir_expr_const` vòng lặp dùng `he_stk_`/`hp_stk_`): `set(*(int32*)s.p)`,
+  `set(((int32*)s.p)[0])`, `set(((Q*)t.q)->x)` và `return *((int32*)s.p + 1)` trước đây lọt const. Nay bị
+  từ chối (`cannot bind a mutable reference to a const value` / `cannot return a mutable
+  reference to a const value`); chuỗi cast/ternary sâu trên tham chiếu mutable vẫn được nhận.
+  Fixture `z28_const_ptr_bind_err.vyn`, `z28_const_ptr_arith_ret_err.vyn`,
+  `z28_deep_const_mut_ok.vyn`.
+- **`Z2.8`: FP receiver tự truyền con trỏ của mình** (`ex_call` bỏ cặp receiver/tham số khi
+  `d1 == 1 && expr_same(e1, e2, 0) && hp[pstart_c + pi2].type.ptr_depth > 0`): `pp->p(pp)`
+  sau khi gán lại `pp = &t` và `h.p->p(h.p)` bị từ chối nhầm. Nay được nhận. Fixture
+  `z28_recv_ptr_param_ok.vyn`.
 - **`Z2.5`: const-drop khi trả tham chiếu** (`selfhost/hir/hir_builder.vyn`,
   `hir_expr_const` + `build_return`; `selfhost/mir/mir_builder.vyn`, `expr_const_l` +
   `check_return`): trả place/value const dưới dạng `T&` (`int32& f(const int32& p) { return

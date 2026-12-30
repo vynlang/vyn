@@ -1,0 +1,57 @@
+void g(int32& a, int32& b) { a = 1; b = 2; }
+void gc(const int32& a, int32& b) { b = a + 1; }
+struct S {
+    int32 x;
+    void m(S& o) { this.x = 1; o.x = 2; }
+};
+
+void double_ptr_call() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        g(x, **pp);
+    }
+}
+
+void double_ptr_bind() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        int32& b = **pp;
+        a = 2;
+        b = 3;
+    }
+}
+
+void double_ptr_recv() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* p = &s;
+        S** pp = &p;
+        (*pp)->m(s);
+    }
+}
+
+void ternary_const_ref_call_x(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        const int32& b = *p;
+        gc(b, x);
+    }
+}
+
+void ternary_const_ref_call_y(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        const int32& b = *p;
+        gc(b, y);
+    }
+}

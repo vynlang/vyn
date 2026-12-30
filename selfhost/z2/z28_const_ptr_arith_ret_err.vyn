@@ -1,0 +1,13 @@
+struct S { const int32* p; };
+
+int32& ret_const_ptr_arith(S& s) {
+    unsafe {
+        return *((int32*)s.p + 1);
+    }
+}
+
+int32& ret_const_ptr_arith_zero(S& s) {
+    unsafe {
+        return *((int32*)s.p + 0);
+    }
+}

@@ -1,0 +1,187 @@
+// Z2.8: fourth-round audit fixes (MIR lifetime checks):
+//   * references bound through double pointers (**pp) alias the pointee;
+//   * a reference with several origins reborrows/checks through all of them;
+//   * const pointee survives casts and pointer arithmetic in call arguments
+//     and returns;
+//   * pointer subscript p[0] shares the path of *p / p->m and (*p).m;
+//   * ternary pointers with more than 16 roots are all considered;
+//   * ternary receiver arguments are checked on both branches;
+//   * deep cast chains returning a local are rejected;
+//   * a multi-origin reference releases all its origins early;
+//   * a pointer receiver passed its own pointer variable stays accepted.
+//   (HIR-stage const-return cases are pinned by the z28 fixtures in selfhost/z2.)
+struct S {
+    int32 x;
+    void m(S& o) { this.x = 1; o.x = 2; }
+    void mc(const S& o) { this.x = o.x + 1; }
+    void p(S*& q) { this.x = 1; unsafe { q = nullptr; } }
+};
+struct H {
+    S* p;
+};
+
+void g(int32& a, int32& b) { a = 1; b = 2; }
+void gc(const int32& a, int32& b) { b = a + 1; }
+void gp(S& a, int32& b) { a.x = 1; b = 2; }
+
+void double_ptr_call() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        g(x, **pp);
+    }
+}
+
+void double_ptr_bind() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        int32& b = **pp;
+        a = 2;
+        b = 3;
+    }
+}
+
+void double_ptr_recv() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* p = &s;
+        S** pp = &p;
+        (*pp)->m(s);
+    }
+}
+
+void ternary_const_ref_call_x(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        const int32& b = *p;
+        gc(b, x);
+    }
+}
+
+void ternary_const_ref_call_y(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        const int32& b = *p;
+        gc(b, y);
+    }
+}
+
+void ternary_17_roots(bool c) {
+    int32 x1 = 1;
+    int32 x2 = 2;
+    int32 x3 = 3;
+    int32 x4 = 4;
+    int32 x5 = 5;
+    int32 x6 = 6;
+    int32 x7 = 7;
+    int32 x8 = 8;
+    int32 x9 = 9;
+    int32 x10 = 10;
+    int32 x11 = 11;
+    int32 x12 = 12;
+    int32 x13 = 13;
+    int32 x14 = 14;
+    int32 x15 = 15;
+    int32 x16 = 16;
+    int32 x17 = 17;
+    unsafe {
+        int32* p = c ? &x1 : (c ? &x2 : (c ? &x3 : (c ? &x4 : (c ? &x5 : (c ? &x6 : (c ? &x7 : (c ? &x8 : (c ? &x9 : (c ? &x10 : (c ? &x11 : (c ? &x12 : (c ? &x13 : (c ? &x14 : (c ? &x15 : (c ? &x16 : &x17)))))))))))))));
+        g(*p, x17);
+    }
+}
+
+void receiver_ternary_const(bool c) {
+    S s;
+    S t;
+    s.x = 0;
+    t.x = 0;
+    unsafe {
+        S* pp = &s;
+        pp->mc(c ? s : t);
+    }
+}
+
+void ptr_idx_vs_member() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* p = &s;
+        gp(p[0], s.x);
+    }
+}
+
+void ptr_idx_vs_arrow() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* p = &s;
+        gp(p[0], p->x);
+    }
+}
+
+void ptr_deref_vs_idx_member() {
+    S s;
+    s.x = 0;
+    unsafe {
+        S* p = &s;
+        g((*p).x, p[0].x);
+    }
+}
+
+int32& ret_local_casts() {
+    int32 x = 1;
+    unsafe {
+        return (int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)(int32&)x;
+    }
+}
+
+void early_release_x(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        int32& b = *p;
+        b = 3;
+        int32& ax = x;
+        ax = 4;
+    }
+}
+
+void early_release_y(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = c ? &x : &y;
+        int32& b = *p;
+        b = 3;
+        int32& ay = y;
+        ay = 4;
+    }
+}
+
+void recv_reassign_param(S& s, S& t) {
+    unsafe {
+        S* pp = &s;
+        pp = &t;
+        pp->p(pp);
+    }
+}
+
+void field_ptr_recv() {
+    S s;
+    s.x = 0;
+    H h;
+    unsafe {
+        h.p = &s;
+        h.p->p(h.p);
+    }
+}

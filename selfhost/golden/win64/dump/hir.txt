@@ -27489,3 +27489,600 @@ selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:75:14: error: cannot pass 'pp'
 selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:81:14: error: cannot pass 'pq' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:91:9: error: cannot create a second mutable reference to 'y' — only one mutable borrow at a time
 selfhost/corpus/mir/lifetime/z27_audit_round3.vyn:167:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+@@ selfhost/corpus/mir/lifetime/z28_audit_round4.vyn 18260 1
+function S::m
+  return void(S& this, S& o)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          this
+        int 1
+    expr
+      assign '=' : int32_t
+        member . x
+          ident o
+        int 2
+
+function S::mc
+  return void(S& this, const S& o)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          this
+        binary '+' : const int32_t
+          member . x
+            ident o
+          int 1
+
+function S::p
+  return void(S& this, S*& q)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          this
+        int 1
+    unsafe
+      block
+        expr
+          assign '=' : S*&
+            ident q
+            nullptr
+
+function g
+  return void(int32_t& a, int32_t& b)
+  block
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 1
+    expr
+      assign '=' : int32_t&
+        ident b
+        int 2
+
+function gc
+  return void(const int32_t& a, int32_t& b)
+  block
+    expr
+      assign '=' : int32_t&
+        ident b
+        binary '+' : const int32_t
+          ident a
+          int 1
+
+function gp
+  return void(S& a, int32_t& b)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          ident a
+        int 1
+    expr
+      assign '=' : int32_t&
+        ident b
+        int 2
+
+function double_ptr_call
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    unsafe
+      block
+        decl int32_t* p =
+          prefix '&' : int32_t*
+            ident x
+        decl int32_t** pp =
+          prefix '&' : int32_t**
+            ident p
+        expr
+          call 'g' : void
+            ident x
+            prefix '*' : int32_t
+              prefix '*' : int32_t*
+                ident pp
+
+function double_ptr_bind
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    unsafe
+      block
+        decl int32_t* p =
+          prefix '&' : int32_t*
+            ident x
+        decl int32_t** pp =
+          prefix '&' : int32_t**
+            ident p
+        decl int32_t& b =
+          prefix '*' : int32_t
+            prefix '*' : int32_t*
+              ident pp
+        expr
+          assign '=' : int32_t&
+            ident a
+            int 2
+        expr
+          assign '=' : int32_t&
+            ident b
+            int 3
+
+function double_ptr_recv
+  return void()
+  block
+    decl S s
+    expr
+      assign '=' : int32_t
+        member . x
+          ident s
+        int 0
+    unsafe
+      block
+        decl S* p =
+          prefix '&' : S*
+            ident s
+        decl S** pp =
+          prefix '&' : S**
+            ident p
+        expr
+          call 'S::m' : void
+            member -> m
+              prefix '*' : S*
+                ident pp
+            ident s
+
+function ternary_const_ref_call_x
+  return void(bool c)
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t y =
+      int 2
+    unsafe
+      block
+        decl int32_t* p =
+          ternary ?: : int32_t*
+            ident c
+            prefix '&' : int32_t*
+              ident x
+            prefix '&' : int32_t*
+              ident y
+        decl const int32_t& b =
+          prefix '*' : int32_t
+            ident p
+        expr
+          call 'gc' : void
+            ident b
+            ident x
+
+function ternary_const_ref_call_y
+  return void(bool c)
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t y =
+      int 2
+    unsafe
+      block
+        decl int32_t* p =
+          ternary ?: : int32_t*
+            ident c
+            prefix '&' : int32_t*
+              ident x
+            prefix '&' : int32_t*
+              ident y
+        decl const int32_t& b =
+          prefix '*' : int32_t
+            ident p
+        expr
+          call 'gc' : void
+            ident b
+            ident y
+
+function ternary_17_roots
+  return void(bool c)
+  block
+    decl int32_t x1 =
+      int 1
+    decl int32_t x2 =
+      int 2
+    decl int32_t x3 =
+      int 3
+    decl int32_t x4 =
+      int 4
+    decl int32_t x5 =
+      int 5
+    decl int32_t x6 =
+      int 6
+    decl int32_t x7 =
+      int 7
+    decl int32_t x8 =
+      int 8
+    decl int32_t x9 =
+      int 9
+    decl int32_t x10 =
+      int 10
+    decl int32_t x11 =
+      int 11
+    decl int32_t x12 =
+      int 12
+    decl int32_t x13 =
+      int 13
+    decl int32_t x14 =
+      int 14
+    decl int32_t x15 =
+      int 15
+    decl int32_t x16 =
+      int 16
+    decl int32_t x17 =
+      int 17
+    unsafe
+      block
+        decl int32_t* p =
+          ternary ?: : int32_t*
+            ident c
+            prefix '&' : int32_t*
+              ident x1
+            ternary ?: : int32_t*
+              ident c
+              prefix '&' : int32_t*
+                ident x2
+              ternary ?: : int32_t*
+                ident c
+                prefix '&' : int32_t*
+                  ident x3
+                ternary ?: : int32_t*
+                  ident c
+                  prefix '&' : int32_t*
+                    ident x4
+                  ternary ?: : int32_t*
+                    ident c
+                    prefix '&' : int32_t*
+                      ident x5
+                    ternary ?: : int32_t*
+                      ident c
+                      prefix '&' : int32_t*
+                        ident x6
+                      ternary ?: : int32_t*
+                        ident c
+                        prefix '&' : int32_t*
+                          ident x7
+                        ternary ?: : int32_t*
+                          ident c
+                          prefix '&' : int32_t*
+                            ident x8
+                          ternary ?: : int32_t*
+                            ident c
+                            prefix '&' : int32_t*
+                              ident x9
+                            ternary ?: : int32_t*
+                              ident c
+                              prefix '&' : int32_t*
+                                ident x10
+                              ternary ?: : int32_t*
+                                ident c
+                                prefix '&' : int32_t*
+                                  ident x11
+                                ternary ?: : int32_t*
+                                  ident c
+                                  prefix '&' : int32_t*
+                                    ident x12
+                                  ternary ?: : int32_t*
+                                    ident c
+                                    prefix '&' : int32_t*
+                                      ident x13
+                                    ternary ?: : int32_t*
+                                      ident c
+                                      prefix '&' : int32_t*
+                                        ident x14
+                                      ternary ?: : int32_t*
+                                        ident c
+                                        prefix '&' : int32_t*
+                                          ident x15
+                                        ternary ?: : int32_t*
+                                          ident c
+                                          prefix '&' : int32_t*
+                                            ident x16
+                                          prefix '&' : int32_t*
+                                            ident x17
+        expr
+          call 'g' : void
+            prefix '*' : int32_t
+              ident p
+            ident x17
+
+function receiver_ternary_const
+  return void(bool c)
+  block
+    decl S s
+    decl S t
+    expr
+      assign '=' : int32_t
+        member . x
+          ident s
+        int 0
+    expr
+      assign '=' : int32_t
+        member . x
+          ident t
+        int 0
+    unsafe
+      block
+        decl S* pp =
+          prefix '&' : S*
+            ident s
+        expr
+          call 'S::mc' : void
+            member -> mc
+              ident pp
+            ternary ?: : S
+              ident c
+              ident s
+              ident t
+
+function ptr_idx_vs_member
+  return void()
+  block
+    decl S s
+    expr
+      assign '=' : int32_t
+        member . x
+          ident s
+        int 0
+    unsafe
+      block
+        decl S* p =
+          prefix '&' : S*
+            ident s
+        expr
+          call 'gp' : void
+            index : S
+              ident p
+              int 0
+            member . x
+              ident s
+
+function ptr_idx_vs_arrow
+  return void()
+  block
+    decl S s
+    expr
+      assign '=' : int32_t
+        member . x
+          ident s
+        int 0
+    unsafe
+      block
+        decl S* p =
+          prefix '&' : S*
+            ident s
+        expr
+          call 'gp' : void
+            index : S
+              ident p
+              int 0
+            member -> x
+              ident p
+
+function ptr_deref_vs_idx_member
+  return void()
+  block
+    decl S s
+    expr
+      assign '=' : int32_t
+        member . x
+          ident s
+        int 0
+    unsafe
+      block
+        decl S* p =
+          prefix '&' : S*
+            ident s
+        expr
+          call 'g' : void
+            member . x
+              prefix '*' : S
+                ident p
+            member . x
+              index : S
+                ident p
+                int 0
+
+function ret_local_casts
+  return int32_t&()
+  block
+    decl int32_t x =
+      int 1
+    unsafe
+      block
+        return
+          C-cast
+            C-cast
+              C-cast
+                C-cast
+                  C-cast
+                    C-cast
+                      C-cast
+                        C-cast
+                          C-cast
+                            C-cast
+                              C-cast
+                                C-cast
+                                  C-cast
+                                    C-cast
+                                      C-cast
+                                        C-cast
+                                          C-cast
+                                            C-cast
+                                              C-cast
+                                                C-cast
+                                                  C-cast
+                                                    C-cast
+                                                      C-cast
+                                                        C-cast
+                                                          C-cast
+                                                            C-cast
+                                                              C-cast
+                                                                C-cast
+                                                                  C-cast
+                                                                    C-cast
+                                                                      C-cast
+                                                                        C-cast
+                                                                          C-cast
+                                                                            C-cast
+                                                                              C-cast
+                                                                                C-cast
+                                                                                  C-cast
+                                                                                    C-cast
+                                                                                      C-cast
+                                                                                        C-cast
+                                                                                          C-cast
+                                                                                            C-cast
+                                                                                              C-cast
+                                                                                                C-cast
+                                                                                                  C-cast
+                                                                                                    C-cast
+                                                                                                      C-cast
+                                                                                                        C-cast
+                                                                                                          C-cast
+                                                                                                            C-cast
+                                                                                                              C-cast
+                                                                                                                C-cast
+                                                                                                                  C-cast
+                                                                                                                    C-cast
+                                                                                                                      C-cast
+                                                                                                                        C-cast
+                                                                                                                          C-cast
+                                                                                                                            C-cast
+                                                                                                                              C-cast
+                                                                                                                                C-cast
+                                                                                                                                  C-cast
+                                                                                                                                    C-cast
+                                                                                                                                      C-cast
+                                                                                                                                        C-cast
+                                                                                                                                          C-cast
+                                                                                                                                            ident x
+
+function early_release_x
+  return void(bool c)
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t y =
+      int 2
+    unsafe
+      block
+        decl int32_t* p =
+          ternary ?: : int32_t*
+            ident c
+            prefix '&' : int32_t*
+              ident x
+            prefix '&' : int32_t*
+              ident y
+        decl int32_t& b =
+          prefix '*' : int32_t
+            ident p
+        expr
+          assign '=' : int32_t&
+            ident b
+            int 3
+        decl int32_t& ax =
+          ident x
+        expr
+          assign '=' : int32_t&
+            ident ax
+            int 4
+
+function early_release_y
+  return void(bool c)
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t y =
+      int 2
+    unsafe
+      block
+        decl int32_t* p =
+          ternary ?: : int32_t*
+            ident c
+            prefix '&' : int32_t*
+              ident x
+            prefix '&' : int32_t*
+              ident y
+        decl int32_t& b =
+          prefix '*' : int32_t
+            ident p
+        expr
+          assign '=' : int32_t&
+            ident b
+            int 3
+        decl int32_t& ay =
+          ident y
+        expr
+          assign '=' : int32_t&
+            ident ay
+            int 4
+
+function recv_reassign_param
+  return void(S& s, S& t)
+  block
+    unsafe
+      block
+        decl S* pp =
+          prefix '&' : S*&
+            ident s
+        expr
+          assign '=' : S*
+            ident pp
+            prefix '&' : S*&
+              ident t
+        expr
+          call 'S::p' : void
+            member -> p
+              ident pp
+            ident pp
+
+function field_ptr_recv
+  return void()
+  block
+    decl S s
+    expr
+      assign '=' : int32_t
+        member . x
+          ident s
+        int 0
+    decl H h
+    unsafe
+      block
+        expr
+          assign '=' : S*
+            member . p
+              ident h
+            prefix '&' : S*
+              ident s
+        expr
+          call 'S::p' : void
+            member -> p
+              member . p
+                ident h
+            member . p
+              ident h
+
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:32:10: error: cannot pass 'x' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:42:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:54:17: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:64:11: error: cannot pass 'y' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:74:11: error: cannot pass 'y' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:98:10: error: cannot pass 'x1' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:109:15: error: cannot pass 'pp' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:118:11: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:127:11: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:136:10: error: cannot pass 's' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:143:9: error: returning a reference to a local variable (dangling reference)

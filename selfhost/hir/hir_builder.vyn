@@ -395,6 +395,10 @@ export struct HirBuilder {
     AType* fold_estack_;
     AType* fold_tstack_;
     int64 fold_depth_;
+    // Z2.8: worklist stacks of the iterative const checks (hir_ptr_const /
+    // hir_expr_const); 1024 entries each.
+    int64* he_stk_;
+    int64* hp_stk_;
 
     // --- class/struct template instantiation (H4.4) ---
     //
@@ -784,6 +788,8 @@ export struct HirBuilder {
             this.fold_estack_ = (AType*) this.arena_.alloc_bytes(64 * 48);
             this.fold_tstack_ = (AType*) this.arena_.alloc_bytes(64 * 48);
             this.fold_depth_ = 0;
+            this.he_stk_ = (int64*) this.arena_.alloc_bytes(1024 * 8);
+            this.hp_stk_ = (int64*) this.arena_.alloc_bytes(1024 * 8);
 
             this.stpl_cap_ = ntoks + 16;
             this.stpl_ast_ = (int64*) this.arena_.alloc_bytes(this.stpl_cap_ * 8);
@@ -6804,82 +6810,141 @@ export struct HirBuilder {
     // Z2.7: true when a pointer expression's pointee is const (the pointer
     // itself carries the const qualifier, through casts or ternaries).  A
     // plain mutable field pointer on a const object stays mutable.
+    // Z2.8: iterative worklist (deep chains stay exact) and pointer
+    // arithmetic keeps the pointee const.
     bool hir_ptr_const(int64 ei, int64 depth) {
-        if (ei < 0) { return false; }
-        if (depth > 128) { return true; }
-        int64 k = 0;
-        int64 a = -1;
-        int64 b = -1;
-        int64 c = -1;
-        int64 isconst = 0;
-        int64 pd = 0;
-        unsafe {
-            k = this.u.exprs[ei].kind;
-            a = this.u.exprs[ei].a;
-            b = this.u.exprs[ei].b;
-            c = this.u.exprs[ei].c;
-            isconst = this.u.exprs[ei].type.is_const ? 1 : 0;
-            pd = this.u.exprs[ei].type.ptr_depth;
+        int64 sp = 0;
+        int64 cur = ei;
+        int64 guard = 0;
+        while (guard < 100000) {
+            guard = guard + 1;
+            if (cur >= 0) {
+                int64 k = 0;
+                int64 a = -1;
+                int64 b = -1;
+                int64 c = -1;
+                int64 isconst = 0;
+                int64 pd = 0;
+                unsafe {
+                    k = this.u.exprs[cur].kind;
+                    a = this.u.exprs[cur].a;
+                    b = this.u.exprs[cur].b;
+                    c = this.u.exprs[cur].c;
+                    isconst = this.u.exprs[cur].type.is_const ? 1 : 0;
+                    pd = this.u.exprs[cur].type.ptr_depth;
+                }
+                if (k == 18 && a >= 0) {
+                    cur = a;
+                    continue;
+                }
+                if (k == 11) {
+                    if (b >= 0) {
+                        if (sp >= 1024) { return true; }
+                        unsafe { this.hp_stk_[sp] = b; }
+                        sp = sp + 1;
+                    }
+                    if (c >= 0) {
+                        cur = c;
+                        continue;
+                    }
+                } else if (k == 10 && pd > 0) {
+                    bool parith = false;
+                    unsafe {
+                        parith = this.seq(this.u.exprs[cur].sval, "+") ||
+                                 this.seq(this.u.exprs[cur].sval, "-");
+                    }
+                    if (parith) {
+                        int64 apd = 0;
+                        int64 bpd = 0;
+                        if (a >= 0) {
+                            unsafe { apd = this.u.exprs[a].type.ptr_depth; }
+                        }
+                        if (b >= 0) {
+                            unsafe { bpd = this.u.exprs[b].type.ptr_depth; }
+                        }
+                        if (apd > 0) {
+                            cur = a;
+                            continue;
+                        }
+                        if (bpd > 0) {
+                            cur = b;
+                            continue;
+                        }
+                    }
+                }
+                if (pd > 0 && isconst != 0) { return true; }
+            }
+            if (sp <= 0) { return false; }
+            sp = sp - 1;
+            unsafe { cur = this.hp_stk_[sp]; }
         }
-        if (k == 18) {
-            if (a < 0) { return false; }
-            return this.hir_ptr_const(a, depth + 1);
-        }
-        if (k == 11) {
-            if (b >= 0 && this.hir_ptr_const(b, depth + 1)) { return true; }
-            if (c >= 0 && this.hir_ptr_const(c, depth + 1)) { return true; }
-            return false;
-        }
-        if (pd > 0 && isconst != 0) { return true; }
-        return false;
+        return true;
     }
 
     // Z2.5: true when a returned expression denotes a const value or place
     // (through casts, ternaries, members, elements or a pointer
     // dereference), so returning it as a mutable reference would drop const.
+    // Z2.8: iterative worklist (deep casts/ternaries stay exact).
     bool hir_expr_const(int64 ei, int64 depth) {
-        if (ei < 0) { return false; }
-        if (depth > 128) { return true; }
-        int64 k = 0;
-        int64 a = -1;
-        int64 b = -1;
-        int64 c = -1;
-        int64 isconst = 0;
-        unsafe {
-            k = this.u.exprs[ei].kind;
-            a = this.u.exprs[ei].a;
-            b = this.u.exprs[ei].b;
-            c = this.u.exprs[ei].c;
-            isconst = this.u.exprs[ei].type.is_const ? 1 : 0;
-        }
-        if (isconst != 0) { return true; }
-        if (k == 18 && a >= 0) {
-            return this.hir_expr_const(a, depth + 1);
-        }
-        if (k == 11) {
-            if (b >= 0 && this.hir_expr_const(b, depth + 1)) { return true; }
-            if (c >= 0 && this.hir_expr_const(c, depth + 1)) { return true; }
-            return false;
-        }
-        if (k == 9 && a >= 0) {
-            bool deref = false;
-            unsafe {
-                deref = this.seq(this.u.exprs[ei].sval, "*");
+        int64 sp = 0;
+        int64 cur = ei;
+        int64 guard = 0;
+        while (guard < 100000) {
+            guard = guard + 1;
+            if (cur >= 0) {
+                int64 k = 0;
+                int64 a = -1;
+                int64 b = -1;
+                int64 c = -1;
+                int64 isconst = 0;
+                unsafe {
+                    k = this.u.exprs[cur].kind;
+                    a = this.u.exprs[cur].a;
+                    b = this.u.exprs[cur].b;
+                    c = this.u.exprs[cur].c;
+                    isconst = this.u.exprs[cur].type.is_const ? 1 : 0;
+                }
+                if (isconst != 0) { return true; }
+                if (k == 18 && a >= 0) {
+                    cur = a;
+                    continue;
+                }
+                if (k == 11) {
+                    if (b >= 0) {
+                        if (sp >= 1024) { return true; }
+                        unsafe { this.he_stk_[sp] = b; }
+                        sp = sp + 1;
+                    }
+                    if (c >= 0) {
+                        cur = c;
+                        continue;
+                    }
+                } else if (k == 9 && a >= 0) {
+                    bool deref = false;
+                    unsafe {
+                        deref = this.seq(this.u.exprs[cur].sval, "*");
+                    }
+                    if (deref) {
+                        if (this.hir_ptr_const(a, 0)) { return true; }
+                    }
+                } else if ((k == 13 || k == 14) && a >= 0) {
+                    int64 bpd = 0;
+                    unsafe {
+                        bpd = this.u.exprs[a].type.ptr_depth;
+                    }
+                    if (bpd > 0) {
+                        if (this.hir_ptr_const(a, 0)) { return true; }
+                    } else {
+                        cur = a;
+                        continue;
+                    }
+                }
             }
-            if (deref) {
-                return this.hir_ptr_const(a, depth + 1);
-            }
-            return false;
+            if (sp <= 0) { return false; }
+            sp = sp - 1;
+            unsafe { cur = this.he_stk_[sp]; }
         }
-        if ((k == 13 || k == 14) && a >= 0) {
-            int64 bpd = 0;
-            unsafe {
-                bpd = this.u.exprs[a].type.ptr_depth;
-            }
-            if (bpd > 0) { return this.hir_ptr_const(a, depth + 1); }
-            return this.hir_expr_const(a, depth + 1);
-        }
-        return false;
+        return true;
     }
 
     // buildReturn in hir_builder.cpp: check the returned value against the

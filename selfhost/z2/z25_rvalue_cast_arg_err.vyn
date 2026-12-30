@@ -1,0 +1,14 @@
+void set(int32& r) { r = 42; }
+
+void f() {
+    int32 x = 1;
+    unsafe {
+        set((int32&)x);
+    }
+}
+
+void g(const int32& x) {
+    unsafe {
+        set((int32&)x);
+    }
+}

@@ -1,0 +1,22 @@
+struct P {
+    int32 x;
+    int32 y;
+};
+
+void g(int32& a, int32& b) { a = 1; b = 2; }
+
+void distinct_members() {
+    P p;
+    p.x = 0;
+    p.y = 0;
+    g(p.x, p.y);
+}
+
+int32 deref_write() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        *p = 2;
+        return *p;
+    }
+}

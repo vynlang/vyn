@@ -1,0 +1,11 @@
+struct P {
+    int32 x;
+};
+
+int32& get_const_ref(const int32& p) {
+    return p;
+}
+
+int32& get_const_member(const P& p) {
+    return p.x;
+}

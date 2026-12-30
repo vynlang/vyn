@@ -1,0 +1,5 @@
+int32& f(const int32& p) {
+    unverified {
+        return p;
+    }
+}

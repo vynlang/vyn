@@ -25211,3 +25211,13 @@ selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:49:8: error: cannot bind a
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:53:9: error: cannot bind a temporary value to a non-const reference
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:58:8: error: cannot bind a mutable reference to a const value
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:63:14: error: cannot bind a temporary value to a non-const reference
+@@ selfhost/corpus/mir/lifetime/z25_audit_round2.vyn 1152 1
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:52:7: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:58:8: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:66:14: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:72:7: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:80:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:89:9: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:96:12: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:102:12: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:109:9: error: cannot bind a mutable reference to a const value

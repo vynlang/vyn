@@ -1,0 +1,6 @@
+struct P {
+    int32 x;
+};
+
+const int32& get_param(const int32& p) { return p; }
+const int32& get_member(const P& p) { return p.x; }

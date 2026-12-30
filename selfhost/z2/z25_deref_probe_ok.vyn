@@ -1,0 +1,26 @@
+void set(int32& r) { r = 42; }
+
+void deref_bind() {
+    int32 y = 10;
+    unsafe {
+        int32* p = &y;
+        int32& b = *p;
+        b = 3;
+    }
+}
+
+void deref_const() {
+    int32 y = 10;
+    unsafe {
+        int32* p = &y;
+        const int32& b = *p;
+    }
+}
+
+void deref_call() {
+    int32 y = 10;
+    unsafe {
+        int32* p = &y;
+        set(*p);
+    }
+}

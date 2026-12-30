@@ -6801,6 +6801,37 @@ export struct HirBuilder {
         this.err_condition(e.line, e.col, t);
     }
 
+    // Z2.5: true when a returned expression denotes a const value or place
+    // (through casts, ternaries, members or elements), so returning it as a
+    // mutable reference would drop const.
+    bool hir_expr_const(int64 ei, int64 depth) {
+        if (ei < 0 || depth > 32) { return false; }
+        HExpr e;
+        unsafe {
+            e = this.u.exprs[ei];
+        }
+        if (e.type.is_const != 0) { return true; }
+        if (e.kind == 18 && e.a >= 0) {
+            return this.hir_expr_const(e.a, depth + 1);
+        }
+        if (e.kind == 11) {
+            if (e.b >= 0 && this.hir_expr_const(e.b, depth + 1)) { return true; }
+            if (e.c >= 0 && this.hir_expr_const(e.c, depth + 1)) { return true; }
+            return false;
+        }
+        if ((e.kind == 13 || e.kind == 14) && e.a >= 0) {
+            // The pointee of a pointer base is not const just because the
+            // pointer itself is (s.p[0] / s.p->v on a const S).
+            HExpr be;
+            unsafe {
+                be = this.u.exprs[e.a];
+            }
+            if (be.type.ptr_depth > 0) { return false; }
+            return this.hir_expr_const(e.a, depth + 1);
+        }
+        return false;
+    }
+
     // buildReturn in hir_builder.cpp: check the returned value against the
     // declared return type.
     int64 build_return(AStmt a) {
@@ -6818,6 +6849,15 @@ export struct HirBuilder {
                 }
                 if (this.is_assignable(rt, ve.type) == 0) {
                     this.err_return_types(a.line, a.col, rt, ve.type);
+                } else if (rt.is_ref != 0 && rt.ptr_depth == 0 &&
+                           rt.is_const == 0 &&
+                           this.unverified_depth_ == 0 &&
+                           this.hir_expr_const(val, 0) != 0) {
+                    // Z2.5: returning a const place/value as a mutable
+                    // reference would drop const (suppressed in unverified,
+                    // like the MIR check).
+                    this.diag(a.line, a.col,
+                              "cannot return a mutable reference to a const value");
                 } else if (this.seq(rt.base, ve.type.base) == 0) {
                     // B5 / B6: auto-wrap T -> expected<T, E> / optional<T> on
                     // return (hir_builder.cpp:1694-1743).

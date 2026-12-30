@@ -14,6 +14,7 @@
 - **Cập nhật**: 2026-12-29 — `I7` (0.7.5) đã xong: `unverified fn` là effect ở chữ ký — parser desugar hàm thành `block { unverified { body } }` (AST compound kind 1 bọc stmt `unverified` kind 18; outer block giữ root thân hàm là block, `AFunction` 272 B không đổi); HIR kind 15 / MIR `st_unverified`; message local mới; fixture `i7_unverified_fn.vyn`, `i7_unverified_fn_no_a.vyn`, `parser/err/i7_unverified_fn_local.vyn`; golden Win64 1 202/14 228/0, Linux 1 218/14 410/0
 - **Cập nhật**: 2026-12-29 — `I9-fix` + `Z2` (0.7.5) đã xong: `I9-fix` siết lifetime/borrow — `int32& a = s.x` nhận đúng (Member kind 13), `c ? x : y` bị từ chối; trả tham chiếu tới member/phần tử của local hoặc tham số by-value bị reject dangling; `move(x)` khi `x` đang bị borrow bị reject; hai tham chiếu tới cùng phần tử/member bị reject `second mutable reference`; `Z2` kiểm toán `selfhost/z2/` + `selfhost/z2_audit.ps1` (105 dòng: 96 pass / 0 fail / 9 gap ghi `Y1`)
 - **Cập nhật**: 2026-12-29 — `Z2.1` + `Z2.2` (0.7.5) đã xong: `Z2.1` sửa lifetime (local che tham số, `make().x`, `s.p[0]`, `int32& r = x; return r;`, ternary); `Z2.2` siết borrow/alias — gán member/phần tử của biến đang bị borrow bị reject; call-site alias (tham số ref trùng place / trùng biến đang borrow, kể cả method non-const mutate biến bị borrow) bị reject cả trong `unsafe`; cast/deref không rửa alias (`check_bind_strict_l`), `&x` không bind được `T&<T>&`; `move(r)` tiêu thụ handle tham chiếu `r` (không phải `x`); user-defined `move` shadow builtin; destructor compiler-sinh bỏ qua call-site check (§3.5)
+- **Cập nhật**: 2026-12-30 — `Z2.5` (0.7.5) đã xong: 6 lỗi compiler từ kiểm toán độc lập vòng 2 + các fix review vòng 3 (§3.5) — const-drop khi trả `T&`, alias cha/con ở call site, deref con trỏ thô truy pointee gốc (phạm vi function theo binding id), cast trong ternary trả về, cast tạo tham chiếu là rvalue, const sau cast ở binding, probe `&x` không tạo borrow node, place qua `p[0]`/`p->x`/ternary/chuỗi con trỏ, `this` + receiver `pp->m`, const xuyên base con trỏ, const-drop trong `unverified`; fixture pin `selfhost/z2/z25_*` (142 dòng: 133 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z25_audit_round2.vyn`
 
 ---
 
@@ -345,6 +346,58 @@ audit B1):
   `f(int32&)` / `f(const int32&)` như HIR.
 - **Không đổi**: `const int32& a = 1;` cục bộ vẫn bị `check_ref_binding` báo
   `binding a reference to a temporary value (dangling reference)` (hành vi sẵn có).
+
+`Z2.5` (0.7.5): 6 lỗi compiler từ kiểm toán độc lập vòng 2 (chạy cả trong `unsafe`; lỗi báo ở
+HIR và/hoặc MIR, không lọt tới `--llvm`/`-c`):
+- **Const-drop khi trả tham chiếu** (`hir_expr_const` ở HIR + `expr_const_l` ở MIR): trả
+  place/value const dưới dạng `T&` bị từ chối `cannot return a mutable reference to a const
+  value` — vd. `int32& f(const int32& p) { return p; }`, `int32& f(const P& p) { return p.x; }`;
+  phép kiểm bóc cast/ternary/member/index. Trả `const T&` vẫn nhận place const.
+- **Alias cha/con** (`place_contains_l` + `place_overlap_l`): hai đối số ref mà một place là
+  place con của place kia (`g(p, p.x)`, `g(p.x, p)`, `p.m(p.x)`, `g(p.q, p.q.z)`) bị từ chối
+  khi ít nhất một bên mutable (`cannot pass 'p' as multiple references...`). Member anh em rời
+  nhau (`g(p.x, p.y)`) vẫn được nhận.
+- **Deref con trỏ thô** (`ptr_origin_root_l` + `place_root_var_origin`): bind tham chiếu qua
+  `*p` truy về biến gốc của pointee và strict-check mọi borrow sống của nó, nên
+  `int32& a = x; unsafe { int32* p = &x; int32& b = *p; }` bị từ chối (second mutable
+  reference to `x`); ghi `*p = 2` vẫn hợp lệ (nhánh gán dùng `place_root_var` không-origin).
+- **Cast trong ternary** (`synth_ret_danger`/`check_return`): `return c ? (int32&)x : y;`
+  với `x` local bị từ chối ở MIR (trước đây lọt tới `--llvm` rồi báo `expression is not
+  assignable` và in `ret ptr null`).
+- **Cast rvalue làm đối số** (`expr_is_rvalue_arg_l`): cast tạo tham chiếu `(int32&)x` là giá
+  trị tạm, không phải place — `set((int32&)x)`, `set((int32&)const_param)` bị từ chối ở MIR
+  `cannot bind a temporary value to a non-const reference`.
+- **Const sau cast ở binding** (`st_decl` + `expr_const_l`): `const int32 x = 1; unsafe {
+  int32& r = (int32&)x; }` bị từ chối ở MIR `cannot bind a mutable reference to a const
+  value` (kể cả cast/ternary/member).
+- **Bổ sung từ review vòng 3** (cùng `Z2.5`, fixture hồi quy `selfhost/z2/z25_*`):
+  - **Probe `&x` không tạo borrow node** (`check_borrow_probe` + tham số `keep` của
+    `check_borrow_p`; `check_borrow`/`reborrow_into` truyền `keep=1`, probe `keep=0`): `&x`
+    không còn rò node borrow nên `int32 y = 10; unsafe { int32* p = &y; int32& b = *p; b = 3; }`
+    và `set(*p)` hợp lệ; `int32& a = x; ... int32* p = &x; int32& b = *p;` vẫn bị từ chối.
+  - **Phạm vi function theo binding id** (`fn_inst_start_` + `MExpr.b` của `ex_ident` /
+    `ex_this`, store chỉ sau `init_pos`): `ptr_origin_root_l` chỉ quét alloca/store trong
+    function hiện tại và khớp đúng binding, nên biến cùng tên `p` ở function/block trước không
+    còn che alias của `&x`.
+  - **`this` và receiver qua con trỏ** (`check_call_alias_l` fallback tên `'this'` khi
+    `name_l == 0`; unwrap receiver `pp->m` về base pointer khi tham số là `this`):
+    `this.m(this.x)`, `g(this.x, this.x)`, `pp->m(pp->x)` bị từ chối
+    (`cannot pass 'this'/'pp' as multiple references...`).
+  - **Place qua con trỏ** (`place_root_var_core` resolve thêm cho `p[0]`/`p->x`, ternary
+    `c ? p : q`, chuỗi tới 64 con trỏ; `place_is_ptr_deref_l` + `check_bind_strict_l`): bind
+    `T&` qua `p[0]`, `p->x`, `*(c ? p : q)`, chuỗi > 16 con trỏ bị strict-check như `*p`.
+  - **Const xuyên base con trỏ** (`expr_const_l`/`hir_expr_const` dừng khi base
+    `ptr_depth > 0`): `int32& f(const S& s) { return s.p[0]; }` (member con trỏ của struct
+    const) không còn bị coi là const; `const Q* p` → `p->v` vẫn bị từ chối.
+  - **Const-drop trong `unverified`** (`build_return` thêm `unverified_depth_ == 0`):
+    `int32& f(const int32& p) { unverified { return p; } }` được nhận như nhánh MIR.
+  - **Fixture hồi quy**: `z25_deref_probe_ok`, `z25_const_ptr_deref_ok`,
+    `z25_unverified_const_return_ok`, `z25_ptr_deref_scope_alias_err`,
+    `z25_this_place_alias_err`, `z25_ptr_place_alias_err`, `z25_ptr_chain_alias_err`,
+    `z25_ptr_receiver_alias_err`; `z2_audit` 142 dòng (133 pass / 0 fail / 9 gap).
+- **Không đổi**: luật mut-vs-shared tại call site của `Z2.2` (const view sống song song với
+  mutable call arg vẫn được phép — corpus `248_std_unique_ptr.vyn`); Low14/Low15 và các gap
+  `Y1` giữ nguyên.
 
 ---
 

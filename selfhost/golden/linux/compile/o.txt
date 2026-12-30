@@ -1280,3 +1280,4 @@ selfhost/corpus/pp/predef/undef_vyn.vyn:1:8: error: cannot #undef predefined mac
 @@ selfhost/corpus/mir/lifetime/z21_lifetime_gaps.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/z22_borrow_gaps.vyn 0 0
 @@ selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn 0 0
+@@ selfhost/corpus/mir/lifetime/z25_audit_round2.vyn 0 0

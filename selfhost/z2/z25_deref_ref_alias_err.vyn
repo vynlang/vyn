@@ -1,0 +1,10 @@
+void f() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32& b = *p;
+        a = 2;
+        b = 3;
+    }
+}

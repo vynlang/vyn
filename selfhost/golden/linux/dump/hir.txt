@@ -27046,3 +27046,283 @@ selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:49:8: error: cannot bind a
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:53:9: error: cannot bind a temporary value to a non-const reference
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:58:8: error: cannot bind a mutable reference to a const value
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:63:14: error: cannot bind a temporary value to a non-const reference
+@@ selfhost/corpus/mir/lifetime/z25_audit_round2.vyn 5828 1
+function P::bump_by
+  return void(P& this, int32_t& v)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          this
+        ident v
+
+function g
+  return void(int32_t& a, int32_t& b)
+  block
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 1
+    expr
+      assign '=' : int32_t&
+        ident b
+        int 2
+
+function gp
+  return void(P& p, int32_t& a)
+  block
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 1
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 2
+
+function gp2
+  return void(int32_t& a, P& p)
+  block
+    expr
+      assign '=' : int32_t&
+        ident a
+        int 1
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 2
+
+function gq
+  return void(Q& a, int32_t& b)
+  block
+    expr
+      assign '=' : int32_t
+        member . z
+          ident a
+        int 1
+    expr
+      assign '=' : int32_t&
+        ident b
+        int 2
+
+function set
+  return void(int32_t& r)
+  block
+    expr
+      assign '=' : int32_t&
+        ident r
+        int 42
+
+function const_return_param_ok
+  return const int32_t&(const int32_t& p)
+  block
+    return
+      ident p
+
+function const_return_member_ok
+  return const int32_t&(const P& p)
+  block
+    return
+      member . x
+        ident p
+
+function distinct_members_ok
+  return void()
+  block
+    decl P p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 0
+    expr
+      assign '=' : int32_t
+        member . y
+          ident p
+        int 0
+    expr
+      call 'g' : void
+        member . x
+          ident p
+        member . y
+          ident p
+
+function ternary_params_ok
+  return int32_t&(int32_t& p, bool c, int32_t& y)
+  block
+    return
+      ternary ?: : int32_t
+        ident c
+        ident p
+        ident y
+
+function deref_write_ok
+  return int32_t()
+  block
+    decl int32_t x =
+      int 1
+    unsafe
+      block
+        decl int32_t* p =
+          prefix '&' : int32_t*
+            ident x
+        expr
+          assign '=' : int32_t
+            prefix '*' : int32_t
+              ident p
+            int 2
+        return
+          prefix '*' : int32_t
+            ident p
+
+function call_parent_child_rejected
+  return void()
+  block
+    decl P p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 0
+    expr
+      call 'gp' : void
+        ident p
+        member . x
+          ident p
+
+function call_child_parent_rejected
+  return void()
+  block
+    decl P p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 0
+    expr
+      call 'gp2' : void
+        member . x
+          ident p
+        ident p
+
+function method_parent_child_rejected
+  return void()
+  block
+    decl int32_t v =
+      int 1
+    decl P p
+    expr
+      assign '=' : int32_t
+        member . x
+          ident p
+        int 0
+    expr
+      call 'P::bump_by' : void
+        ident p
+        ident v
+    expr
+      call 'P::bump_by' : void
+        ident p
+        member . x
+          ident p
+
+function call_nested_parent_child_rejected
+  return void()
+  block
+    decl P p
+    expr
+      assign '=' : int32_t
+        member . z
+          member . q
+            ident p
+        int 0
+    expr
+      call 'gq' : void
+        member . q
+          ident p
+        member . z
+          member . q
+            ident p
+
+function deref_ref_alias_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    decl int32_t& a =
+      ident x
+    unsafe
+      block
+        decl int32_t* p =
+          prefix '&' : int32_t*
+            ident x
+        decl int32_t& b =
+          prefix '*' : int32_t
+            ident p
+        expr
+          assign '=' : int32_t&
+            ident a
+            int 2
+        expr
+          assign '=' : int32_t&
+            ident b
+            int 3
+
+function ternary_cast_local_rejected
+  return int32_t&(bool c, int32_t& y)
+  block
+    decl int32_t x =
+      int 1
+    unsafe
+      block
+        return
+          ternary ?: : int32_t
+            ident c
+            C-cast
+              ident x
+            ident y
+
+function call_rvalue_cast_rejected
+  return void()
+  block
+    decl int32_t x =
+      int 1
+    unsafe
+      block
+        expr
+          call 'set' : void
+            C-cast
+              ident x
+
+function call_const_param_cast_rejected
+  return void(const int32_t& x)
+  block
+    unsafe
+      block
+        expr
+          call 'set' : void
+            C-cast
+              ident x
+
+function bind_const_cast_rejected
+  return void()
+  block
+    decl const int32_t x =
+      int 1
+    unsafe
+      block
+        decl int32_t& r =
+          C-cast
+            ident x
+
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:52:7: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:58:8: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:66:14: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:72:7: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:80:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:89:9: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:96:12: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:102:12: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:109:9: error: cannot bind a mutable reference to a const value

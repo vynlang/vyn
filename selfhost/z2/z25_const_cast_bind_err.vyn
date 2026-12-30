@@ -1,0 +1,6 @@
+void f() {
+    const int32 x = 1;
+    unsafe {
+        int32& r = (int32&)x;
+    }
+}

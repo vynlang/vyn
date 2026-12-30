@@ -1,0 +1,111 @@
+// Z2.5: second-round audit fixes:
+//   * a call cannot pass a parent place and its child place as references;
+//   * a reference bound through a local pointer dereference aliases the pointee;
+//   * a ternary cast of a local returned by reference is rejected at MIR;
+//   * a cast to a non-const reference is an rvalue (and drops const) at a call;
+//   * a mutable reference cannot bind to a const value through a cast;
+//   * const returns through const parameters/members remain accepted;
+//   * distinct members, ternary reference parameters and *p writes remain accepted.
+struct Q {
+    int32 z;
+};
+
+struct P {
+    int32 x;
+    int32 y;
+    Q q;
+    void bump_by(int32& v) { this.x = v; }
+};
+
+void g(int32& a, int32& b) { a = 1; b = 2; }
+void gp(P& p, int32& a) { p.x = 1; a = 2; }
+void gp2(int32& a, P& p) { a = 1; p.x = 2; }
+void gq(Q& a, int32& b) { a.z = 1; b = 2; }
+void set(int32& r) { r = 42; }
+
+const int32& const_return_param_ok(const int32& p) { return p; }
+const int32& const_return_member_ok(const P& p) { return p.x; }
+
+void distinct_members_ok() {
+    P p;
+    p.x = 0;
+    p.y = 0;
+    g(p.x, p.y);
+}
+
+int32& ternary_params_ok(int32& p, bool c, int32& y) {
+    return c ? p : y;
+}
+
+int32 deref_write_ok() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        *p = 2;
+        return *p;
+    }
+}
+
+void call_parent_child_rejected() {
+    P p;
+    p.x = 0;
+    gp(p, p.x);
+}
+
+void call_child_parent_rejected() {
+    P p;
+    p.x = 0;
+    gp2(p.x, p);
+}
+
+void method_parent_child_rejected() {
+    int32 v = 1;
+    P p;
+    p.x = 0;
+    p.bump_by(v);
+    p.bump_by(p.x);
+}
+
+void call_nested_parent_child_rejected() {
+    P p;
+    p.q.z = 0;
+    gq(p.q, p.q.z);
+}
+
+void deref_ref_alias_rejected() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32& b = *p;
+        a = 2;
+        b = 3;
+    }
+}
+
+int32& ternary_cast_local_rejected(bool c, int32& y) {
+    int32 x = 1;
+    unsafe {
+        return c ? (int32&)x : y;
+    }
+}
+
+void call_rvalue_cast_rejected() {
+    int32 x = 1;
+    unsafe {
+        set((int32&)x);
+    }
+}
+
+void call_const_param_cast_rejected(const int32& x) {
+    unsafe {
+        set((int32&)x);
+    }
+}
+
+void bind_const_cast_rejected() {
+    const int32 x = 1;
+    unsafe {
+        int32& r = (int32&)x;
+    }
+}

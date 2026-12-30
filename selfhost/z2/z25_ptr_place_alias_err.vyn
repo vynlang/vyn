@@ -1,0 +1,39 @@
+struct P {
+    int32 x;
+};
+
+void idx_alias() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32& b = p[0];
+        a = 2;
+        b = 3;
+    }
+}
+
+void member_alias() {
+    P s;
+    s.x = 1;
+    int32& a = s.x;
+    unsafe {
+        P* p = &s;
+        int32& b = p->x;
+        a = 2;
+        b = 3;
+    }
+}
+
+void ternary_alias(bool c) {
+    int32 x = 1;
+    int32 y = 2;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32* q = &y;
+        int32& b = *(c ? p : q);
+        a = 3;
+        b = 4;
+    }
+}

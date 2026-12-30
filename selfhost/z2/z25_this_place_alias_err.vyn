@@ -1,0 +1,22 @@
+struct P {
+    int32 x;
+    void m(int32& a) {
+        this.x = 1;
+        a = 2;
+    }
+    void bad_method() {
+        this.m(this.x);
+    }
+};
+
+void g(int32& a, int32& b) {
+    a = 1;
+    b = 2;
+}
+
+struct R {
+    int32 x;
+    void bad_args() {
+        g(this.x, this.x);
+    }
+};

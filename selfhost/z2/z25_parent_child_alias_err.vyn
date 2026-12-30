@@ -1,0 +1,29 @@
+struct Q {
+    int32 z;
+};
+
+struct P {
+    Q q;
+    void m(int32& a) { this.q.z = 1; a = 2; }
+};
+
+void gp(P& p, int32& a) { p.q.z = 1; a = 2; }
+void gq(Q& a, int32& b) { a.z = 1; b = 2; }
+
+void call_parent_child() {
+    P p;
+    p.q.z = 0;
+    gp(p, p.q.z);
+}
+
+void call_method_parent_child() {
+    P p;
+    p.q.z = 0;
+    p.m(p.q.z);
+}
+
+void call_nested_parent_child() {
+    P p;
+    p.q.z = 0;
+    gq(p.q, p.q.z);
+}

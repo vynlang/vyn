@@ -2910,3 +2910,70 @@ everything it builds goes to `--work` (default temp). The published table is
   2 214 unchanged). Golden Win64 1 207 fixtures / 14 283 checks / 0 failures, Linux 1 223
   fixtures / 14 465 checks / 0 failures; bootstrap Win64 `35CEDE1A...` / Linux
   `58C91B7C...` unchanged.
+
+## Z2.5 in 0.7.5 - second-round audit compiler fixes (6 findings) + review round 3 follow-ups
+
+- **Scope**: the 6 compiler findings of the second-round independent audit (Luna/Codex and
+  Gemini/Antigravity) plus the follow-up findings from the third review round (borrow probe
+  `&x`, function-scoped pointer origin, `this`/pointer receiver, pointer place forms,
+  const through pointer base, const return in `unverified`). Grouped as `Z2.5` under the
+  0.7.5 rules, PLAN.md 6. No version bump/tag/seed.
+- **Fixes** (`selfhost/mir/mir_builder.vyn` + `selfhost/hir/hir_builder.vyn`):
+  1. Const-drop return: `hir_expr_const` + `build_return` (HIR) and `expr_const_l` +
+     `check_return` (MIR) reject returning a const place/value as `T&`
+     (`cannot return a mutable reference to a const value`), looking through casts,
+     ternaries, members and elements; `const T&` returns still accept const places.
+  2. Parent/child alias at call sites: `place_contains_l` + `place_overlap_l` reject
+     `g(p, p.x)`, `g(p.x, p)`, `p.m(p.x)`, `g(p.q, p.q.z)` when at least one side is
+     mutable; sibling members (`g(p.x, p.y)`) stay accepted.
+  3. Raw pointer deref alias: `ptr_origin_root_l` + `place_root_var_origin` trace `*p`
+     back to the pointee's origin variable and strict-check its live borrows (`int32& a = x;
+     unsafe { int32* p = &x; int32& b = *p; }` rejected; `*p = 2` still accepted through
+     non-origin `place_root_var`).
+  4. Ternary cast return: `synth_ret_danger`/`check_return` strip casts in ternaries so
+     `return c ? (int32&)x : y;` is rejected at MIR instead of leaking to `--llvm`.
+  5. Cast rvalue argument: `expr_is_rvalue_arg_l` treats a reference cast `(int32&)x` as an
+     rvalue, so `set((int32&)x)` / `set((int32&)const_param)` are rejected.
+  6. Const through cast at binding: `st_decl` + `expr_const_l` reject
+     `const int32 x = 1; unsafe { int32& r = (int32&)x; }`.
+- **Review round 3 follow-ups**:
+  - `check_borrow_probe` + `keep` parameter of `check_borrow_p`: the `&x` probe creates no
+    borrow node and prints no trace (`check_borrow`/`reborrow_into` pass `keep=1`), so
+    `int32* p = &y; int32& b = *p;` and `set(*p)` are accepted while a live `int32& a = x`
+    still conflicts.
+  - `fn_inst_start_` + binding-id comparison (`MExpr.b` of `ex_ident`/`ex_this`, stores
+    only after `init_pos`): `ptr_origin_root_l` scans only the current function and matches the
+    exact binding, so a same-name `p` in an earlier function/block no longer masks the alias.
+  - `check_call_alias_l` falls back to `'this'` when `name_l == 0` and `ex_call` unwraps
+    an arrow-member receiver to its base pointer for a `this` parameter: `this.m(this.x)`,
+    `g(this.x, this.x)`, `pp->m(pp->x)` are rejected.
+  - `place_root_var_core` resolves `p[0]`/`p->x` through `ptr_origin_root_l`, handles
+    ternary `c ? p : q` branches and chains up to 64 pointers; `place_is_ptr_deref_l` makes
+    `st_decl` use `check_bind_strict_l` for pointer-deref places (`p[0]`, `p->x`,
+    `*(c ? p : q)`, >16-link pointer chains).
+  - `expr_const_l`/`hir_expr_const` stop at a base with `ptr_depth > 0`: a const struct's
+    pointer member (`s.p[0]`, `s.q->v`) is not const, while `const Q* p` -> `p->v` is still
+    rejected.
+  - `build_return` adds `unverified_depth_ == 0` so the HIR const-drop check is suppressed in
+    `unverified` like the MIR check (`int32& f(const int32& p) { unverified { return p; } }`).
+- **Pin fixtures**: golden corpus `selfhost/corpus/mir/lifetime/z25_audit_round2.vyn` (9 MIR
+  errors + positive cases); `selfhost/z2/z25_*` (8 first-round fixtures +
+  `z25_deref_probe_ok`, `z25_const_ptr_deref_ok`, `z25_unverified_const_return_ok`,
+  `z25_ptr_deref_scope_alias_err`, `z25_this_place_alias_err`, `z25_ptr_place_alias_err`,
+  `z25_ptr_chain_alias_err`, `z25_ptr_receiver_alias_err`); manifest 146 rows.
+- **Bootstrap**: Win64 stage1 == stage2 == self-link
+  `454E0EA842DC89FF7C43FE2F29E4283AA14FB1E9480FB193813B289D0E4DA15E` (38 963 200 B); Linux
+  `/tmp/z25_linux_final2/h97_bootstrap_NWF1Bd`: stage1 == stage2 == self-link
+  `ED30A33FED808B7D46CF8033EAD479EB5C17EBB42E94C897BF6C7CE4DAAF5BD2` (1 426 136 B).
+- **Gates** (Win64, driver = same stage1):
+  - `o0_audit.ps1 -Check`: **CHECK OK** after rebaseline; blocks 2 233 (selfhost 2 157 + std
+    76), logical 52 059, unsafe_lines 21 692, unverified_lines 1 072, coverage 58.33 %.
+  - `audit_unsafe.ps1` corpus: sites=497 files=1224 failed=435 diagnostics=435 errors=0 crashed=0 A=473 B1=24 B2=0 C1=0 C2=0
+  - `z2_audit.ps1`: 142 rows, 133 pass, 0 fail, 9 gap; `i8_provenance.ps1` PASS
+    (dataflow_notes=2 summary_notes=1 lint_warnings=2); `o4_provenance.ps1` PASS
+    (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1); `o2_accounting.ps1` PASS
+    (files=50 borrow_lines=253 scope_lines=82).
+  - Golden: Win64 1 208 fixtures / 14 294 checks / 0 failures; Linux 1 224 fixtures /
+    14 476 checks / 0 failures (re-bless `-Reason I9 -Fixture "z25_audit_round2.vyn"`).
+- **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
+  `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed.

@@ -1,0 +1,6 @@
+int32& f(bool c, int32& y) {
+    int32 x = 1;
+    unsafe {
+        return c ? (int32&)x : y;
+    }
+}

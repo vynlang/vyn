@@ -1,0 +1,16 @@
+struct P {
+    int32 x;
+    void m(int32& a) {
+        this.x = 1;
+        a = 2;
+    }
+};
+
+void receiver_alias() {
+    P p;
+    p.x = 0;
+    unsafe {
+        P* pp = &p;
+        pp->m(pp->x);
+    }
+}

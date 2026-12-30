@@ -1020,11 +1020,12 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
-`I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`.
+`I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`
+và `Z2.5` sửa 6 lỗi compiler từ kiểm toán độc lập vòng 2 (kèm fix review vòng 3).
 Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed.
 
 ### Breaking
@@ -1331,7 +1332,80 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
   / 9 gap** (8 gap + `p02`); `o0_audit.ps1 -Check` CHECK OK (blocks 2 214 không đổi).
 - **Tài liệu**: `PLAN.md` (rev 18), `selfhost/I_NOTES.md` (mục Z2.4).
 
+#### Z2.5 — sửa 6 lỗi compiler vòng 2 + fix review vòng 3 (kiểm toán độc lập Z2)
+
+- **Sửa lỗi** (0.7.5/Z2.5, commit `Z2.5:`): 6 lỗi compiler từ kiểm toán độc lập vòng 2
+  (Luna/Codex + Gemini/Antigravity) và các fix phát sinh từ review vòng 3 (probe `&x`,
+  phạm vi function cho nhánh con trỏ, `this`/receiver qua con trỏ, place `p[0]`/`p->x`/
+  ternary/chuỗi con trỏ, const xuyên base con trỏ, const-drop trong `unverified`) — chi tiết
+  ở "Sửa lỗi" bên dưới. Không đổi luật mut-vs-shared tại call site (Z2.2) hay gap `Y1`.
+- **Fixture pin**: corpus `selfhost/corpus/mir/lifetime/z25_audit_round2.vyn` (9 lỗi MIR +
+  ca dương); 8 fixture `selfhost/z2/z25_*` vòng 2 + 8 fixture hồi quy vòng 3
+  (`z25_deref_probe_ok`, `z25_const_ptr_deref_ok`, `z25_unverified_const_return_ok`,
+  `z25_ptr_deref_scope_alias_err`, `z25_this_place_alias_err`, `z25_ptr_place_alias_err`,
+  `z25_ptr_chain_alias_err`, `z25_ptr_receiver_alias_err`); manifest 146 dòng.
+- **Golden** (re-bless `-Reason I9 -Fixture "z25_audit_round2.vyn"`): Win64 **1 208 fixture /
+  14 294 check / 0 lỗi**; Linux **1 224 fixture / 14 476 check / 0 lỗi**.
+- **Bootstrap chính thức** (2 round từ seed 0.7.4): Win64 `454E0EA8…` (38 963 200 B); Linux
+  `ED30A33F…` (1 426 136 B).
+- **Gate** (Win64, driver = stage1 `454E0EA8…`): `z2_audit.ps1` **142 dòng / 133 pass /
+  0 fail / 9 gap**; `o0_audit.ps1 -Check` CHECK OK sau rebaseline (blocks 2 233 / selfhost
+  2 157 + std 76, logical 52 059, unsafe_lines 21 692, unverified_lines 1 072, coverage
+  58.33 %); `audit_unsafe.ps1` corpus: sites=497 files=1224 failed=435 diagnostics=435 errors=0 crashed=0 A=473 B1=24 B2=0 C1=0 C2=0; `i8_provenance.ps1` / `o4_provenance.ps1` /
+  `o2_accounting.ps1` PASS (`o2` files=50 borrow_lines=253 scope_lines=82).
+- **Tài liệu**: `spec/ownership.md` (§3.5 + header), `PLAN.md` (rev 20),
+  `selfhost/I_NOTES.md` (mục Z2.5).
+
 ### Sửa lỗi
+
+- **`Z2.5`: const-drop khi trả tham chiếu** (`selfhost/hir/hir_builder.vyn`,
+  `hir_expr_const` + `build_return`; `selfhost/mir/mir_builder.vyn`, `expr_const_l` +
+  `check_return`): trả place/value const dưới dạng `T&` (`int32& f(const int32& p) { return
+  p; }`, `int32& f(const P& p) { return p.x; }`) trước đây exit 0 ở HIR/MIR/LLVM → từ chối
+  `cannot return a mutable reference to a const value` ở cả HIR + MIR; bóc cast/ternary/
+  member/index, dừng đệ quy khi base có `ptr_depth > 0` (fix review: `s.p[0]`/`s.q->v` trên
+  struct const không còn bị coi là const; `const Q* p` → `p->v` vẫn reject); trong
+  `unverified` HIR bỏ kiểm như MIR (`unverified_depth_ == 0`). Fixture
+  `selfhost/z2/z25_const_return_err.vyn`, `z25_const_return_ok.vyn`,
+  `z25_const_ptr_deref_ok.vyn`, `z25_unverified_const_return_ok.vyn`; corpus
+  `z25_audit_round2.vyn`.
+- **`Z2.5`: alias cha/con tại call site** (`mir_builder.vyn`, `place_contains_l` +
+  `place_overlap_l`): `g(p, p.x)`, `g(p.x, p)`, `p.m(p.x)`, `g(p.q, p.q.z)` lọt vì
+  `place_same` so khớp đúng kind → phát hiện overlap parent/child khi ít nhất một bên
+  mutable (`cannot pass 'p' as multiple references...`), kể cả trong `unsafe`; member anh
+  em `g(p.x, p.y)` vẫn nhận. Fixture `z25_parent_child_alias_err.vyn`,
+  `z25_distinct_places_ok.vyn`.
+- **`Z2.5`: deref con trỏ thô + probe `&x`** (`mir_builder.vyn`, `ptr_origin_root_l` +
+  `place_root_var_origin`/`place_root_var_core`; `check_borrow_probe` + tham số `keep` của
+  `check_borrow_p`): `int32& a = x; unsafe { int32* p = &x; int32& b = *p; }` lọt B1 vì
+  `place_root_var` dừng ở biến con trỏ, còn probe `&x` lại rò borrow node → truy pointee gốc
+  và strict-check mọi borrow sống (`second mutable reference to 'x'`); `&x` probe không tạo
+  node/không in trace nên `int32* p = &y; int32& b = *p; b = 3;`, `const int32& b = *p;`,
+  `set(*p)` hợp lệ; `*p = 2` vẫn qua nhánh gán `place_root_var` không-origin. Fix review:
+  `fn_inst_start_` giới hạn quét trong function hiện tại + so binding id (`MExpr.b`) + store
+  chỉ sau `init_pos` (biến cùng tên `p` ở function/block trước không che alias);
+  `place_root_var_core` resolve thêm `p[0]`/`p->x`, ternary `c ? p : q`, chuỗi tới 64 con
+  trỏ; `place_is_ptr_deref_l` cho `st_decl` dùng `check_bind_strict_l`. Fixture
+  `z25_deref_ref_alias_err.vyn`, `z25_deref_probe_ok.vyn`,
+  `z25_ptr_deref_scope_alias_err.vyn`, `z25_ptr_place_alias_err.vyn`,
+  `z25_ptr_chain_alias_err.vyn`.
+- **`Z2.5`: `this` và receiver qua con trỏ** (`mir_builder.vyn`, `check_call_alias_l` +
+  `ex_call`): receiver fallback tên `'this'` khi `name_l == 0` và unwrap `pp->m` về base
+  pointer cho tham số `this` → `this.m(this.x)`, `g(this.x, this.x)`, `pp->m(pp->x)` bị từ
+  chối `cannot pass 'this'/'pp' as multiple references...`. Fixture
+  `z25_this_place_alias_err.vyn`, `z25_ptr_receiver_alias_err.vyn`.
+- **`Z2.5`: cast trong ternary trả về** (`synth_ret_danger`/`check_return`): `return c ?
+  (int32&)x : y;` với `x` local lọt MIR rồi `--llvm` mới báo `expression is not assignable`
+  và in `ret ptr null` → bóc cast trong ternary để từ chối ở MIR (dangling reference). Fixture
+  `z25_ternary_cast_return_err.vyn`.
+- **`Z2.5`: cast rvalue làm đối số** (`expr_is_rvalue_arg_l`): `(int32&)x` bị coi là place
+  nên `set((int32&)x)`/`set((int32&)const_param)` lọt → coi cast tạo ref là rvalue/không phải
+  place, từ chối `cannot bind a temporary value to a non-const reference`. Fixture
+  `z25_rvalue_cast_arg_err.vyn`.
+- **`Z2.5`: const sau cast ở binding** (`st_decl` + `expr_const_l`): `const int32 x = 1;
+  unsafe { int32& r = (int32&)x; }` lọt MIR → kiểm const sau khi bóc cast/ternary/member, từ
+  chối `cannot bind a mutable reference to a const value`. Fixture
+  `z25_const_cast_bind_err.vyn`.
 
 - **`I9-fix`: bind tham chiếu vào member bị từ chối nhầm / vào ternary lọt lưới**
   (`selfhost/mir/mir_builder.vyn`, `check_ref_binding`): danh sách kind kiểm tra "place hợp

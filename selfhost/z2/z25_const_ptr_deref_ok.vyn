@@ -1,0 +1,20 @@
+struct Q {
+    int32 v;
+};
+
+struct S {
+    int32* p;
+    Q* q;
+};
+
+int32& get_idx(const S& s) {
+    unsafe {
+        return s.p[0];
+    }
+}
+
+int32& get_arrow(const S& s) {
+    unsafe {
+        return s.q->v;
+    }
+}

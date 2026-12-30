@@ -21082,3 +21082,210 @@ selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:49:8: error: cannot bind a
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:53:9: error: cannot bind a temporary value to a non-const reference
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:58:8: error: cannot bind a mutable reference to a const value
 selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn:63:14: error: cannot bind a temporary value to a non-const reference
+@@ selfhost/corpus/mir/lifetime/z25_audit_round2.vyn 5439 1
+function 
+  return void g(int32_t a, int32_t b)
+  block
+    expr
+      assign =
+        ident a        int 1    expr
+      assign =
+        ident b        int 2
+function 
+  return void gp(P p, int32_t a)
+  block
+    expr
+      assign =
+        member . x
+          ident p        int 1    expr
+      assign =
+        ident a        int 2
+function 
+  return void gp2(int32_t a, P p)
+  block
+    expr
+      assign =
+        ident a        int 1    expr
+      assign =
+        member . x
+          ident p        int 2
+function 
+  return void gq(Q a, int32_t b)
+  block
+    expr
+      assign =
+        member . z
+          ident a        int 1    expr
+      assign =
+        ident b        int 2
+function 
+  return void set(int32_t r)
+  block
+    expr
+      assign =
+        ident r        int 42
+function 
+  return const int32_t const_return_param_ok(const int32_t p)
+  block
+    return
+      ident p
+function 
+  return const int32_t const_return_member_ok(const P p)
+  block
+    return
+      member . x
+        ident p
+function 
+  return void distinct_members_ok()
+  block
+    decl P p
+    expr
+      assign =
+        member . x
+          ident p        int 0    expr
+      assign =
+        member . y
+          ident p        int 0    expr
+      call
+        ident g        member . x
+          ident p        member . y
+          ident p
+function 
+  return int32_t ternary_params_ok(int32_t p, bool c, int32_t y)
+  block
+    return
+      ternary ?:
+        ident c        ident p        ident y
+function 
+  return int32_t deref_write_ok()
+  block
+    decl int32_t x =
+      int 1    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        expr
+          assign =
+            prefix *
+              ident p            int 2        return
+          prefix *
+            ident p
+function 
+  return void call_parent_child_rejected()
+  block
+    decl P p
+    expr
+      assign =
+        member . x
+          ident p        int 0    expr
+      call
+        ident gp        ident p        member . x
+          ident p
+function 
+  return void call_child_parent_rejected()
+  block
+    decl P p
+    expr
+      assign =
+        member . x
+          ident p        int 0    expr
+      call
+        ident gp2        member . x
+          ident p        ident p
+function 
+  return void method_parent_child_rejected()
+  block
+    decl int32_t v =
+      int 1    decl P p
+    expr
+      assign =
+        member . x
+          ident p        int 0    expr
+      call
+        member . bump_by
+          ident p        ident v    expr
+      call
+        member . bump_by
+          ident p        member . x
+          ident p
+function 
+  return void call_nested_parent_child_rejected()
+  block
+    decl P p
+    expr
+      assign =
+        member . z
+          member . q
+            ident p        int 0    expr
+      call
+        ident gq        member . q
+          ident p        member . z
+          member . q
+            ident p
+function 
+  return void deref_ref_alias_rejected()
+  block
+    decl int32_t x =
+      int 1    decl int32_t a =
+      ident x    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        decl int32_t b =
+          prefix *
+            ident p        expr
+          assign =
+            ident a            int 2        expr
+          assign =
+            ident b            int 3
+function 
+  return int32_t ternary_cast_local_rejected(bool c, int32_t y)
+  block
+    decl int32_t x =
+      int 1    unsafe
+      block
+        return
+          ternary ?:
+            ident c            C-cast<int32_t>(
+              ident x            )
+            ident y
+function 
+  return void call_rvalue_cast_rejected()
+  block
+    decl int32_t x =
+      int 1    unsafe
+      block
+        expr
+          call
+            ident set            C-cast<int32_t>(
+              ident x            )
+
+function 
+  return void call_const_param_cast_rejected(const int32_t x)
+  block
+    unsafe
+      block
+        expr
+          call
+            ident set            C-cast<int32_t>(
+              ident x            )
+
+function 
+  return void bind_const_cast_rejected()
+  block
+    decl const int32_t x =
+      int 1    unsafe
+      block
+        decl int32_t r =
+          C-cast<int32_t>(
+            ident x          )
+
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:52:7: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:58:8: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:66:14: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:72:7: error: cannot pass 'p' as multiple references when at least one is mutable
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:80:9: error: cannot create a second mutable reference to 'x' — only one mutable borrow at a time
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:89:9: error: returning a reference to a local variable (dangling reference)
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:96:12: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:102:12: error: cannot bind a temporary value to a non-const reference
+selfhost/corpus/mir/lifetime/z25_audit_round2.vyn:109:9: error: cannot bind a mutable reference to a const value

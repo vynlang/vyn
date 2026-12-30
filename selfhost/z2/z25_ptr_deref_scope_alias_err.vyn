@@ -1,0 +1,30 @@
+void earlier() {
+    int32 p = 0;
+    p = 1;
+}
+
+void after_sibling_fn() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32& b = *p;
+        a = 2;
+        b = 3;
+    }
+}
+
+void after_block() {
+    {
+        int32 p = 0;
+        p = 1;
+    }
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32& b = *p;
+        a = 2;
+        b = 3;
+    }
+}

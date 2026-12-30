@@ -479,8 +479,24 @@ if ($Check) {
     # expression/type/parameter record access in `mir_builder.vyn` (selfhost
     # 2131 -> 2138, +7; std unchanged at 76).  Coverage rises (58.23% >=
     # 58.16%): logical=51759, unsafe_lines=21619, unverified_lines=1072.
-    # Lexed count: blocks=2214, std=76, selfhost=2138.
-    $expected = @{ blocks = 2214; std = 76; sh = 2138 }
+    # 0.7.5 Z2.5 rebaseline (2026-12-30): second-round audit fixes added
+    # unsafe blocks for raw expression/instruction record access in
+    # `mir_builder.vyn` (`ptr_origin_root_l`, `expr_const_l`,
+    # `place_root_var_core`, `place_contains_l`) and `hir_builder.vyn`
+    # (`hir_expr_const`) (selfhost 2138 -> 2148, +10; std unchanged at 76).
+    # Coverage rises (58.30% >= 58.23%): logical=51940, unsafe_lines=21659,
+    # unverified_lines=1072.
+    # Lexed count: blocks=2224, std=76, selfhost=2148.
+    # 0.7.5 Z2.5 review round 3 (2026-12-30): the probe/alias/lifetime follow-up
+    # fixes from the Z2.5 review added unsafe blocks for raw expression record
+    # access in `mir_builder.vyn` (`ptr_origin_root_l` ternary/depth,
+    # `place_is_ptr_deref_l`, `place_root_var_core`, `check_call_alias_l`,
+    # `ex_call` receiver unwrap, `st_decl` strict pointer deref bind) and
+    # `hir_builder.vyn` (`hir_expr_const` pointer-base stop) (selfhost 2148 ->
+    # 2157, +9; std unchanged at 76).  Coverage rises (58.33% >= 58.30%):
+    # logical=52059, unsafe_lines=21692, unverified_lines=1072.
+    # Lexed count: blocks=2233, std=76, selfhost=2157.
+    $expected = @{ blocks = 2233; std = 76; sh = 2157 }
     $bad = @()
     if ([Math]::Abs($totalBlocks - $expected.blocks) -gt ($expected.blocks * 0.02)) {
         $bad += "blocks=$totalBlocks / want $($expected.blocks) +-2%"

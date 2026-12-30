@@ -2661,13 +2661,17 @@ everything it builds goes to `--work` (default temp). The published table is
     expect_detail / note. Modes: `hir` (`--hir`), `mir` (`--mir`), `llvm` (`--llvm`),
     `c` (`-c -o obj`).
   - `selfhost/z2_audit.ps1` — parameters `-Driver` (required), `-Root`,
-    `-VymDir` (auto-detected at `runDir/std-vym` or next to the driver). Checks every
-    `.vyn` in `selfhost/z2/` is listed; `ok` = exit 0 and every `||`-separated regex
-    matches the output; `err` = exit != 0, every `file:line:col: error: msg` line must
-    match exactly one `line:col:regex` expectation and every expectation must be matched
-    (warnings ignored); `gap` = known Y1 gap, only the recorded `exit=N` is checked (a
-    changed exit fails so the manifest can be updated); prints GAP lines and
-    `Z2 audit: 105 rows, 96 pass, 0 fail, 9 gap (known Y1)`, exit 1 on any FAIL.
+    `-VymDir` (auto-detected at `runDir/std-vym` or next to the driver). Fails before
+    running any driver on duplicate ids or duplicate `(file, mode)` rows; checks every
+    `.vyn` in `selfhost/z2/` is listed; `ok` = exit 0 and every `;;`-separated regex
+    matches the output (mode `c` also requires a non-empty object file); `err` = exit != 0,
+    every `file:line:col: error: msg` diagnostic line must match exactly one
+    `line:col:regex` expectation, the diagnostic `file` must be the row's fixture, every
+    expectation must be matched, and warnings or unknown error/crash lines fail (mode `c`
+    requires no object file); `gap` = known Y1 gap, only the recorded `exit=N` is checked
+    (a changed exit fails so the manifest can be updated); prints GAP lines and
+    `Z2 audit: <rows> rows, <pass> pass, <fail> fail, <gap> gap (known Y1)`, exit 1 on any
+    FAIL.
 - **Fixes** (`selfhost/mir/mir_builder.vyn`, commit `I9-fix:`):
   1. `check_ref_binding`: place-kind list checked `10` (Ternary) instead of `13` (Member);
      now `k == 6 || k == 7 || k == 12 || k == 13`. `int32& a = s.x;` accepted again,
@@ -2854,7 +2858,7 @@ everything it builds goes to `--work` (default temp). The published table is
      picks the best candidate, so `f(int32&)` / `f(const int32&)` resolves as in HIR
      instead of always taking the first candidate.
 - **Pin fixtures**: new `selfhost/corpus/mir/lifetime/z23_const_rvalue_ref.vyn` (8 negative
-  cases + positive cases); `selfhost/z2/manifest.txt` `g03_call_ref_rvalue_gap/hir` moves
+  cases + positive cases); `selfhost/z2/manifest.txt` `g03_call_ref_rvalue_err/hir` moves
   from gap to `err` at 5:19 with `cannot bind a temporary value to a non-const reference`.
   Golden Win64/Linux re-bless `-Reason I9` (+1 fixture, +10 records): Win64 1 207 fixtures /
   14 283 checks / 0 failures; Linux 1 223 fixtures / 14 465 checks / 0 failures.
@@ -2977,3 +2981,21 @@ everything it builds goes to `--work` (default temp). The published table is
     14 476 checks / 0 failures (re-bless `-Reason I9 -Fixture "z25_audit_round2.vyn"`).
 - **Unchanged**: A/B1/B2/C1/C2 semantics, `AFunction` 272 B / `HFunction` 184 B,
   `rt.obj`/`rt.o` byte-identical, no version bump/tag/seed.
+
+## Z2.6 in 0.7.5 - Z2 manifest/runner notes cleanup
+
+- **Scope**: documentation and manifest cleanup after the second audit round. No
+  compiler, golden or bootstrap changes; no version bump/tag/seed.
+- **Runner notes** (`selfhost/I_NOTES.md`): the Z2 section now describes the hardened
+  `z2_audit.ps1` from Z2.4: pre-run failure on duplicate ids / (file, mode) rows;
+  `;;`-separated regexes; `err` fails on warnings or unknown error/crash lines, requires
+  the diagnostic `file` to match the row fixture, and checks no object file in mode `c`;
+  `c ok` requires a non-empty object file; no more "warnings ignored".
+- **Manifest** (`selfhost/z2/manifest.txt`): line 4 header now says
+  `c ok detail empty (object checked); c err giữ line:col:regex`; id
+  `g03_call_ref_rvalue_gap/hir` renamed to `g03_call_ref_rvalue_err/hir` (fixture name
+  `g03_call_ref_rvalue_gap.vyn` unchanged; id references updated).
+- **Result**: `z2_audit.ps1 -Driver <stage1> -VymDir <std-vym>` -> **142 rows, 133 pass,
+  0 fail, 9 gap (known Y1)**. Golden Win64 1 208 fixtures / 14 294 checks / 0 failures,
+  Linux 1 224 / 14 476 / 0; bootstrap Win64 `454E0EA8...` / Linux `ED30A33F...`
+  unchanged.

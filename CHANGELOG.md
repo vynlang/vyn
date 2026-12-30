@@ -1020,12 +1020,13 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
-`I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`
-và `Z2.5` sửa 6 lỗi compiler từ kiểm toán độc lập vòng 2 (kèm fix review vòng 3).
+`I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`,
+`Z2.5` sửa 6 lỗi compiler từ kiểm toán độc lập vòng 2 (kèm fix review vòng 3) và `Z2.6` dọn
+manifest/tài liệu kiểm toán.
 Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed.
 
 ### Breaking
@@ -1291,7 +1292,7 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
   `st_decl` kiểm bind mut ref vào place const; overload resolution ở MIR `rank_hfn_call_l` +
   `find_hfn_l(name, an, argstart)` để chọn đúng `f(int32&)`/`f(const int32&)`.
 - **Fixture pin / golden**: `mir/lifetime/z23_const_rvalue_ref.vyn` (8 ca âm + ca dương); manifest
-  `g03_call_ref_rvalue_gap/hir` đổi gap → `err` (`5:19: cannot bind a temporary value to a
+  `g03_call_ref_rvalue_err/hir` đổi gap → `err` (`5:19: cannot bind a temporary value to a
   non-const reference`). Golden Win64/Linux re-bless `provenance=expected:I9` (+1 fixture, +10
   record): Win64 **1 207 / 14 283 / 0**, Linux **1 223 / 14 465 / 0**.
 - **Gate** (Win64, driver = stage1 `35CEDE1A…`): `o0_audit.ps1 -Check` **CHECK OK** sau rebaseline
@@ -1355,6 +1356,20 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
   `o2_accounting.ps1` PASS (`o2` files=50 borrow_lines=253 scope_lines=82).
 - **Tài liệu**: `spec/ownership.md` (§3.5 + header), `PLAN.md` (rev 20),
   `selfhost/I_NOTES.md` (mục Z2.5).
+
+#### Z2.6 — dọn manifest/tài liệu kiểm toán sau vòng 2
+
+- **Tài liệu runner** (`selfhost/I_NOTES.md`): mục Z2 cập nhật đúng runner `Z2.4` — regex
+  `;;`-separated, fail khi trùng `id`/`(file, mode)`, fail warning/dòng lỗi lạ, kiểm `file`
+  chẩn đoán, kiểm object non-empty mode `c ok` (và không có object mode `c err`), không còn ghi
+  "warnings ignored".
+- **Manifest `selfhost/z2/manifest.txt`**: header dòng 4 sửa thành
+  `c ok detail empty (object checked); c err giữ line:col:regex`; đổi id
+  `g03_call_ref_rvalue_gap/hir` → `g03_call_ref_rvalue_err/hir` (giữ nguyên fixture
+  `g03_call_ref_rvalue_gap.vyn`, rà tham chiếu id).
+- **Không đổi** compiler/golden/bootstrap: `z2_audit` **142 dòng / 133 pass / 0 fail / 9 gap**;
+  golden Win64 1 208 / 14 294 / 0, Linux 1 224 / 14 476 / 0; self-link Win64 `454E0EA8…` /
+  Linux `ED30A33F…`.
 
 ### Sửa lỗi
 

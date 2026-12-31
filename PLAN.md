@@ -1,7 +1,7 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
 - **Trạng thái**: ✅ **0.7.5 đã phát hành 2026-12-31** (tag `0.7.5`, GitHub Release `0.7.5` kèm asset compiler Win64/Linux) — **An toàn bộ nhớ**: `I9` ✅ (borrow graph thật) → `I10` ✅ (C2: bounds check trong `unsafe`) → `I7` ✅ (`unverified fn`) → `Z2` ✅ (kiểm toán âm/dương + `I9-fix`) → `Z2.1`–`Z2.9` ✅ (sửa lỗi/FP kiểm toán độc lập vòng 2–5). Seed Win64 `0330376B…` / Linux `809F673F…`; golden Win64 **1 211 / 14 327 / 0**, Linux **1 227 / 14 509 / 0**. 0.7.4 đã phát hành 2026-12-28 (tag `0.7.4`; `I8` ✅, seed Win64 `9110A9CC…` / Linux `442267DC…`); 0.7.3 đã phát hành 2026-12-28 (tag `0.7.3`; `Z1a`–`Z1d` ✅, seed Win64 `E67CD99E…` / Linux `39D1268B…`); 0.7.2 đã phát hành 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Bàn giao **Loki** và **Iris** dùng 0.7.5. Lộ trình sau 0.7.5: **hướng B (nhúng LLVM + phát IR trực tiếp trong bộ nhớ)** trước — `W1` (0.7.6, static LLVM cho bản Linux release) → `W2` (0.7.7, giảm phụ thuộc linker) → `W3` (0.7.8, emitter trực tiếp vào LLVM module); `Y1` dự phòng 0.7.9 (chỉ mở nếu có); `B0`–`B3` (backend C11 + VIB) dời 0.7.10–0.7.13, mã mới đi ngược bảng chữ (`Z` → `Y` → `W` → `V`…).
-- **Cập nhật**: 2026-12-31 (rev 26 — **Lộ trình sau 0.7.5 theo hướng B — nhúng LLVM + phát IR trực tiếp trong bộ nhớ**: chốt thứ tự `W1` (0.7.6) → `W2` (0.7.7) → `W3` (0.7.8) trước `Y1` (0.7.9, dự phòng) và `B0`–`B3` (0.7.10–0.7.13); static LLVM cho bản phát hành chính thức (Win64 đã static; Linux chuyển static, giữ flag dynamic cho distro), giảm phụ thuộc linker, thay emitter text + `LLVMParseIRInContext` bằng emitter trực tiếp vào LLVM module (giữ `--llvm` byte-exact hoặc re-bless `-Reason W3` có kiểm soát); thêm **quy tắc `-fix`** ở đầu file/§2 (P10): phát hiện lỗi khi làm bất kỳ kế hoạch nào thì sửa ngay, commit ngay với cùng mã mục đang làm kèm `-fix`; cập nhật §0/§4/§6/§7/§8). 2026-12-31 (rev 25 — **0.7.5 phát hành**: bump version `0.7.5` ở `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` + comment, `selfhost/build.sh:71` + usage; seed mới dựng từ cây bump trên commit `ed9a74d` (stage0 = stage1 Z2.9): Win64 `0330376B…` (38 970 880 B) / Linux `809F673F…` (1 439 512 B), cả hai báo `vyn 0.7.5 (ed9a74d5dfb2)`, cập nhật `.sha256` + `selfhost/bootstrap/README.md`; cổng trên cây bump với seed mới PASS: Win64 `build.ps1 -SelfLink -Golden` bootstrap PASS, stage1 == stage2 == self-link `0330376B…`, golden **1 211 / 14 327 / 0**; Linux `build.sh --self-link --golden` bootstrap PASS, stage1 == stage2 == self-link `809F673F…`, golden **1 227 / 14 509 / 0**; `check_repro.ps1` **REPRO PASS** (91 artifact: 46 object + 42 `.vym` + 3 executable, stage1 `0330376B…`); `i8`/`o4`/`o2` PASS; `o6a_abi` **87/87**, `o6a_interop` **13/13**, `o6b_m1`/`o6b_m3` PASS, `i11_binding` PASS 4 toolchain; `audit_unsafe` `sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0`; `o0_audit -Check` **CHECK OK** (blocks 2 309 / coverage 58,58 %, không cần rebaseline); `z2_audit` **202 dòng / 193 pass / 0 fail / 9 gap**; cập nhật `PLAN.md`, `CHANGELOG.md`, `README.md`, `spec/ownership.md`, `selfhost/I_NOTES.md`, `selfhost/bootstrap/README.md`; tag `0.7.5` + GitHub Release `0.7.5` kèm asset compiler Win64/Linux). .
+- **Cập nhật**: 2026-12-31 (rev 27 — **Metadata artifact v1 trong `B0`**: chốt thêm section `.vymeta` trong object (nguồn chuẩn) + sidecar tuỳ chọn, schema riêng, version/commit/target/ABI + danh sách export C định nghĩa trong object; deterministic (không timestamp/đường dẫn tuyệt đối; hash compiler = buildinfo/commit, không phải SHA binary để bootstrap giữ fixed point); công cụ đọc + cổng G13; làm sau `W3`, trước `B1`; cập nhật §0/§4/§6/§7/§8). 2026-12-31 (rev 26 — **Lộ trình sau 0.7.5 theo hướng B — nhúng LLVM + phát IR trực tiếp trong bộ nhớ**: chốt thứ tự `W1` (0.7.6) → `W2` (0.7.7) → `W3` (0.7.8) trước `Y1` (0.7.9, dự phòng) và `B0`–`B3` (0.7.10–0.7.13); static LLVM cho bản phát hành chính thức (Win64 đã static; Linux chuyển static, giữ flag dynamic cho distro), giảm phụ thuộc linker, thay emitter text + `LLVMParseIRInContext` bằng emitter trực tiếp vào LLVM module (giữ `--llvm` byte-exact hoặc re-bless `-Reason W3` có kiểm soát); thêm **quy tắc `-fix`** ở đầu file/§2 (P10): phát hiện lỗi khi làm bất kỳ kế hoạch nào thì sửa ngay, commit ngay với cùng mã mục đang làm kèm `-fix`; cập nhật §0/§4/§6/§7/§8). 2026-12-31 (rev 25 — **0.7.5 phát hành**: bump version `0.7.5` ở `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` + comment, `selfhost/build.sh:71` + usage; seed mới dựng từ cây bump trên commit `ed9a74d` (stage0 = stage1 Z2.9): Win64 `0330376B…` (38 970 880 B) / Linux `809F673F…` (1 439 512 B), cả hai báo `vyn 0.7.5 (ed9a74d5dfb2)`, cập nhật `.sha256` + `selfhost/bootstrap/README.md`; cổng trên cây bump với seed mới PASS: Win64 `build.ps1 -SelfLink -Golden` bootstrap PASS, stage1 == stage2 == self-link `0330376B…`, golden **1 211 / 14 327 / 0**; Linux `build.sh --self-link --golden` bootstrap PASS, stage1 == stage2 == self-link `809F673F…`, golden **1 227 / 14 509 / 0**; `check_repro.ps1` **REPRO PASS** (91 artifact: 46 object + 42 `.vym` + 3 executable, stage1 `0330376B…`); `i8`/`o4`/`o2` PASS; `o6a_abi` **87/87**, `o6a_interop` **13/13**, `o6b_m1`/`o6b_m3` PASS, `i11_binding` PASS 4 toolchain; `audit_unsafe` `sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0`; `o0_audit -Check` **CHECK OK** (blocks 2 309 / coverage 58,58 %, không cần rebaseline); `z2_audit` **202 dòng / 193 pass / 0 fail / 9 gap**; cập nhật `PLAN.md`, `CHANGELOG.md`, `README.md`, `spec/ownership.md`, `selfhost/I_NOTES.md`, `selfhost/bootstrap/README.md`; tag `0.7.5` + GitHub Release `0.7.5` kèm asset compiler Win64/Linux). .
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
 - **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2), `Z` = Linux x64 (0.7.3), `W` = hướng B LLVM nhúng (0.7.6–0.7.8: `W1`–`W3`). Từ 0.7.3, gói **mới** lấy chữ cái **đi ngược bảng chữ** (`Z` → `Y` → `W` → `V`…, bỏ qua chữ đã dùng) vì các chữ phía trên đã dùng hết; hàng đợi `I7`–`I10`, `B0`–`B3` giữ nguyên mã cũ; `Y` dành cho `Y1` dự phòng (0.7.9). `H`, `O` là các dải đã đóng, không dùng lại.
@@ -30,7 +30,7 @@
 | **0.7.6** | **Hướng B — LLVM nhúng (`W1`)**: static LLVM cho bản Linux release (Win64 đã static), kiểm `ldd` không còn `libLLVM.so`; giữ flag dynamic cho distro packaging | 📋 chờ mở |
 | **0.7.7** | **Hướng B — `W2`**: giảm phụ thuộc linker (`clang++`/lld); kiểm `i11_binding`/`o6a`/`o6b` | 📋 chờ mở |
 | **0.7.8** | **Hướng B — `W3`**: emitter trực tiếp vào LLVM module trong bộ nhớ, bỏ text round-trip; giữ `--llvm`/`-o .ll` hoặc re-bless có kiểm soát | 📋 chờ mở |
-| **0.7.9** … **0.7.n** | `Y1` dự phòng fix (chỉ mở nếu có), rồi `B0`–`B3` (backend C11 + VIB) ở 0.7.10–0.7.13; gói mới sau đó mã đi ngược bảng chữ (`V`…; `Y` = `Y1`, `W` = hướng B) | 📋 chờ mở |
+| **0.7.9** … **0.7.n** | `Y1` dự phòng fix (chỉ mở nếu có), rồi `B0`–`B3` (backend C11 + VIB; `B0` kèm **metadata artifact v1** — section `.vymeta` của object + sidecar tuỳ chọn) ở 0.7.10–0.7.13; gói mới sau đó mã đi ngược bảng chữ (`V`…; `Y` = `Y1`, `W` = hướng B) | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
 Version trong code hiện là `0.7.5` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
@@ -41,7 +41,7 @@ Dòng 0.7.x gồm bốn nhánh việc, **mỗi bản chỉ mở đúng một gó
 
 1. **Ngôn ngữ/an toàn** — `I4`–`I11` (tiếp nối `I0`–`I3b`).
 2. **ABI/layout** — gói `A` của 0.7.1 (từ báo cáo Iris 2026-12-26); sau đó `I11` (ABI nguồn).
-3. **Backend/LLVM** — hướng B đi trước (`W1`–`W3`): nhúng LLVM, giảm phụ thuộc linker, phát IR trực tiếp trong bộ nhớ; LLVM vẫn là backend mặc định. Sau đó `B0`–`B3`: C11 là backend built-in thứ hai; `codegen_cpp.vyn` là dự án độc lập, backend phụ **ngoài** chính thức, nói chuyện qua `VIB` + C ABI (process mode trước, dylib sau).
+3. **Backend/LLVM** — hướng B đi trước (`W1`–`W3`): nhúng LLVM, giảm phụ thuộc linker, phát IR trực tiếp trong bộ nhớ; LLVM vẫn là backend mặc định. Sau đó `B0`–`B3`: `B0` gồm cả **metadata artifact v1** (section `.vymeta` trong object + sidecar tuỳ chọn — §6); C11 là backend built-in thứ hai; `codegen_cpp.vyn` là dự án độc lập, backend phụ **ngoài** chính thức, nói chuyện qua `VIB` + C ABI (process mode trước, dylib sau).
 4. **Linux x64** — `Z1` (0.7.3): hoàn tất phép đo X1 trên Linux x64 (Itanium ABI) — cột Linux của §1.2/`docs/BENCHMARKS.md` — qua GitHub Actions CI/CD (kèm đo lại bảng Win64 trên CI) và cổng Linux trên cây phát hành.
 
 ---
@@ -270,7 +270,7 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | 0.7.7 | **W2** (hướng B) | Giảm phụ thuộc linker (`clang++`/lld) | ưu tiên `VYN_LINKER`/lld đi kèm hoặc phát hiện linker hệ thống; kiểm `i11_binding` 4 toolchain, `o6a_abi`/`o6a_interop`, `o6b_m1`/`o6b_m3`; ghi rõ vẫn cần linker/CRT trừ khi đóng gói lld | không (đóng gói/link) |
 | 0.7.8 | **W3** (hướng B) | Emitter trực tiếp vào LLVM module | bỏ text round-trip (`emitter.vyn` 466 KB → `LLVMParseIRInContext`), giữ đường `--llvm`/`-o .ll` byte-exact hoặc re-bless có kiểm soát (`-Reason W3`); đo lại thời gian golden + kích thước object/exe | không (chất lượng mã; object có thể đổi byte) |
 | 0.7.9 | **Y1** (dự phòng) | Fix tồn đọng ngoài chủ đề (chỉ mở nếu có) | danh sách fix pin ở §6 | không |
-| 0.7.10 | **B0** | MIR target/layout + hợp đồng VIB v0 | `MUnit` mang target, dump ghi target, `AbiModel` dùng chung; đặc tả `VIB` (process mode) + C ABI; `codegen_cpp.vyn` tách thành dự án ngoài | không (nội bộ) |
+| 0.7.10 | **B0** | MIR target/layout + hợp đồng VIB v0 + **metadata artifact v1** | `MUnit` mang target, dump ghi target, `AbiModel` dùng chung; **metadata v1 trong section `.vymeta` của object** (schema/version/commit/target/ABI + export C định nghĩa; sidecar tuỳ chọn; deterministic) + công cụ đọc, cổng G13; đặc tả `VIB` (process mode) + C ABI; `codegen_cpp.vyn` tách thành dự án ngoài | không (nội bộ; object hash đổi — re-bless `-Reason B0`) |
 | 0.7.11 | **B1** | Backend C (C11) built-in thứ hai | chạy bằng `--backend c`; fixture hello/struct/enum/control flow; LLVM vẫn mặc định | không (thêm lựa chọn) |
 | 0.7.12 | **B2** | Backend ngoài qua VIB — process mode | driver gọi tiến trình ngoài qua VIB + C ABI, round-trip object/asm; không cần sửa frontend | không |
 | 0.7.13 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
@@ -1171,6 +1171,52 @@ mọi lần biên dịch. Hướng B (chọn 2026-12-31, **trước A `B0`–`B3
   §6): mangling MSVC/Itanium đúng chuẩn, khai báo `extern "C++"` (thay vì `import cpp` tự parse
   header), vtable/RTTI + `I1d-11`, fixture link hai chiều Win64/Linux.
 
+### Metadata artifact — trong `B0` (chốt 2026-12-31; 📋 chờ mở cùng `B0`)
+
+**Vị trí**: không mở bản riêng; là một phần **hợp đồng artifact/ABI của `B0`**, làm **sau
+`W3`, trước `B1`** để mọi backend (LLVM, C11 `B1`, VIB `B2`/`B3`) phát cùng định dạng. Metadata
+**không** đưa vào `.vym` (`.vym` là interface ngôn ngữ; metadata là provenance của artifact) và
+**không** gộp DWARF/debug info (debug để gói riêng sau này).
+
+**Nguồn chuẩn**:
+- **Section `.vymeta` trong object file** (ELF `.vymeta`, PE `.vymeta` — tên ≤ 8 ký tự) là nguồn
+  chuẩn: đi cùng object/archive và còn sau link. File sidecar `<tên>.vymeta` chỉ **tuỳ chọn**
+  cho tiện dụng, không được thay thế nguồn chuẩn.
+- Nhiều object → nhiều record (có length/ID); tool đọc được cả object lẫn binary đã link. Kiểm
+  section bằng `readelf -S/-x`, `objdump`, `dumpbin /headers` và link thử.
+
+**Nội dung v1** (UTF-8/binary có magic, `schema_version` riêng — không phụ thuộc version compiler):
+- `vyn_version` + `compiler_commit` (hash nguồn/buildinfo; **không** phải SHA-256 của binary
+  đang chạy — nếu ghi hash binary thì opt-in ngoài chế độ tái lập, để bootstrap `stage1 ==
+  stage2` còn fixed point).
+- target triple + ABI (`win64-msvc` / `linux-x64-itanium`) + pointer width/data layout nếu cần.
+- **Danh sách export C được định nghĩa trong object này**: chỉ hàm/entry `export "C"` thực sự
+  định nghĩa (tách rõ `extern "C"` chỉ import), tên symbol thật, tên Vyn/module, chữ ký/ABI
+  tóm tắt nếu có; thứ tự canonical.
+- Module nguồn (đường dẫn tương đối/tên module, không đường dẫn tuyệt đối) và flag ảnh hưởng
+  ABI/format nếu có.
+- **Deterministic**: không timestamp, đường dẫn tuyệt đối, tên máy hay thứ tự hash-map ngẫu
+  nhiên; cùng input/thông số ⇒ object byte-identical (`check_repro` xanh).
+
+**Việc**:
+1. Đặc tả `docs/`/`spec/` cho `.vymeta` v1 (tên section, magic, schema, quy tắc gộp record khi
+   link) + phát section từ emitter/module (LLVM; `B1`–`B3` cùng format khi tới).
+2. Thêm lệnh đọc metadata (ví dụ `vyn --inspect-meta <file>`, text/JSON; thiếu/sai schema ⇒ exit
+   khác 0) + fixture: object có export C, object chỉ có import C (không được liệt kê là export),
+   object không export C vẫn có metadata, link 2 object + exe giữ record.
+3. Vì metadata thêm section vào **mọi** object, hash trong `compile/objects.tsv` đổi: nới
+   `update_golden.ps1` nhận `B<n>`/`B<n>-fix` và re-bless **chỉ** object/hash liên quan với
+   `-Reason B0` (không đổi hành vi/check text); seed refresh khi bump `B0`.
+4. Cổng **G13**; cập nhật `PLAN.md`/`CHANGELOG.md`/docs; mọi lỗi phát hiện theo quy tắc `-fix`
+   (P10).
+
+- **Nghiệm thu**: `.vymeta` có trong object LLVM và format dùng chung cho backend sau; tool đọc
+  đúng version/commit/target/ABI/export C; import C không bị liệt kê; deterministic +
+  `check_repro` PASS; golden re-bless có kiểm soát `-Reason B0`; seed/cổng `B0` đầy đủ.
+- **Không làm**: không nhét provenance vào `.vym`; không dùng timestamp/đường dẫn tuyệt đối;
+  không liệt kê import như export; không gộp DWARF/debug info vào `.vymeta`; không phát metadata
+  khác nhau giữa các backend.
+
 ### Nhánh backend (`B`)
 
 Hướng đã chốt (2026-12-31): **hướng B — nhúng LLVM + phát IR trực tiếp trong bộ nhớ** đi
@@ -1179,8 +1225,9 @@ trước (`W1`–`W3`, 0.7.6–0.7.8, §6); LLVM vẫn là **backend mặc đị
 **không chính thức** (giao thức `VIB` + C ABI). Nguyên tắc: backend ngoài không được sửa
 frontend; mọi target/layout đi qua `AbiModel` dùng chung.
 
-- **B0 — MIR target/layout + hợp đồng VIB v0**: `MUnit` mang target, dump MIR ghi target,
+- **B0 — MIR target/layout + hợp đồng VIB v0 + metadata artifact v1**: `MUnit` mang target, dump MIR ghi target,
   `AbiModel` dùng chung Win64/Linux; đặc tả VIB v0 (process mode) + C ABI; tách
+  **metadata artifact v1** (section `.vymeta`, chi tiết §6 trên); tách
   `codegen_cpp.vyn` thành dự án ngoài chính thức. **Điều kiện chung** cho B1/B2/B3; dự kiến 0.7.10
   (hoặc 0.7.9 nếu không mở `Y1`).
 - **B1 — C (C11) backend built-in**: `--backend c` sinh C11 biên dịch được (hello, struct,
@@ -1253,6 +1300,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | **0.7.1: ngoài phạm vi** (bảng so sánh ghi `chưa đo`); **0.7.2 (`X1`)**: fixture link hai chiều C++ (+ C) xanh 2 nền (`i11_binding.ps1` PASS 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13); 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật Win64 trong `docs/BENCHMARKS.md`, lệnh tái lập rõ; Linux `chưa đo`; không ô nào thiếu nguồn; **0.7.3 (`Z1`)**: workflow `bench.yml` run `52285308117` (commit `76c2baf`, `ubuntu26` + `win25-vs2026`) thành công cả 2 job; số Linux x64 + Win64-CI thật cho cả 6 arm đã điền vào `docs/BENCHMARKS.md` + §1.2 (không còn ô `chưa đo` với Linux), checksum khớp `12750000000`/`12326261514825405568`, artifact JSON + link tái lập; cổng Linux xác nhận ở `Z1d` xanh (golden linux 1 214/14 366/0, `o6b_m1`/`o6b_m3`, `i11_binding` 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13); 0.7.3 phát hành tag `0.7.3` 2026-12-28 |
 | G11 | LLVM nhúng static + linker (`W1`/`W2`) | `selfhost/build.sh --self-link --golden` (static) + `ldd <vyn>`; `i11_binding.ps1`, `o6a_abi.ps1`, `o6a_interop.ps1`, `o6b_m1.ps1`, `o6b_m3.ps1`; test `VYN_LINKER=<lld>` | 📋 chờ mở 0.7.6–0.7.7: Linux `ldd` không còn `libLLVM.so`; `vyn` chạy trên máy không cài LLVM; golden Win64/Linux giữ kết quả (tính đến `W2`); 4 toolchain/ABI/interop PASS với linker mặc định + `VYN_LINKER` trỏ lld; ghi kích thước trước/sau `strip`/`--gc-sections`; license LLVM có trong package |
 | G12 | Emitter trực tiếp (`W3`) | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden`; `selfhost/check_golden.ps1`; đo thời gian | 📋 chờ mở 0.7.8: không còn `LLVMParseIRInContext` trên đường compile thường; `--llvm`/`-o .ll` byte-exact như 0.7.5 hoặc re-bless có kiểm soát `-Reason W3` (chỉ fixture cụ thể, không `"*"`); golden Win64/Linux xanh; thời gian golden không tệ hơn baseline; object/exe chạy đúng (ABI/interop) |
+| G13 | Metadata artifact (`B0`) | `vyn --inspect-meta <object|exe>`; `readelf -S/-x` / `objdump` / `dumpbin`; `check_repro.ps1`; `check_golden.ps1` | 📋 chờ mở cùng `B0`: object có section `.vymeta` đúng schema v1 (version/commit/target/ABI/export C định nghĩa); import C không bị liệt kê; nhiều object/linked exe đọc được record; deterministic + `check_repro` PASS; golden object hash re-bless `-Reason B0` (không đổi hành vi); backend sau (`B1`–`B3`) dùng cùng format |
 
 ---
 
@@ -1275,6 +1323,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 - **0.7.3 — Linux x64 (mã `Z1`)**: chuyển phép đo X1 + cổng Linux sang **Linux x64**; phép đo chạy trên **GitHub Actions CI/CD** (`ubuntu-latest` cho Linux x64 + `windows-latest` cho Win64 — đo lại luôn bảng Win64 trên CI) vì máy local không đủ dung lượng cài toolchain; không cài/đo cục bộ; từ 0.7.3 gói mới dùng chữ cái đi ngược bảng chữ (`Z` → `Y` → `W`…), `I7`–`I10`, `B0`–`B3` giữ mã cũ (chốt 2026-12-28)
 - **0.7.4 = `I8`; 0.7.5 = “An toàn bộ nhớ”** (2026-12-28): 0.7.4 provenance đầy đủ + `--warn-unverified-escape`; 0.7.5 là bản cuối 2026, phiên bản lớn nhất của 0.7.x, hoàn thành nốt họ an toàn bộ nhớ kiểm chứng với `I9` → `I10` → `I7`; quy tắc fix + ngân sách §6; `Y1` dự phòng ở 0.7.6, `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu không mở `Y1`).
 - **Lộ trình sau 0.7.5 — hướng B trước, A sau (2026-12-31)**: chọn **B (nhúng LLVM + phát IR trực tiếp trong bộ nhớ)** làm hướng tiếp theo; **static LLVM cho bản phát hành chính thức** (Win64 đã static; Linux chuyển static, kiểm `ldd`), dynamic chỉ tuỳ chọn cho distro packaging; thứ tự `W1` (0.7.6) → `W2` (0.7.7) → `W3` (0.7.8); `Y1` dự phòng 0.7.9; `B0`–`B3` (backend C11 + VIB) dời 0.7.10–0.7.13 (hoặc 0.7.9–0.7.12 nếu không mở `Y1`); LLVM vẫn là backend mặc định; lưu ý vẫn cần linker/CRT trừ khi đóng gói lld, kèm license LLVM + `strip`/`--gc-sections`; thêm quy tắc `-fix` chung (§2 P10, §6).
+- **Metadata artifact (2026-12-31)**: gộp vào **`B0`**, làm **sau `W3`, trước `B1`** (không mở bản riêng); **section `.vymeta` trong object là nguồn chuẩn**, sidecar `<tên>.vymeta` tuỳ chọn; schema riêng, nội dung tối thiểu version/commit (hash nguồn/buildinfo, không phải SHA binary để bootstrap fixed point)/target/ABI + export C định nghĩa (không gồm import); deterministic; công cụ đọc + cổng G13; object hash đổi → re-bless `-Reason B0`; không gộp debug/DWARF vào `.vymeta`, mọi backend sau dùng cùng format.
 
 **Còn mở (hỏi khi tới bản đó)**:
 

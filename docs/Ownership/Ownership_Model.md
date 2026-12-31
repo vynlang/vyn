@@ -57,7 +57,7 @@ unsafe {
 
 Object-oriented features do **not** weaken Vyn's ownership rules.
 
-1. **Upcasting does not transfer ownership.** Converting `Derived&` to `Base&` only changes the view of the object, not its owner.
+1. **Upcasting does not transfer ownership.** Converting `Derived&` to `Base&` (direct base only) only changes the view of the object, not its owner. A derived value does not convert to a base value: `Base b = d;` is rejected instead of slicing.
 2. **Method calls borrow `this`.** A non-`const` method borrows `this` mutably; a `const` method borrows `this` immutably.
 3. **Casts do not bypass borrow checking.** Any reference produced through a cast must still satisfy lifetime and aliasing rules.
 4. **Unsafe casts stay unsafe.** Reinterpretation across unrelated object layouts remains restricted to `unsafe`.
@@ -70,3 +70,5 @@ int32 area = base.area();
 ```
 
 This rule is one reason Vyn avoids adding `as` / `is` keywords for OOP. Safe polymorphism should remain C++-shaped and explicit, while ownership and borrowing continue to be enforced uniformly by the compiler.
+
+For the full rules, worked examples, real diagnostics and the `unsafe` / `unverified` effects, see [OOP_Safety.md](OOP_Safety.md).

@@ -95,7 +95,7 @@ workload. Startup wall time is the median of 9 interleaved launches with
     **0.9998**; Rust FFI `host_to_cpp` / Vyn `extern "C"` `host_to_cpp` =
     **1.0000**; Zig `host_to_cpp` / Vyn `extern "C"` `host_to_cpp` = **1.0057**.
 - The C++ pure vtable row is an **internal baseline** only, not one of the
-  three pairs in [PLAN.md §1.2](../PLAN.md).
+  three pairs in [PLAN.md §1.2](https://github.com/vynlang/vyn/blob/main/PLAN.md).
 - Two rows are reported exactly as measured: `rust_cxx` cross-boundary times
   are higher than the other arms on both platforms (Linux 279.703 / 186.556 ms,
   Win64 211.631 / 211.591 ms), and Zig `native_host` is higher than
@@ -220,7 +220,7 @@ Cross-arm ratios: Vyn C++ vtable `cpp_to_host` / C++ pure vtable = 0.9964,
 ## 8. Reproduce
 
 The official numbers come from the `benchmark` GitHub Actions workflow
-([`.github/workflows/bench.yml`](../.github/workflows/bench.yml)), which has
+([`.github/workflows/bench.yml`](https://github.com/vynlang/vyn/blob/main/.github/workflows/bench.yml)), which has
 two jobs: `bench-linux` on `ubuntu-latest` and `bench-win64` on
 `windows-latest`. Each job bootstraps stage 1 and the runtime from the
 checked-in seeds and runs the same command:

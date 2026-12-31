@@ -1,6 +1,6 @@
 # 🛡️ `unsafe` vs `unverified`
 
-> **Status: shipped — Olympia/O3, updated in 0.7.1; 0.7.2–0.7.3 unchanged; 0.7.4 shipped `I8` (provenance notes + `--warn-unverified-escape`); 0.7.5 in progress — `I9`, `I10` and `I7` done, updated 2026-12-29.** `unverified { }` is a real keyword and
+> **Status: shipped — Olympia/O3, updated in 0.7.1; 0.7.2–0.7.3 unchanged; 0.7.4 shipped `I8` (provenance notes + `--warn-unverified-escape`); 0.7.5 shipped 2026-12-31 — `I9`, `I10`, `I7` and `Z2` complete, updated 2026-12-31.** `unverified { }` is a real keyword and
 > `unsafe` no longer switches ownership checking off: `unsafe` = `A` only from 0.7.5 (`I10`,
 > C2 closed), `unverified` = `B1` message suppression + `B2` bookkeeping (`I3` + `I3b` in
 > `PLAN.md`, 0.7.0). **0.7.1** (issue 0002) closed the MIR move guard hole: `C1` now runs
@@ -10,11 +10,12 @@
 > rejected), `I10` (breaking) turns the runtime bounds check on for static arrays inside
 > `unsafe` as well, and `I7` ships `unverified fn` as a function-level effect
 > (parser desugars it to `block { unverified { body } }`, so the checks are the same as the
-> block form). The release table in §9 is the only part of this page that is not shipped.
+> block form). The future rows in §9 are plans; the 0.7.5 row is shipped.
 >
-> **Shipped checks (0.7.5 I9+I10+I7, not bumped yet):** golden Win64 **1 202 fixtures / 14 228
-> checks / 0 failures**, golden Linux **1 218 fixtures / 14 410 checks / 0 failures**; audit
-> corpus `sites=449` (`A=426`, `B1=37`, `B2=0`, `C1=0`, `C2=0`, see below). 0.7.4 (`I8`):
+> **Shipped checks (0.7.5, released 2026-12-31):** golden Win64 **1 211 fixtures / 14 327
+> checks / 0 failures**, golden Linux **1 227 fixtures / 14 509 checks / 0 failures**; audit
+> corpus `sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0` (`A=783`,
+> `B1=23`, `B2=0`, `C1=0`, `C2=0`, see below). 0.7.4 (`I8`):
 > golden Win64 **1 198 fixtures / 14 184 checks / 0 failures**, golden Linux **1 214 fixtures /
 > 14 366 checks / 0 failures**; audit corpus `sites=448` (`A=426`, `B1=31`, `B2=0`, `C1=0`,
 > `C2=5`), MIR-after-HIR `sites=35` (`C1=35`); `selfhost/i8_provenance.ps1` **PASS**. The one
@@ -459,7 +460,7 @@ is the only thing they can check against.
 | **0.7.1** (issue 0002 = `I3b`; `A1`–`A4b`, `I4` on the same branch) | **shipped** | MIR move guard (`C1`) now runs inside `unsafe` too — **breaking** for code relying on the old hole; three remaining holes pinned by fixtures as named limits in `spec/ownership.md` §7.1/§7.5, compiler unchanged by `I4`; `unverified fn` (`I7`) not shipped in 0.7.1, scheduled for 0.7.5 |
 | **0.7.2**, **0.7.3** | **shipped** | no ownership or `unverified` changes (optimized codegen, C++ ABI/bindings, benchmarks, Linux x64); `I8` moved to 0.7.4 |
 | **0.7.4** (`I8`) | **shipped** | provenance notes for provable paths (side-table + callee summaries, dataflow order), opt-in `--warn-unverified-escape` lint; no syntax/semantics change |
-| **0.7.5** (`I9`, `I10`, `I7`, `Z2`) | in progress — `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅ + `I9-fix` (not bumped yet) | "memory safety" close-out: borrow graph (`I9`) ✅, bounds checks always on in `unsafe` (`I10`, **breaking**) ✅, `unverified fn` effect on signatures (`I7`) ✅ — parser desugars `unverified fn` / `unverified <type>` / `export unverified` / struct member to `block { unverified { body } }`, audit suite `selfhost/z2/` + `z2_audit.ps1` (105 rows: 96 pass / 0 fail / 9 gaps → `Y1`) ✅ and `I9-fix` tightening lifetime/borrow (member/element/by-value dangling return, move while borrowed, element/member alias, ternary ref bind, member ref bind) ✅ |
+| **0.7.5** (`I9`, `I10`, `I7`, `Z2`) | **shipped 2026-12-31** — tag `0.7.5` | "memory safety" close-out: borrow graph (`I9`) ✅, bounds checks always on in `unsafe` (`I10`, **breaking**) ✅, `unverified fn` effect on signatures (`I7`) ✅ — parser desugars `unverified fn` / `unverified <type>` / `export unverified` / struct member to `block { unverified { body } }`, audit suite `selfhost/z2/` + `z2_audit.ps1` (105 rows: 96 pass / 0 fail / 9 gaps → `Y1`) ✅ and `I9-fix` tightening lifetime/borrow (member/element/by-value dangling return, move while borrowed, element/member alias, ternary ref bind, member ref bind) ✅ |
 | **later 0.7.x** | planned | wider provenance path shapes |
 | **0.8** | planned | libraries only: no new syntax, no language design changes |
 
@@ -468,12 +469,12 @@ Linux **1 214 fixtures / 14 366 checks / 0 failures**; `audit_unsafe` corpus `si
 (`A=426`, `B1=31`, `B2=0`, `C1=0`, `C2=5`), MIR-after-HIR error `sites=35` (`C1=35`);
 `selfhost/i8_provenance.ps1` **PASS**.
 
-Gates after 0.7.5 `I9`+`I10`+`I7` (not bumped yet): golden Win64 **1 202 fixtures / 14 228
-checks / 0 failures**, golden Linux **1 218 fixtures / 14 410 checks / 0 failures**;
-`audit_unsafe` corpus `sites=449` (`A=426`, `B1=37`, `B2=0`, `C1=0`, `C2=0`);
-`o0_audit.ps1 -Check` **OK** (coverage **58.01 %**, `blocks=2149`); `o2_accounting.ps1`
-`files=44 borrow_lines=201 scope_lines=65`; `o4_provenance.ps1` **PASS**;
-`i8_provenance.ps1` **PASS**.
+Gates on 0.7.5 (released 2026-12-31): golden Win64 **1 211 fixtures / 14 327
+checks / 0 failures**, golden Linux **1 227 fixtures / 14 509 checks / 0 failures**;
+`audit_unsafe` corpus `sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0`
+(`A=783`, `B1=23`, `B2=0`, `C1=0`, `C2=0`); `o0_audit.ps1 -Check` **CHECK OK**
+(coverage **58.58 %**, `blocks=2309`); `z2_audit` **202 rows / 193 pass / 0 fail / 9 gaps**;
+`selfhost/i8_provenance.ps1` **PASS**; `o4_provenance.ps1` **PASS**.
 
 Two honest caveats:
 
@@ -502,7 +503,8 @@ Two honest caveats:
   construction for programs that reach MIR); `codegen/emitter.vyn:1367` `emit_bounds_check`
   (always emits the check since `I10`; the old `C2` guard at `:1278` is gone), single call
   `:5420` (branch `:5415`).
+- [`docs/Ownership/OOP_Safety.md`](OOP_Safety.md) — OOP view: owned values vs borrows, `this`, virtual dispatch, downcasts, and how `unsafe` / `unverified` affect OOP code
 - [`docs/Ownership/Unsafe_and_Casts.md`](Unsafe_and_Casts.md) — what counts as a raw operation
   (`A`).
-- [`std/README.md`](../../std/README.md) — module ↔ docs map (14 modules, 11 pages + `rt`/`start`
+- [`std/README.md`](https://github.com/vynlang/vyn/blob/main/std/README.md) — module ↔ docs map (14 modules, 11 pages + `rt`/`start`
   internal).

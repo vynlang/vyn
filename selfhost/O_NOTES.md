@@ -706,7 +706,7 @@ in the provenance side-table (whitelist ident->ident of `spec/ownership.md`
   and drop fixtures with the flag on/off; checks per-statement provenance lines
   (`b <- a <- r`, `<expr>`), flag-on/off HIR byte equality, and that the drop
   fixture is rejected identically without a provenance line.
-- Docs: `spec/ownership.md` (§7.6/§7.7/§8), `docs/Languag_ Fundamentals/Statements.md`
+- Docs: `spec/ownership.md` (§7.6/§7.7/§8), `docs/Language_Fundamentals/Statements.md`
   (Discard Statement), `docs/Standard_Modules/Expected.md` (API + must-use).
 
 ### The numbers (2026-12-20)

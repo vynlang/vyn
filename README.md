@@ -57,8 +57,10 @@ If C3 is a modern C, Vyn is a modern C++.
   under O6b plus the platform-keyed golden tree at **1 214 fixtures / 14 366
   checks / 0 failures**; see
   [ABI compatibility status](#abi-compatibility-status). Still deferred:
-  automatic C++ header parsing (`import cpp`/`cpp::` are target design, not
-  syntax yet), the 24-byte `std::vector` layout / STL bitcast (`S11`),
+  automatic C++ header parsing (`import cpp` compiles/links local headers and
+  system headers are declaration-only, but declarations are still written in
+  `.vyn`; the `cpp::` namespace is target design, not syntax yet), the 24-byte
+  `std::vector` layout / STL bitcast (`S11`),
   `union`, `const`-overloaded methods and virtual bases. The mapping and gaps
   are tracked in [`spec/deferred.md` §2.3](spec/deferred.md) and
   **[Iris](https://github.com/vynlang/Iris)**.
@@ -135,8 +137,9 @@ notes and opt-in `--warn-unverified-escape` lint), **0.7.3** (tag `0.7.3`,
 
 - **Golden:** Win64 **1 211 fixtures / 14 327 checks / 0 failures**; Linux
   **1 227 fixtures / 14 509 checks / 0 failures**.
-- **Next:** `B0`-`B3` follow (old codes kept; new packages use descending
-  letters `Y`, `W`, `V`… after `Z`).
+- **Next:** `V1` (documentation + docs site, no version bump) → `W1`-`W3`
+  (embedded LLVM, 0.7.6-0.7.8) → `B0`-`B3` (old codes kept; new packages use
+  descending letters `V`, `W`, `Y`… after `Z`).
 
 ---
 
@@ -151,21 +154,22 @@ measured values (Win64 and Linux, stage 1 built from `selfhost/`):
 | C++ interop at the C ABI boundary + matching MSVC layout + vtable virtual dispatch | `selfhost/o6a_interop.ps1` — 13 checks; C++ compiled for `x86_64-pc-windows-msvc` and linked with Vyn objects | **13 / 13 = 100%** |
 | Linux x86_64 LP64 layout + IR: `long`, `max_align_t`, plain aggregates, `#pragma pack`, exact triple/data layout | `selfhost/o6b_m1.ps1` — 40 sizeof/alignof constants + 11 normalized structs vs. `clang++ -target x86_64-unknown-linux-gnu -std=c++17` (+ ELF `-c` check) | **M1 PASS** |
 | Linux Itanium ABI: layout constants, base/vptr/EBO/tail layout, mangling, vtable/RTTI/thunks | `selfhost/o6b_m3.ps1` — 62 layout constants, 29 structs, 61 globals, 3 thunks, 17 mangled symbols vs. `clang++ -target x86_64-unknown-linux-gnu`; Linux C++ interop fixture | **M3 PASS** (interop 20/20 lines) |
-| Linux platform-keyed golden baseline | `selfhost/check_golden.sh` / `selfhost/build.sh --golden` against `selfhost/golden/linux/` (`platform=linux`) | **PASS 1 214 fixtures / 14 366 checks / 0 failures** |
+| Linux platform-keyed golden baseline | `selfhost/check_golden.sh` / `selfhost/build.sh --golden` against `selfhost/golden/linux/` (`platform=linux`) | **PASS 1 227 fixtures / 14 509 checks / 0 failures** |
 | Two-way C++ binding (I11, 0.7.2): standard MSVC/Itanium mangling, `extern "C++"`, struct by-value, free/member/ctor/dtor, vtable/RTTI | `selfhost/i11_binding.ps1` on 4 toolchains (Win64 clang++, Win64 MSVC `cl`+`link`, Linux clang++, Linux g++) | **PASS 4/4 toolchains** |
-| Win64 platform-keyed golden baseline (0.7.2) | `selfhost/check_golden.ps1` against `selfhost/golden/win64/` | **PASS 1 198 fixtures / 14 184 checks / 0 failures** |
-| Full C++ ABI: automatic C++ header parsing (`import cpp`), `std::vector` 24-byte layout / STL bitcast (`S11`), `union`, `const` overloads, virtual bases | target design / explicitly deferred (see `spec/deferred.md` §2.3) | **not yet matched** |
+| Win64 platform-keyed golden baseline | `selfhost/check_golden.ps1` against `selfhost/golden/win64/` | **PASS 1 211 fixtures / 14 327 checks / 0 failures** |
+| Full C++ ABI: automatic C++ header declaration parsing (`import cpp` + `cpp::`), `std::vector` 24-byte layout / STL bitcast (`S11`), `union`, `const` overloads, virtual bases | target design / explicitly deferred (see `spec/deferred.md` §2.3) | **not yet matched** |
 
 So the gated Windows/MSVC ABI surface is **87/87 + 13/13** across the two
 Windows gates plus the 4-toolchain I11 binding gate, and O6b's Linux
 LP64/Itanium surface is gated end-to-end. This is **not** a claim that the whole
 C++ ABI is finished: Vyn now mangles standard C++ symbols and binds C++ declared
-in `extern "C++"` blocks, but automatic C++ header parsing (`import cpp`,
-`cpp::`), `std::vector` / STL layout (`S11`), `union`, `const`-overloaded
-methods and virtual bases remain deferred, and Iris `std8_layout.py` still needs
-the `slice` → `span` update. Linux golden `selfhost/golden/linux/` is keyed
-`platform=linux` (1 214 fixtures / 14 366 checks); the Win64 baseline is at
-**1 198 fixtures / 14 184 checks / 0 failures**.
+in `extern "C++"` blocks, but automatic C++ header declaration parsing (the
+`cpp::` namespace; `import cpp` today only compiles/links local headers),
+`std::vector` / STL layout (`S11`), `union`, `const`-overloaded methods and
+virtual bases remain deferred, and Iris `std8_layout.py` still needs the
+`slice` → `span` update. Linux golden `selfhost/golden/linux/` is keyed
+`platform=linux` (1 227 fixtures / 14 509 checks); the Win64 baseline is at
+**1 211 fixtures / 14 327 checks / 0 failures**.
 
 ---
 

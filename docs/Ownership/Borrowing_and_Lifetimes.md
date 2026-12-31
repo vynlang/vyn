@@ -174,3 +174,5 @@ checker's state.
   Sibling reborrows (`int32& b = a; int32& c = a;`) are rejected.
 - **Shared and mutable borrows still conflict** on the same variable in every
   scope, including across nested blocks.
+
+For how these rules apply to inheritance, `this`, virtual dispatch and casts, see [OOP_Safety.md](OOP_Safety.md).

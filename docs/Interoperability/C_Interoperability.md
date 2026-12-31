@@ -31,13 +31,13 @@ Because of this ABI mismatch, Vyn cannot directly call C functions without an ex
 - It disables C++ name mangling so the linker can resolve the symbol by its plain C name.
 - It acts as a function prototype — you must declare the full signature.
 
-> **Contrast with `import cpp`:** C++ headers share the same ABI as Vyn, so `import cpp` does **not** require `extern "C"` or function re-declaration. Symbols are placed in the `cpp::` virtual namespace. See [Cpp_Interoperability.md](./Cpp_Interoperability.md) for details.
+> **Contrast with `import cpp`:** C++ uses the C++ ABI and a different declaration model, but `import cpp` still only compiles local headers and links their objects today; it does **not** parse declarations or create a `cpp::` namespace yet. Declarations are still written in `.vyn` (normally in an `extern "C++"` block, or `extern "C"` for an `extern "C"` helper). See [Cpp_Interoperability.md](./Cpp_Interoperability.md) for details.
 
 ---
 
 ### 3. No Virtual Namespace
 
-Unlike `import cpp` (which places all symbols in the `cpp::` namespace), `import c` does **not** create a virtual namespace. Because you must declare each C function explicitly via `extern "C"` in the `.vyn` file, the functions are available directly by name — no namespace prefix needed.
+Neither `import c` nor `import cpp` creates a virtual namespace in 0.7.5: `c::` and `cpp::` prefixes are not part of the current syntax. Because you must declare each C function explicitly via `extern "C"` in the `.vyn` file, the functions are available directly by name — no namespace prefix needed.
 
 ```vyn
 import c "math/geometry.h";
@@ -206,9 +206,9 @@ Vyn functions can also be exported to plain C. Because C does not support C++ na
 | Aspect | `import c` | `import cpp` |
 |--------|-----------|-------------|
 | **Target ABI** | C ABI (no mangling) | C++ ABI (name mangling) |
-| **`extern "C"` required?** | ✅ Yes — must declare each function | ❌ No — direct call |
-| **Function re-declaration?** | ✅ Required in `.vyn` | ❌ Not needed |
-| **Virtual namespace** | None — call by plain name | `cpp::` prefix |
+| **`extern "C"` required?** | ✅ Yes — for C linkage | ❌ No — use `extern "C++"` (or `extern "C"` for an `extern "C"` helper) |
+| **Function re-declaration?** | ✅ Required in `.vyn` | ✅ Required in `.vyn` (declarations are not parsed yet) |
+| **Virtual namespace** | None — call by plain name | None in 0.7.5 — `cpp::` is target design |
 | **Compile flag** | `clang -x c -c` | `clang++ -x c++ -c` |
 | **Linker** | `clang++` (C++ linker for compatibility) | `clang++` |
 | **System headers** | Declaration-only (skip compilation) | Declaration-only (skip compilation) |

@@ -91,7 +91,7 @@ int32 result = square(5);
 
 Function pointers (`int32 (*fp)(int32)`) are in the same state: no design, no self-host need.
 The open questions for both are tracked in
-[spec/deferred.md](file:///d:/project/Vyn/ivyc/spec/deferred.md).
+[spec/deferred.md](https://github.com/vynlang/vyn/blob/main/spec/deferred.md).
 
 ---
 

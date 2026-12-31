@@ -139,6 +139,8 @@ struct Square : public Shape {
 };
 ```
 
+See [OOP_Safety.md](../Ownership/OOP_Safety.md) for the ownership and borrow rules that apply here: an upcast is a view of the same owner (direct base only), `this` is a borrow, and virtual dispatch changes the selected function but not ownership or lifetime.
+
 ---
 
 ### 7. OOP Direction: No `as` / `is` Keywords
@@ -147,10 +149,10 @@ Vyn keeps object-oriented syntax aligned with C++ and **does not introduce `as` 
 
 #### Design Rules
 
-1. **Upcasting stays implicit**, just like C++:
+1. **Upcasting stays implicit for a direct base**, just like C++:
 
 ```vyn
-Shape& shape = square;
+Shape& shape = square; // Shape must be a direct base of Square
 ```
 
 2. **Compile-time checked conversions use C++-style casts**:
@@ -167,7 +169,7 @@ unsafe {
 }
 ```
 
-4. **`dynamic_cast` remains banned** to avoid RTTI overhead and hidden runtime cost.
+4. **`dynamic_cast` / `typeid` are not part of the language**, and Vyn has no runtime type query in source. Vyn still emits the platform C++ ABI's RTTI records for C++ interop; that is an ABI detail, not a language feature. `static_cast` between statically related class pointers is compile-time only and performs no runtime check — see [OOP_Safety.md](../Ownership/OOP_Safety.md).
 
 #### Safe Polymorphism Without New Keywords
 
@@ -186,5 +188,7 @@ Shape& base = square;
 // Possible future library design, not new syntax
 auto derived = vyn::dyn_cast<Square>(base);
 ```
+
+No `vyn::dyn_cast` helper exists in 0.7.5; the snippet only records a possible library shape, not a current API.
 
 This keeps the language surface small, preserves C++ familiarity, and avoids turning Vyn into a hybrid syntax that imitates unrelated languages.

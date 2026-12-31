@@ -11,11 +11,19 @@
 >   constructors/destructors/members, virtual methods through Vyn's vtables and
 >   Vyn's RTTI, with no hand-written thunk or C shim.
 >
-> **Not implemented yet:** automatic C++ header parsing (`import cpp <header>`),
-> the `cpp::` virtual namespace, source-level `std::` layout / STL bitcast
-> (`S11`), `union`, `const`-overloaded methods and virtual bases. The
-> `import cpp` form and the `cpp::` namespace below are the target design, not
-> current syntax. See [spec/deferred.md](../../spec/deferred.md) §2.3 for the
+> **`import cpp` today (0.7.5):** `import cpp "local.hpp";` and
+> `import cpp <system-header>;` parse. A local header found in the source
+> directory or an `-I` path is compiled into an object with
+> `clang++ -x c++ -c` and linked, while a system header is declaration-only.
+> The header's **declarations are not parsed**: still declare the functions,
+> types and members in `.vyn` (`extern "C++"` as in section 1, or `extern "C"`
+> for an `extern "C"` helper). There is **no `cpp::` virtual namespace** yet;
+> `cpp::` is target design, not current syntax.
+>
+> **Still not implemented:** automatic C++ header parsing (declarations
+> extracted into Vyn), the `cpp::` virtual namespace, source-level `std::`
+> layout / STL bitcast (`S11`), `union`, `const`-overloaded methods and
+> virtual bases. See [spec/deferred.md](https://github.com/vynlang/vyn/blob/main/spec/deferred.md) §2.3 for the
 > normative status.
 >
 > The acceptance fixture is `selfhost/abi/i11_binding_vyn.vyn` +
@@ -66,10 +74,13 @@ extern "C++" {
   dispatch all use the standard ABI.
 - **Existing `extern "C"`** declarations and calls keep working unchanged and
   are still the right choice for C APIs or for a stable plain-C boundary.
-- **Planned (not in 0.7.2)**: `import cpp <header>;` / `import cpp "file.hpp";`
-  would parse headers automatically and expose their declarations in the
-  `cpp::` namespace. Until then, declarations are copied into the `.vyn`
-  file as above; no C shim or hand-written thunk is required.
+- **`import cpp` (present in 0.7.5, still not a declaration parser):**
+  `import cpp <header>;` and `import cpp "file.hpp";` are accepted. A local
+  header is compiled into an object (`clang++ -x c++ -c`) and linked; a
+  system header is declaration-only. The declarations are **not** imported
+  into Vyn, so keep writing them in the `.vyn` file as above (or use
+  `extern "C"` for an `extern "C"` helper). Automatic header parsing and the
+  `cpp::` namespace remain target design.
 
 ---
 
@@ -83,24 +94,28 @@ Vyn uses one ABI per target, matching the host C++ toolchain:
 | Linux x64 (`--platform linux-x64`) | Itanium x64 | `l` | `_ZTV`/`_ZTS`/`_ZTI`, `_ZThn` thunks |
 
 - **Primitive types** match C/C++ sizes and alignments on each target
-  ([spec/types.md](../../spec/types.md) §2.1).
+  ([spec/types.md](https://github.com/vynlang/vyn/blob/main/spec/types.md) §2.1).
 - **Plain structs** (no virtual functions, no `#pragma pack`) have the same
   byte layout as the equivalent C++ `struct`.
 - **Polymorphic classes**: Vyn emits the platform vtable and RTTI records, so
   `typeid` and virtual dispatch from C++ work on Vyn objects (and Vyn calls
   through C++ vtables).
-- **No auxiliary C++ compiler is invoked by Vyn.** The user compiles the C++
-  source with `clang++`, `g++` or `cl.exe` and links the objects with the
-  Vyn object (see the fixture script for the exact commands).
+- **Manual ABI binding needs no auxiliary C++ compiler on the Vyn side.** For
+  `extern "C++"` declarations, the user compiles the C++ source with
+  `clang++`, `g++` or `cl.exe` and links the objects with the Vyn object (see
+  the fixture script for the exact commands). `import cpp "local.hpp"` is the
+  exception: the driver compiles the local header itself with
+  `clang++ -x c++ -c` before linking (fixture `243_import_cpp.vyn`).
 
 ---
 
 ### 3. The `cpp::` Virtual Namespace (planned)
 
-With header parsing (`import cpp`, not yet implemented), imported C++ symbols
-would live in a `cpp::` namespace so that C++ functions and types are called as
-`cpp::name(...)`. In 0.7.2 the declarations are written directly (section 1),
-so no prefix is needed.
+There is no `cpp::` virtual namespace in 0.7.5, including for headers named by
+`import cpp`: the directive compiles/links a local header object but does not
+import declarations. Declarations are written directly (section 1), so no
+prefix is needed. A `cpp::` namespace would be part of a future automatic
+header-parsing design.
 
 > **Contrast with C headers:** C headers use the C ABI (no name mangling).
 > Vyn declares those with `extern "C"`. See

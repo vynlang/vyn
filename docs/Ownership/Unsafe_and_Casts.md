@@ -37,7 +37,7 @@ Vyn provides explicit casting mechanisms to handle conversions safely and transp
 
 | Cast Operator | Safety Status | Use Case |
 | :--- | :--- | :--- |
-| `static_cast<T>(expr)` | **Safe** | Numeric promotions/truncations, enum-to-integer, and valid upcasts. |
+| `static_cast<T>(expr)` | **Safe (compile-time check)** | Numeric promotions/truncations, enum-to-integer, and statically related class pointer conversions (both directions, no runtime type check). |
 | `reinterpret_cast<T>(expr)` | **Unsafe only** | Low-level bit reinterpretation and arbitrary pointer casting. |
 | `const_cast<T>(expr)` | **Unsafe only** | Explicit removal/addition of `const` qualifiers. |
 | C-style `(T)expr` | **Unsafe only** | Legacy conversions; strictly forbidden in safe code. |
@@ -66,6 +66,8 @@ unsafe {
 
 ---
 
-### 3. 🚫 Forbidden Casts (No RTTI)
+### 3. 🚫 Casts Around OOP Types
 
-`dynamic_cast` is **banned entirely** in Vyn because it requires Run-Time Type Information (RTTI) and introduces runtime overhead conflicting with Vyn's zero-cost abstraction philosophy.
+`dynamic_cast` and `typeid` are **not part of the Vyn language**: Vyn has no runtime type query or runtime-checked downcast in source. Vyn still emits the platform C++ ABI's RTTI records so C++ code can `typeid` and dispatch on Vyn polymorphic objects (see [Cpp_Interoperability.md](../Interoperability/Cpp_Interoperability.md)); that is an ABI interop detail, not a language feature. `static_cast` between statically related class pointers is compile-time only and performs no runtime check.
+
+For the complete OOP ownership, `this`, upcast, virtual dispatch and cast rules, see [OOP_Safety.md](OOP_Safety.md).

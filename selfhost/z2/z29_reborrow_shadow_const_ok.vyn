@@ -1,0 +1,22 @@
+int32 f() {
+    int32 x = 1;
+    const int32& r = x;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+        return r;
+    }}}}}}}}}}}}}}}}
+}

@@ -1,0 +1,9 @@
+struct P { const int32** pp; };
+void set(int32& r) { r = 1; }
+
+void call_deref(P& s) {
+    unsafe {
+        set(**(int32**)s.pp);
+        set(((int32**)s.pp)[0][0]);
+    }
+}

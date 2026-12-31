@@ -1,0 +1,14 @@
+struct P { const int32** pp; };
+void set(int32& r) { r = 1; }
+
+int32& ret_deref(P& s) {
+    unsafe {
+        return **(int32**)s.pp;
+    }
+}
+
+int32& ret_idx(P& s) {
+    unsafe {
+        return ((int32**)s.pp)[0][0];
+    }
+}

@@ -8375,7 +8375,7 @@ function main
           ident r
         int 2
 
-@@ selfhost/corpus/codegen/274_own_type_pointer.vyn 858 0
+@@ selfhost/corpus/codegen/274_own_type_pointer.vyn 942 0
 function main
   return int32_t()
   block 0
@@ -8397,16 +8397,16 @@ function main
       prefix '&' : Box<int32_t>* [lt: local]
         ident b
     alloca Box<int32_t>* p [unsafe]
-      member .other : Box<int32_t>*
-        ident b
+      member .other : Box<int32_t>* [lt: local]
+        ident b [lt: local]
     store [unsafe]
       ident pv
-      member ->value : int32_t
-        ident p
+      member ->value : int32_t [lt: local]
+        ident p [lt: local]
     condbranch
       binary '!=' : bool
-        member .value : int32_t
-          ident b
+        member .value : int32_t [lt: local]
+          ident b [lt: local]
         int 7
   block 2
     ret
@@ -8414,7 +8414,7 @@ function main
   block 3
     condbranch
       binary '!=' : bool
-        ident pv
+        ident pv [lt: local]
         int 7
   block 4
     ret
@@ -17428,7 +17428,8 @@ function f
     alloca int32_t y
       ident x
 
-@@ selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn 101 1
+@@ selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn 201 1
+selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn:5:5: error: use of moved-out variable 'x'
 selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn:6:15: error: use of moved-out variable 'x'
 @@ selfhost/corpus/hir/move/12_reinit_then_move_again.vyn 199 0
 function f
@@ -25401,3 +25402,5 @@ selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:118:11: error: cannot pass 's'
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:127:11: error: cannot pass 's' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:136:10: error: cannot pass 's' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:143:9: error: returning a reference to a local variable (dangling reference)
+@@ selfhost/corpus/mir/lifetime/z29_audit_round5.vyn 145 1
+selfhost/corpus/mir/lifetime/z29_audit_round5.vyn:139:1: error: function 'reborrow_shadow_const_oom' may reach the end without returning a value

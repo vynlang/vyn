@@ -27110,7 +27110,8 @@ store i32 %tmp.1, ptr %y.1
 ret void
 }
 
-@@ selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn 101 1
+@@ selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn 201 1
+selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn:5:5: error: use of moved-out variable 'x'
 selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn:6:15: error: use of moved-out variable 'x'
 @@ selfhost/corpus/hir/move/12_reinit_then_move_again.vyn 344 0
 ; LLVM IR emitted by vyn
@@ -38601,3 +38602,5 @@ selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:118:11: error: cannot pass 's'
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:127:11: error: cannot pass 's' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:136:10: error: cannot pass 's' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:143:9: error: returning a reference to a local variable (dangling reference)
+@@ selfhost/corpus/mir/lifetime/z29_audit_round5.vyn 145 1
+selfhost/corpus/mir/lifetime/z29_audit_round5.vyn:139:1: error: function 'reborrow_shadow_const_oom' may reach the end without returning a value

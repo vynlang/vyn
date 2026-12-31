@@ -1,0 +1,11 @@
+struct S {
+    int32 x;
+};
+
+void inc_borrowed_member() {
+    S s;
+    s.x = 1;
+    int32& r = s.x;
+    ++s.x;
+    r = 2;
+}

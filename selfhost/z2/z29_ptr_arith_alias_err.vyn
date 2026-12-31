@@ -1,0 +1,21 @@
+void g(int32& a, int32& b) { a = 1; b = 2; }
+
+void call_alias() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        g(x, *(p + 0));
+        g(*(p + 0), *(p + 0));
+    }
+}
+
+void bind_alias() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32& b = *(p + 0);
+        a = 2;
+        b = 3;
+    }
+}

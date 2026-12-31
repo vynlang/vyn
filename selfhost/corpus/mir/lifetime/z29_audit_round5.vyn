@@ -1,0 +1,280 @@
+// Z2.9: fifth-round audit fixes (MIR lifetime checks):
+//   * releasing an inner shadowing reference keeps the outer borrow live;
+//   * self-referential field pointers passed alongside themselves are checked;
+//   * ternary origin overflow (65 roots) is reported, not dropped;
+//   * nested const reference reborrows do not blow up exponentially;
+//   * shadowed references are matched only against the innermost binding;
+//   * pointer arithmetic (+/-) resolves to its pointer operand's origins;
+//   * const pointee survives deref/subscript through a cast in call arguments;
+//   * indirect pointer stores (*pp = &y) and direct reassignments update the
+//     binding's origins;
+//   * 'this' is its own borrow origin and cannot be double-borrowed;
+//   * ++/-- resolves the written place (member/element/deref) for borrows;
+//   * returning literals, non-reference ternaries/calls or locals reachable
+//     through pointer stores is rejected.
+//   (HIR-stage const compound/inc and const-return cases are pinned by the
+//   z29 fixtures in selfhost/z2.)
+struct S_self {
+    int32 x;
+    S_self* self;
+    void p(S_self*& q) {
+        this.x = 1;
+        unsafe {
+            q = nullptr;
+            this.self->x = 2;
+        }
+    }
+};
+struct S_this {
+    int32 x;
+    void m(int32& o) {
+        this.x = 1;
+        o = 2;
+    }
+    void f_this() {
+        int32& a = this.x;
+        int32& b = this.x;
+        this.x = 99;
+        this.m(a);
+        a = 1;
+        b = 2;
+    }
+    void g_this() {
+        S_this& r1 = this;
+        S_this& r2 = this;
+        r1.x = 1;
+        r2.x = 2;
+    }
+};
+struct S_inc {
+    int32 x;
+};
+struct S_ret {
+    int32* p;
+};
+struct P {
+    const int32** pp;
+};
+
+void g(int32& a, int32& b) { a = 1; b = 2; }
+void set(int32& r) { r = 1; }
+int32 make_int() { return 1; }
+
+void release_shadowed_ref() {
+    int32 x = 1;
+    int32& r = x;
+    {
+        int32 y = 2;
+        int32& r = y;
+        r = 3;
+    }
+    x = 99;
+    int32& s = x;
+    s = 5;
+    r = 4;
+}
+
+void self_ref_call() {
+    S_self s;
+    s.x = 0;
+    unsafe {
+        s.self = &s;
+        s.self->p(s.self);
+    }
+}
+
+void ternary_65_roots(bool c) {
+    int32 x1 = 1; int32 x2 = 2; int32 x3 = 3; int32 x4 = 4;
+    int32 x5 = 5; int32 x6 = 6; int32 x7 = 7; int32 x8 = 8;
+    int32 x9 = 9; int32 x10 = 10; int32 x11 = 11; int32 x12 = 12;
+    int32 x13 = 13; int32 x14 = 14; int32 x15 = 15; int32 x16 = 16;
+    int32 x17 = 17; int32 x18 = 18; int32 x19 = 19; int32 x20 = 20;
+    int32 x21 = 21; int32 x22 = 22; int32 x23 = 23; int32 x24 = 24;
+    int32 x25 = 25; int32 x26 = 26; int32 x27 = 27; int32 x28 = 28;
+    int32 x29 = 29; int32 x30 = 30; int32 x31 = 31; int32 x32 = 32;
+    int32 x33 = 33; int32 x34 = 34; int32 x35 = 35; int32 x36 = 36;
+    int32 x37 = 37; int32 x38 = 38; int32 x39 = 39; int32 x40 = 40;
+    int32 x41 = 41; int32 x42 = 42; int32 x43 = 43; int32 x44 = 44;
+    int32 x45 = 45; int32 x46 = 46; int32 x47 = 47; int32 x48 = 48;
+    int32 x49 = 49; int32 x50 = 50; int32 x51 = 51; int32 x52 = 52;
+    int32 x53 = 53; int32 x54 = 54; int32 x55 = 55; int32 x56 = 56;
+    int32 x57 = 57; int32 x58 = 58; int32 x59 = 59; int32 x60 = 60;
+    int32 x61 = 61; int32 x62 = 62; int32 x63 = 63; int32 x64 = 64;
+    int32 x65 = 65;
+    unsafe {
+        int32* p = c ? (
+            c ? (
+                c ? (
+                    c ? (c ? (c ? &x1 : &x2) : (c ? &x3 : &x4)) : (c ? (c ? &x5 : &x6) : (c ? &x7 : &x8))
+                ) : (
+                    c ? (c ? (c ? &x9 : &x10) : (c ? &x11 : &x12)) : (c ? (c ? &x13 : &x14) : (c ? &x15 : &x16))
+                )
+            ) : (
+                c ? (
+                    c ? (c ? (c ? &x17 : &x18) : (c ? &x19 : &x20)) : (c ? (c ? &x21 : &x22) : (c ? &x23 : &x24))
+                ) : (
+                    c ? (c ? (c ? &x25 : &x26) : (c ? &x27 : &x28)) : (c ? (c ? &x29 : &x30) : (c ? &x31 : &x32))
+                )
+            )
+        ) : (
+            c ? (
+                c ? (
+                    c ? (c ? (c ? &x33 : &x34) : (c ? &x35 : &x36)) : (c ? (c ? &x37 : &x38) : (c ? &x39 : &x40))
+                ) : (
+                    c ? (c ? (c ? &x41 : &x42) : (c ? &x43 : &x44)) : (c ? (c ? &x45 : &x46) : (c ? &x47 : &x48))
+                )
+            ) : (
+                c ? (
+                    c ? (c ? (c ? &x49 : &x50) : (c ? &x51 : &x52)) : (c ? (c ? &x53 : &x54) : (c ? &x55 : &x56))
+                ) : (
+                    c ? (c ? (c ? &x57 : &x58) : (c ? &x59 : &x60)) : (c ? (c ? &x61 : &x62) : (c ? &x63 : &x64))
+                )
+            )
+        );
+        int32* q = c ? p : &x65;
+        g(*q, x65);
+    }
+}
+
+int32 reborrow_shadow_const_oom() {
+    int32 x = 1;
+    const int32& r = x;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+    { const int32& r = r;
+        x = r;
+    }}}}}}}}}}}}}}}}
+}
+
+void reborrow_shadow() {
+    int32 x = 1;
+    int32 y = 2;
+    const int32& r = x;
+    {
+        int32& r = y;
+        int32& r2 = r;
+        r2 = 3;
+    }
+    int32 z = r;
+}
+
+void call_shadow() {
+    int32 x = 1;
+    int32 y = 2;
+    const int32& r = x;
+    {
+        int32& r = y;
+        g(r, x);
+    }
+    int32 z = r;
+}
+
+void ptr_arith_call_alias() {
+    int32 x = 1;
+    unsafe {
+        int32* p = &x;
+        g(x, *(p + 0));
+        g(*(p + 0), *(p + 0));
+    }
+}
+
+void ptr_arith_bind_alias() {
+    int32 x = 1;
+    int32& a = x;
+    unsafe {
+        int32* p = &x;
+        int32& b = *(p + 0);
+        a = 2;
+        b = 3;
+    }
+}
+
+void const_cast_call_deref(P& s) {
+    unsafe {
+        set(**(int32**)s.pp);
+        set(((int32**)s.pp)[0][0]);
+    }
+}
+
+void indirect_call() {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        *pp = &y;
+        g(y, *p);
+    }
+}
+
+void indirect_bind() {
+    int32 x = 1;
+    int32 y = 2;
+    int32& a = y;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        *pp = &y;
+        int32& b = *p;
+        a = 3;
+        b = 4;
+    }
+}
+
+void direct_call() {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = &x;
+        p = &y;
+        g(y, *p);
+    }
+}
+
+void inc_borrowed_member() {
+    S_inc s;
+    s.x = 1;
+    int32& r = s.x;
+    ++s.x;
+    r = 2;
+}
+
+int32& ret_temp_lit() {
+    return 1;
+}
+
+int32& ret_temp_ternary(bool c, int32& p) {
+    return c ? make_int() : p;
+}
+
+int32& ret_local_via_double_ptr() {
+    int32 x = 1;
+    unsafe {
+        int32* p = nullptr;
+        int32** pp = &p;
+        *pp = &x;
+        return *p;
+    }
+}
+
+int32& ret_local_via_struct_ptr() {
+    int32 x = 1;
+    S_ret s;
+    unsafe {
+        s.p = &x;
+        return s.p[0];
+    }
+}

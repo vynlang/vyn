@@ -1,0 +1,32 @@
+struct S {
+    int32* p;
+};
+
+int32 make_int() { return 1; }
+
+int32& ret_temp_lit() {
+    return 1;
+}
+
+int32& ret_temp_ternary(bool c, int32& p) {
+    return c ? make_int() : p;
+}
+
+int32& ret_local_via_double_ptr() {
+    int32 x = 1;
+    unsafe {
+        int32* p = nullptr;
+        int32** pp = &p;
+        *pp = &x;
+        return *p;
+    }
+}
+
+int32& ret_local_via_struct_ptr() {
+    int32 x = 1;
+    S s;
+    unsafe {
+        s.p = &x;
+        return s.p[0];
+    }
+}

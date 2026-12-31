@@ -9159,7 +9159,7 @@ function
       assign =
         ident x        int 2    decl int32_t y =
       ident x
-@@ selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn 310 1
+@@ selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn 410 1
 function 
   return void f()
   block
@@ -9170,6 +9170,7 @@ function
       assign +=
         ident x        int 1    decl int32_t y =
       ident x
+selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn:5:5: error: use of moved-out variable 'x'
 selfhost/corpus/hir/move/11_compound_assign_no_reinit.vyn:6:15: error: use of moved-out variable 'x'
 @@ selfhost/corpus/hir/move/12_reinit_then_move_again.vyn 227 0
 function 
@@ -21759,3 +21760,503 @@ selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:118:11: error: cannot pass 's'
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:127:11: error: cannot pass 's' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:136:10: error: cannot pass 's' as multiple references when at least one is mutable
 selfhost/corpus/mir/lifetime/z28_audit_round4.vyn:143:9: error: returning a reference to a local variable (dangling reference)
+@@ selfhost/corpus/mir/lifetime/z29_audit_round5.vyn 18475 1
+function 
+  return void g(int32_t a, int32_t b)
+  block
+    expr
+      assign =
+        ident a        int 1    expr
+      assign =
+        ident b        int 2
+function 
+  return void set(int32_t r)
+  block
+    expr
+      assign =
+        ident r        int 1
+function 
+  return int32_t make_int()
+  block
+    return
+      int 1
+function 
+  return void release_shadowed_ref()
+  block
+    decl int32_t x =
+      int 1    decl int32_t r =
+      ident x    block
+      decl int32_t y =
+        int 2      decl int32_t r =
+        ident y      expr
+        assign =
+          ident r          int 3    expr
+      assign =
+        ident x        int 99    decl int32_t s =
+      ident x    expr
+      assign =
+        ident s        int 5    expr
+      assign =
+        ident r        int 4
+function 
+  return void self_ref_call()
+  block
+    decl S_self s
+    expr
+      assign =
+        member . x
+          ident s        int 0    unsafe
+      block
+        expr
+          assign =
+            member . self
+              ident s            prefix &
+              ident s        expr
+          call
+            member -> p
+              member . self
+                ident s            member . self
+              ident s
+function 
+  return void ternary_65_roots(bool c)
+  block
+    decl int32_t x1 =
+      int 1    decl int32_t x2 =
+      int 2    decl int32_t x3 =
+      int 3    decl int32_t x4 =
+      int 4    decl int32_t x5 =
+      int 5    decl int32_t x6 =
+      int 6    decl int32_t x7 =
+      int 7    decl int32_t x8 =
+      int 8    decl int32_t x9 =
+      int 9    decl int32_t x10 =
+      int 10    decl int32_t x11 =
+      int 11    decl int32_t x12 =
+      int 12    decl int32_t x13 =
+      int 13    decl int32_t x14 =
+      int 14    decl int32_t x15 =
+      int 15    decl int32_t x16 =
+      int 16    decl int32_t x17 =
+      int 17    decl int32_t x18 =
+      int 18    decl int32_t x19 =
+      int 19    decl int32_t x20 =
+      int 20    decl int32_t x21 =
+      int 21    decl int32_t x22 =
+      int 22    decl int32_t x23 =
+      int 23    decl int32_t x24 =
+      int 24    decl int32_t x25 =
+      int 25    decl int32_t x26 =
+      int 26    decl int32_t x27 =
+      int 27    decl int32_t x28 =
+      int 28    decl int32_t x29 =
+      int 29    decl int32_t x30 =
+      int 30    decl int32_t x31 =
+      int 31    decl int32_t x32 =
+      int 32    decl int32_t x33 =
+      int 33    decl int32_t x34 =
+      int 34    decl int32_t x35 =
+      int 35    decl int32_t x36 =
+      int 36    decl int32_t x37 =
+      int 37    decl int32_t x38 =
+      int 38    decl int32_t x39 =
+      int 39    decl int32_t x40 =
+      int 40    decl int32_t x41 =
+      int 41    decl int32_t x42 =
+      int 42    decl int32_t x43 =
+      int 43    decl int32_t x44 =
+      int 44    decl int32_t x45 =
+      int 45    decl int32_t x46 =
+      int 46    decl int32_t x47 =
+      int 47    decl int32_t x48 =
+      int 48    decl int32_t x49 =
+      int 49    decl int32_t x50 =
+      int 50    decl int32_t x51 =
+      int 51    decl int32_t x52 =
+      int 52    decl int32_t x53 =
+      int 53    decl int32_t x54 =
+      int 54    decl int32_t x55 =
+      int 55    decl int32_t x56 =
+      int 56    decl int32_t x57 =
+      int 57    decl int32_t x58 =
+      int 58    decl int32_t x59 =
+      int 59    decl int32_t x60 =
+      int 60    decl int32_t x61 =
+      int 61    decl int32_t x62 =
+      int 62    decl int32_t x63 =
+      int 63    decl int32_t x64 =
+      int 64    decl int32_t x65 =
+      int 65    unsafe
+      block
+        decl int32_t* p =
+          ternary ?:
+            ident c            ternary ?:
+              ident c              ternary ?:
+                ident c                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x1                      prefix &
+                        ident x2                    ternary ?:
+                      ident c                      prefix &
+                        ident x3                      prefix &
+                        ident x4                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x5                      prefix &
+                        ident x6                    ternary ?:
+                      ident c                      prefix &
+                        ident x7                      prefix &
+                        ident x8                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x9                      prefix &
+                        ident x10                    ternary ?:
+                      ident c                      prefix &
+                        ident x11                      prefix &
+                        ident x12                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x13                      prefix &
+                        ident x14                    ternary ?:
+                      ident c                      prefix &
+                        ident x15                      prefix &
+                        ident x16              ternary ?:
+                ident c                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x17                      prefix &
+                        ident x18                    ternary ?:
+                      ident c                      prefix &
+                        ident x19                      prefix &
+                        ident x20                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x21                      prefix &
+                        ident x22                    ternary ?:
+                      ident c                      prefix &
+                        ident x23                      prefix &
+                        ident x24                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x25                      prefix &
+                        ident x26                    ternary ?:
+                      ident c                      prefix &
+                        ident x27                      prefix &
+                        ident x28                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x29                      prefix &
+                        ident x30                    ternary ?:
+                      ident c                      prefix &
+                        ident x31                      prefix &
+                        ident x32            ternary ?:
+              ident c              ternary ?:
+                ident c                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x33                      prefix &
+                        ident x34                    ternary ?:
+                      ident c                      prefix &
+                        ident x35                      prefix &
+                        ident x36                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x37                      prefix &
+                        ident x38                    ternary ?:
+                      ident c                      prefix &
+                        ident x39                      prefix &
+                        ident x40                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x41                      prefix &
+                        ident x42                    ternary ?:
+                      ident c                      prefix &
+                        ident x43                      prefix &
+                        ident x44                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x45                      prefix &
+                        ident x46                    ternary ?:
+                      ident c                      prefix &
+                        ident x47                      prefix &
+                        ident x48              ternary ?:
+                ident c                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x49                      prefix &
+                        ident x50                    ternary ?:
+                      ident c                      prefix &
+                        ident x51                      prefix &
+                        ident x52                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x53                      prefix &
+                        ident x54                    ternary ?:
+                      ident c                      prefix &
+                        ident x55                      prefix &
+                        ident x56                ternary ?:
+                  ident c                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x57                      prefix &
+                        ident x58                    ternary ?:
+                      ident c                      prefix &
+                        ident x59                      prefix &
+                        ident x60                  ternary ?:
+                    ident c                    ternary ?:
+                      ident c                      prefix &
+                        ident x61                      prefix &
+                        ident x62                    ternary ?:
+                      ident c                      prefix &
+                        ident x63                      prefix &
+                        ident x64        decl int32_t* q =
+          ternary ?:
+            ident c            ident p            prefix &
+              ident x65        expr
+          call
+            ident g            prefix *
+              ident q            ident x65
+function 
+  return int32_t reborrow_shadow_const_oom()
+  block
+    decl int32_t x =
+      int 1    decl const int32_t r =
+      ident x    block
+      decl const int32_t r =
+        ident r      block
+        decl const int32_t r =
+          ident r        block
+          decl const int32_t r =
+            ident r          block
+            decl const int32_t r =
+              ident r            block
+              decl const int32_t r =
+                ident r              block
+                decl const int32_t r =
+                  ident r                block
+                  decl const int32_t r =
+                    ident r                  block
+                    decl const int32_t r =
+                      ident r                    block
+                      decl const int32_t r =
+                        ident r                      block
+                        decl const int32_t r =
+                          ident r                        block
+                          decl const int32_t r =
+                            ident r                          block
+                            decl const int32_t r =
+                              ident r                            block
+                              decl const int32_t r =
+                                ident r                              block
+                                decl const int32_t r =
+                                  ident r                                block
+                                  decl const int32_t r =
+                                    ident r                                  block
+                                    decl const int32_t r =
+                                      ident r                                    expr
+                                      assign =
+                                        ident x                                        ident r
+function 
+  return void reborrow_shadow()
+  block
+    decl int32_t x =
+      int 1    decl int32_t y =
+      int 2    decl const int32_t r =
+      ident x    block
+      decl int32_t r =
+        ident y      decl int32_t r2 =
+        ident r      expr
+        assign =
+          ident r2          int 3    decl int32_t z =
+      ident r
+function 
+  return void call_shadow()
+  block
+    decl int32_t x =
+      int 1    decl int32_t y =
+      int 2    decl const int32_t r =
+      ident x    block
+      decl int32_t r =
+        ident y      expr
+        call
+          ident g          ident r          ident x    decl int32_t z =
+      ident r
+function 
+  return void ptr_arith_call_alias()
+  block
+    decl int32_t x =
+      int 1    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        expr
+          call
+            ident g            ident x            prefix *
+              binary +
+                ident p                int 0        expr
+          call
+            ident g            prefix *
+              binary +
+                ident p                int 0            prefix *
+              binary +
+                ident p                int 0
+function 
+  return void ptr_arith_bind_alias()
+  block
+    decl int32_t x =
+      int 1    decl int32_t a =
+      ident x    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        decl int32_t b =
+          prefix *
+            binary +
+              ident p              int 0        expr
+          assign =
+            ident a            int 2        expr
+          assign =
+            ident b            int 3
+function 
+  return void const_cast_call_deref(P s)
+  block
+    unsafe
+      block
+        expr
+          call
+            ident set            prefix *
+              prefix *
+                C-cast<int32_t>(
+                  member . pp
+                    ident s                )
+        expr
+          call
+            ident set            index
+              index
+                C-cast<int32_t>(
+                  member . pp
+                    ident s                )
+                int 0              int 0
+function 
+  return void indirect_call()
+  block
+    decl int32_t x =
+      int 1    decl int32_t y =
+      int 2    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        decl int32_t** pp =
+          prefix &
+            ident p        expr
+          assign =
+            prefix *
+              ident pp            prefix &
+              ident y        expr
+          call
+            ident g            ident y            prefix *
+              ident p
+function 
+  return void indirect_bind()
+  block
+    decl int32_t x =
+      int 1    decl int32_t y =
+      int 2    decl int32_t a =
+      ident y    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        decl int32_t** pp =
+          prefix &
+            ident p        expr
+          assign =
+            prefix *
+              ident pp            prefix &
+              ident y        decl int32_t b =
+          prefix *
+            ident p        expr
+          assign =
+            ident a            int 3        expr
+          assign =
+            ident b            int 4
+function 
+  return void direct_call()
+  block
+    decl int32_t x =
+      int 1    decl int32_t y =
+      int 2    unsafe
+      block
+        decl int32_t* p =
+          prefix &
+            ident x        expr
+          assign =
+            ident p            prefix &
+              ident y        expr
+          call
+            ident g            ident y            prefix *
+              ident p
+function 
+  return void inc_borrowed_member()
+  block
+    decl S_inc s
+    expr
+      assign =
+        member . x
+          ident s        int 1    decl int32_t r =
+      member . x
+        ident s    expr
+      prefix ++
+        member . x
+          ident s    expr
+      assign =
+        ident r        int 2
+function 
+  return int32_t ret_temp_lit()
+  block
+    return
+      int 1
+function 
+  return int32_t ret_temp_ternary(bool c, int32_t p)
+  block
+    return
+      ternary ?:
+        ident c        call
+          ident make_int        ident p
+function 
+  return int32_t ret_local_via_double_ptr()
+  block
+    decl int32_t x =
+      int 1    unsafe
+      block
+        decl int32_t* p =
+          nullptr        decl int32_t** pp =
+          prefix &
+            ident p        expr
+          assign =
+            prefix *
+              ident pp            prefix &
+              ident x        return
+          prefix *
+            ident p
+function 
+  return int32_t ret_local_via_struct_ptr()
+  block
+    decl int32_t x =
+      int 1    decl S_ret s
+    unsafe
+      block
+        expr
+          assign =
+            member . p
+              ident s            prefix &
+              ident x        return
+          index
+            member . p
+              ident s            int 0
+selfhost/corpus/mir/lifetime/z29_audit_round5.vyn:139:1: error: function 'reborrow_shadow_const_oom' may reach the end without returning a value

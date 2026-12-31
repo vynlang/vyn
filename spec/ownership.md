@@ -16,6 +16,7 @@
 - **Cập nhật**: 2026-12-29 — `Z2.1` + `Z2.2` (0.7.5) đã xong: `Z2.1` sửa lifetime (local che tham số, `make().x`, `s.p[0]`, `int32& r = x; return r;`, ternary); `Z2.2` siết borrow/alias — gán member/phần tử của biến đang bị borrow bị reject; call-site alias (tham số ref trùng place / trùng biến đang borrow, kể cả method non-const mutate biến bị borrow) bị reject cả trong `unsafe`; cast/deref không rửa alias (`check_bind_strict_l`), `&x` không bind được `T&<T>&`; `move(r)` tiêu thụ handle tham chiếu `r` (không phải `x`); user-defined `move` shadow builtin; destructor compiler-sinh bỏ qua call-site check (§3.5)
 - **Cập nhật**: 2026-12-30 — `Z2.7` (0.7.5) đã xong: 8 finding kiểm toán độc lập vòng 3 (§3.5) — call-site alias truy origin pointee cho pointer/member/deref/ternary, receiver `pp->m` nhận diện pointee (không nhầm với biến `pp`), place path chuẩn hoá root→leaf cho overlap cha/con, const pointee xuyên C cast/deref/index, chuỗi con trỏ tới 256 mắt, cast/ternary depth 128, giới hạn mắt; fixture pin `selfhost/z2/z27_*` (161 dòng: 152 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z27_audit_round3.vyn`
 - **Cập nhật**: 2026-12-30 — `Z2.8` (0.7.5) đã xong: 8 finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ (§3.5) — root con trỏ chuẩn hoá cho con trỏ đôi (`**pp`, `(*pp)->m`), tham chiếu đa origin nhả hết origin khi kết thúc, origin base offset + receiver ternary, const qua place ternary, `p[0]` dùng chung path với `*p`, ternary 17 root, chuỗi 65 cast trả local bị từ chối, const pointee xuyên cast/số học con trỏ (vòng lặp + stack, HIR tương ứng); fixture pin `selfhost/z2/z28_*` (176 rows: 167 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z28_audit_round4.vyn`
+- **Cập nhật**: 2026-12-31 — `Z2.9` (0.7.5) đã xong: 12 finding kiểm toán độc lập vòng 5 (§3.5) — `release_early` dừng ở scope hiện tại (inner shadow sống/chết đúng), `skip_pair` không bỏ kiểm cho field tự trỏ, overflow 65 root ternary được báo thay vì cắt im lặng, reborrow const shadow lồng nhau tuyến tính, helper đa origin khớp đúng binding trong cùng (innermost), `origins_into`/`place_root_var_core` xử lý số học con trỏ `+`/`-`, const pointee xuyên deref/index qua cast (HIR + MIR), gán lại con trỏ trực tiếp/gián tiếp (`*pp = &y`, `p = &y`) cập nhật origin, `this` là origin riêng, `++`/`--` và compound assignment kiểm const/UAM/borrow theo place, trả literal/ternary value/local qua con trỏ bị từ chối dangling; fixture pin `selfhost/z2/z29_*` (202 rows: 193 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z29_audit_round5.vyn`
 - **Cập nhật**: 2026-12-30 — `Z2.5` (0.7.5) đã xong: 6 lỗi compiler từ kiểm toán độc lập vòng 2 + các fix review vòng 3 (§3.5) — const-drop khi trả `T&`, alias cha/con ở call site, deref con trỏ thô truy pointee gốc (phạm vi function theo binding id), cast trong ternary trả về, cast tạo tham chiếu là rvalue, const sau cast ở binding, probe `&x` không tạo borrow node, place qua `p[0]`/`p->x`/ternary/chuỗi con trỏ, `this` + receiver `pp->m`, const xuyên base con trỏ, const-drop trong `unverified`; fixture pin `selfhost/z2/z25_*` (142 dòng: 133 pass / 0 fail / 9 gap) + corpus `mir/lifetime/z25_audit_round2.vyn`
 
 ---
@@ -474,6 +475,54 @@ trong `unsafe`):
   manifest 180 dòng (176 rows = 167 pass / 0 fail / 9 gap).
 - **Không đổi**: luật mut-vs-shared tại call site của `Z2.2`; HIR chỉ báo const-return (các
   ca MIR thuần pin trong corpus để MIR thực sự chạy), Low14/Low15 và gap `Y1` giữ nguyên.
+
+`Z2.9` (0.7.5): 12 finding kiểm toán độc lập vòng 5 (10 lỗi soundness + 1 crash-risk + 1 false
+positive; f09 không tái hiện, không sửa; chạy cả trong `unsafe`):
+- **Nhả sớm tham chiếu shadow** (`release_early` dừng ở scope hiện tại thay vì quét ngược qua
+  `ars_`): nhả inner `r` không còn nhả nhầm outer `r` cùng tên, nên `x = 99` / `int32& s = x`
+  sau block trong bị từ chối (`cannot assign to 'x'...`, `cannot create a second mutable
+  reference to 'x'...`).
+- **Self-reference field + `skip_pair`** (`ex_call` chỉ bỏ cặp receiver/tham số khi receiver là
+  con trỏ không chứa tham số): `s.self->p(s.self)` với `s.self = &s` bị từ chối (`cannot pass
+  's' as multiple references when at least one is mutable`).
+- **Overflow 65 root ternary** (`origins_add_l` đặt cờ overflow `p[386]` khi tràn cap 64 thay
+  vì bỏ im lặng): `q = c ? p : &x65` với 64 root trước đó bị cắt, nay bị từ chối.
+- **Reborrow const shadow lồng nhau** (`bind_ref_source_l` / helper đa origin chỉ khớp binding
+  trong cùng scope): `const int32& r = r;` lồng 16 lớp chạy tuyến tính (trước O(4^N), treo/OOM).
+- **Shadowed ref false positive** (`path_add_canon_roots_l`, `check_call_borrow_roots_l`,
+  `bind_ref_source_l` dừng ở binding innermost): `reborrow_shadow` / `call_shadow` với inner
+  `r` che outer `r` (y tách biệt x) được nhận lại.
+- **Số học con trỏ trong alias** (`origins_into`/`place_root_var_core` unwrap binary `+`/`-`):
+  `g(x, *(p + 0))`, `g(*(p + 0), *(p + 0))` và `int32& b = *(p + 0)` bị từ chối.
+- **Const pointee xuyên deref/index qua cast** (`ptr_const_l`/`expr_const_l` + HIR
+  `hir_ptr_const`/`hir_expr_const` unwrap deref/index): `*(int32**)pp` và `((int32**)pp)[0]`
+  giữ const trong trả về (`cannot return a mutable reference to a const value`) và đối số call
+  (`cannot bind a mutable reference to a const value`).
+- **Gán lại con trỏ trực tiếp/gián tiếp cập nhật origin** (`origins_var_l` theo dõi store qua
+  `*pp = &y` lẫn `p = &y`, `var_orig_` cho lần gán sau): `g(y, *p)` sau `*pp = &y`/`p = &y`
+  và `int32& b = *p` sau `*pp = &y` bị từ chối.
+- **`this` là origin riêng** (`origins_into`/`place_root_var_core` thêm `this`, `st_decl`/
+  `this_name_` theo dõi binding): `int32& a = this.x; int32& b = this.x`, `this.x = 99`,
+  `this.m(a)`, `S& r1 = this; S& r2 = this` bị từ chối đúng.
+- **Compound assignment / `++`** (HIR `build_assign` nhánh compound + `build_unary` kiểm const;
+  MIR `ex_unary` dùng `place_root_var`, `ex_assign` chỉ set `in_assign_lhs_` cho `=` thuần,
+  `st_exprstmt` kiểm UAM cho compound): `x += 1`/`++x` trên const hoặc moved-out bị từ chối,
+  `++s.x` trên member bị borrow báo `cannot assign to 's' — it is mutably borrowed`.
+- **Trả value/temp và local qua con trỏ** (`synth_ret_danger`/`check_return` xử lý literal,
+  binary, call by-value, ternary không ref; `st_exprstmt` cập nhật lifetime cho member/deref/
+  ternary LHS): `return 1`, `return c ? make_int() : p` báo `returning a reference to a
+  temporary value (dangling reference)`; `*pp = &x; return *p` và `s.p = &x; return s.p[0]`
+  báo `returning a reference to a local variable (dangling reference)`.
+- **Fixture pin**: corpus `selfhost/corpus/mir/lifetime/z29_audit_round5.vyn` (24 chẩn đoán MIR
+  + ca dương) + 13 fixture `selfhost/z2/z29_*` (11 âm: `z29_release_shadow_err`,
+  `z29_self_ref_field_err`, `z29_ternary_65_err`, `z29_ptr_arith_alias_err`,
+  `z29_const_cast_return_err`, `z29_const_cast_call_err`, `z29_indirect_ptr_reassign_err`,
+  `z29_this_borrow_err`, `z29_const_compound_err`, `z29_inc_borrowed_member_err`,
+  `z29_ret_temp_indirect_err`; 2 dương: `z29_reborrow_shadow_const_ok`,
+  `z29_shadowed_ref_ok`); manifest 206 dòng (202 rows = 193 pass / 0 fail / 9 gap).
+- **Không đổi**: luật mut-vs-shared tại call site của `Z2.2`; HIR chỉ báo const-return/compound
+  (các ca MIR thuần pin trong corpus để MIR thực sự chạy), Low14/Low15 và gap `Y1` giữ nguyên.
+
 
 ---
 

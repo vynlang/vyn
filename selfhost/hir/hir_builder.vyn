@@ -6837,6 +6837,29 @@ export struct HirBuilder {
                     cur = a;
                     continue;
                 }
+                // Z2.9: a cast can drop const on a multi-level pointer; the
+                // constness is still on the pointer the dereference or
+                // subscript reads through.
+                if (k == 9 && a >= 0 && pd > 0) {
+                    bool deref = false;
+                    unsafe {
+                        deref = this.seq(this.u.exprs[cur].sval, "*");
+                    }
+                    if (deref) {
+                        cur = a;
+                        continue;
+                    }
+                }
+                if (k == 13 && a >= 0 && pd > 0) {
+                    int64 bpd = 0;
+                    if (a >= 0) {
+                        unsafe { bpd = this.u.exprs[a].type.ptr_depth; }
+                    }
+                    if (bpd > 0) {
+                        cur = a;
+                        continue;
+                    }
+                }
                 if (k == 11) {
                     if (b >= 0) {
                         if (sp >= 1024) { return true; }
@@ -9229,7 +9252,9 @@ export struct HirBuilder {
             return this.push_expr(e);
         }
         if (this.seq(a.sval, "++") || this.seq(a.sval, "--")) {
-            if (ot.ptr_depth > 0) {
+            if (ot.is_const != 0 && ot.ptr_depth == 0) {
+                this.diag(a.line, a.col, "cannot assign to const variable");
+            } else if (ot.ptr_depth > 0) {
                 this.require_unsafe(a.line, a.col, "pointer increment/decrement");
             } else if (this.is_numeric(ot) == 0) {
                 this.db_start_ = this.db_n_;
@@ -9613,7 +9638,15 @@ export struct HirBuilder {
         // use-after-move check - for every identifier in the left-hand side
         // expression, at any nesting depth.  The right-hand side is always
         // checked.
-        this.in_assign_lhs_ = 1;
+        // Z2.9: only a plain assignment re-initializes the left-hand side;
+        // a compound assignment reads it first.
+        bool plain0 = false;
+        unsafe {
+            plain0 = this.seq(a.sval, "=");
+        }
+        if (plain0) {
+            this.in_assign_lhs_ = 1;
+        }
         int64 lhs = this.build_expr(a.a);
         this.in_assign_lhs_ = 0;
         int64 rhs = -1;
@@ -9670,7 +9703,9 @@ export struct HirBuilder {
                 e.b = this.wrap_value(le.type, rhs, a.line, a.col);
             }
         } else {
-            if (this.is_numeric(le.type) == 0 || this.is_numeric(re.type) == 0) {
+            if (le.type.is_const != 0 && le.type.ptr_depth == 0) {
+                this.diag(a.line, a.col, "cannot assign to const variable");
+            } else if (this.is_numeric(le.type) == 0 || this.is_numeric(re.type) == 0) {
                 this.err_compound_assign(a.line, a.col, a.sval);
             }
         }

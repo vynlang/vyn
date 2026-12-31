@@ -1,0 +1,21 @@
+struct S {
+    int32 x;
+    void m(int32& o) {
+        this.x = 1;
+        o = 2;
+    }
+    void f() {
+        int32& a = this.x;
+        int32& b = this.x;
+        this.x = 99;
+        this.m(a);
+        a = 1;
+        b = 2;
+    }
+    void g() {
+        S& r1 = this;
+        S& r2 = this;
+        r1.x = 1;
+        r2.x = 2;
+    }
+};

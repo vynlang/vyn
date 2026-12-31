@@ -3112,3 +3112,80 @@ everything it builds goes to `--work` (default temp). The published table is
   - `audit_unsafe.ps1`: sites=725 files=1226 failed=437 diagnostics=437 errors=0 crashed=0 A=701 B1=24 B2=0 C1=0 C2=0
 - **Unchanged**: Z2.2 call-site rules, Low14/Low15 and Y1 gaps, `rt.obj`/`rt.o`,
   `AFunction` 272 B / `HFunction` 184 B, no version bump/tag/seed.
+
+
+## Z2.9 in 0.7.5 - fifth audit round fixes (12 findings)
+
+- **Scope**: fix the fifth-round audit findings (Gemini/Antigravity), all reproduced locally
+  with the official driver before touching the code (f09 did not reproduce and was not
+  changed). No change to the Z2.2 call-site mut-vs-shared rule, to the Y1 gaps, or to
+  ABI/rt.*; no version bump/tag/seed.
+- **Shadowed reference early release** (`release_early` stops at the current scope/binding
+  instead of walking back across `ars_`): releasing an inner shadowing `r` no longer
+  releases the outer `r` of the same name, so `x = 99` and `int32& s = x` after the block
+  are rejected (`cannot assign to 'x' — it is mutably borrowed`, `cannot create a second
+  mutable reference to 'x' — only one mutable borrow at a time`).
+- **Self-referential field with `skip_pair`** (`ex_call` only skips the receiver/argument
+  pair when the receiver is a pointer that cannot contain the argument): `s.self->p(s.self)`
+  after `s.self = &s` is rejected (`cannot pass 's' as multiple references when at least one
+  is mutable`).
+- **65-root ternary silently dropped** (`origins_add_l` sets the `p[386]` overflow flag
+  when the 64-root cap is exceeded): `q = c ? p : &x65` over 64 roots is rejected again
+  (`cannot pass 'x1' as multiple references...`).
+- **Nested const shadow reborrow O(4^N)** (`bind_ref_source_l` and the multi-origin helpers
+  only match the innermost binding in the same scope): 16 nested `const int32& r = r;` now
+  run in linear time instead of hanging/exhausting memory.
+- **Shadowed-reference false positive** (`path_add_canon_roots_l`,
+  `check_call_borrow_roots_l`, `bind_ref_source_l` use the innermost binding):
+  `reborrow_shadow` / `call_shadow` where inner `r` shadows outer `r` (y disjoint from x)
+  are accepted again.
+- **Pointer arithmetic erases alias** (`origins_into`/`place_root_var_core` unwrap binary
+  `+`/`-`): `g(x, *(p + 0))`, `g(*(p + 0), *(p + 0))` and `int32& b = *(p + 0)` are
+  rejected.
+- **Const pointee lost through deref/index after a cast** (`ptr_const_l`/`expr_const_l` +
+  HIR `hir_ptr_const`/`hir_expr_const` unwrap deref/index): `*(int32**)pp` and
+  `((int32**)pp)[0]` stay const in returns (`cannot return a mutable reference to a const
+  value`, HIR+MIR) and call arguments (`cannot bind a mutable reference to a const value`,
+  MIR).
+- **Pointer reassignment not updating origins** (`origins_var_l` + `var_orig_` track both
+  `*pp = &y` and `p = &y`): `g(y, *p)` after `*pp = &y`/`p = &y` and `int32& b = *p` after
+  `*pp = &y` are rejected.
+- **`this` is its own borrow origin** (`origins_into`/`place_root_var_core` add `this`;
+  `st_decl`/`this_name_` track the binding): `int32& a = this.x; int32& b = this.x`,
+  `this.x = 99`, `this.m(a)` and `S& r1 = this; S& r2 = this` are rejected.
+- **Compound assignment / `++`/`--`** (HIR `build_assign` compound branch + `build_unary`
+  const check; MIR `ex_unary` uses `place_root_var`, `ex_assign` sets `in_assign_lhs_` only
+  for plain `=`, `st_exprstmt` checks UAM for compound): `x += 1`/`++x` on const or
+  moved-out variables are rejected, `++s.x` on a borrowed member reports `cannot assign to
+  's' — it is mutably borrowed`.
+- **Temporary and indirect-local returns escaping as dangling** (`synth_ret_danger`/
+  `check_return` handle literals, binaries, by-value calls and non-reference ternaries;
+  `st_exprstmt` updates the lifetime for member/deref/ternary LHS): `return 1` and
+  `return c ? make_int() : p` report `returning a reference to a temporary value (dangling
+  reference)`; `*pp = &x; return *p` and `s.p = &x; return s.p[0]` report `returning a
+  reference to a local variable (dangling reference)`.
+- **Pin fixtures**: corpus `selfhost/corpus/mir/lifetime/z29_audit_round5.vyn` (24 MIR
+  diagnostics + positive cases) and 13 fixtures `selfhost/z2/z29_*` (11 negative:
+  `z29_release_shadow_err`, `z29_self_ref_field_err`, `z29_ternary_65_err`,
+  `z29_ptr_arith_alias_err`, `z29_const_cast_return_err`, `z29_const_cast_call_err`,
+  `z29_indirect_ptr_reassign_err`, `z29_this_borrow_err`, `z29_const_compound_err`,
+  `z29_inc_borrowed_member_err`, `z29_ret_temp_indirect_err`; 2 positive:
+  `z29_reborrow_shadow_const_ok`, `z29_shadowed_ref_ok`); manifest 206 lines / 202 rows =
+  **193 pass, 0 fail, 9 gap (known Y1)**.
+- **Golden** (re-bless `-Reason I9`: `11_compound_assign_no_reinit.vyn` modes
+  `ast,hir,mir,llvm,c`, `274_own_type_pointer.vyn` mode `mir`, `z29_audit_round5.vyn` full
+  modes): Win64 **1 211 fixtures / 14 327 checks / 0 failures**; Linux **1 227 / 14 509 / 0**.
+- **Bootstrap** (official, stage0 = previous 0.7.5 stage1): Win64 stage1 == stage2 ==
+  self-link `6F9C572A92738D510A921DC77D7F3ACD76C42EA1CB0B3D93855CE3EA8A4932B4`
+  (38 970 880 B); Linux `7648036C753DC43A655EB2ADD605CB2BB676A259C5E5EE745A6A94428B3AF8BB`
+  (1 439 512 B).
+- **Gates** (Win64, driver = same stage1):
+  - `o0_audit.ps1 -Check`: CHECK OK without rebaseline; blocks 2 309 (selfhost 2 233 + std 76),
+    logical 53 029, unsafe_lines 21 965, unverified_lines 1 072, coverage 58.58 %.
+  - `z2_audit.ps1`: 202 rows, 193 pass, 0 fail, 9 gap.
+  - `i8_provenance.ps1` PASS (dataflow_notes=2 summary_notes=1 lint_warnings=2);
+    `o4_provenance.ps1` PASS (discard_lines=2 chain='b <- a <- r' expr=1 drop_exit=1);
+    `o2_accounting.ps1` PASS (files=53 borrow_lines=280 scope_lines=90).
+  - `audit_unsafe.ps1`: sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0
+- **Unchanged**: Z2.2 call-site rules, Low14/Low15 and Y1 gaps, `rt.obj`/`rt.o`,
+  `AFunction` 272 B / `HFunction` 184 B, no version bump/tag/seed.

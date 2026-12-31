@@ -1,0 +1,11 @@
+void const_mutate() {
+    const int32 x = 5;
+    x += 1;
+    ++x;
+}
+
+void uam_compound() {
+    int32 x = 1;
+    int32 y = move(x);
+    x += 1;
+}

@@ -1,0 +1,20 @@
+struct S {
+    int32 x;
+    S* self;
+    void p(S*& q) {
+        this.x = 1;
+        unsafe {
+            q = nullptr;
+            this.self->x = 2;
+        }
+    }
+};
+
+void f() {
+    S s;
+    s.x = 0;
+    unsafe {
+        s.self = &s;
+        s.self->p(s.self);
+    }
+}

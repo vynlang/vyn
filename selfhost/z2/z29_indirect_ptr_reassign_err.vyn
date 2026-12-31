@@ -1,0 +1,36 @@
+void g(int32& a, int32& b) { a = 1; b = 2; }
+
+void indirect_call() {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        *pp = &y;
+        g(y, *p);
+    }
+}
+
+void indirect_bind() {
+    int32 x = 1;
+    int32 y = 2;
+    int32& a = y;
+    unsafe {
+        int32* p = &x;
+        int32** pp = &p;
+        *pp = &y;
+        int32& b = *p;
+        a = 3;
+        b = 4;
+    }
+}
+
+void direct_call() {
+    int32 x = 1;
+    int32 y = 2;
+    unsafe {
+        int32* p = &x;
+        p = &y;
+        g(y, *p);
+    }
+}

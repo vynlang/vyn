@@ -1020,14 +1020,15 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅, `Z2.7` ✅, `Z2.8` ✅)
+## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅, `Z2.7` ✅, `Z2.8` ✅, `Z2.9` ✅)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
 `I9-fix` lộ ra nhờ `Z2`, cùng các gói `Z2.1`–`Z2.4` sửa phát hiện kiểm toán độc lập `Z2`,
 `Z2.5` sửa 6 lỗi compiler từ kiểm toán độc lập vòng 2 (kèm fix review vòng 3), `Z2.6` dọn
-manifest/tài liệu kiểm toán, `Z2.7` sửa 8 finding kiểm toán độc lập vòng 3 và `Z2.8` sửa 8
-finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ.
+manifest/tài liệu kiểm toán, `Z2.7` sửa 8 finding kiểm toán độc lập vòng 3, `Z2.8` sửa 8
+finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ và `Z2.9` sửa 12 finding
+kiểm toán độc lập vòng 5 (10 lỗi soundness + 1 crash-risk + 1 false positive).
 Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed.
 
 ### Breaking
@@ -1416,6 +1417,35 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
 - **Tài liệu**: `spec/ownership.md` (§3.5 + header), `PLAN.md` (rev 23),
   `selfhost/I_NOTES.md` (mục Z2.8).
 
+#### Z2.9 — sửa 12 finding kiểm toán độc lập vòng 5
+
+- **Sửa lỗi** (0.7.5/Z2.9, commit `Z2.9:`): 12 finding kiểm toán độc lập vòng 5
+  (Gemini/Antigravity): 10 lỗi soundness + 1 crash-risk + 1 false positive — chi tiết ở
+  "Sửa lỗi" bên dưới. f09 (ref-returning call với đối số non-ident/nhiều tham số) không tái
+  hiện với driver chính thức nên không sửa và không đưa vào fixture. Không đổi luật
+  mut-vs-shared tại call site (Z2.2), gap `Y1` hay ABI/`rt.*`.
+- **Fixture pin**: corpus `selfhost/corpus/mir/lifetime/z29_audit_round5.vyn` (24 chẩn đoán
+  MIR + ca dương) và 13 fixture `selfhost/z2/z29_*` (11 âm: `z29_release_shadow_err`,
+  `z29_self_ref_field_err`, `z29_ternary_65_err`, `z29_ptr_arith_alias_err`,
+  `z29_const_cast_return_err`, `z29_const_cast_call_err`, `z29_indirect_ptr_reassign_err`,
+  `z29_this_borrow_err`, `z29_const_compound_err`, `z29_inc_borrowed_member_err`,
+  `z29_ret_temp_indirect_err`; 2 dương: `z29_reborrow_shadow_const_ok`,
+  `z29_shadowed_ref_ok`); manifest 206 dòng / 202 rows (193 pass / 0 fail / 9 gap).
+- **Golden** (re-bless `-Reason I9`: `11_compound_assign_no_reinit.vyn` modes
+  `ast,hir,mir,llvm,c`, `274_own_type_pointer.vyn` mode `mir`, `z29_audit_round5.vyn`
+  full modes): Win64 **1 211 fixture / 14 327 check / 0 lỗi**; Linux **1 227 fixture /
+  14 509 check / 0 lỗi**.
+- **Bootstrap chính thức** (stage0 = stage1 0.7.5 trước Z2.9): Win64 `6F9C572A…` (38 970 880 B);
+  Linux `7648036C…` (1 439 512 B).
+- **Gate** (Win64, driver = stage1 `6F9C572A…`): `z2_audit.ps1` **202 dòng / 193 pass /
+  0 fail / 9 gap**; `o0_audit.ps1 -Check` CHECK OK (không cần rebaseline; blocks 2 309 / selfhost
+  2 233 + std 76, logical 53 029, unsafe_lines 21 965, unverified_lines 1 072, coverage
+  58.58 %); `audit_unsafe.ps1` corpus: sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0;
+  `i8_provenance.ps1` / `o4_provenance.ps1` / `o2_accounting.ps1` PASS (`o2` files=53
+  borrow_lines=280 scope_lines=90).
+- **Tài liệu**: `spec/ownership.md` (§3.5 + header), `PLAN.md` (rev 24),
+  `selfhost/I_NOTES.md` (mục Z2.9).
+
 ### Sửa lỗi
 
 - **`Z2.7`: alias qua place con trỏ/member/deref/ternary lọt call-site check**
@@ -1490,6 +1520,55 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
   `d1 == 1 && expr_same(e1, e2, 0) && hp[pstart_c + pi2].type.ptr_depth > 0`): `pp->p(pp)`
   sau khi gán lại `pp = &t` và `h.p->p(h.p)` bị từ chối nhầm. Nay được nhận. Fixture
   `z28_recv_ptr_param_ok.vyn`.
+- **`Z2.9`: `release_early` nhả nhầm tham chiếu shadow** (`selfhost/mir/mir_builder.vyn`,
+  `release_early` dừng ở scope hiện tại thay vì quét ngược qua `ars_`): nhả inner `r` không
+  còn nhả outer `r` cùng tên nên `x = 99` và `int32& s = x` sau block bị từ chối đúng
+  (`cannot assign to 'x' — it is mutably borrowed`, `cannot create a second mutable
+  reference to 'x' — only one mutable borrow at a time`). Fixture `z29_release_shadow_err.vyn`.
+- **`Z2.9`: `skip_pair` bỏ kiểm alias cho field tự trỏ** (`ex_call` chỉ bỏ cặp receiver/tham
+  số khi receiver là con trỏ không chứa tham số): `s.self->p(s.self)` với `s.self = &s` bị
+  từ chối `cannot pass 's' as multiple references when at least one is mutable`.
+  Fixture `z29_self_ref_field_err.vyn`.
+- **`Z2.9`: overflow 65 root ternary bị cắt im lặng** (`origins_add_l` bật cờ overflow
+  `p[386]` khi tràn cap 64 root thay vì bỏ qua): `q = c ? p : &x65` với 64 root trước đây
+  lọt, nay báo `cannot pass 'x1' as multiple references when at least one is mutable`.
+  Fixture `z29_ternary_65_err.vyn`.
+- **`Z2.9`: reborrow const shadow lồng nhau bùng nổ O(4^N)** (`bind_ref_source_l` và helper
+  đa origin chỉ khớp binding trong cùng scope): `const int32& r = r;` lồng 16 lớp chạy tuyến
+  tính thay vì treo/OOM. Fixture `z29_reborrow_shadow_const_ok.vyn`.
+- **`Z2.9`: false positive tham chiếu bị shadow** (`path_add_canon_roots_l`,
+  `check_call_borrow_roots_l`, `bind_ref_source_l` dừng ở binding innermost):
+  `reborrow_shadow` / `call_shadow` với inner `r` che outer `r` (y tách biệt x) được nhận
+  lại. Fixture `z29_shadowed_ref_ok.vyn`.
+- **`Z2.9`: số học con trỏ `+`/`-` xóa alias** (`origins_into`/`place_root_var_core` unwrap
+  binary `+`/`-`): `g(x, *(p + 0))`, `g(*(p + 0), *(p + 0))` và `int32& b = *(p + 0)` bị từ
+  chối (`cannot pass 'x' as multiple references...`, `cannot create a second mutable
+  reference to 'x'...`). Fixture `z29_ptr_arith_alias_err.vyn`.
+- **`Z2.9`: const pointee mất qua deref/index sau cast** (`ptr_const_l`/`expr_const_l` + HIR
+  `hir_ptr_const`/`hir_expr_const` unwrap deref/index): `*(int32**)pp` và `((int32**)pp)[0]`
+  giữ const trong trả về (`cannot return a mutable reference to a const value`, HIR+MIR) và
+  đối số call (`cannot bind a mutable reference to a const value`, MIR). Fixture
+  `z29_const_cast_return_err.vyn`, `z29_const_cast_call_err.vyn`.
+- **`Z2.9`: gán lại con trỏ không cập nhật origin** (`origins_var_l` + `var_orig_` theo dõi
+  store qua `*pp = &y` lẫn `p = &y`): `g(y, *p)` sau `*pp = &y`/`p = &y` và `int32& b = *p`
+  sau `*pp = &y` bị từ chối. Fixture `z29_indirect_ptr_reassign_err.vyn`.
+- **`Z2.9`: `this` không phải origin borrow** (`origins_into`/`place_root_var_core` thêm
+  `this`; `st_decl`/`this_name_` theo dõi binding): `int32& a = this.x; int32& b = this.x`,
+  `this.x = 99`, `this.m(a)` và `S& r1 = this; S& r2 = this` bị từ chối đúng (second mutable
+  reference / assign while borrowed / pass by mutable reference). Fixture
+  `z29_this_borrow_err.vyn`.
+- **`Z2.9`: compound assignment và `++`/`--` thiếu kiểm** (HIR `build_assign` nhánh
+  compound + `build_unary` kiểm const; MIR `ex_unary` dùng `place_root_var`, `ex_assign`
+  chỉ set `in_assign_lhs_` cho `=` thuần, `st_exprstmt` kiểm UAM cho compound): `x += 1`/
+  `++x` trên const hoặc moved-out bị từ chối, `++s.x` trên member đang bị borrow báo
+  `cannot assign to 's' — it is mutably borrowed`. Fixture `z29_const_compound_err.vyn`,
+  `z29_inc_borrowed_member_err.vyn`.
+- **`Z2.9`: trả literal/temp và local qua con trỏ lọt dangling** (`synth_ret_danger`/
+  `check_return` xử lý literal, binary, call by-value, ternary không ref; `st_exprstmt` cập
+  nhật lifetime cho member/deref/ternary LHS): `return 1`, `return c ? make_int() : p` báo
+  `returning a reference to a temporary value (dangling reference)`; `*pp = &x; return *p` và
+  `s.p = &x; return s.p[0]` báo `returning a reference to a local variable (dangling
+  reference)`. Fixture `z29_ret_temp_indirect_err.vyn`.
 - **`Z2.5`: const-drop khi trả tham chiếu** (`selfhost/hir/hir_builder.vyn`,
   `hir_expr_const` + `build_return`; `selfhost/mir/mir_builder.vyn`, `expr_const_l` +
   `check_return`): trả place/value const dưới dạng `T&` (`int32& f(const int32& p) { return

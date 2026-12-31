@@ -1,10 +1,17 @@
 # Kế hoạch Vyn 0.7.x — Hoàn thiện ngôn ngữ, ABI và backend
 
-- **Trạng thái**: ✅ **0.7.5 đã phát hành 2026-12-31** (tag `0.7.5`, GitHub Release `0.7.5` kèm asset compiler Win64/Linux) — **An toàn bộ nhớ**: `I9` ✅ (borrow graph thật) → `I10` ✅ (C2: bounds check trong `unsafe`) → `I7` ✅ (`unverified fn`) → `Z2` ✅ (kiểm toán âm/dương + `I9-fix`) → `Z2.1`–`Z2.9` ✅ (sửa lỗi/FP kiểm toán độc lập vòng 2–5). Seed Win64 `0330376B…` / Linux `809F673F…`; golden Win64 **1 211 / 14 327 / 0**, Linux **1 227 / 14 509 / 0**. 0.7.4 đã phát hành 2026-12-28 (tag `0.7.4`; `I8` ✅, seed Win64 `9110A9CC…` / Linux `442267DC…`); 0.7.3 đã phát hành 2026-12-28 (tag `0.7.3`; `Z1a`–`Z1d` ✅, seed Win64 `E67CD99E…` / Linux `39D1268B…`); 0.7.2 đã phát hành 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Bàn giao **Loki** và **Iris** dùng 0.7.5. Hàng đợi `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng), mã mới đi ngược bảng chữ `Y`, `W`, `V`…).
-- **Cập nhật**: 2026-12-31 (rev 25 — **0.7.5 phát hành**: bump version `0.7.5` ở `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` + comment, `selfhost/build.sh:71` + usage; seed mới dựng từ cây bump trên commit `ed9a74d` (stage0 = stage1 Z2.9): Win64 `0330376B…` (38 970 880 B) / Linux `809F673F…` (1 439 512 B), cả hai báo `vyn 0.7.5 (ed9a74d5dfb2)`, cập nhật `.sha256` + `selfhost/bootstrap/README.md`; cổng trên cây bump với seed mới PASS: Win64 `build.ps1 -SelfLink -Golden` bootstrap PASS, stage1 == stage2 == self-link `0330376B…`, golden **1 211 / 14 327 / 0**; Linux `build.sh --self-link --golden` bootstrap PASS, stage1 == stage2 == self-link `809F673F…`, golden **1 227 / 14 509 / 0**; `check_repro.ps1` **REPRO PASS** (91 artifact: 46 object + 42 `.vym` + 3 executable, stage1 `0330376B…`); `i8`/`o4`/`o2` PASS; `o6a_abi` **87/87**, `o6a_interop` **13/13**, `o6b_m1`/`o6b_m3` PASS, `i11_binding` PASS 4 toolchain; `audit_unsafe` `sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0`; `o0_audit -Check` **CHECK OK** (blocks 2 309 / coverage 58,58 %, không cần rebaseline); `z2_audit` **202 dòng / 193 pass / 0 fail / 9 gap**; cập nhật `PLAN.md`, `CHANGELOG.md`, `README.md`, `spec/ownership.md`, `selfhost/I_NOTES.md`, `selfhost/bootstrap/README.md`; tag `0.7.5` + GitHub Release `0.7.5` kèm asset compiler Win64/Linux). .
+- **Trạng thái**: ✅ **0.7.5 đã phát hành 2026-12-31** (tag `0.7.5`, GitHub Release `0.7.5` kèm asset compiler Win64/Linux) — **An toàn bộ nhớ**: `I9` ✅ (borrow graph thật) → `I10` ✅ (C2: bounds check trong `unsafe`) → `I7` ✅ (`unverified fn`) → `Z2` ✅ (kiểm toán âm/dương + `I9-fix`) → `Z2.1`–`Z2.9` ✅ (sửa lỗi/FP kiểm toán độc lập vòng 2–5). Seed Win64 `0330376B…` / Linux `809F673F…`; golden Win64 **1 211 / 14 327 / 0**, Linux **1 227 / 14 509 / 0**. 0.7.4 đã phát hành 2026-12-28 (tag `0.7.4`; `I8` ✅, seed Win64 `9110A9CC…` / Linux `442267DC…`); 0.7.3 đã phát hành 2026-12-28 (tag `0.7.3`; `Z1a`–`Z1d` ✅, seed Win64 `E67CD99E…` / Linux `39D1268B…`); 0.7.2 đã phát hành 2026-12-28 (tag `0.7.2`; 0.7.1 giữ nguyên tag `0.7.1` = `92cbc01`; 0.7.0 Olympia giữ nguyên tag `0.7.0` = `3cb3c78`). Bàn giao **Loki** và **Iris** dùng 0.7.5. Lộ trình sau 0.7.5: **hướng B (nhúng LLVM + phát IR trực tiếp trong bộ nhớ)** trước — `W1` (0.7.6, static LLVM cho bản Linux release) → `W2` (0.7.7, giảm phụ thuộc linker) → `W3` (0.7.8, emitter trực tiếp vào LLVM module); `Y1` dự phòng 0.7.9 (chỉ mở nếu có); `B0`–`B3` (backend C11 + VIB) dời 0.7.10–0.7.13, mã mới đi ngược bảng chữ (`Z` → `Y` → `W` → `V`…).
+- **Cập nhật**: 2026-12-31 (rev 26 — **Lộ trình sau 0.7.5 theo hướng B — nhúng LLVM + phát IR trực tiếp trong bộ nhớ**: chốt thứ tự `W1` (0.7.6) → `W2` (0.7.7) → `W3` (0.7.8) trước `Y1` (0.7.9, dự phòng) và `B0`–`B3` (0.7.10–0.7.13); static LLVM cho bản phát hành chính thức (Win64 đã static; Linux chuyển static, giữ flag dynamic cho distro), giảm phụ thuộc linker, thay emitter text + `LLVMParseIRInContext` bằng emitter trực tiếp vào LLVM module (giữ `--llvm` byte-exact hoặc re-bless `-Reason W3` có kiểm soát); thêm **quy tắc `-fix`** ở đầu file/§2 (P10): phát hiện lỗi khi làm bất kỳ kế hoạch nào thì sửa ngay, commit ngay với cùng mã mục đang làm kèm `-fix`; cập nhật §0/§4/§6/§7/§8). 2026-12-31 (rev 25 — **0.7.5 phát hành**: bump version `0.7.5` ở `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` + comment, `selfhost/build.sh:71` + usage; seed mới dựng từ cây bump trên commit `ed9a74d` (stage0 = stage1 Z2.9): Win64 `0330376B…` (38 970 880 B) / Linux `809F673F…` (1 439 512 B), cả hai báo `vyn 0.7.5 (ed9a74d5dfb2)`, cập nhật `.sha256` + `selfhost/bootstrap/README.md`; cổng trên cây bump với seed mới PASS: Win64 `build.ps1 -SelfLink -Golden` bootstrap PASS, stage1 == stage2 == self-link `0330376B…`, golden **1 211 / 14 327 / 0**; Linux `build.sh --self-link --golden` bootstrap PASS, stage1 == stage2 == self-link `809F673F…`, golden **1 227 / 14 509 / 0**; `check_repro.ps1` **REPRO PASS** (91 artifact: 46 object + 42 `.vym` + 3 executable, stage1 `0330376B…`); `i8`/`o4`/`o2` PASS; `o6a_abi` **87/87**, `o6a_interop` **13/13**, `o6b_m1`/`o6b_m3` PASS, `i11_binding` PASS 4 toolchain; `audit_unsafe` `sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0`; `o0_audit -Check` **CHECK OK** (blocks 2 309 / coverage 58,58 %, không cần rebaseline); `z2_audit` **202 dòng / 193 pass / 0 fail / 9 gap**; cập nhật `PLAN.md`, `CHANGELOG.md`, `README.md`, `spec/ownership.md`, `selfhost/I_NOTES.md`, `selfhost/bootstrap/README.md`; tag `0.7.5` + GitHub Release `0.7.5` kèm asset compiler Win64/Linux). .
 - **Người tạo**: User + AI
 - **Tiền đề**: 0.5 = `H0`–`H9` ([OLD_PLAN1.md](OLD_PLAN1.md)), 0.6 = `H10` ([OLD_PLAN2.md](OLD_PLAN2.md)), 0.7.0 = `O0`–`O6b` ([OLYMPIA_PLAN.md](OLYMPIA_PLAN.md)).
-- **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2), `Z` = Linux x64 (0.7.3). Từ 0.7.3, gói **mới** lấy chữ cái **đi ngược bảng chữ** (`Z` → `Y` → `W` → `V`…, bỏ qua chữ đã dùng) vì các chữ phía trên đã dùng hết; hàng đợi `I7`–`I10`, `B0`–`B3` giữ nguyên mã cũ. `H`, `O` là các dải đã đóng, không dùng lại.
+- **Mã bước**: `I` = ngôn ngữ/ABI/dọn dẹp (tiếp tục số cũ: `I4`–`I11`), `A` = gói sửa từ bàn giao Iris (0.7.1), `L` = đánh giá gói Loki (0.7.1), `B` = backend (C11 + giao thức VIB), `P` = hiệu năng/codegen tối ưu (0.7.2), `Z` = Linux x64 (0.7.3), `W` = hướng B LLVM nhúng (0.7.6–0.7.8: `W1`–`W3`). Từ 0.7.3, gói **mới** lấy chữ cái **đi ngược bảng chữ** (`Z` → `Y` → `W` → `V`…, bỏ qua chữ đã dùng) vì các chữ phía trên đã dùng hết; hàng đợi `I7`–`I10`, `B0`–`B3` giữ nguyên mã cũ; `Y` dành cho `Y1` dự phòng (0.7.9). `H`, `O` là các dải đã đóng, không dùng lại.
+
+> **Ghi chú quan trọng — quy tắc `-fix` (chốt 2026-12-31)**: khi làm **bất kỳ** kế hoạch/gói
+> nào, nếu phát hiện lỗi (trong lúc code, chạy cổng, kiểm toán hay review) thì **sửa ngay và
+> commit ngay lập tức**, message dùng **đúng mã mục đang làm + `-fix`** (ví dụ `W1-fix`,
+> `W3-fix`, `Z2.9-fix`), tách thành commit riêng, kèm fixture pin + golden/changelog theo §1.0/§7.
+> Không để lỗi đã biết tồn đọng sang gói sau; chỉ hoãn khi fix chạm semantics/ABI lớn hoặc đổi
+> thiết kế và phải ghi rõ quyết định.
 
 ---
 
@@ -20,18 +27,21 @@
 | **0.7.3** | **Linux x64** — `Z1`: đo bộ benchmark X1 trên Linux x64 (Itanium ABI) qua **GitHub Actions CI/CD** (`ubuntu-latest` + đo lại `windows-latest`), hạ tầng bench Linux + đóng G10 hai nền + cổng Linux | ✅ 2026-12-28, tag `0.7.3` — `Z1a` ✅ `7ddc5e9`, `Z1b` ✅ `009815d`/`76c2baf`, `Z1c` ✅ `531a1e2`, `Z1d` ✅; run `52285308117`; seed Win64 `E67CD99E…`, Linux `39D1268B…` |
 | **0.7.4** | `I8` — provenance đầy đủ (side-table + summary callee) + lint opt-in `--warn-unverified-escape` | ✅ 2026-12-28, tag `0.7.4` — `I8` ✅ `dbf41cf`; seed Win64 `9110A9CC…`, Linux `442267DC…` |
 | **0.7.5** | **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph) → `I10` (C2: bounds check trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương) + `I9-fix` + `Z2.1`–`Z2.9` (sửa lỗi kiểm toán độc lập vòng 2–5) | ✅ 2026-12-31, tag `0.7.5` — seed Win64 `0330376B…`, Linux `809F673F…`; golden Win64 1 211/14 327/0, Linux 1 227/14 509/0; `z2_audit` 202 dòng (193 pass / 0 fail / 9 gap) |
-| **0.7.6** … **0.7.n** | `Y1` dự phòng fix (chỉ mở nếu có), rồi `B0`–`B3` (0.7.7–0.7.10 nếu mở `Y1`; 0.7.6–0.7.9 nếu không); gói mới mã đi ngược bảng chữ `Y`, `W`, `V`… | 📋 chờ mở |
+| **0.7.6** | **Hướng B — LLVM nhúng (`W1`)**: static LLVM cho bản Linux release (Win64 đã static), kiểm `ldd` không còn `libLLVM.so`; giữ flag dynamic cho distro packaging | 📋 chờ mở |
+| **0.7.7** | **Hướng B — `W2`**: giảm phụ thuộc linker (`clang++`/lld); kiểm `i11_binding`/`o6a`/`o6b` | 📋 chờ mở |
+| **0.7.8** | **Hướng B — `W3`**: emitter trực tiếp vào LLVM module trong bộ nhớ, bỏ text round-trip; giữ `--llvm`/`-o .ll` hoặc re-bless có kiểm soát | 📋 chờ mở |
+| **0.7.9** … **0.7.n** | `Y1` dự phòng fix (chỉ mở nếu có), rồi `B0`–`B3` (backend C11 + VIB) ở 0.7.10–0.7.13; gói mới sau đó mã đi ngược bảng chữ (`V`…; `Y` = `Y1`, `W` = hướng B) | 📋 chờ mở |
 | **0.8** | **Chỉ thư viện** — không cú pháp, không đổi ngữ nghĩa, không backend | 🔒 sau khi 0.7.x đóng |
 
 Version trong code hiện là `0.7.5` (`selfhost/app/buildinfo.vyn:19`, default `-Version` ở
 `selfhost/build.ps1:52` và `selfhost/build.sh:71`); bump khi phát hành bản kế tiếp
-(`Y1` / `B0`–`B3`).
+(`W1`–`W3` / `Y1` / `B0`–`B3`).
 
 Dòng 0.7.x gồm bốn nhánh việc, **mỗi bản chỉ mở đúng một gói**:
 
 1. **Ngôn ngữ/an toàn** — `I4`–`I11` (tiếp nối `I0`–`I3b`).
 2. **ABI/layout** — gói `A` của 0.7.1 (từ báo cáo Iris 2026-12-26); sau đó `I11` (ABI nguồn).
-3. **Backend** — `B0`–`B3`: LLVM vẫn là backend mặc định; C11 là backend built-in thứ hai; `codegen_cpp.vyn` là dự án độc lập, backend phụ **ngoài** chính thức, nói chuyện qua `VIB` + C ABI (process mode trước, dylib sau).
+3. **Backend/LLVM** — hướng B đi trước (`W1`–`W3`): nhúng LLVM, giảm phụ thuộc linker, phát IR trực tiếp trong bộ nhớ; LLVM vẫn là backend mặc định. Sau đó `B0`–`B3`: C11 là backend built-in thứ hai; `codegen_cpp.vyn` là dự án độc lập, backend phụ **ngoài** chính thức, nói chuyện qua `VIB` + C ABI (process mode trước, dylib sau).
 4. **Linux x64** — `Z1` (0.7.3): hoàn tất phép đo X1 trên Linux x64 (Itanium ABI) — cột Linux của §1.2/`docs/BENCHMARKS.md` — qua GitHub Actions CI/CD (kèm đo lại bảng Win64 trên CI) và cổng Linux trên cây phát hành.
 
 ---
@@ -123,6 +133,7 @@ Nguồn số: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) — đo trên **GitHub 
 | P7 | **Tài liệu đi cùng** | Trang chỉ đổi sang *shipped* khi fixture xanh; trang không mô tả thứ chưa có |
 | P8 | **Baseline bất động** | So sánh với số chốt ở §3, không so với trí nhớ |
 | P9 | **Breaking có kiểm soát** | Ba điều kiện §1.0 cho **mỗi** thay đổi hành vi; không gộp nhiều breaking vào một commit |
+| P10 | **Lỗi phát hiện là sửa ngay** | Khi làm **bất kỳ** kế hoạch/gói nào, phát hiện lỗi thì sửa ngay và commit ngay lập tức với **cùng mã mục đang làm + `-fix`** (ví dụ `W1-fix`, `W3-fix`, `Z2.9-fix`); commit riêng, kèm fixture pin + golden/changelog theo §1.0/§7; không để nợ sang gói sau (chi tiết §6) |
 
 ---
 
@@ -255,17 +266,20 @@ Xem [OLYMPIA_PLAN.md](OLYMPIA_PLAN.md) và `CHANGELOG.md` mục 0.7.0.
 | **0.7.3** | **Z1** ✅ | Linux x64: hạ tầng bench Linux + workflow GitHub Actions đo X1 trên Linux x64 (Itanium ABI) **và đo lại Win64** + đóng G10 hai nền + cổng Linux | `Z1a` ✅ `7ddc5e9`, `Z1b` ✅ `009815d`/`76c2baf`, `Z1c` ✅ `531a1e2`, `Z1d` ✅: `bench/run_bench.py` có nhánh Linux; workflow `bench.yml` run `52285308117` thành công cả 2 job (`ubuntu-latest` clang 21.1.8 gói Ubuntu + `windows-latest` LLVM 21.1.6; Rust/cargo 1.100.1 + `cxx` 1.0.206, Zig 0.13.0, stage 1 từ `build.sh`/`build.ps1`) chạy 6 arm, 7 vòng xen kẽ, `n`=100M, checksum khớp `12750000000`/`12326261514825405568`, JSON upload artifact; `docs/BENCHMARKS.md` có bảng Linux x64 + Win64-CI + lệnh tái lập; bảng §1.2 điền số Linux + Win64 CI (số local 0.7.2 giữ ở mục cũ); cổng 0.7.3: golden win64 **1 198/14 184/0** (self-link `E67CD99E…`), linux **1 214/14 366/0** (self-link `39D1268B…`), `check_repro` REPRO PASS, `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS, `i11_binding` 4 toolchain PASS, `o0_audit -Check` OK (57,86 %), `audit_unsafe` 448/435; bump `0.7.3` + seed Win64/Linux | không (harness + CI + tài liệu; không đổi ngôn ngữ/ABI/golden/`rt.*`) |
 | **0.7.4** | **I8** ✅ | Provenance đầy đủ + `--warn-unverified-escape` | `dbf41cf` ✅: side-table `pv_*` (§7.6 spec ownership) + summary callee fixed point + note dataflow đủ/nested; side-table chẩn đoán MIR cho subject B1; `--audit-provenance` chỉ thêm note; `--warn-unverified-escape` opt-in (default off) chỉ đổi hiển thị — không đổi exit code/HIR/borrow checking; fixture `selfhost/i8/` (7) + gate `i8_provenance.ps1` PASS, `o4_provenance` PASS; `o0_audit` rebaseline blocks 2 150, coverage 58,00 %; cổng 0.7.4: golden win64 **1 198/14 184/0** (self-link `9110A9CC…`), linux **1 214/14 366/0** (self-link `442267DC…`), `check_repro` REPRO PASS, `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3` PASS, `i11_binding` 4 toolchain PASS, `audit_unsafe` 448/435; bump `0.7.4` + seed Win64/Linux | không (không đổi ngôn ngữ/parser/HIR/ABI/golden/`rt.*`; chỉ thêm note/warning opt-in) |
 | 0.7.5 | **I9** → **I10** → **I7** → **Z2** | **An toàn bộ nhớ** — bản cuối 2026: borrow graph; C2; `unverified fn`; kiểm toán âm/dương | `I9` ✅ `99ea727`: `mutable_depth` → borrow graph thật, fixture `i4_nested_mutable_pin.vyn` đổi kỳ vọng (breaking, chặt hơn), golden win64 1 199/14 195/0, linux 1 215/14 377/0; `I10` ✅ `54c804f`: `unsafe` thôi tắt bounds check array tĩnh (`emitter.vyn`), fixture `i4_c2_bounds_pin.vyn`/`26_array_unsafe.vyn`/`mir/cfg/05_assign_array_element.vyn` đổi kỳ vọng (breaking), golden win64 1 199/14 195/0, linux 1 215/14 377/0, audit `sites=443 C2=0`; `I7` ✅: `unverified fn` effect ở chữ ký (parser desugar `block { unverified { body } }`), fixture `i7_unverified_fn.vyn`/`i7_unverified_fn_no_a.vyn`/`parser/err/i7_unverified_fn_local.vyn`, golden win64 1 202/14 228/0, linux 1 218/14 410/0, audit `sites=449 B1=37 C2=0`; `Z2` ✅: kiểm toán âm/dương (`selfhost/z2/` 59 fixture + `z2_audit.ps1` + manifest 6 cột TAB), 105 dòng = 96 pass / 0 fail / 9 gap (ghi `Y1` §6), tìm ra 4 lỗ lifetime/borrow → `I9-fix` (fixture pin `i9fix_member_ref_bind.vyn`/`i9fix_lifetime_gaps.vyn`, golden win64 1 204/14 250/0, linux 1 220/14 432/0, audit `sites=449 files=1220 B1=37 C2=0`); `Z2.1` ✅: sửa 5 nhóm lỗi lifetime từ kiểm toán độc lập `Z2` (`sc_ext_`, `place_is_external`/`place_is_temp`/`synth_ret_danger`, ternary/chain), fixture pin `z21_lifetime_gaps.vyn`, golden win64 1 205/14 261/0, linux 1 221/14 443/0, audit `sites=450 files=1221 B1=37 C2=0`; `Z2.2` ✅: sửa lỗi borrow/alias từ kiểm toán độc lập `Z2` (call-site alias, cast/deref không rửa alias, `move(r)` tiêu thụ handle tham chiếu, user-defined `move` shadow builtin, destructor skip), fixture pin `z22_borrow_gaps.vyn` + `30_builtin_beats_user_function.vyn` đổi luật, golden win64 1 206 / 14 272 / 0, linux 1 222 / 14 454 / 0, audit `sites=457 files=1222 A=428 B1=43 C2=0`; `Z2.3` ✅: sửa const/rvalue ref từ kiểm toán độc lập `Z2` (`check_const_bind_l`/`check_rvalue_ref_l`/`expr_is_rvalue_arg_l`, overload MIR `rank_hfn_call_l`), fixture pin `z23_const_rvalue_ref.vyn`, manifest `g03` gap → err, golden win64 1 207 / 14 283 / 0, linux 1 223 / 14 465 / 0, audit `sites=457 files=1223 failed=440 A=428 B1=43 C2=0`; `Z2.4` ✅: siết runner `z2_audit.ps1` + manifest + tài liệu (trùng `id`/`(file, mode)`, kiểm `file` chẩn đoán, warning/dòng lỗi lạ, separator `;;`, object mode `c`, 31 dòng `ok` pin toàn output, đổi id 3 dòng, `p02` → gap EOF, note `c03`/`c04`, Low17 docs), `z2_audit` 105 dòng / 96 pass / 0 fail / 9 gap, không đổi golden/bootstrap; `Z2.5` ✅: sửa 6 lỗi compiler kiểm toán độc lập vòng 2 + fix review vòng 3 (const-drop return, alias cha/con, deref raw pointer + probe `&x`/phạm vi function/`this`/place qua con trỏ/const xuyên base/`unverified`, cast ternary/rvalue/const), fixture pin `z25_audit_round2.vyn` + 16 `selfhost/z2/z25_*`, manifest 146 dòng, golden win64 1 208 / 14 294 / 0, linux 1 224 / 14 476 / 0, bootstrap Win64 `454E0EA8…` / Linux `ED30A33F…`, audit `sites=497 files=1224 failed=435 diagnostics=435 errors=0 crashed=0 A=473 B1=24 B2=0 C1=0 C2=0`; `Z2.6` ✅: dọn `I_NOTES.md` runner (mô tả Z2.4), header manifest (`c ok detail empty (object checked); c err giữ line:col:regex`), đổi id `g03_call_ref_rvalue_gap/hir` → `g03_call_ref_rvalue_err/hir`, không đổi compiler/golden/bootstrap; `Z2.7` ✅: sửa 8 finding kiểm toán độc lập vòng 3 (Gemini/Antigravity) — call-site alias truy origin pointee (pointer/member/deref/ternary), receiver `pp->m` nhận pointee (hết FP `pp->m(pp)`), place path root→leaf cho parent/child, const pointee xuyên cast/deref/index, chuỗi con trỏ 256 mắt, cast/ternary depth 128; fixture pin `z27_audit_round3.vyn` + 9 `selfhost/z2/z27_*`, manifest 161 rows (152 pass / 0 fail / 9 gap), golden win64 1 209 / 14 305 / 0, linux 1 225 / 14 487 / 0, bootstrap Win64 `A593D0A0…` / Linux `D9F7AA86…`, `o0_audit` rebaseline blocks 2 259 / coverage 58,41 %, audit `sites=592 files=1225 failed=436 diagnostics=436 errors=0 crashed=0 A=568 B1=24 B2=0 C1=0 C2=0`; `Z2.8` ✅: sửa 8 finding kiểm toán độc lập vòng 4 + 3 nhóm FP phụ (Gemini/Antigravity) — root con trỏ chuẩn hoá cho `**pp`/`(*pp)->m`, đa origin nhả hết origin, origin base offset + receiver ternary, const qua place ternary, `p[0]` dùng chung path với `*p`, ternary 17 root (layout path mới), chuỗi 65 cast trả local, const pointee xuyên cast/số học con trỏ (vòng lặp + stack), hết FP `pp->p(pp)`/`h.p->p(h.p)`; fixture pin `z28_audit_round4.vyn` + 7 `selfhost/z2/z28_*`, manifest 180 dòng (176 rows: 167 pass / 0 fail / 9 gap), golden win64 1 210 / 14 316 / 0, linux 1 226 / 14 498 / 0, bootstrap Win64 `4D95A7C7…` / Linux `713418E6…`, `o0_audit` rebaseline blocks 2 283 / coverage 58,51 %, audit `sites=725 files=1226 failed=437 diagnostics=437 errors=0 crashed=0 A=701 B1=24 B2=0 C1=0 C2=0`; mỗi gói một chuỗi commit riêng; quy tắc fix + ngân sách §6; sau 0.7.5 `unsafe` chỉ còn raw operations (A) | có (I9, I10, I7 đều breaking/mới) |
-| 0.7.6 | **Y1** (dự phòng) | Fix tồn đọng ngoài chủ đề an toàn bộ nhớ (chỉ mở nếu có) | danh sách fix pin ở §6 | không |
-| 0.7.7 | **B0** | MIR target/layout + hợp đồng VIB v0 | `MUnit` mang target, dump ghi target, `AbiModel` dùng chung; đặc tả `VIB` (process mode) + C ABI; `codegen_cpp.vyn` tách thành dự án ngoài | không (nội bộ) |
-| 0.7.8 | **B1** | Backend C (C11) built-in thứ hai | chạy bằng `--backend c`; fixture hello/struct/enum/control flow; LLVM vẫn mặc định | không (thêm lựa chọn) |
-| 0.7.9 | **B2** | Backend ngoài qua VIB — process mode | driver gọi tiến trình ngoài qua VIB + C ABI, round-trip object/asm; không cần sửa frontend | không |
-| 0.7.10 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
+| 0.7.6 | **W1** (hướng B) | LLVM nhúng — static LLVM cho bản Linux release | Linux build static (`llvm-config --link-static --libs x86 passes` hoặc LLVM static), `ldd` không còn `libLLVM.so`; giữ flag dynamic cho distro packaging; `strip`/`--gc-sections` + license LLVM; Win64 giữ nguyên | không (đóng gói/link) |
+| 0.7.7 | **W2** (hướng B) | Giảm phụ thuộc linker (`clang++`/lld) | ưu tiên `VYN_LINKER`/lld đi kèm hoặc phát hiện linker hệ thống; kiểm `i11_binding` 4 toolchain, `o6a_abi`/`o6a_interop`, `o6b_m1`/`o6b_m3`; ghi rõ vẫn cần linker/CRT trừ khi đóng gói lld | không (đóng gói/link) |
+| 0.7.8 | **W3** (hướng B) | Emitter trực tiếp vào LLVM module | bỏ text round-trip (`emitter.vyn` 466 KB → `LLVMParseIRInContext`), giữ đường `--llvm`/`-o .ll` byte-exact hoặc re-bless có kiểm soát (`-Reason W3`); đo lại thời gian golden + kích thước object/exe | không (chất lượng mã; object có thể đổi byte) |
+| 0.7.9 | **Y1** (dự phòng) | Fix tồn đọng ngoài chủ đề (chỉ mở nếu có) | danh sách fix pin ở §6 | không |
+| 0.7.10 | **B0** | MIR target/layout + hợp đồng VIB v0 | `MUnit` mang target, dump ghi target, `AbiModel` dùng chung; đặc tả `VIB` (process mode) + C ABI; `codegen_cpp.vyn` tách thành dự án ngoài | không (nội bộ) |
+| 0.7.11 | **B1** | Backend C (C11) built-in thứ hai | chạy bằng `--backend c`; fixture hello/struct/enum/control flow; LLVM vẫn mặc định | không (thêm lựa chọn) |
+| 0.7.12 | **B2** | Backend ngoài qua VIB — process mode | driver gọi tiến trình ngoài qua VIB + C ABI, round-trip object/asm; không cần sửa frontend | không |
+| 0.7.13 | **B3** | Backend ngoài qua VIB — dylib mode | nạp thư viện động, cùng hợp đồng VIB | không |
 
-Nếu **không** mở `Y1`, `B0`–`B3` chuyển lên **0.7.6–0.7.9**.
+Nếu **không** mở `Y1`, `B0`–`B3` chuyển lên **0.7.9–0.7.12** (`W1`–`W3` vẫn giữ 0.7.6–0.7.8).
 
 Thứ tự trong 0.7.1: **A1 → A2 → A3 → A4 → A4b → I4 → I5 → L1 → I6** (A1–A4 là P0/P1 của Iris,
 làm trước để có ABI nền sạch; I4/I5 là tài liệu/pin; L1 sau I4/I5; I6 cuối).
-Thứ tự **0.7.2** đã chốt (§6): **P1 → I11 → X1** (ba gói con, mỗi gói một commit/đợt; cùng đích 0.7.2 vì cả ba là điều kiện của G10/§1.2). **0.7.3** đã chốt: **`Z1`** (Linux x64, §6). **0.7.4** = `I8`; **0.7.5** = **`I9` → `I10` → `I7`** (An toàn bộ nhớ, bản cuối 2026; mỗi gói một chuỗi commit riêng, quy tắc fix + ngân sách §6); `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng); gói **mới** lấy chữ cái đi ngược bảng chữ (`Z` → `Y` → `W` → `V`…), hàng đợi `I7`–`I10`, `B0`–`B3` giữ mã cũ; `B0` phải xong trước `B1`/`B2` (MIR target/layout + `AbiModel` là điều kiện chung).
+Thứ tự **0.7.2** đã chốt (§6): **P1 → I11 → X1** (ba gói con, mỗi gói một commit/đợt; cùng đích 0.7.2 vì cả ba là điều kiện của G10/§1.2). **0.7.3** đã chốt: **`Z1`** (Linux x64, §6). **0.7.4** = `I8`; **0.7.5** = **`I9` → `I10` → `I7`** (An toàn bộ nhớ, bản cuối 2026; mỗi gói một chuỗi commit riêng, quy tắc fix + ngân sách §6); **0.7.6–0.7.8** = **hướng B (LLVM nhúng)**: `W1` (static LLVM Linux) → `W2` (giảm phụ thuộc linker) → `W3` (emitter trực tiếp vào LLVM module, bỏ text round-trip); sau đó `Y1` dự phòng 0.7.9 (chỉ mở nếu có) và `B0`–`B3` dời 0.7.10–0.7.13 (hoặc 0.7.9–0.7.12 nếu không mở `Y1`); gói **mới** lấy chữ cái đi ngược bảng chữ (`Z` → `Y` → `W` → `V`…), hàng đợi `I7`–`I10`, `B0`–`B3` giữ mã cũ; `B0` phải xong trước `B1`/`B2` (MIR target/layout + `AbiModel` là điều kiện chung).
 
 ---
 
@@ -546,9 +560,9 @@ ngang (ghi vào bảng này, không nhét vào bản đang chạy). Ngoại lệ
 gói con theo thứ tự **P1 → I11 → X1** (mỗi gói một commit/đợt, cùng đích 0.7.2) vì cả ba là điều
 kiện của G10/§1.2; **0.7.5 = An toàn bộ nhớ** gồm **`I9` → `I10` → `I7` → `Z2`** (mỗi gói một
 chuỗi commit riêng; `Z2` kiểm toán âm/dương kèm `I9-fix` — quy tắc fix + ngân sách ở §6). Từ **0.7.3**, gói mới lấy chữ cái **đi ngược
-bảng chữ** — `Z` cho 0.7.3, sau đó `Y`, `W`, `V`… (bỏ qua chữ đã dùng) — vì các chữ phía trên đã
+bảng chữ** — `Z` cho 0.7.3, `W` cho hướng B (0.7.6–0.7.8: `W1`–`W3`), `Y` dành cho `Y1` dự phòng (0.7.9), sau đó `V`… (bỏ qua chữ đã dùng) — vì các chữ phía trên đã
 dùng hết (`A`, `B`, `H`, `I`, `L`, `O`, `P`, `X`); hàng đợi cũ `I7`–`I10`, `B0`–`B3` giữ nguyên
-mã: `I8` ở 0.7.4; `I9`/`I10`/`I7` ở 0.7.5; `B0`–`B3` từ 0.7.7 (hoặc 0.7.6 nếu không mở `Y1`).
+mã: `I8` ở 0.7.4; `I9`/`I10`/`I7` ở 0.7.5; **hướng B (LLVM nhúng)** `W1`–`W3` ở 0.7.6–0.7.8; `Y1` dự phòng 0.7.9; `B0`–`B3` từ 0.7.10 (hoặc 0.7.9 nếu không mở `Y1`).
 
 ### 0.7.3 — Linux x64 (mã `Z1`, chốt 2026-12-28; ✅ phát hành 2026-12-28, tag `0.7.3`; đo qua GitHub Actions CI/CD)
 
@@ -915,7 +929,7 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
     lộ ra nhờ chúng): gộp 0.7.5, commit riêng `I9-fix:`/`I10-fix:`/`I7-fix:`/`Z2.x:`, có fixture pin +
     golden `expected:I9`/`I10`/`I7`, ghi mục "Sửa lỗi" trong `CHANGELOG.md`.
   - Fix ngoài chủ đề (ABI, parser, std, perf, tooling…): **không** đưa vào 0.7.5; pin fixture
-    và ghi danh sách trong "Hàng đợi fix" dưới đây, để `0.7.6` = `Y1` (đầu 2027) hoặc bản sau.
+    và ghi danh sách trong "Hàng đợi fix" dưới đây, để `Y1` (nay 0.7.9, đầu 2027) hoặc bản sau.
   - Fix chạm semantics/ABI lớn hoặc đổi thiết kế: quyết định phạm vi — hoãn khỏi 0.7.5 hoặc
     công khai changelog breaking; không âm thầm kéo dài.
   - Bug nghiêm trọng chặn user (crash, sai codegen rõ ràng): được sửa ngay trong 0.7.5 nhưng
@@ -952,8 +966,81 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
     chối) nên đếm chúng vào refused; R-ref cần `-VymDir` gộp selfhost + std. Mọi kiểm tra
     thuộc phạm vi `I9` của cổng đều PASS.
 
-  **Hàng đợi sau 0.7.5**: `0.7.6` = `Y1` (dự phòng sửa lỗi tồn đọng, chỉ mở nếu có); `B0`–`B3`
-  ở 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu không mở `Y1`); `B0` trước `B1`/`B2`.
+  **Hàng đợi sau 0.7.5**: `0.7.6` = `W1` (static LLVM Linux), `0.7.7` = `W2` (giảm phụ thuộc
+  linker), `0.7.8` = `W3` (emitter trực tiếp trong bộ nhớ) — hướng B, §6 dưới; `0.7.9` = `Y1`
+  (dự phòng sửa lỗi tồn đọng, chỉ mở nếu có); `B0`–`B3` ở 0.7.10–0.7.13 (hoặc 0.7.9–0.7.12
+  nếu không mở `Y1`); `B0` trước `B1`/`B2`.
+
+  **Quy tắc `-fix` chung (chốt 2026-12-31, áp dụng từ 0.7.6 trở đi)**: khi làm **bất kỳ** kế
+  hoạch/gói nào, nếu phát hiện lỗi thì **sửa ngay và commit ngay lập tức** với **cùng mã mục
+  đang làm + `-fix`** (ví dụ `W1-fix`, `W3-fix`, `Z2.9-fix`); commit tách riêng, kèm fixture pin
+  + golden/changelog theo §1.0/§7. Không gộp lỗi đã biết sang gói sau; ngoại lệ duy nhất là fix
+  chạm semantics/ABI lớn hoặc đổi thiết kế — phải ghi rõ quyết định vào `PLAN.md`/`CHANGELOG.md`.
+
+### 0.7.6–0.7.8 — Hướng B: nhúng LLVM + emitter trực tiếp trong bộ nhớ (mã `W1`–`W3`, chốt 2026-12-31; 📋 chờ mở)
+
+**Lý do**: sau 0.7.5, compiler đã dùng LLVM C API trong cùng tiến trình (`LLVMRunPasses` cho
+`default<O2>`, `LLVMTargetMachineEmitToFile`), nhưng còn hai điểm phân phối/hiệu năng:
+(1) **Win64** link static LLVM (`vyn.exe` 38 970 880 B, zip 17,85 MB) trong khi **Linux** chỉ link
+động `libLLVM.so.21.1` (`vyn` 1 439 512 B, tar 666 149 B) → máy Linux không có đúng LLVM 21
+không chạy được; (2) `selfhost/codegen/emitter.vyn` (466 KB) vẫn sinh **IR text** rồi
+`LLVMParseIRInContext` parse lại trong bộ nhớ (`codegen.vyn`), tức một vòng text round-trip trên
+mọi lần biên dịch. Hướng B (chọn 2026-12-31, **trước A `B0`–`B3`**) xử lý trực tiếp cả hai:
+**static LLVM cho bản phát hành chính thức**, giảm phụ thuộc linker, rồi **phát IR trực tiếp vào
+`LLVMModuleRef`** trong bộ nhớ. LLVM vẫn là backend mặc định; backend C11/VIB `B0`–`B3` để sau.
+
+**Gói `W1` — static LLVM cho bản Linux release (0.7.6)**:
+1. `selfhost/build.sh` link archive LLVM static (`llvm-config --link-static --libs x86 passes`
+   hoặc LLVM build static; giữ nhánh shared/`--shared-mode` khi cần) — cùng cách `build.ps1`
+   đang link static 38 lib trên Win64; **dynamic chỉ tuỳ chọn cho distro packaging** (rpath +
+   `libLLVM.so` hệ thống), không phải mặc định phát hành.
+2. Kiểm `ldd <vyn>` **không còn** `libLLVM.so*`; chạy `vyn --version` + bootstrap + golden Linux
+   trên máy không cài LLVM cùng phiên bản (hoặc kiểm bằng `ldd` + env tối thiểu); Win64 giữ
+   nguyên static hiện có.
+3. Giảm kích thước: `strip`/`--gc-sections` (Linux), `/OPT:REF,ICF` nếu phù hợp (Win64); đo
+   kích thước trước/sau vào `selfhost/I_NOTES.md`; đưa **license LLVM** (Apache-2.0 with LLVM
+   exception) vào gói phát hành khi nhúng static.
+4. Seed Linux refresh + bump `0.7.6`; giữ dynamic flag cho distro (không bắt buộc phát hành).
+
+**Gói `W2` — giảm phụ thuộc linker (0.7.7)**:
+1. Driver/`--self-link`: ưu tiên `VYN_LINKER`; dò `lld-link`/`ld.lld` đi kèm hoặc linker hệ
+   thống trước `clang++`; không còn cần `LLVM_ROOT\lib` khi static; `find_linker`/`Linker::link_text`
+   không đòi `clang++` chỉ để link (trừ khi `import c`/`import cpp` cần compile header — ghi rõ
+   trong tài liệu).
+2. Ghi rõ giới hạn: static LLVM **không** bỏ yêu cầu linker/CRT hệ thống (Windows: MSVC
+   CRT/SDK; Linux: libc/CRT) trừ khi đóng gói kèm `lld` + CRT; nếu có điều kiện thì thêm
+   phương án phát hành kèm `lld` (hoặc tài liệu `VYN_LINKER` cho người dùng).
+3. Kiểm lại `i11_binding` 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13, `o6b_m1`/`o6b_m3`,
+   `check_repro`; thêm kiểm `VYN_LINKER` trỏ `lld`/`ld.lld` (nếu có trên máy) — golden giữ nguyên.
+
+**Gói `W3` — emitter trực tiếp vào LLVM module trong bộ nhớ (0.7.8)**:
+1. Chuyển `selfhost/codegen/emitter.vyn` từ sinh text sang **gọi LLVM C API trực tiếp**
+   (`LLVMModuleCreateWithNameInContext`, `LLVMAddFunction`, `LLVMBuild*`, ...); đường compile
+   thường (`-c`, `--self-link`, golden) **không còn** `LLVMPrintModuleToString` →
+   `LLVMCreateMemoryBufferWithMemoryRangeCopy` → `LLVMParseIRInContext`; giữ đường
+   `--llvm`/`-o .ll` byte-exact như 0.7.5 nếu giữ nhánh text (khuyến nghị, không re-bless) —
+   hoặc nếu in module trực tiếp làm đổi format thì **re-bless có kiểm soát**, chỉ fixture cụ
+   thể, `-Reason W3` (mở rộng `update_golden.ps1` nhận `W<n>` và `W<n>-fix`, không `"*"`).
+2. Kiểm đối chiếu: mọi fixture golden, `o6a_abi`/`o6a_interop`, `o6b_m1`/`o6b_m3`,
+   `i11_binding`, `audit_unsafe`, `z2_audit`; object/exe cùng hành vi (byte có thể đổi — ghi rõ
+   trong changelog).
+3. Đo và ghi `selfhost/I_NOTES.md`: thời gian golden + biên dịch so với 0.7.5, kích thước
+   object/exe; cập nhật changelog/docs.
+
+- **Nghiệm thu**: 0.7.6 Linux `ldd` không `libLLVM.so` + package chạy độc lập; 0.7.7 link bằng
+  lld/`VYN_LINKER` (hoặc ghi rõ yêu cầu linker) với 4 toolchain/ABI/interop PASS; 0.7.8 golden
+  Win64/Linux xanh không round-trip text trên đường compile, `--llvm` byte-exact hoặc re-bless
+  `-Reason W3` có kiểm soát, thời gian biên dịch không tệ hơn baseline; mỗi bản bump + seed.
+- **Không làm**: không đổi parser/HIR/MIR/ABI/layout; không đổi semantics/`rt.*`; không xoá
+  đường `--llvm`/`-o .ll`; không sửa fixture đại trà; không thêm target kiến trúc khác; không ép
+  người dùng cài LLVM; không mở `B0`–`B3` trước khi `W1`–`W3` xong (trừ khi user chốt lại);
+  không phát hành dynamic làm mặc định.
+- **Rủi ro / điều kiện**: cần archive LLVM static trên Linux (bản cài Ubuntu có thể chỉ có
+  `libLLVM.so`; dùng `llvm-config --link-static` hoặc toolchain LLVM static; nhánh LLVM-21
+  tarball có thể cần lld/ThinLTO — kiểm trước); static làm tăng kích thước tar Linux (chấp nhận,
+  cỡ Win64 ~17 MB); W3 là đợt sửa lớn `emitter.vyn` (466 KB) — nên làm theo bước nhỏ
+  (emitter trực tiếp song song + cờ thử nghiệm/đối chiếu từng phần trước khi chuyển mặc định),
+  giữ text emitter cho `--llvm`; mọi lỗi phát hiện khi làm `W1`–`W3` theo quy tắc `-fix` (P10).
 
 ### Nhánh ngôn ngữ/an toàn
 
@@ -1086,13 +1173,16 @@ có trong parser selfhost); bảng so sánh §1.2 vẫn `chưa đo`. 0.7.2 đón
 
 ### Nhánh backend (`B`)
 
-Hướng đã chốt: **LLVM mặc định**; **C (C11) backend thứ hai built-in**; `codegen_cpp.vyn`
-là dự án độc lập/backend phụ **không chính thức** (giao thức `VIB` + C ABI). Nguyên tắc:
-backend ngoài không được sửa frontend; mọi target/layout đi qua `AbiModel` dùng chung.
+Hướng đã chốt (2026-12-31): **hướng B — nhúng LLVM + phát IR trực tiếp trong bộ nhớ** đi
+trước (`W1`–`W3`, 0.7.6–0.7.8, §6); LLVM vẫn là **backend mặc định**; sau đó mới mở
+**C (C11) backend thứ hai built-in** (`B0`–`B3`); `codegen_cpp.vyn` là dự án độc lập/backend phụ
+**không chính thức** (giao thức `VIB` + C ABI). Nguyên tắc: backend ngoài không được sửa
+frontend; mọi target/layout đi qua `AbiModel` dùng chung.
 
 - **B0 — MIR target/layout + hợp đồng VIB v0**: `MUnit` mang target, dump MIR ghi target,
   `AbiModel` dùng chung Win64/Linux; đặc tả VIB v0 (process mode) + C ABI; tách
-  `codegen_cpp.vyn` thành dự án ngoài chính thức. **Điều kiện chung** cho B1/B2/B3.
+  `codegen_cpp.vyn` thành dự án ngoài chính thức. **Điều kiện chung** cho B1/B2/B3; dự kiến 0.7.10
+  (hoặc 0.7.9 nếu không mở `Y1`).
 - **B1 — C (C11) backend built-in**: `--backend c` sinh C11 biên dịch được (hello, struct,
   enum, control flow, string/array, gọi runtime); LLVM vẫn mặc định; fixture + cổng riêng.
 - **B2 — Backend ngoài process mode**: driver gọi tiến trình ngoài qua VIB + C ABI; kết quả
@@ -1161,6 +1251,8 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 | G8 | Fixture âm + breaking | `check_golden.ps1` + review `CHANGELOG.md` | mỗi tính năng mới ≥ 1 fixture fail; mỗi thay đổi hành vi có mục changelog + diagnostic đúng chỗ |
 | G9 | Dẫn chứng/tài liệu | review tay | mọi `file:dòng` đối chiếu đúng code; trang chỉ *shipped* khi fixture xanh |
 | G10 | Link trực tiếp C++/C + bảng so sánh | fixture link hai chiều (Win64/Linux); chạy lại bộ benchmark trong `docs/BENCHMARKS.md` | **0.7.1: ngoài phạm vi** (bảng so sánh ghi `chưa đo`); **0.7.2 (`X1`)**: fixture link hai chiều C++ (+ C) xanh 2 nền (`i11_binding.ps1` PASS 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13); 3 cặp Vyn–C++ / Rust–C++ / Zig–C++ (+ nhánh Vyn C++ vtable) có số đo thật Win64 trong `docs/BENCHMARKS.md`, lệnh tái lập rõ; Linux `chưa đo`; không ô nào thiếu nguồn; **0.7.3 (`Z1`)**: workflow `bench.yml` run `52285308117` (commit `76c2baf`, `ubuntu26` + `win25-vs2026`) thành công cả 2 job; số Linux x64 + Win64-CI thật cho cả 6 arm đã điền vào `docs/BENCHMARKS.md` + §1.2 (không còn ô `chưa đo` với Linux), checksum khớp `12750000000`/`12326261514825405568`, artifact JSON + link tái lập; cổng Linux xác nhận ở `Z1d` xanh (golden linux 1 214/14 366/0, `o6b_m1`/`o6b_m3`, `i11_binding` 4 toolchain, `o6a_abi` 87/87, `o6a_interop` 13/13); 0.7.3 phát hành tag `0.7.3` 2026-12-28 |
+| G11 | LLVM nhúng static + linker (`W1`/`W2`) | `selfhost/build.sh --self-link --golden` (static) + `ldd <vyn>`; `i11_binding.ps1`, `o6a_abi.ps1`, `o6a_interop.ps1`, `o6b_m1.ps1`, `o6b_m3.ps1`; test `VYN_LINKER=<lld>` | 📋 chờ mở 0.7.6–0.7.7: Linux `ldd` không còn `libLLVM.so`; `vyn` chạy trên máy không cài LLVM; golden Win64/Linux giữ kết quả (tính đến `W2`); 4 toolchain/ABI/interop PASS với linker mặc định + `VYN_LINKER` trỏ lld; ghi kích thước trước/sau `strip`/`--gc-sections`; license LLVM có trong package |
+| G12 | Emitter trực tiếp (`W3`) | `pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden`; `selfhost/check_golden.ps1`; đo thời gian | 📋 chờ mở 0.7.8: không còn `LLVMParseIRInContext` trên đường compile thường; `--llvm`/`-o .ll` byte-exact như 0.7.5 hoặc re-bless có kiểm soát `-Reason W3` (chỉ fixture cụ thể, không `"*"`); golden Win64/Linux xanh; thời gian golden không tệ hơn baseline; object/exe chạy đúng (ABI/interop) |
 
 ---
 
@@ -1182,6 +1274,7 @@ cấu trúc nào bị từ chối bằng `not supported in the Vyn subset` mà c
 - **0.7.2 — ba gói quan trọng**: `P1` codegen tối ưu (SSA/mem2reg + loop opts) → `I11` ABI nguồn + binding C++ trực tiếp (mangling MSVC/Itanium, `import cpp`, fixture link hai chiều) → `X1` benchmark & bảng so sánh (`docs/BENCHMARKS.md`, gate G10); `I7`–`I10`, `B0`–`B3` dời 0.7.3+. Chi tiết §6, mốc đo sơ bộ ngoài repo ngày 2026-12-27.
 - **0.7.3 — Linux x64 (mã `Z1`)**: chuyển phép đo X1 + cổng Linux sang **Linux x64**; phép đo chạy trên **GitHub Actions CI/CD** (`ubuntu-latest` cho Linux x64 + `windows-latest` cho Win64 — đo lại luôn bảng Win64 trên CI) vì máy local không đủ dung lượng cài toolchain; không cài/đo cục bộ; từ 0.7.3 gói mới dùng chữ cái đi ngược bảng chữ (`Z` → `Y` → `W`…), `I7`–`I10`, `B0`–`B3` giữ mã cũ (chốt 2026-12-28)
 - **0.7.4 = `I8`; 0.7.5 = “An toàn bộ nhớ”** (2026-12-28): 0.7.4 provenance đầy đủ + `--warn-unverified-escape`; 0.7.5 là bản cuối 2026, phiên bản lớn nhất của 0.7.x, hoàn thành nốt họ an toàn bộ nhớ kiểm chứng với `I9` → `I10` → `I7`; quy tắc fix + ngân sách §6; `Y1` dự phòng ở 0.7.6, `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu không mở `Y1`).
+- **Lộ trình sau 0.7.5 — hướng B trước, A sau (2026-12-31)**: chọn **B (nhúng LLVM + phát IR trực tiếp trong bộ nhớ)** làm hướng tiếp theo; **static LLVM cho bản phát hành chính thức** (Win64 đã static; Linux chuyển static, kiểm `ldd`), dynamic chỉ tuỳ chọn cho distro packaging; thứ tự `W1` (0.7.6) → `W2` (0.7.7) → `W3` (0.7.8); `Y1` dự phòng 0.7.9; `B0`–`B3` (backend C11 + VIB) dời 0.7.10–0.7.13 (hoặc 0.7.9–0.7.12 nếu không mở `Y1`); LLVM vẫn là backend mặc định; lưu ý vẫn cần linker/CRT trừ khi đóng gói lld, kèm license LLVM + `strip`/`--gc-sections`; thêm quy tắc `-fix` chung (§2 P10, §6).
 
 **Còn mở (hỏi khi tới bản đó)**:
 
@@ -1199,6 +1292,13 @@ thời đo lại cả bảng Win64 trên CI.
 bỏ C2 (bounds check array tĩnh chạy cả trong `unsafe`, `unsafe` = raw operations A); quy tắc fix
 + ngân sách ở §6; `B0`–`B3` dời 0.7.7–0.7.10 (hoặc 0.7.6–0.7.9 nếu mở `Y1` dự phòng).
 
+**Đã trả lời (2026-12-31)**: **hướng B (nhúng LLVM + phát IR trực tiếp trong bộ nhớ) trước,
+A (`B0`–`B3`) sau**; B chọn **static LLVM cho bản phát hành chính thức**, dynamic chỉ tuỳ chọn
+cho distro packaging; thứ tự `W1` (0.7.6, static Linux) → `W2` (0.7.7, giảm phụ thuộc linker)
+→ `W3` (0.7.8, emitter trực tiếp); `Y1` dự phòng 0.7.9; `B0`–`B3` dời 0.7.10–0.7.13 (hoặc
+0.7.9–0.7.12 nếu không mở `Y1`). Quy tắc `-fix` chung: phát hiện lỗi khi làm bất kỳ kế hoạch nào
+thì sửa ngay, commit ngay với cùng mã mục đang làm kèm `-fix` (§2 P10, §6).
+
 ---
 
 ## 9. Liên kết
@@ -1207,7 +1307,7 @@ bỏ C2 (bounds check array tĩnh chạy cả trong `unsafe`, `unsafe` = raw ope
 - [OLD_PLAN2.md](OLD_PLAN2.md) — 0.5 (`H0`–`H9`) + 0.6 (`H10`)
 - [spec/ownership.md](spec/ownership.md) — §7/§8 thiết kế `unsafe`/`unverified`; §7.4 C1; §7.5 C2
 - [docs/Ownership/Unsafe_vs_Unverified.md](docs/Ownership/Unsafe_vs_Unverified.md) — bảng năng lực 0.7.0/0.7.1
-- [CHANGELOG.md](CHANGELOG.md) — mục 0.7.4 (đã phát hành 2026-12-28), 0.7.3, 0.7.2 và 0.7.1 (2026-12-27)
+- [CHANGELOG.md](CHANGELOG.md) — mục 0.7.5 (đã phát hành 2026-12-31), 0.7.4 (2026-12-28), 0.7.3, 0.7.2 và 0.7.1 (2026-12-27)
 - [spec/deferred.md](spec/deferred.md), [spec/dropped.md](spec/dropped.md), [spec/vyn07.md](spec/vyn07.md)
 - Bàn giao: Iris `vynlang/Iris` `docs/REPORT-VYN-2026-12-26.md` (`9fc820e`);
   Loki `vynlang/Loki` `FINAL-REPORT.md` + `fixtures/proposed-upstream/` (`8bb2783`)

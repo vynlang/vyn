@@ -3189,3 +3189,46 @@ everything it builds goes to `--work` (default temp). The published table is
   - `audit_unsafe.ps1`: sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0
 - **Unchanged**: Z2.2 call-site rules, Low14/Low15 and Y1 gaps, `rt.obj`/`rt.o`,
   `AFunction` 272 B / `HFunction` 184 B, no version bump/tag/seed.
+
+## Release 0.7.5
+
+- **Bump**: `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` (plus
+  comment) and `selfhost/build.sh:71` (plus usage comment) now stamp `0.7.5`.
+- **Seeds refreshed from the 0.7.5 tree on `ed9a74d`** (built with the Z2.9
+  stage 1 compilers as stage 0; both report `vyn 0.7.5 (ed9a74d5dfb2)`):
+  - Win64 `selfhost/bootstrap/vyn-stage0.exe`:
+    `0330376BF861682DD995956238546813361F05F8E0A76FA86E30391D16839822`
+    (38 970 880 B).
+  - Linux `selfhost/bootstrap/linux/vyn-stage0`:
+    `809F673F66EADED6E0BFFB351E51D7985A7EF2D1F529A90B434A430D19DC4D63`
+    (1 439 512 B).
+  - `.sha256` files and `selfhost/bootstrap/README.md` updated.
+- **Final gates on the bump tree with the new seeds**:
+  - Win64 `build.ps1 -SelfLink -Golden`: bootstrap PASS, stage1 == stage2 ==
+    self-link `0330376B…`, golden **1 211 fixtures / 14 327 checks / 0
+    failures**.
+  - Linux `build.sh --self-link --golden`: bootstrap PASS, stage1 == stage2
+    == self-link `809F673F…`, golden **1 227 fixtures / 14 509 checks / 0
+    failures**.
+  - `check_repro.ps1`: **REPRO PASS** (91 artifacts: 46 object + 42 `.vym` +
+    3 executable; stage 1 `0330376B…`).
+  - `i8_provenance.ps1`: **I8 PROVENANCE PASS** (`dataflow_notes=2
+    summary_notes=1 lint_warnings=2`); `o4_provenance.ps1`: **O4 PROVENANCE
+    PASS`; `o2_accounting.ps1`: **O2 ACCOUNTING PASS** (`files=53
+    borrow_lines=280 scope_lines=90`).
+  - `o6a_abi` **87/87**; `o6a_interop` **13/13**; `o6b_m1` **PASS**
+    (`constants=40 structs=11 triple=x86_64-unknown-linux-gnu elf=ok
+    win64_default=ok`); `o6b_m3` **PASS** (`layout_constants=62 structs=29
+    globals=61 thunks=3 mangle=17 interop_lines=20`); `i11_binding` **PASS**
+    4 toolchains (win64-clang++, win64-msvc, linux-clang++, linux-g++).
+  - `audit_unsafe.ps1` (corpus): `sites=806 files=1227 failed=444
+    diagnostics=444 errors=0 crashed=0 A=783 B1=23 B2=0 C1=0 C2=0`;
+    `o0_audit.ps1 -Check` **CHECK OK** (coverage **58.58 %**, logical=53029,
+    unsafe_lines=21965, unverified_lines=1072, blocks 2 309 = selfhost 2 233 +
+    std 76; no rebaseline); `z2_audit.ps1`: **202 rows, 193 pass, 0 fail, 9 gap
+    (known Y1)**.
+- **Unchanged**: parser/ABI/layout and golden compared with Z2.9; tags
+  `0.7.4` = `1531aad`, `0.7.3` = `009079a`, `0.7.2` (deref `721b150`),
+  `0.7.1` = `92cbc01` and `0.7.0` = `3cb3c78` unchanged.
+- **Release**: commit, push `main`, annotated tag `0.7.5`, GitHub Release
+  `0.7.5` with Win64/Linux compiler assets (2026-12-31).

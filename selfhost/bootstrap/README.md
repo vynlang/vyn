@@ -14,14 +14,14 @@ knows it) or when a fix must reach the first generation.
 
 | | |
 |---|---|
-| size | 38 940 672 bytes |
-| SHA-256 | `9110A9CC8788203B3710DE797762C0567EB7206E12E8BDAA3BC5473FF7987E47` |
-| built from | the 0.7.4 release tree (version stamp `0.7.4` on top of the I8 commit `dbf41cf`) |
-| built by | `selfhost/build.ps1` with the 0.7.3 seed (`E67CD99E…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
+| size | 38 970 880 bytes |
+| SHA-256 | `0330376BF861682DD995956238546813361F05F8E0A76FA86E30391D16839822` |
+| built from | the 0.7.5 release tree (version stamp `0.7.5` on top of the Z2.9 commit `ed9a74d`) |
+| built by | `selfhost/build.ps1` with the Z2.9 stage 1 compiler (`6F9C572A…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
 | runtime | `rt.obj` from `std/rt.vyn` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86 passes` + `--system-libs`, `-Wl,/Brepro` |
 
-The seed's `--version` reports `vyn 0.7.4 (dbf41cf5f0a9)`, the parent commit
+The seed's `--version` reports `vyn 0.7.5 (ed9a74d5dfb2)`, the parent commit
 it was built on: a seed cannot embed the hash of the commit that adds it.
 
 `selfhost/build.ps1` verifies the hash before using the seed
@@ -36,26 +36,26 @@ outside the repository under `--temp-root`.
 
 The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
 pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
-format).  It is an ELF x86-64 executable built from the 0.7.4 release tree
-(version stamp `0.7.4` on top of the I8 commit `dbf41cf`): the previous
-0.7.3 Linux seed (`39D1268B…`) was used by `selfhost/build.sh` in Debian WSL
+format).  It is an ELF x86-64 executable built from the 0.7.5 release tree
+(version stamp `0.7.5` on top of the Z2.9 commit `ed9a74d`): the Z2.9 Linux
+stage 1 compiler (`7648036C…`) was used by `selfhost/build.sh` in Debian WSL
 (LLVM 21.1.8) to build a stage 1, which then served as stage 2 source;
 stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new
 seed.
 
 | | |
 |---|---|
-| size | 1 403 448 bytes |
-| SHA-256 | `442267DC5811EDD68E6B6E18CA7DB6251BF329E73DC7B21771739A501DF17E1D` |
-| built from | the 0.7.4 release tree (version stamp `0.7.4` on top of the I8 commit `dbf41cf`) |
-| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21.1.8) with the previous 0.7.3 Linux seed (`39D1268B…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
+| size | 1 439 512 bytes |
+| SHA-256 | `809F673F66EADED6E0BFFB351E51D7985A7EF2D1F529A90B434A430D19DC4D63` |
+| built from | the 0.7.5 release tree (version stamp `0.7.5` on top of the Z2.9 commit `ed9a74d`) |
+| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21.1.8) with the Z2.9 Linux stage 1 compiler (`7648036C…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
 | runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
 | linker | `clang++ -no-pie` + `llvm-config --libs x86 passes` + `--system-libs`, shared LLVM with `-Wl,-rpath,<libdir>`, `-lm` |
 
 The checked-in Windows `vyn-stage0.exe` is a PE binary and is not accepted on
 Linux; `selfhost/build.sh` fails immediately with an explicit message naming
 the missing path when the Linux seed is absent, so a Linux run can never
-silently use the Windows seed.  The seed's `--version` reports `vyn 0.7.4 (dbf41cf5f0a9)`.
+silently use the Windows seed.  The seed's `--version` reports `vyn 0.7.5 (ed9a74d5dfb2)`.
 
 Linux differences from the PowerShell harness:
 
@@ -70,8 +70,8 @@ Linux differences from the PowerShell harness:
   driver;
 - `--golden` builds the std interfaces with stage 1 and runs
   `selfhost/check_golden.sh` (the Bash port of `check_golden.ps1`) against
-  `selfhost/golden/linux/`.  That tree is checked in (1 214 fixtures,
-  `platform=linux`, 14 366 checks passing); the checker fails clearly when the
+  `selfhost/golden/linux/`.  That tree is checked in (1 227 fixtures,
+  `platform=linux`, 14 509 checks passing); the checker fails clearly when the
   host platform tree or its `platform=linux` manifest is missing.
   `check_golden.sh` uses `python3` (stdlib only) to decode the
   length-prefixed golden records; the harness itself is Bash + coreutils +
@@ -130,7 +130,7 @@ stages, so the rebuilt compiler answers:
 
 ```powershell
 > .\vyn.exe --version
-vyn 0.7.4 (<short git hash>)
+vyn 0.7.5 (<short git hash>)
 ```
 
 The checked-in `selfhost/app/buildinfo.vyn` is the fallback (`unknown`), used

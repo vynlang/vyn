@@ -1020,7 +1020,7 @@ executable, stage 1 SHA `9110A9CC…`); `i11_binding` **PASS** 4 toolchain
   parser/HIR/ABI/layout/ngôn ngữ; golden và `rt.*` giữ nguyên byte (`rt.obj`
   `39E1BF8D…`, `rt.o` `1674BA5B…`).
 
-## 0.7.5 — chưa phát hành (đang làm: `I9` ✅, `I10` ✅, `I7` ✅, `Z2` ✅, `Z2.1` ✅, `Z2.2` ✅, `Z2.3` ✅, `Z2.4` ✅, `Z2.5` ✅, `Z2.6` ✅, `Z2.7` ✅, `Z2.8` ✅, `Z2.9` ✅)
+## 0.7.5 — 2026-12-31 (tag `0.7.5`)
 
 **An toàn bộ nhớ** — bản cuối 2026: `I9` (borrow graph thật) → `I10` (C2: bounds check
 trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), kèm nhóm sửa lỗi
@@ -1029,7 +1029,7 @@ trong `unsafe`) → `I7` (`unverified fn`) → `Z2` (kiểm toán âm/dương), 
 manifest/tài liệu kiểm toán, `Z2.7` sửa 8 finding kiểm toán độc lập vòng 3, `Z2.8` sửa 8
 finding kiểm toán độc lập vòng 4 + 3 nhóm false positive phụ và `Z2.9` sửa 12 finding
 kiểm toán độc lập vòng 5 (10 lỗi soundness + 1 crash-risk + 1 false positive).
-Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản này chưa bump version/tag/seed.
+Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Đã phát hành 2026-12-31 (tag `0.7.5`, GitHub Release `0.7.5`).
 
 ### Breaking
 
@@ -1732,3 +1732,41 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Bản n
   sửa backtick lỗi ở gate `Z2.2`; `spec/ownership.md` §3.5 nêu `I9-fix` tham số by-value root
   IdentRef đi nhánh `ek == 6` và ghi FP `s.p[0]` nhận nhờ dừng chuỗi khi base `ptr_depth > 0`.
 
+### Phát hành, seed & bump
+
+- **Bump `0.7.5`**: `selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+  `selfhost/build.ps1:52` và `selfhost/build.sh:71` (kèm comment/usage).
+- **Seed mới** (dựng từ cây 0.7.5 trên commit `ed9a74d`, stage0 = stage1 Z2.9):
+  Win64 `selfhost/bootstrap/vyn-stage0.exe` SHA
+  `0330376BF861682DD995956238546813361F05F8E0A76FA86E30391D16839822`
+  (38 970 880 B); Linux `selfhost/bootstrap/linux/vyn-stage0` SHA
+  `809F673F66EADED6E0BFFB351E51D7985A7EF2D1F529A90B434A430D19DC4D63`
+  (1 439 512 B); cập nhật hai file `.sha256` và `selfhost/bootstrap/README.md`.
+  Cả hai seed báo `vyn 0.7.5 (ed9a74d5dfb2)`.
+- **Cổng 0.7.5** (cây bump trên seed mới):
+  - Win64 `build.ps1 -SelfLink -Golden`: bootstrap PASS, stage1 == stage2 ==
+    self-link `0330376B…`, golden **1 211 fixture / 14 327 check / 0 lỗi**.
+  - Linux `build.sh --self-link --golden`: bootstrap PASS, stage1 == stage2 ==
+    self-link `809F673F…`, golden **1 227 fixture / 14 509 check / 0 lỗi**.
+  - `check_repro.ps1` **REPRO PASS** (91 artifact: 46 object + 42 `.vym` + 3
+    executable, stage 1 SHA `0330376B…`); `i11_binding` **PASS** 4 toolchain
+    (win64-clang++, win64-msvc, linux-clang++, linux-g++); `o6a_abi` **87/87**;
+    `o6a_interop` **13/13**; `o6b_m1` **PASS** (`constants=40 structs=11
+    triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok`); `o6b_m3`
+    **PASS** (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+    interop_lines=20`).
+  - `i8_provenance.ps1` **PASS** (`dataflow_notes=2 summary_notes=1
+    lint_warnings=2`); `o4_provenance.ps1` **PASS** (`discard_lines=2
+    chain='b <- a <- r' expr=1 drop_exit=1`); `o2_accounting.ps1` **PASS**
+    (`files=53 borrow_lines=280 scope_lines=90`); `audit_unsafe.ps1`
+    `sites=806 files=1227 failed=444 diagnostics=444 errors=0 crashed=0 A=783
+    B1=23 B2=0 C1=0 C2=0`; `o0_audit.ps1 -Check` **CHECK OK** (blocks 2 309 /
+    selfhost 2 233 + std 76, logical 53 029, unsafe_lines 21 965,
+    unverified_lines 1 072, coverage 58,58 %, không cần rebaseline);
+    `z2_audit.ps1` **202 dòng / 193 pass / 0 fail / 9 gap**.
+- **Tài liệu**: `PLAN.md` (rev 25, bảng 0.7.5 ✅, gate G1/G1b/G3/G6/G6b),
+  `README.md`, `selfhost/bootstrap/README.md`, `spec/ownership.md` (header),
+  `CHANGELOG.md`, `selfhost/I_NOTES.md`.
+- **Không đổi**: tag `0.7.4` = `1531aad`, `0.7.3` = `009079a`, `0.7.2` (deref
+  `721b150`), `0.7.1` = `92cbc01`, `0.7.0` = `3cb3c78` giữ nguyên; không đổi
+  parser/ABI/layout; golden giữ nguyên so với Z2.9 (chỉ bump version/seed).

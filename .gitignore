@@ -35,3 +35,7 @@ build_log*.txt
 # opencode
 .opencode/
 
+# V1: docs site (VitePress) build outputs and dependencies
+node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

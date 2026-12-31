@@ -1,0 +1,56 @@
+name: docs
+
+# V1: build the VitePress documentation site from docs/ and verify internal
+# links, generated pages and the /docs/ base. Deploying to
+# https://vynlang.github.io/docs/ waits until the target repository/Pages
+# infrastructure exists; the built site is uploaded as a workflow artifact.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'docs/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/check-docs.mjs'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/check-docs.mjs'
+      - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build docs site
+        run: npm run docs:build
+
+      - name: Check docs links and generated site
+        run: npm run docs:check
+
+      - name: Upload built docs site
+        uses: actions/upload-artifact@v4
+        with:
+          name: vyn-docs-site
+          path: docs/.vitepress/dist
+          if-no-files-found: error

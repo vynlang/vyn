@@ -6,6 +6,8 @@
 
 **A C++ successor with Rust-style memory safety — familiar syntax, zero-cost performance, and an ABI being redesigned for native C++ interop.**
 
+**Documentation:** <https://vynlang.github.io/docs/>
+
 </div>
 
 ---
@@ -18,8 +20,8 @@
 > models in the DeepSeek family.** The compiler, runtime, standard library,
 > tooling and tests were all produced this way; no part of the codebase was
 > written by hand. Judge the project by what it does: the bootstrap chain
-> reproduces byte-identical objects, the golden suite pins 1 198 fixtures
-> across 10 modes on Win64 (14 184 checks) and 1 214 fixtures / 14 366 checks on
+> reproduces byte-identical objects, the golden suite pins 1 211 fixtures
+> across 10 modes on Win64 (14 327 checks) and 1 227 fixtures / 14 509 checks on
 > Linux, and every known compiler bug is written down in
 > [`selfhost/ORACLE_BUGS.md`](selfhost/ORACLE_BUGS.md) as either fixed
 > (`fixed`) or deliberately kept (`accepted`) rather than quietly forgotten.
@@ -54,7 +56,7 @@ If C3 is a modern C, Vyn is a modern C++.
   Win64 clang++, Win64 MSVC `cl.exe`+`link.exe`, Linux clang++, Linux g++).
   On Windows/MSVC the ABI gates are **87/87** layout/vtable, **13/13** C
   interop and the new two-way I11 binding gate; Linux Itanium/LP64 is gated
-  under O6b plus the platform-keyed golden tree at **1 214 fixtures / 14 366
+  under O6b plus the platform-keyed golden tree at **1 227 fixtures / 14 509
   checks / 0 failures**; see
   [ABI compatibility status](#abi-compatibility-status). Still deferred:
   automatic C++ header parsing (`import cpp` compiles/links local headers and

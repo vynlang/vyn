@@ -36,26 +36,35 @@ outside the repository under `--temp-root`.
 
 The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
 pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
-format).  It is an ELF x86-64 executable built from the 0.7.5 release tree
-(version stamp `0.7.5` on top of the Z2.9 commit `ed9a74d`): the Z2.9 Linux
-stage 1 compiler (`7648036C…`) was used by `selfhost/build.sh` in Debian WSL
-(LLVM 21.1.8) to build a stage 1, which then served as stage 2 source;
-stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new
-seed.
+format).  It is an ELF x86-64 executable built from the 0.7.6 release tree
+(version stamp `0.7.6` on top of the commit `14db72e`): the 0.7.6 `W1` Linux
+stage 1 compiler (`CE44E141…`, static LLVM) was used by `selfhost/build.sh` in
+Debian WSL (LLVM 21.1.8, `/usr/lib/llvm-21` static ELF archives) to build a
+stage 1, which then served as stage 2 source; stage 1 == stage 2 and self-link
+agreed; fixed point re-verified on the new seed.
 
 | | |
 |---|---|
-| size | 1 439 512 bytes |
-| SHA-256 | `809F673F66EADED6E0BFFB351E51D7985A7EF2D1F529A90B434A430D19DC4D63` |
-| built from | the 0.7.5 release tree (version stamp `0.7.5` on top of the Z2.9 commit `ed9a74d`) |
-| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21.1.8) with the Z2.9 Linux stage 1 compiler (`7648036C…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
+| size | 42 903 808 bytes |
+| SHA-256 | `CE44E141FAB9795E342FA10A17F74F12635C1F067CBF7A5B30CBC633FBB8C49E` |
+| built from | the 0.7.6 release tree (version stamp `0.7.6` on top of the commit `14db72e`) |
+| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21.1.8 static archives) with the `W1` Linux stage 1 compiler (`CE44E141…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
 | runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
-| linker | `clang++ -no-pie` + `llvm-config --libs x86 passes` + `--system-libs`, shared LLVM with `-Wl,-rpath,<libdir>`, `-lm` |
+| linker | `clang++ -no-pie -Wl,--gc-sections -Wl,--as-needed -Wl,-s` + `llvm-config --link-static --libs x86 passes` + `--link-static --system-libs`, `-lm`; `--llvm-shared` selects shared LLVM with `-Wl,-rpath,<libdir>` for distro packages |
+
+Because `W1` (0.7.6) the Linux compiler links the static LLVM archives: `ldd`
+reports only `libm`, `libz`, `libzstd`, `libstdc++`, `libgcc_s`, `libc` and
+`ld-linux` (no `libLLVM.so*`, `libz3` or `libxml2`), so the release compiler
+runs on a machine without LLVM installed.  `selfhost/build.sh --llvm-shared`
+exports `VYN_LLVM_SHARED=1` so the driver's self-link uses the same shared
+link; that branch stays available for distro packaging where `libLLVM.so` is a
+package dependency.  Static builds embed LLVM, so release packages bundle the
+LLVM license as `LICENSE-LLVM.txt` (Apache-2.0 with LLVM exception).
 
 The checked-in Windows `vyn-stage0.exe` is a PE binary and is not accepted on
 Linux; `selfhost/build.sh` fails immediately with an explicit message naming
 the missing path when the Linux seed is absent, so a Linux run can never
-silently use the Windows seed.  The seed's `--version` reports `vyn 0.7.5 (ed9a74d5dfb2)`.
+silently use the Windows seed.  The seed's `--version` reports `vyn 0.7.6 (14db72ed5efc)`.
 
 Linux differences from the PowerShell harness:
 
@@ -68,6 +77,12 @@ Linux differences from the PowerShell harness:
   target, `llvm-config` / `llvm-config-<version>` on `PATH`, or
   `/usr/lib/llvm-*`; `LLVM_ROOT` and `VYN_LINKER` are exported for the
   driver;
+- static LLVM archives are the default (`--link-static`); `--llvm-shared`
+  links shared LLVM with rpath for distro packages and exports
+  `VYN_LLVM_SHARED=1` for the driver's self-link;
+- links add `-Wl,--gc-sections -Wl,--as-needed -Wl,-s` (strip) after
+  `-no-pie`; `--as-needed` keeps unused system libraries (`libz3`,
+  `libxml2`) out of the static link;
 - `--golden` builds the std interfaces with stage 1 and runs
   `selfhost/check_golden.sh` (the Bash port of `check_golden.ps1`) against
   `selfhost/golden/linux/`.  That tree is checked in (1 227 fixtures,
@@ -86,7 +101,8 @@ to `selfhost/golden/linux/`, accepts a Linux `vyn_selfhost` stage via
 non-empty directory without a manifest.  `update_golden.sh` supports the same
 modes as the checker, `--fixture`/`--filter`, `--modes`, `--dry-run` and
 provenance updates; its reason regex is the PowerShell one (`O6.4` is
-accepted, `O6b.4` is rejected).
+accepted, `O6b.4` is rejected; both accept `W<n>`, `B<n>` and an optional
+`-fix` suffix such as `W1-fix`).
 
 Example (Linux, from the repository root):
 
@@ -130,7 +146,7 @@ stages, so the rebuilt compiler answers:
 
 ```powershell
 > .\vyn.exe --version
-vyn 0.7.5 (<short git hash>)
+vyn 0.7.6 (<short git hash>)
 ```
 
 The checked-in `selfhost/app/buildinfo.vyn` is the fallback (`unknown`), used

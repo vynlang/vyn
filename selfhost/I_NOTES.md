@@ -3232,3 +3232,123 @@ everything it builds goes to `--work` (default temp). The published table is
   `0.7.1` = `92cbc01` and `0.7.0` = `3cb3c78` unchanged.
 - **Release**: commit, push `main`, annotated tag `0.7.5`, GitHub Release
   `0.7.5` with Win64/Linux compiler assets (2026-12-31).
+
+## W1 in 0.7.6 — static LLVM for the Linux release
+
+- **Goal**: the Linux release compiler links the static LLVM archives (as Win64
+  already does) so `vyn` runs without a system `libLLVM.so`; the shared link
+  stays available as an opt-in (`--llvm-shared`) for distro packaging.  No
+  parser/HIR/MIR/ABI/layout, semantics or `rt.*` change.
+- **Toolchain used**: Debian WSL, LLVM 21.1.8 at `/usr/lib/llvm-21` (static ELF
+  archives; `/opt/llvm-21.1.6-clean` is LLVM bitcode LTO and GNU ld rejects it
+  with `file format not recognized`).  Installed `zlib1g-dev` and
+  `libzstd-dev` for the static archives' system dependencies.
+- **Harness (`selfhost/build.sh`)**: default `llvm-config --link-static --libs
+  x86 passes` + `--link-static --system-libs`; `--llvm-shared` selects
+  `--link-shared` (plus `-Wl,-rpath,<libdir>` when `--shared-mode` is
+  `shared`) and exports `VYN_LLVM_SHARED=1`.  Link extras are
+  `-no-pie -Wl,--gc-sections -Wl,--as-needed -Wl,-s`; version default 0.7.6.
+- **Self-link (`selfhost/codegen/codegen.vyn`)**: Linux `collect_self_link()`
+  reads `VYN_LLVM_SHARED=1`; otherwise static, with the same
+  `-no-pie -Wl,--gc-sections -Wl,--as-needed -Wl,-s` order as the harness so
+  stage 1 == stage 2 == self-link.
+- **`--as-needed`**: Debian's static `libLLVMSupport.a` carries `Z3Solver.cpp.o`
+  (and libxml2 references), which drags `libz3.so.4` and `libxml2.so.2` into
+  the link without `--as-needed`; with it the NEEDED list is only
+  `libm.so.6`, `libz.so.1`, `libzstd.so.1`, `libstdc++.so.6`,
+  `libgcc_s.so.1`, `libc.so.6`, `ld-linux-x86-64.so.2` — no `libLLVM.so*`,
+  `libz3`, `libxml2`.
+- **Sizes (Linux x64, same objects)**:
+  - 0.7.5 release shared binary: `1 439 512 B` (tar.gz `666 149 B`);
+  - static before strip/gc: `62 567 000 B` (same objects,
+    `--gc-sections --as-needed`, no `-s`);
+  - static release binary (`--gc-sections --as-needed -s`): `42 903 808 B`
+    (−19 663 192 B vs the unstripped static link).
+- **Bootstrap (static, Linux)**: stage1 == stage2 == self-link
+  `CE44E141FAB9795E342FA10A17F74F12635C1F067CBF7A5B30CBC633FBB8C49E`
+  (42 903 808 B), reports `vyn 0.7.6 (14db72ed5efc)`; `--self-link` build
+  63 s, full `--self-link --golden` 472 s.  Golden Linux **1 227 fixtures /
+  14 509 checks / 0 failures** (minus the bogus runtime-hash warning fixed by
+  `W1-fix`).
+- **Shared branch (optional, `--llvm-shared --self-link`)**: PASS, stage1 ==
+  stage2 == self-link `9D92041E270F2873DF2B5F49D9CDF6F8F0DF77697E7E395F594E5EEBD9502FC1`
+  (1 329 840 B), 51 s; `ldd` shows `libLLVM.so.21.1 => /usr/lib/llvm-21/lib/libLLVM.so.21.1`.
+- **Seed Linux**: `selfhost/bootstrap/linux/vyn-stage0` refreshed to the static
+  stage 1 (`CE44E141…`, 42 903 808 B, mode 755);
+  `selfhost/bootstrap/linux/vyn-stage0.sha256` =
+  `ce44e141fab9795e342fa10a17f74f12635c1f067cbf7a5b30cbc633fbb8c49e  vyn-stage0`.
+- **License**: `LICENSE-LLVM.txt` at the repo root (from
+  `llvm-project/release/21.x`, Apache-2.0 with LLVM Exceptions, 15 420 B CRLF)
+  bundled into the Linux/Win64 release packages and listed in `PACKAGE.txt`.
+- **Update-golden reason regex**: `selfhost/update_golden.ps1` and
+  `selfhost/update_golden.sh` now accept `W<n>`, `B<n>` and an optional
+  `-fix` suffix (tested `W1`, `W1-fix`, `B0`, `B0-fix` accepted; `Q1`,
+  `W1-bad` rejected).
+
+## W1-fix in 0.7.6 — `check_golden.sh` runtime hash comparison
+
+- **Bug**: `selfhost/check_golden.sh` uppercased the `rt.o` SHA-256
+  (`have_rt`) and compared it with `runtime_sha256` from the manifest
+  verbatim; the Linux manifest stores it lowercase
+  (`1674ba5b…`), so every Linux run printed
+  `warning: runtime differs from the frozen one (… vs …)` even when `rt.o`
+  matched.  No golden check failed — the warning was spurious.
+- **Fix**: uppercase the manifest value before comparing
+  (`want_rt_upper=$(printf '%s' "$want_rt" | tr '[:lower:]' '[:upper:]')`).
+  Targeted run `--modes lex --filter '01_*' --parallel 1`: **42 fixtures,
+  checks 42, failures 0**, no warning.  No fixture/golden/rt change.
+- **Commit**: separate `W1-fix` commit (P10) with `CHANGELOG.md`.
+
+## Release 0.7.6
+
+- **Bump**: `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` (plus
+  comment) and `selfhost/build.sh:71` (plus usage/comment) now stamp `0.7.6`;
+  `update_golden.ps1`/`.sh` accept `W<n>`, `B<n>` and an optional `-fix`.
+- **W1 — static LLVM on Linux** (2027-01-01): `selfhost/build.sh` links the
+  static LLVM archives by default (`--link-static`,
+  `-Wl,--gc-sections -Wl,--as-needed -Wl,-s`), `--llvm-shared` keeps the
+  shared link for distro packages; the driver's Linux self-link reads
+  `VYN_LLVM_SHARED=1`; `ldd` shows only `libm`, `libz`, `libzstd`,
+  `libstdc++`, `libgcc_s`, `libc`, `ld-linux` (no `libLLVM.so*`,
+  `libz3`, `libxml2`); `LICENSE-LLVM.txt` added.
+- **W1-fix**: `check_golden.sh` uppercases the manifest runtime hash before
+  comparing (no more spurious `runtime differs` warning on Linux).
+- **Seeds**: Win64 `selfhost/bootstrap/vyn-stage0.exe` unchanged (0.7.5)
+  `0330376B…` (38 970 880 B); Linux `selfhost/bootstrap/linux/vyn-stage0`
+  refreshed to the static stage 1
+  `CE44E141FAB9795E342FA10A17F74F12635C1F067CBF7A5B30CBC633FBB8C49E`
+  (42 903 808 B, `vyn 0.7.6 (14db72ed5efc)`); `.sha256` +
+  `selfhost/bootstrap/README.md` updated.
+- **Gates on the 0.7.6 tree**:
+  - Linux `build.sh --self-link --golden` (static): **BOOTSTRAP PASS**,
+    stage1 == stage2 == self-link `CE44E141…` (42 903 808 B), golden
+    **1 227 fixtures / 14 509 checks / 0 failures**; shared branch
+    `--llvm-shared --self-link`: PASS, 1 329 840 B (`libLLVM.so.21.1`).
+  - Win64 `build.ps1 -SelfLink -Golden` (seed unchanged): **BOOTSTRAP PASS**,
+    stage1 == stage2 == self-link
+    `660C3514354717DE6BEF376506433BFE60EAA8D157F66DD208E1962D3701905C`
+    (38 970 880 B), golden **1 211 fixtures / 14 327 checks / 0 failures**.
+  - `o6a_abi` **PASS 87/87** (`target=x86_64-pc-windows-msvc`);
+    `o6a_interop` **PASS 13/13**; `o6b_m1` **PASS**
+    (`constants=40 structs=11 triple=x86_64-unknown-linux-gnu elf=ok
+    win64_default=ok`); `o6b_m3` **PASS**
+    (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+    interop_lines=20`); `i11_binding` **PASS 4 toolchains**
+    (win64-clang++, win64-msvc, linux-clang++, linux-g++);
+    `check_repro.ps1` **REPRO PASS** (91 artifacts: 46 object, 42 `.vym`,
+    3 executable; stage1 == stage2 == self-link
+    `72387915F370DB850E9D73E9B4F220805F886CA61F6E5F51BE87BD412E867C59`,
+    38 970 880 B, built with `-GitHash 0d2a010fc2c1`).
+- **Packages**: `vyn-0.7.6-linux-x64.tar.gz` `17 645 015 B` (0.7.5:
+  666 149 B) and `vyn-0.7.6-win64.zip` `17 857 734 B` (0.7.5: 17 849 606 B),
+  SHA-256 `8A3DC55933F96C7D1A44A8F5A07BC76105C45EAEA6196C4E68F860A042350F40` /
+  `BDD40899B667167C133D4112089B362D1A147378A080E912E632704C67E0EC54`;
+  each 49 files with `LICENSE-LLVM.txt` and the updated `PACKAGE.txt`; the
+  Linux package compiler reports `vyn 0.7.6 (14db72ed5efc)`, has no
+  `libLLVM`/`libz3`/`libxml2` in `ldd`, and compiles/runs `hello.vyn`
+  standalone.
+- **Unchanged**: parser/HIR/MIR/ABI/layout, semantics, `rt.o`/`rt.obj`;
+  golden Win64/Linux; tags `0.7.5` = `3ac7a5f`, `0.7.4`, `0.7.3`, `0.7.2`,
+  `0.7.1`, `0.7.0` unchanged.
+- **Release**: commit, push `main`, annotated tag `0.7.6`, GitHub Release
+  `0.7.6` with Linux/Win64 compiler assets (2027-01-01).

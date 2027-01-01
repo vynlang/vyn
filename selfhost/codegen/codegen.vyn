@@ -1400,25 +1400,47 @@ export struct Linker {
             char* root = this.llvm_root(cfg);
             char* libdir = this.join2(root, "lib");
 #ifdef __vyn_linux__
-            // Match selfhost/build.sh's harness link line exactly:
-            //   -no-pie -L<libdir> [-Wl,-rpath,<libdir>] <--libs x86>
-            //   <--system-libs>
+            // Match selfhost/build.sh's harness link line exactly (W1):
+            //   -no-pie -Wl,--gc-sections -Wl,--as-needed -Wl,-s -L<libdir>
+            //   [-Wl,-rpath,<libdir>] <--link-static|--link-shared libs x86>
+            //   <--link-static|--link-shared system-libs>
+            // Static LLVM archives are the default; VYN_LLVM_SHARED=1 selects
+            // the shared link used by distro packages (build.sh --llvm-shared).
+            bool shared = false;
+            char* sh = getenv("VYN_LLVM_SHARED");
+            if (sh != (char*) 0 && this.same_text(sh, "1")) {
+                shared = true;
+            }
             this.add_extra(this.arena_dup("-no-pie"));
+            this.add_extra(this.arena_dup("-Wl,--gc-sections"));
+            this.add_extra(this.arena_dup("-Wl,--as-needed"));
+            this.add_extra(this.arena_dup("-Wl,-s"));
             char* ldcmd = this.quote_join(cfg, "--libdir");
             char* lout = this.capture_cmd(ldcmd);
             this.trim_end(lout);
             if (lout[0] != 0) { libdir = lout; }
             this.add_flag("-L", libdir);
-            char* smcmd = this.quote_join(cfg, "--shared-mode");
-            char* smout = this.capture_cmd(smcmd);
-            this.trim_end(smout);
-            if (this.same_text(smout, "shared")) {
-                this.add_flag("-Wl,-rpath,", libdir);
+            if (shared) {
+                char* smcmd = this.quote_join(cfg, "--shared-mode");
+                char* smout = this.capture_cmd(smcmd);
+                this.trim_end(smout);
+                if (this.same_text(smout, "shared")) {
+                    this.add_flag("-Wl,-rpath,", libdir);
+                }
             }
             char* cmd = this.quote_join(cfg, "--libs x86 passes");
+            if (shared) {
+                cmd = this.quote_join(cfg, "--link-shared --libs x86 passes");
+            } else {
+                cmd = this.quote_join(cfg, "--link-static --libs x86 passes");
+            }
             char* out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 0);
-            cmd = this.quote_join(cfg, "--system-libs");
+            if (shared) {
+                cmd = this.quote_join(cfg, "--link-shared --system-libs");
+            } else {
+                cmd = this.quote_join(cfg, "--link-static --system-libs");
+            }
             out = this.capture_cmd(cmd);
             this.collect_libs(out, libdir, 1);
 #else

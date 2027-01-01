@@ -12,6 +12,10 @@
 # one stage 0 built, and the stage 2 executable is byte-identical to stage 1's.
 # The two stages are linked by this harness (clang++ + the LLVM libraries +
 # `rt.o`); `--self-link` additionally has stage 1 link stage 2 by itself.
+# Since W1 (0.7.6) the harness links the static LLVM archives by default
+# (`llvm-config --link-static --libs x86 passes`), with gc-sections and strip
+# at link time, so the release compiler does not depend on libLLVM.so;
+# `--llvm-shared` selects shared LLVM (rpath) for distro packaging.
 #
 # `--golden` builds the std module interfaces the corpus imports and runs
 # `selfhost/check_golden.sh` against `selfhost/golden/linux/`.
@@ -21,6 +25,8 @@
 #   * no `-Wl,/Brepro` (PE-only); ELF links are deterministic without it;
 #   * LLVM is located from --llvm-root, $LLVM_ROOT, the clang++ symlink target,
 #     `llvm-config` / `llvm-config-<version>` on PATH, or /usr/lib/llvm-*;
+#   * static LLVM by default (`--link-static`); `--llvm-shared` keeps the
+#     old shared + rpath link for distro packages (exports VYN_LLVM_SHARED=1);
 #   * the seed is expected at `selfhost/bootstrap/linux/vyn-stage0` with its
 #     pinned `vyn-stage0.sha256`; the Windows seed is untouched.
 #
@@ -51,9 +57,10 @@ Usage: selfhost/build.sh [options]
 
   --temp-root DIR       per-run scratch directory (default: $TMPDIR or /tmp)
   --llvm-root DIR       LLVM installation root
+  --llvm-shared         link shared LLVM (distro packaging, rpath); default is static
   --stage0 FILE         Linux stage 0 seed (default: selfhost/bootstrap/linux/vyn-stage0)
   --stage1-file FILE    write the path of the built stage 1 compiler here
-  --version VERSION     version stamp baked into buildinfo (default: 0.7.5)
+  --version VERSION     version stamp baked into buildinfo (default: 0.7.6)
   --git-hash HASH       git hash for buildinfo (default: git HEAD, else unknown)
   --self-link           also have stage 1 link stage 2 (--self-link)
   --golden              also run selfhost/check_golden.sh
@@ -66,9 +73,10 @@ EOF
 
 temp_root=""
 llvm_root_arg=""
+llvm_shared=0
 stage0_arg=""
 stage1_file=""
-version="0.7.5"
+version="0.7.6"
 git_hash=""
 self_link=0
 golden=0
@@ -78,6 +86,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --temp-root) temp_root="${2-}"; shift 2 ;;
         --llvm-root) llvm_root_arg="${2-}"; shift 2 ;;
+        --llvm-shared) llvm_shared=1; shift ;;
         --stage0) stage0_arg="${2-}"; shift 2 ;;
         --stage1-file) stage1_file="${2-}"; shift 2 ;;
         --version) version="${2-}"; shift 2 ;;
@@ -185,6 +194,7 @@ if [ -z "$clang" ] || [ ! -x "$clang" ]; then
     fail "clang++ not found: install clang++ or set --llvm-root"
 fi
 export LLVM_ROOT="$llvm_root"
+export VYN_LLVM_SHARED="$llvm_shared"
 if [ -z "${VYN_LINKER:-}" ]; then
     export VYN_LINKER="$clang"
 fi
@@ -277,23 +287,40 @@ link_order=(diagnostic token lexer preprocessor ast parser module_io imports cli
             io buildinfo arena alloc)
 
 # --- LLVM libraries -----------------------------------------------------------
-llvm_libs_text=$("$llvm_config" --libs x86 passes 2>/dev/null || true)
+# W1 (0.7.6): static LLVM archives are the default so the release compiler
+# does not need libLLVM.so at runtime.  --llvm-shared keeps the old shared
+# link (rpath) for distro packaging.
+if [ "$llvm_shared" -eq 1 ]; then
+    llvm_link_mode="--link-shared"
+else
+    llvm_link_mode="--link-static"
+fi
+llvm_libs_text=$("$llvm_config" "$llvm_link_mode" --libs x86 passes 2>/dev/null || true)
 llvm_libs=()
 if [ -n "$llvm_libs_text" ]; then
     read -r -a llvm_libs <<< "$llvm_libs_text"
 fi
 if [ "${#llvm_libs[@]}" -eq 0 ]; then
-    fail "llvm-config --libs x86 passes returned nothing"
+    if [ "$llvm_shared" -eq 1 ]; then
+        fail "llvm-config --link-shared --libs x86 passes returned nothing (need shared libLLVM)"
+    fi
+    fail "llvm-config --link-static --libs x86 passes returned nothing (install LLVM static archives or pass --llvm-shared)"
 fi
 llvm_libdir=$("$llvm_config" --libdir 2>/dev/null || true)
-llvm_extra=("-no-pie")
+# -Wl,--gc-sections, -Wl,--as-needed and -Wl,-s (strip) keep the static
+# compiler executable small and drop unused system libraries (libz3/libxml2 on
+# distro LLVM builds); the compiler's --self-link uses the same flags so
+# F2/self-link stay byte-identical.
+llvm_extra=("-no-pie" "-Wl,--gc-sections" "-Wl,--as-needed" "-Wl,-s")
 if [ -n "$llvm_libdir" ]; then
     llvm_extra+=("-L$llvm_libdir")
-    if [ "$("$llvm_config" --shared-mode 2>/dev/null || true)" = "shared" ]; then
-        llvm_extra+=("-Wl,-rpath,$llvm_libdir")
+    if [ "$llvm_shared" -eq 1 ]; then
+        if [ "$("$llvm_config" --shared-mode 2>/dev/null || true)" = "shared" ]; then
+            llvm_extra+=("-Wl,-rpath,$llvm_libdir")
+        fi
     fi
 fi
-sys_text=$("$llvm_config" --system-libs 2>/dev/null || true)
+sys_text=$("$llvm_config" "$llvm_link_mode" --system-libs 2>/dev/null || true)
 system_args=()
 if [ -n "$sys_text" ]; then
     read -r -a system_args <<< "$sys_text"

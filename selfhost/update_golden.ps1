@@ -20,9 +20,9 @@
 # Provenance lives in `golden/manifest.txt`: records without a line are the
 # original `oracle` baseline; every fixture updated here gets
 #
-#   provenance=<fixture>|expected:<H10.x|I<n>|A<n>[a-z]|O<n>[.<n>]>
+#   provenance=<fixture>|expected:<H10.x|I<n>|A<n>[a-z]|O<n>[.<n>]|P<n>|W<n>|B<n>[-fix]>
 #
-# The script refuses to run without `-Reason H10.x`/`I<n>`/`A<n>[a-z]`/`O<n>`, never writes outside
+# The script refuses to run without `-Reason H10.x`/`I<n>`/`A<n>[a-z]`/`O<n>`/`W<n>`/`B<n>` (or `-fix`), never writes outside
 # `-Golden`, and keeps all compiler output in a private TEMP directory.  A new
 # fixture (not yet in `golden/corpus.txt`) may only be added with a full-mode
 # update, otherwise check_golden.ps1 would lack records for the other modes.
@@ -46,7 +46,7 @@
 
 param(
     [Parameter(Mandatory=$true)][string]$Driver,
-    # Required provenance tag, e.g. H10.4, I1, A1, A4b or O1.  H10.*, I<n>, A<n>[a-z] and O<n> are accepted.
+    # Required provenance tag, e.g. H10.4, I1, A1, A4b, O1, W1 or B0 (optionally -fix).  H10.*, I<n>, A<n>[a-z], O<n>, P<n>, W<n>, B<n> and -fix are accepted.
     [Parameter(Mandatory=$true)][string]$Reason,
     # Fixture file-name wildcard (matched with -like), e.g. "h10_*" or "*".
     [Alias("Filter")][Parameter(Mandatory=$true)][string]$Fixture,
@@ -90,8 +90,8 @@ $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 
 # --- argument validation -------------------------------------------------------
-if ($Reason -notmatch '^(H10\.[0-9]+|I[0-9]+[a-z]?|A[0-9]+[a-z]?|O[0-9]+(?:\.[0-9]+)?[a-z]?|P[0-9]+[a-z]?)$') {
-    Fail ("-Reason must look like H10.4, I1, A1 or A4b, O1 or O5.5, or P1 (got '" + $Reason + "'); provenance is a post-oracle roadmap step")
+if ($Reason -notmatch '^(H10\.[0-9]+|I[0-9]+[a-z]?|A[0-9]+[a-z]?|O[0-9]+(?:\.[0-9]+)?[a-z]?|P[0-9]+[a-z]?|W[0-9]+[a-z]?|B[0-9]+[a-z]?)(-fix)?$') {
+    Fail ("-Reason must look like H10.4, I1, A1 or A4b, O1 or O5.5, P1, W1 or B0, optionally with -fix suffix (got '" + $Reason + "'); provenance is a post-oracle roadmap step")
 }
 if (-not (Test-Path -LiteralPath $Driver)) { Fail ("driver not found: " + $Driver) }
 $driverPath = (Resolve-Path -LiteralPath $Driver).Path

@@ -1778,6 +1778,66 @@ static), kèm `W1-fix`. Không đổi ngôn ngữ, parser/HIR/MIR/ABI/layout, ng
 nghĩa hay `rt.*`; golden Win64/Linux giữ nguyên; chỉ đổi cách link/đóng gói
 bản Linux và bump version/seed.
 
+
+### Changed
+
+#### Bản Linux release link static LLVM; `--llvm-shared` cho distro (`W1`)
+
+- **Cũ** (0.7.0–0.7.5 trên Linux): `selfhost/build.sh` và self-link của driver
+  (`collect_self_link()` trong `selfhost/codegen/codegen.vyn`) link động
+  `libLLVM.so.21.1` kèm `-Wl,-rpath,<libdir>`; `ldd` của `vyn` Linux báo
+  `libLLVM.so.21.1` (cùng `libz3.so.4`, `libxml2.so.2`), nên máy không có
+  đúng LLVM 21 không chạy được (bản 0.7.5: `vyn` 1 439 512 B, tar.gz
+  666 149 B). Win64 vẫn link static LLVM (38 970 880 B) như cũ.
+- **Mới** (0.7.6/W1): mặc định Linux link **archive LLVM tĩnh**
+  (`llvm-config --link-static --libs x86 passes` + `--link-static
+  --system-libs`) cho cả harness `selfhost/build.sh` lẫn self-link của driver;
+  thêm `-Wl,--gc-sections -Wl,--as-needed -Wl,-s` (cùng thứ tự trong driver để
+  stage 1 == stage 2 == self-link). `ldd` chỉ còn `libm.so.6`, `libz.so.1`,
+  `libzstd.so.1`, `libstdc++.so.6`, `libgcc_s.so.1`, `libc.so.6`,
+  `ld-linux-x86-64.so.2` — **không còn `libLLVM.so*`** (cũng không kéo
+  `libz3`/`libxml2`, nhờ `--as-needed`).
+  - **Giữ nhánh shared cho distro**: `selfhost/build.sh --llvm-shared` dùng
+    `--link-shared`, thêm `-Wl,-rpath,<libdir>` khi `--shared-mode` là
+    `shared`, export `VYN_LLVM_SHARED=1`; driver đọc env này trong self-link
+    để chọn đúng nhánh. Nhánh shared vẫn PASS bootstrap + self-link
+    (stage1 == stage2 == self-link `9D92041E…`, 1 329 840 B, `ldd` có
+    `libLLVM.so.21.1`).
+  - **Không dùng LLVM bitcode LTO**: `/opt/llvm-21.1.6-clean` là archive
+    bitcode, GNU ld báo `file format not recognized`; dùng archive ELF tĩnh
+    của LLVM 21.1.8 Debian (`/usr/lib/llvm-21`) + `zlib1g-dev`,
+    `libzstd-dev`.
+  - **Kích thước Linux x64 (cùng objects)**: shared 0.7.5 `1 439 512 B`;
+    static trước strip/gc `62 567 000 B` (`--gc-sections --as-needed`,
+    không `-s`); static release sau `--gc-sections --as-needed -s`
+    `42 903 808 B` (−19 663 192 B so với static chưa strip).
+  - **Seed Linux refresh**: `selfhost/bootstrap/linux/vyn-stage0`
+    `CE44E141FAB9795E342FA10A17F74F12635C1F067CBF7A5B30CBC633FBB8C49E`
+    (42 903 808 B, `vyn 0.7.6 (14db72ed5efc)`), `.sha256` +
+    `selfhost/bootstrap/README.md` cập nhật. Seed Win64 giữ nguyên (0.7.5).
+  - **License**: thêm `LICENSE-LLVM.txt` (Apache-2.0 with LLVM Exceptions, từ
+    `llvm-project` nhánh `release/21.x`) vào repo và gói phát hành Linux/Win64
+    khi nhúng LLVM tĩnh; `PACKAGE.txt` liệt kê file này.
+  - **`update_golden`**: `update_golden.ps1`/`update_golden.sh` nhận thêm
+    `W<n>`, `B<n>` và hậu tố `-fix` (ví dụ `W1`, `W1-fix`, `B0`).
+- **Không breaking ngôn ngữ**: không đổi parser/HIR/MIR/ABI/layout/ngữ
+  nghĩa/`rt.*`; golden Win64/Linux giữ nguyên. Golden Win64 **1 211 fixture /
+  14 327 check / 0 lỗi**, Linux **1 227 / 14 509 / 0**. Người dùng Linux chỉ
+  cần linker/CRT hệ thống (`clang++`/`VYN_LINKER`) như trước, không cần
+  LLVM; distro packaging có thể build lại với `--llvm-shared`.
+- **Fixture / golden**: không thêm/đổi fixture; golden Win64/Linux giữ kết quả.
+- **Gate**: Linux `build.sh --self-link --golden` (static) **BOOTSTRAP PASS**
+  (stage1 == stage2 == self-link `CE44E141…`), golden Linux **1 227 / 14 509 /
+  0**, gói tar.gz chạy độc lập (biên dịch + chạy hello); Win64
+  `build.ps1 -SelfLink -Golden` **BOOTSTRAP PASS** (stage1 == stage2 ==
+  self-link `660C3514…`, 38 970 880 B), golden Win64 **1 211 / 14 327 / 0**;
+  `o6a_abi` **87/87**, `o6a_interop` **13/13**, `o6b_m1`/`o6b_m3` **PASS**,
+  `i11_binding` **PASS 4 toolchain**; `check_repro.ps1` **REPRO PASS**
+  (91 artifact: 46 object, 42 `.vym`, 3 executable; stage1 == stage2 ==
+  self-link `72387915…` with `GitHash 0d2a010fc2c1`);
+  gói Linux tar.gz ~17,6 MB
+  (0.7.5 shared: 666 149 B), Win64 zip ~17,9 MB (0.7.5: 17 849 606 B).
+
 ### Fixed
 
 #### `W1-fix` — so hash runtime trong `check_golden.sh` không phân biệt hoa/thường

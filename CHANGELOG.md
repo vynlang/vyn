@@ -1770,3 +1770,23 @@ Mỗi gói một chuỗi commit riêng, quy tắc fix ở `PLAN.md` §6. Đã ph
 - **Không đổi**: tag `0.7.4` = `1531aad`, `0.7.3` = `009079a`, `0.7.2` (deref
   `721b150`), `0.7.1` = `92cbc01`, `0.7.0` = `3cb3c78` giữ nguyên; không đổi
   parser/ABI/layout; golden giữ nguyên so với Z2.9 (chỉ bump version/seed).
+
+## 0.7.6 — 2027-01-01 (tag `0.7.6`)
+
+**Hướng B — LLVM nhúng**: `W1` static LLVM cho bản Linux release (Win64 đã
+static), kèm `W1-fix`. Không đổi ngôn ngữ, parser/HIR/MIR/ABI/layout, ngữ
+nghĩa hay `rt.*`; golden Win64/Linux giữ nguyên; chỉ đổi cách link/đóng gói
+bản Linux và bump version/seed.
+
+### Fixed
+
+#### `W1-fix` — so hash runtime trong `check_golden.sh` không phân biệt hoa/thường
+
+- **Cũ** (từ O5.5): `check_golden.sh` in hoa hash `rt.o` (`have_rt`) nhưng so
+  trực tiếp với `runtime_sha256` trong `manifest.txt`; manifest Linux ghi hash
+  chữ thường (`1674ba5b…`) nên lần chạy nào cũng in
+  `warning: runtime differs from the frozen one (… vs …)` dù `rt.o` đúng.
+- **Mới**: đưa giá trị manifest về chữ hoa (`tr '[:lower:]' '[:upper:]'`) trước
+  khi so; `check_golden.sh` hết cảnh báo giả, các check golden không đổi
+  (`checks: 14509, failures: 0`).
+- **Fixture / golden**: không đổi. `rt.o` và manifest giữ nguyên.

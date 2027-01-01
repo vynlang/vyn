@@ -220,7 +220,8 @@ if [ -n "$rt_used" ]; then
         want_rt=$(manifest_get runtime_sha256)
         if [ -n "$want_rt" ] && [ "$want_rt" != "-" ]; then
             have_rt=$(sha256sum "$rt_used" | awk '{ print toupper($1) }')
-            if [ "$have_rt" != "$want_rt" ]; then
+            want_rt_upper=$(printf '%s' "$want_rt" | tr '[:lower:]' '[:upper:]')
+            if [ "$have_rt" != "$want_rt_upper" ]; then
                 printf 'warning: runtime differs from the frozen one (%s vs %s): %s\n' \
                        "$have_rt" "$want_rt" "$rt_used"
             fi

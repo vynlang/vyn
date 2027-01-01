@@ -1851,7 +1851,81 @@ bản Linux và bump version/seed.
   (`checks: 14509, failures: 0`).
 - **Fixture / golden**: không đổi. `rt.o` và manifest giữ nguyên.
 
-## 0.7.7 — 2027-01-01
+## 0.7.7 — 2027-01-01 (tag `0.7.7`)
+
+### Changed
+
+#### Driver ưu tiên `VYN_LINKER`/lld, link COFF/ELF trực tiếp (`W2`)
+
+- **Cũ** (đến 0.7.6): `find_linker`/`link_text` chỉ dò `where clang++`/`command
+  -v clang++`, nên mọi bản build cần `clang++` chỉ để link; `VYN_LINKER` phải
+  là compiler driver; không có nhánh link trực tiếp bằng lld.
+- **Mới** (0.7.7/W2):
+  - **Thứ tự dò:** `VYN_LINKER` → `lld-link.exe` (Windows) / `ld.lld` (Linux)
+    cạnh executable driver → `lld-link`/`ld.lld` (hoặc `ld.lld-<version>`) trên
+    `PATH` — Linux chỉ nhận khi đủ CRT hệ thống (`crt1.o`/`crti.o`/`crtn.o`,
+    `crtbegin.o`, `ld-linux-x86-64.so.2`) — → `clang++` → `clang` (Linux thêm
+    `cc`/`gcc`).
+  - **`lld-link` (COFF trực tiếp):** `/nologo /Brepro /subsystem:console
+    /out:"<exe>" "<obj>" <hobjs> <mods> "<rt>" [extras] /defaultlib:libcmt
+    /defaultlib:oldnames`; extras: đường dẫn giữ quote, `-Wl,/Brepro` bỏ (đã
+    có), `-Wl,<rest>` → `<rest>`, `-l<name>` → `/defaultlib:<name>`.
+  - **`ld.lld` (ELF trực tiếp):** `--hash-style=gnu --build-id --eh-frame-hdr
+    -m elf_x86_64 -dynamic-linker "<dyn>" -no-pie -o "<exe>" "<crt1>"
+    "<crti>" "<crtbegin>" -L<gcc_dir> -L<crt_dir> -L/usr/lib64 -L/lib
+    -L/usr/lib "<obj>" <hobjs> <mods> "<rt>" [extras] -lm --as-needed
+    -lstdc++ --no-as-needed -lgcc --as-needed -lgcc_s --no-as-needed -lc
+    -lgcc "<crtend>" "<crtn>"`; extras: đường dẫn giữ quote, `-no-pie` bỏ,
+    `-Wl,-rpath,<dir>` → `-rpath=<dir>` (quote), `-Wl,<rest>` → dấu `,`
+    thành space, còn lại giữ.
+  - **CRT Linux:** dò `/usr/lib/x86_64-linux-gnu`, `/lib/x86_64-linux-gnu`,
+    `/usr/lib64`, `/lib64`, `/usr/lib`, `/lib`; `crtbegin.o`/`crtend.o` từ
+    `gcc|cc|clang|clang++ -print-file-name=crtbegin.o` rồi fallback
+    `/usr/lib/gcc/x86_64-linux-gnu/{22..10}/crtbegin.o`; dynamic linker
+    `/lib64/ld-linux-x86-64.so.2` và các đường dẫn Debian/Ubuntu tương ứng.
+    Thiếu CRT/dynamic linker → lỗi exit 2 gợi ý đặt `VYN_LINKER` là compiler
+    driver.
+  - **Header `import c`/`import cpp`:** khi link bằng lld trực tiếp, driver dò
+    compiler riêng (`clang++`/`clang` trên Windows; `clang++`/`clang`/`g++`/
+    `gcc` trên Linux); không có → lỗi exit 2 `cannot locate a C/C++ compiler
+    (clang++/clang/gcc) to compile import c/cpp headers; set VYN_LINKER to a
+    compiler driver or add clang++ to PATH`. Khi linker là compiler driver,
+    hành vi giữ nguyên.
+  - **Chẩn đoán:** thiếu linker báo `cannot locate a linker
+    (lld-link/ld.lld/clang++); set VYN_LINKER or add one to PATH`;
+    `linker_probe` thêm `2>nul`/`2>/dev/null` để không lọt `INFO: Could not
+    find files`. `main.vyn` gọi `lk.set_argv0(argv0)` để tìm lld cạnh driver.
+  - **Giới hạn (tài liệu ở `README.md`, `selfhost/bootstrap/README.md`):**
+    static LLVM **không** bỏ yêu cầu linker/CRT hệ thống (Windows: MSVC
+    CRT/SDK; Linux: libc/CRT + `ld-linux`). `lld-link.exe` 68 974 080 B
+    (~69 MB) nên không đóng gói kèm; người dùng cài lld hoặc đặt `VYN_LINKER`
+    trỏ lld/compiler driver sẵn có.
+  - **Scripts/golden:** `check_golden.ps1/.sh`, `freeze_golden.ps1/.sh`,
+    `update_golden.ps1/.sh` export `VYN_LINKER=<linker>`;
+    `bootstrap_smoke.ps1`/`build_link_smoke.ps1` pin `VYN_LINKER=$clang`;
+    `build.ps1` xuất `VYN_LINKER` sau khi xác định `$clang` (`W2-fix`) và
+    truyền `clang++.exe` cho `-Golden`. Golden Win64/Linux giữ nguyên.
+    Thêm `selfhost/check_linker.ps1`/`.sh` kiểm `VYN_LINKER` trỏ
+    `lld-link`/`ld.lld` khi máy có lld (in `SKIP` nếu không).
+- **Không breaking ngôn ngữ**: không đổi parser/HIR/MIR/ABI/layout/ngữ
+  nghĩa/`rt.*`; không đổi `--llvm`/`-o .ll`; golden Win64 **1 211 fixture /
+  14 327 check / 0 lỗi**, Linux **1 227 / 14 509 / 0**.
+- **Fixture / golden**: không thêm/đổi fixture; golden Win64/Linux giữ kết quả.
+- **Gate** (cây 0.7.7 trên seed mới): Win64 `build.ps1 -SelfLink -Golden`
+  **BOOTSTRAP PASS** (stage1 == stage2 == self-link `C0136942…`, 38 979 072 B,
+  `vyn 0.7.7 (7f987ac4e6cb)`), golden Win64 **1 211 fixture / 14 327 check /
+  0 lỗi**; Linux `build.sh --llvm-root /usr/lib/llvm-21 --self-link --golden`
+  **BOOTSTRAP PASS** (stage1 == stage2 == self-link `9379B0FD…`, 42 920 192 B),
+  golden Linux **1 227 / 14 509 / 0**; `check_linker.ps1` **PASS 3/3**
+  (`lld-link`), `check_linker.sh` **PASS 3/3** (`ld.lld`); `o6a_abi` **87/87**
+  (`target=x86_64-pc-windows-msvc`), `o6a_interop` **13/13**, `o6b_m1` **PASS**
+  (`constants=40 structs=11 triple=x86_64-unknown-linux-gnu elf=ok
+  win64_default=ok`), `o6b_m3` **PASS** (`layout_constants=62 structs=29
+  globals=61 thunks=3 mangle=17 interop_lines=20`), `i11_binding` **PASS 4
+  toolchain** (win64-clang++, win64-msvc, linux-clang++, linux-g++),
+  `check_repro.ps1` **REPRO PASS** (91 artifact: 46 object, 42 `.vym`,
+  3 executable; stage1 == stage2 == self-link `C0136942…`, `GitHash
+  7f987ac4e6cb`).
 
 ### Fixed
 
@@ -1866,3 +1940,24 @@ bản Linux và bump version/seed.
   `-Linker <llvm>/bin/clang++.exe` cho `check_golden.ps1` để tên linker trong
   chẩn đoán `link` giữ `clang++: error` như golden.
 - **Fixture / golden**: không đổi.
+
+### Phát hành, seed & bump
+
+- **Bump `0.7.7`**: `selfhost/app/buildinfo.vyn:19`, default `-Version` ở
+  `selfhost/build.ps1:52` và `selfhost/build.sh:79` (kèm comment/usage).
+- **Seed mới** (dựng lại từ cây 0.7.7 trên commit `7f987ac`): Win64
+  `selfhost/bootstrap/vyn-stage0.exe` SHA
+  `C01369425B9053F620D6F40366E691C58CE56E9EBBD28F2C1DC6676C248FDA83`
+  (38 979 072 B); Linux `selfhost/bootstrap/linux/vyn-stage0` SHA
+  `9379B0FD8F3CF7810D5DA8045CA1E8EF99E87FCA11BB10DBA0D12377E2AE0247`
+  (42 920 192 B); cập nhật hai file `.sha256` và `selfhost/bootstrap/README.md`.
+  Cả hai seed báo `vyn 0.7.7 (7f987ac4e6cb)`.
+- **Gói phát hành**: `vyn-0.7.7-linux-x64.tar.gz` (~17,7 MB) và
+  `vyn-0.7.7-win64.zip` (~17,9 MB), mỗi gói 49 file kèm `LICENSE-LLVM.txt`
+  và `PACKAGE.txt` cập nhật; kiểm tra compiler trong gói chạy độc lập (biên
+  dịch + chạy hello), Linux `ldd` không có `libLLVM`/`libz3`/`libxml2`,
+  biên dịch hello OK với cả linker mặc định (`ld.lld`) lẫn `VYN_LINKER`
+  trỏ `ld.lld`; Win64 OK với mặc định và `VYN_LINKER=lld-link`.
+- **Không đổi**: tag `0.7.6` = `cadfea3`, `0.7.5` = `3ac7a5f`,
+  `0.7.4`, `0.7.3`, `0.7.2`, `0.7.1`, `0.7.0` giữ nguyên; không đổi
+  parser/HIR/MIR/ABI/layout/ngôn ngữ/`rt.*`; golden giữ nguyên byte.

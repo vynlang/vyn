@@ -94,20 +94,32 @@ trees are in circulation.
 
 ---
 
-## Hand-off notice (0.7.6)
+## Hand-off notice (0.7.7)
 
-**0.7.6 is the current release** and the version the dependent projects build
-against. It is the `W1` step of the embedded-LLVM track ("direction B"): the
-**Linux x64 release compiler now links LLVM statically** (like Win64 already
-did), so `vyn` runs without a system `libLLVM.so`; the shared link stays
-available as `selfhost/build.sh --llvm-shared` for distro packages. The Linux
-release binary is stripped and linked with `--gc-sections`/`--as-needed`,
-LLVM's license (`LICENSE-LLVM.txt`) ships with the release, and
-`check_golden.sh` compares the runtime hash case-insensitively (`W1-fix`).
-There is no language syntax, parser, HIR/MIR, ABI, layout or runtime change
-over 0.7.5; the version and Linux seed are refreshed. (`0.7.5` closed the
-memory-safety work: `I9` real borrow graph, `I10` bounds checks in `unsafe`,
-`I7` `unverified fn`, `Z2` audit and `Z2.1`-`Z2.9` fixes.)
+**0.7.7 is the current release** and the version the dependent projects build
+against. It is the `W2` step of the embedded-LLVM track ("direction B"):
+**linker dependency is reduced** without changing the language. The driver
+and `--self-link` prefer `VYN_LINKER`, then a bundled `lld-link.exe`
+(Windows) or `ld.lld` (Linux) next to the driver, then `lld-link`/`ld.lld`
+(or `ld.lld-<version>`) on `PATH`, and only then a compiler driver
+(`clang++`/`clang`, plus `cc`/`gcc` on Linux). Direct `lld-link` COFF and
+`ld.lld` ELF link lines are built by the driver itself; `--self-link` works
+with either lld or a compiler driver. `import c`/`import cpp` still needs a
+C/C++ compiler (`clang++`/`clang` on Windows; `clang++`/`clang`/`g++`/`gcc`
+on Linux) to compile headers when a direct lld links; the driver reports an
+explicit error when none is found.
+
+**Limits:** static LLVM does not remove the system linker/CRT requirement —
+Windows needs the MSVC CRT/SDK libraries, Linux needs the system C runtime
+and CRT objects (`crt1.o`/`crti.o`/`crtn.o`, `crtbegin.o`/`crtend.o`,
+`ld-linux-x86-64.so.2`). `lld-link.exe` is 68 974 080 bytes (~69 MB), so it
+is not bundled in the release packages; install lld or point `VYN_LINKER` at
+an lld or compiler driver you already have. `W2-fix` pins `VYN_LINKER` in
+`build.ps1` after resolving `$clang` and passes `clang++.exe` to the golden
+`link` diagnostics. There is no language syntax, parser, HIR/MIR, ABI,
+layout or runtime change over 0.7.6; golden is unchanged and both seeds
+(Win64 and Linux) are refreshed for 0.7.7. (`0.7.6` was `W1`, static LLVM
+for the Linux release; `0.7.5` closed the memory-safety work.)
 
 - **Loki** — **safety research**. The frozen 56-fixture pack was run on 0.7.1:
   56/56 produced a result with no crashes (6 accepted, 50 rejected); see
@@ -118,39 +130,47 @@ memory-safety work: `I9` real borrow graph, `I10` bounds checks in `unsafe`,
   Win64 aggregate ABI, two-way C++ binding). `std8_layout.py` still needs the
   `slice` → `span` update on the Iris side.
 
-**Both Loki and Iris are allowed to use this version (Vyn 0.7.6).** Build and
-test against 0.7.6 and report findings against it.
+**Both Loki and Iris are allowed to use this version (Vyn 0.7.7).** Build and
+test against 0.7.7 and report findings against it.
 
 ---
 
 ## Where the project is right now
 
-**0.7.6 is shipped and stamped** (`vyn --version` → `0.7.6`, tag `0.7.6`,
-2027-01-01). It follows **0.7.5** (tag `0.7.5`, 2026-12-31, the memory-safety
-close-out: `I9` real borrow graph, `I10` bounds checks in `unsafe`, `I7`
-`unverified fn`, `Z2` audit and `Z2.1`-`Z2.9` fixes), **0.7.4** (tag
-`0.7.4`, 2026-12-28, `I8` provenance notes and opt-in
+**0.7.7 is shipped and stamped** (`vyn --version` → `0.7.7`, tag `0.7.7`,
+2027-01-01). It follows **0.7.6** (tag `0.7.6`, 2027-01-01, `W1`: static
+LLVM for the Linux release compiler, `--llvm-shared` opt-in,
+`LICENSE-LLVM.txt`, `W1-fix`), **0.7.5** (tag `0.7.5`, 2026-12-31, the
+memory-safety close-out: `I9` real borrow graph, `I10` bounds checks in
+`unsafe`, `I7` `unverified fn`, `Z2` audit and `Z2.1`-`Z2.9` fixes),
+**0.7.4** (tag `0.7.4`, 2026-12-28, `I8` provenance notes and opt-in
 `--warn-unverified-escape` lint), **0.7.3** (tag `0.7.3`, 2026-12-28, the
 Linux x64 benchmark package `Z1`), **0.7.2** (tag `0.7.2`, 2026-12-28, `P1`
 + `I11` + `X1`), **0.7.1** (tag `0.7.1` = `92cbc01`) and **0.7.0**
 Olympia. The `V1` documentation site (`https://vynlang.github.io/docs/`)
-shipped before `W1`. 0.7.6 is the first step of the embedded-LLVM track:
+shipped before `W1`. 0.7.7 is the second step of the embedded-LLVM track:
 
-- **W1 - static LLVM on Linux:** the Linux release compiler links the static
-  LLVM archives (`ldd` no longer lists `libLLVM.so*`, `libz3` or
-  `libxml2`), is stripped with `--gc-sections`/`--as-needed`, and runs on
-  machines without LLVM installed. `--llvm-shared` keeps the shared link for
-  distro packaging.
-- **License:** static builds bundle LLVM's Apache-2.0 with LLVM exception
-  license in `LICENSE-LLVM.txt`.
-- **W1-fix:** `check_golden.sh` compares the frozen runtime hash without
-  case sensitivity.
+- **W2 - reduced linker dependency:** `VYN_LINKER` first; bundled
+  `lld-link.exe`/`ld.lld` next to the driver; system `lld-link`/`ld.lld`
+  on `PATH` (Linux only when the system CRT is found); then `clang++`/
+  `clang` (and `cc`/`gcc`). Direct lld link lines for COFF and ELF;
+  `find_linker`/`link_text` no longer require `clang++` just to link.
+  `--self-link` works with lld or a compiler driver.
+- **Limits:** static LLVM does not remove the system linker/CRT requirement
+  (Windows MSVC CRT/SDK; Linux libc/CRT + dynamic linker). `lld-link.exe`
+  is ~69 MB, so packages do not bundle lld; `VYN_LINKER` documents the
+  alternative. `import c`/`import cpp` headers with direct lld need
+  `clang++`/`clang` (Windows) or `clang++`/`clang`/`g++`/`gcc` (Linux).
+- **W2-fix:** `build.ps1` exports `VYN_LINKER` after resolving `$clang`
+  and passes `clang++.exe` to the golden `link` check, keeping the frozen
+  `clang++: error` diagnostics.
+- **Check:** `selfhost/check_linker.ps1` / `check_linker.sh` test
+  `VYN_LINKER` pointing at lld when installed (SKIP otherwise).
 
 - **Golden:** Win64 **1 211 fixtures / 14 327 checks / 0 failures**; Linux
-  **1 227 fixtures / 14 509 checks / 0 failures** (unchanged from 0.7.5).
-- **Next:** `W2` (linker fallback / `VYN_LINKER`, 0.7.7) → `W3` (direct
-  LLVM module emitter, 0.7.8) → `B0`-`B3` (old codes kept; new packages use
-  descending letters `V`, `W`, `Y`… after `Z`).
+  **1 227 fixtures / 14 509 checks / 0 failures** (unchanged from 0.7.6).
+- **Next:** `W3` (direct LLVM module emitter, 0.7.8) → `B0`-`B3` (old codes
+  kept; new packages use descending letters `V`, `W`, `Y`… after `Z`).
 
 ---
 
@@ -263,12 +283,15 @@ pwsh -NoProfile -File selfhost/build.ps1 -SelfLink -Golden
 
 Vyn is actively establishing its independent language specifications and foundational documentation following its departure from strict C++ conformance.
 
-- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.6**
-  shipped and stamped (tag `0.7.6`, 2027-01-01), after **0.7.5**,
-  **0.7.4**, **0.7.3**, **0.7.2**, **0.7.1** and **0.7.0** (Olympia). 0.7.6 is
-  `W1` (static LLVM for the Linux release compiler, `--llvm-shared` opt-in,
-  `LICENSE-LLVM.txt`, `W1-fix`); it changes packaging/linking only — no
-  language, ABI or golden change. 0.7.5 is the "memory safety" close-out
+- **Compiler Status:** self-hosted as of 22 November 2026 (`selfhost/`); **0.7.7**
+  shipped and stamped (tag `0.7.7`, 2027-01-01), after **0.7.6**,
+  **0.7.5**,
+  **0.7.4**, **0.7.3**, **0.7.2**, **0.7.1** and **0.7.0** (Olympia). 0.7.7 is
+  `W2` (reduced linker dependency: `VYN_LINKER` first, bundled/system
+  `lld-link`/`ld.lld` before compiler drivers, direct COFF/ELF link lines,
+  `W2-fix`); it changes linking only — no language, ABI or golden change.
+  0.7.6 is `W1` (static LLVM for the Linux release compiler, `--llvm-shared`
+  opt-in, `LICENSE-LLVM.txt`, `W1-fix`). 0.7.5 is the "memory safety" close-out
   (`I9` real borrow graph, `I10` bounds checks in `unsafe`, `I7`
   `unverified fn`, `Z2` audit + fixes); 0.7.4 is `I8` (provenance notes for
   `unverified` blocks, callee summaries, opt-in `--warn-unverified-escape`);
@@ -276,9 +299,9 @@ Vyn is actively establishing its independent language specifications and foundat
   **Linux x64** and **Win64** and closes G10 on both platforms in
   [PLAN.md](PLAN.md); 0.7.2 carries `P1` (LLVM `default<O2>` codegen + C
   vararg promotions), `I11` (source-level C++ ABI and two-way binding) and
-  `X1` (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)). `W2`/`W3`
+  `X1` (`bench/` + [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)). `W3`
   and then `B0`-`B3` follow. **Loki** continues safety research and **Iris**
-  continues ABI work; both may use **0.7.6**.
+  continues ABI work; both may use **0.7.7**.
 - **Campaign shipped:** [Olympia](OLYMPIA_PLAN.md) is **0.7.0** — `O0`–`O5`
   done, `O5.5` Hecate (platform-keyed golden + Linux harness) done, `O6a`
   Demeter (Win64 MSVC ABI) done with **87/87** layout and **13/13**
@@ -293,7 +316,7 @@ Vyn is actively establishing its independent language specifications and foundat
   Zig–C++ on Linux x64 and Win64 (measured on GitHub Actions CI/CD since
   0.7.3; build/link, runtime, size, glue, commands to reproduce).
 - **ABI Redesign:** [vynlang/Iris](https://github.com/vynlang/Iris) — the Vyn ↔ C++
-  ABI map, continuing on **0.7.6**. On Windows/MSVC the gated layout + vtable +
+  ABI map, continuing on **0.7.7**. On Windows/MSVC the gated layout + vtable +
   C ABI surface is **87/87 + 13/13** and I11 binds C++ two-way on four
   toolchains; Linux Itanium/LP64 is gated under O6b (M1–M4 plus Linux C++
   interop 20/20). Automatic header parsing (`import cpp`), the 24-byte

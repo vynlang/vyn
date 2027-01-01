@@ -194,6 +194,9 @@ if [ -n "$rt_used" ]; then
 fi
 if [ -n "$linker_path" ]; then
     clang_paths+=("$linker_path" "${linker_path//\\//}")
+    # W2: the driver prefers ld.lld when one is installed; golden records were
+    # frozen with the compiler driver, so pin VYN_LINKER to the same linker.
+    export VYN_LINKER="$linker_path"
 fi
 
 if [ -n "$vym_dir" ]; then

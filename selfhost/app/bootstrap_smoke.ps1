@@ -94,6 +94,9 @@ $llvmConfig = Join-Path $LlvmRoot "bin\llvm-config.exe"
 $llvmLib = Join-Path $LlvmRoot "lib"
 if (-not (Test-Path -LiteralPath $clang)) { Fail ("clang not found: " + $clang) }
 if (-not (Test-Path -LiteralPath $llvmConfig)) { Fail ("llvm-config not found: " + $llvmConfig) }
+# W2: pin the driver to the harness clang; unset VYN_LINKER would let the
+# driver pick lld-link/ld.lld and the self-link executable would differ.
+if (-not $env:VYN_LINKER) { $env:VYN_LINKER = $clang }
 
 $tempBase = $TempRoot
 if ($tempBase -eq "") { $tempBase = [System.IO.Path]::GetTempPath() }

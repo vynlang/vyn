@@ -23,7 +23,7 @@
 // stdout stays empty on success (the executable is the only output);
 // diagnostics go to stderr in the oracle's shape:
 //   <src>:0:0: error: LLVM IR parse error: vyn: <LLVM diagnostic>
-//   <src>:0:0: error: cannot locate a linker (clang++); set VYN_LINKER or add clang++ to PATH
+//   <src>:0:0: error: cannot locate a linker (lld-link/ld.lld/clang++); set VYN_LINKER or add one to PATH
 //   <src>:0:0: error: linker failed (exit code <rc>): <command line>
 // Exit 0 on success, 1 on failure, 2 on missing/invalid input.
 

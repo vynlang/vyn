@@ -60,7 +60,7 @@ Usage: selfhost/build.sh [options]
   --llvm-shared         link shared LLVM (distro packaging, rpath); default is static
   --stage0 FILE         Linux stage 0 seed (default: selfhost/bootstrap/linux/vyn-stage0)
   --stage1-file FILE    write the path of the built stage 1 compiler here
-  --version VERSION     version stamp baked into buildinfo (default: 0.7.6)
+  --version VERSION     version stamp baked into buildinfo (default: 0.7.7)
   --git-hash HASH       git hash for buildinfo (default: git HEAD, else unknown)
   --self-link           also have stage 1 link stage 2 (--self-link)
   --golden              also run selfhost/check_golden.sh
@@ -76,7 +76,7 @@ llvm_root_arg=""
 llvm_shared=0
 stage0_arg=""
 stage1_file=""
-version="0.7.6"
+version="0.7.7"
 git_hash=""
 self_link=0
 golden=0

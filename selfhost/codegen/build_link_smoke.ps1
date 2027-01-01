@@ -124,8 +124,11 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 # Every compiler/linker/run process inherits this isolated TEMP/TMP.
 $env:TEMP = $runDir
 $env:TMP = $runDir
-# Never let an inherited VYN_LINKER change the success path.
+# Never let an inherited VYN_LINKER change the success path.  W2: pin the
+# success path to the harness clang; unset VYN_LINKER would let the driver
+# pick lld-link and diverge from the oracle.
 Remove-Item Env:\VYN_LINKER -ErrorAction SilentlyContinue
+$env:VYN_LINKER = $clang
 
 function Quote-Arg([string]$s) {
     if ($s -match '[\s"]') {
@@ -530,7 +533,7 @@ if (Test-Path -LiteralPath $negSrc) {
     $sNegErr = Join-Path $runDir "neg.self.err"
     $sNegCode = Invoke-Separate $linkdriveExe @() $negIn $sNegOut $sNegErr
     $sNegTmp = Test-Path -LiteralPath $negObj
-    Remove-Item Env:\VYN_LINKER -ErrorAction SilentlyContinue
+    $env:VYN_LINKER = $clang
 
     $oNegText = Normalize-Rt ([System.Text.Encoding]::GetEncoding(28591).GetString(
         [System.IO.File]::ReadAllBytes($oNegErr)))

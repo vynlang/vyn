@@ -157,6 +157,9 @@ $script:ClangPaths = @()
 if ($linkerPath) {
     $script:ClangPaths += $linkerPath
     $script:ClangPaths += ($linkerPath -replace '\\', '/')
+    # W2: the driver prefers lld/lld-link when one is installed; golden records
+    # were frozen with the compiler driver, so pin VYN_LINKER to the same linker.
+    $env:VYN_LINKER = $linkerPath
 }
 
 function Normalize-Paths([byte[]]$bytes, [string]$root) {

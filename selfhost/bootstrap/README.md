@@ -14,14 +14,14 @@ knows it) or when a fix must reach the first generation.
 
 | | |
 |---|---|
-| size | 38 970 880 bytes |
-| SHA-256 | `0330376BF861682DD995956238546813361F05F8E0A76FA86E30391D16839822` |
-| built from | the 0.7.5 release tree (version stamp `0.7.5` on top of the Z2.9 commit `ed9a74d`) |
-| built by | `selfhost/build.ps1` with the Z2.9 stage 1 compiler (`6F9C572A…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
+| size | 38 979 072 bytes |
+| SHA-256 | `C01369425B9053F620D6F40366E691C58CE56E9EBBD28F2C1DC6676C248FDA83` |
+| built from | the 0.7.7 release tree (version stamp `0.7.7` on top of the commit `7f987ac`) |
+| built by | `selfhost/build.ps1 -SelfLink` with the previous 0.7.5 seed compiler (`0330376B…`); stage 1 == stage 2 == self-link (`C0136942…`); fixed point re-verified on the new seed |
 | runtime | `rt.obj` from `std/rt.vyn` (H9.1), linked statically |
 | linker | `clang++` + `llvm-config --libs x86 passes` + `--system-libs`, `-Wl,/Brepro` |
 
-The seed's `--version` reports `vyn 0.7.5 (ed9a74d5dfb2)`, the parent commit
+The seed's `--version` reports `vyn 0.7.7 (7f987ac4e6cb)`, the parent commit
 it was built on: a seed cannot embed the hash of the commit that adds it.
 
 `selfhost/build.ps1` verifies the hash before using the seed
@@ -36,19 +36,19 @@ outside the repository under `--temp-root`.
 
 The Linux seed is checked in at `selfhost/bootstrap/linux/vyn-stage0` with its
 pinned digest in `selfhost/bootstrap/linux/vyn-stage0.sha256` (`sha256sum`
-format).  It is an ELF x86-64 executable built from the 0.7.6 release tree
-(version stamp `0.7.6` on top of the commit `14db72e`): the 0.7.6 `W1` Linux
-stage 1 compiler (`CE44E141…`, static LLVM) was used by `selfhost/build.sh` in
+format).  It is an ELF x86-64 executable built from the 0.7.7 release tree
+(version stamp `0.7.7` on top of the commit `7f987ac`): the 0.7.6 Linux seed
+compiler (`CE44E141…`, static LLVM) was used by `selfhost/build.sh` in
 Debian WSL (LLVM 21.1.8, `/usr/lib/llvm-21` static ELF archives) to build a
-stage 1, which then served as stage 2 source; stage 1 == stage 2 and self-link
-agreed; fixed point re-verified on the new seed.
+stage 1, which then linked stage 2 and itself; stage 1 == stage 2 == self-link
+(`9379B0FD…`); fixed point re-verified on the new seed.
 
 | | |
 |---|---|
-| size | 42 903 808 bytes |
-| SHA-256 | `CE44E141FAB9795E342FA10A17F74F12635C1F067CBF7A5B30CBC633FBB8C49E` |
-| built from | the 0.7.6 release tree (version stamp `0.7.6` on top of the commit `14db72e`) |
-| built by | `selfhost/build.sh` in WSL (Debian, LLVM 21.1.8 static archives) with the `W1` Linux stage 1 compiler (`CE44E141…`); stage 1 == stage 2 and self-link agreed; fixed point re-verified on the new seed |
+| size | 42 920 192 bytes |
+| SHA-256 | `9379B0FD8F3CF7810D5DA8045CA1E8EF99E87FCA11BB10DBA0D12377E2AE0247` |
+| built from | the 0.7.7 release tree (version stamp `0.7.7` on top of the commit `7f987ac`) |
+| built by | `selfhost/build.sh --self-link` in WSL (Debian, LLVM 21.1.8 static archives) with the 0.7.6 Linux seed compiler (`CE44E141…`); stage 1 == stage 2 == self-link (`9379B0FD…`); fixed point re-verified on the new seed |
 | runtime | `rt.o` from `std/rt.vyn` (Linux branch: `write`/`gcvt`/`memmove`/`strchr`/`getchar`), linked statically |
 | linker | `clang++ -no-pie -Wl,--gc-sections -Wl,--as-needed -Wl,-s` + `llvm-config --link-static --libs x86 passes` + `--link-static --system-libs`, `-lm`; `--llvm-shared` selects shared LLVM with `-Wl,-rpath,<libdir>` for distro packages |
 
@@ -64,7 +64,45 @@ LLVM license as `LICENSE-LLVM.txt` (Apache-2.0 with LLVM exception).
 The checked-in Windows `vyn-stage0.exe` is a PE binary and is not accepted on
 Linux; `selfhost/build.sh` fails immediately with an explicit message naming
 the missing path when the Linux seed is absent, so a Linux run can never
-silently use the Windows seed.  The seed's `--version` reports `vyn 0.7.6 (14db72ed5efc)`.
+silently use the Windows seed.  The seed's `--version` reports `vyn 0.7.7 (7f987ac4e6cb)`.
+
+## Linker requirements and `VYN_LINKER` (W2)
+
+The driver (`Linker::find_linker` / `link_text`) and `--self-link` locate the
+linker in this order: `VYN_LINKER` if set; a bundled `lld-link.exe`
+(Windows) or `ld.lld` (Linux) next to the driver executable; `lld-link` on
+`PATH` (Windows) or `ld.lld` / `ld.lld-<version>` on `PATH` (Linux, only
+when the system CRT objects are found); then a compiler driver — `clang++`
+(`where clang++` / `command -v clang++`), then `clang` (and `cc`/`gcc` on
+Linux).  A static LLVM build does **not** remove the linker/CRT requirement:
+
+- **Windows:** `lld-link.exe` links COFF directly and needs the MSVC CRT/SDK
+  libraries (same requirement as `clang++`); the direct line passes
+  `/defaultlib:libcmt` and `/defaultlib:oldnames`.  `lld-link.exe` is
+  68 974 080 bytes (~69 MB), so it is not bundled in the release packages;
+  users either install lld or point `VYN_LINKER` at an lld/`clang++` they
+  already have.
+- **Linux:** `ld.lld` links ELF directly and needs the system C runtime and
+  CRT objects (`crt1.o`/`crti.o`/`crtn.o`, `crtbegin.o`/`crtend.o`,
+  `ld-linux-x86-64.so.2`, libc/libm/libgcc/libstdc++); the driver finds them
+  in the standard Debian/Ubuntu and `/usr/lib64` locations and queries
+  `gcc`/`cc`/`clang`/`clang++ -print-file-name=crtbegin.o`.  If the CRT or
+  dynamic linker is missing it reports an explicit error (exit code 2) and
+  suggests `VYN_LINKER=<compiler driver>`.
+- **Header compilation:** with a direct lld linker, `import c` / `import cpp`
+  headers are compiled by a separately located C/C++ compiler (`clang++`/
+  `clang` on Windows; `clang++`/`clang`/`g++`/`gcc` on Linux).  Without
+  one, those fixtures fail with an explicit error instead of silently using
+  the linker.  With a compiler driver as `VYN_LINKER` the driver compiles
+  headers itself, as before.
+- **Golden compatibility:** the golden scripts and harnesses export
+  `VYN_LINKER=$clang`/`clang++`, so the frozen link diagnostics keep the
+  compiler-driver spelling (`clang++: error`).
+- **Check:** `selfhost/check_linker.ps1` (Win64) and
+  `selfhost/check_linker.sh` (Linux) compile and run `164_printf_basic`,
+  `244_import_c` and `243_import_cpp` with `VYN_LINKER` pointing at
+  `lld-link`/`ld.lld`; they print `SKIP` and exit 0 when no lld is
+  installed on the machine.
 
 Linux differences from the PowerShell harness:
 
@@ -146,7 +184,7 @@ stages, so the rebuilt compiler answers:
 
 ```powershell
 > .\vyn.exe --version
-vyn 0.7.6 (<short git hash>)
+vyn 0.7.7 (<short git hash>)
 ```
 
 The checked-in `selfhost/app/buildinfo.vyn` is the fallback (`unknown`), used

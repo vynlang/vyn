@@ -3352,3 +3352,151 @@ everything it builds goes to `--work` (default temp). The published table is
   `0.7.1`, `0.7.0` unchanged.
 - **Release**: commit, push `main`, annotated tag `0.7.6`, GitHub Release
   `0.7.6` with Linux/Win64 compiler assets (2027-01-01).
+
+## W2 in 0.7.7 — linker fallback and direct lld
+
+- **Goal** (PLAN §6 W2): reduce the linker dependency.  Prefer `VYN_LINKER`,
+  discover a bundled/system `lld-link`/`ld.lld` before `clang++`, and build
+  COFF/ELF link lines directly so `find_linker`/`link_text` (and
+  `--self-link`) do not require `clang++` just to link.  Document the
+  remaining CRT/system linker requirement and `VYN_LINKER`.
+- **Driver** (`selfhost/codegen/codegen.vyn`, `selfhost/app/main.vyn`):
+  - `find_linker()` order: `VYN_LINKER`; bundled `<driver_dir>/lld-link.exe`
+    (Windows) or `<driver_dir>/ld.lld` (Linux); system `lld-link`
+    (`where lld-link 2>nul`) or `ld.lld` / `ld.lld-22..14` (Linux, only when
+    the system CRT objects are present); then `clang++`; then `clang` (Linux
+    also `cc`/`gcc`).  `main.vyn` calls `lk.set_argv0(argv0)` so the bundled
+    lookup knows the driver directory; `linker_probe()` now appends
+    `2>nul`/`2>/dev/null` so `where` does not leak `INFO: Could not find
+    files` before the driver message.
+  - Linker kind (`lkind_`): 0 compiler driver, 1 `lld-link` (direct COFF),
+    2 `ld.lld`/`ld.lld-*` (direct ELF).
+  - Direct COFF line: `"<linker>" /nologo /Brepro /subsystem:console
+    /out:"<exe>" "<obj>" <hobjs> <mods> "<rt>" [extras] /defaultlib:libcmt
+    /defaultlib:oldnames`; extras keep quoted paths, drop `-Wl,/Brepro`
+    (already passed), turn `-Wl,<rest>` into `<rest>` and `-l<name>` into
+    `/defaultlib:<name>`.
+  - Direct ELF line: `"<linker>" --hash-style=gnu --build-id
+    --eh-frame-hdr -m elf_x86_64 -dynamic-linker "<dyn>" -no-pie -o "<exe>"
+    "<crt1>" "<crti>" "<crtbegin>" -L<gcc_dir> -L<crt_dir> -L/usr/lib64
+    -L/lib -L/usr/lib "<obj>" <hobjs> <mods> "<rt>" [extras] -lm
+    --as-needed -lstdc++ --no-as-needed -lgcc --as-needed -lgcc_s
+    --no-as-needed -lc -lgcc "<crtend>" "<crtn>"`; extras keep quoted paths,
+    drop `-no-pie`, turn `-Wl,-rpath,<dir>` into quoted `-rpath=<dir>`, and
+    turn `-Wl,<rest>` commas into spaces.
+  - Linux CRT discovery: `crt1.o`/`crti.o`/`crtn.o` in
+    `/usr/lib/x86_64-linux-gnu`, `/lib/x86_64-linux-gnu`, `/usr/lib64`,
+    `/lib64`, `/usr/lib`, `/lib`; `crtbegin.o`/`crtend.o` from
+    `gcc|cc|clang|clang++ -print-file-name=crtbegin.o` then
+    `/usr/lib/gcc/x86_64-linux-gnu/{22..10}/crtbegin.o`; dynamic linker
+    `/lib64/ld-linux-x86-64.so.2`, `/lib/x86_64-linux-gnu/...`,
+    `/usr/lib64/...`, `/usr/lib/x86_64-linux-gnu/...`.  Missing CRT/dynamic
+    linker exits 2 with an explicit message suggesting `VYN_LINKER` as a
+    compiler driver.
+  - Headers with direct lld: a separate compiler (`clang++`/`clang` on
+    Windows; `clang++`/`clang`/`g++`/`gcc` on Linux) compiles `import c`/`import
+    cpp` headers; missing compiler exits 2 with `cannot locate a C/C++
+    compiler (clang++/clang/gcc) to compile import c/cpp headers; set
+    VYN_LINKER to a compiler driver or add clang++ to PATH`.  With a compiler
+    driver as `VYN_LINKER` the old behavior is unchanged.
+  - Missing linker error: `cannot locate a linker
+    (lld-link/ld.lld/clang++); set VYN_LINKER or add one to PATH`.
+  - `selfhost/codegen/linkdrive.vyn` comment updated for the new message;
+    `selfhost/codegen/codegen.vyn` header comments document W2.
+- **Limits and docs**: static LLVM does **not** remove the system linker/CRT
+  requirement (Windows: MSVC CRT/SDK; Linux: libc/CRT +
+  `ld-linux-x86-64.so.2`).  `lld-link.exe` is 68 974 080 bytes (~69 MB), so
+  packages do not bundle lld; `VYN_LINKER` and installing lld are documented
+  in `README.md` and `selfhost/bootstrap/README.md`.
+- **Golden compatibility**: `check_golden.ps1/.sh`, `freeze_golden.ps1/.sh`
+  and `update_golden.ps1/.sh` export `VYN_LINKER=<linker>`;
+  `bootstrap_smoke.ps1` and `build_link_smoke.ps1` pin `VYN_LINKER=$clang`;
+  `build.ps1 -Golden` passes `clang++.exe` (W2-fix).  Golden files are
+  unchanged.
+- **Checks added**: `selfhost/check_linker.ps1` (Win64) and
+  `selfhost/check_linker.sh` (Linux) compile and run `164_printf_basic`,
+  `244_import_c` and `243_import_cpp` with `VYN_LINKER` pointing at
+  `lld-link`/`ld.lld` (header fixtures skipped when no header compiler);
+  they print `SKIP` and exit 0 when no lld is installed.
+- **Manual checks on the W2 tree**:
+  - Win64 `VYN_LINKER=D:/Cpp/Clang/bin/lld-link.exe`: 164 prints
+    `n = 42` (218 112 B), 244 exits 42, 243 exits 42; output path with
+    spaces OK; `--self-link` with lld 39 003 136 B, `--version` OK,
+    compiles/runs 164; PATH with only `lld-link` and System32: 164 OK and
+    244 reports the missing header compiler; bundled `lld-link.exe` next
+    to the driver with System32-only PATH: 164 OK; no linker at all:
+    `cannot locate a linker (...)`.
+  - Linux `VYN_LINKER=/usr/bin/ld.lld-21`: 164 17 136 B prints `n = 42`,
+    244 exits 42 (17 208 B), 243 exits 42 (17 216 B); default discovery
+    without `VYN_LINKER` picked `/usr/bin/ld.lld-21` and 164 prints
+    `n = 42`; user-binary `ldd` only `libm`/`libc`/`ld-linux`;
+    `VYN_LINKER=/usr/bin/clang++` 164 OK; `--self-link` with
+    `ld.lld-21` (plus `LLVM_ROOT=/usr/lib/llvm-21`) 42 829 232 B,
+    `--version` OK, compiles/runs 164; self-link `ldd` has no
+    `libLLVM`.
+  - `check_linker.ps1`: PASS 3/3 with `D:\Cpp\Clang\bin\lld-link.exe`;
+    `check_linker.sh`: PASS 3/3 with `/usr/bin/ld.lld-20` (found by the
+    script's glob; the driver itself picks 21).
+- **Gates on the 0.7.7 tree**:
+  - Win64 `build.ps1 -SelfLink -Golden`: **BOOTSTRAP PASS**, seed/stage1/stage2/self-link
+    `C0136942…` (38 979 072 B, `vyn 0.7.7 (7f987ac4e6cb)`), golden
+    **1 211 fixtures / 14 327 checks / 0 failures**.
+  - Linux `build.sh --llvm-root /usr/lib/llvm-21 --self-link --golden`:
+    **BOOTSTRAP PASS**, seed/stage1/stage2/self-link `9379B0FD…`
+    (42 920 192 B), golden **1 227 fixtures / 14 509 checks / 0 failures**.
+  - `check_linker.ps1` with the new seed: **PASS 3/3**
+    (`D:\Cpp\Clang\bin\lld-link.exe`, header compiler `clang++.exe`);
+    `check_linker.sh`: **PASS 3/3** (`ld.lld`).
+  - `i11_binding`: **PASS 4 toolchains** (win64-clang++, win64-msvc,
+    linux-clang++, linux-g++); `o6a_abi`: **PASS 87/87**
+    (`target=x86_64-pc-windows-msvc`); `o6a_interop`: **PASS 13/13**;
+    `o6b_m1`: **PASS** (`constants=40 structs=11
+    triple=x86_64-unknown-linux-gnu elf=ok win64_default=ok`); `o6b_m3`:
+    **PASS** (`layout_constants=62 structs=29 globals=61 thunks=3 mangle=17
+    interop_lines=20`).
+  - `check_repro.ps1 -GitHash 7f987ac4e6cb`: **REPRO PASS** (91 artifacts:
+    46 object, 42 `.vym`, 3 executable; stage1 == stage2 == self-link
+    `C0136942…`, 38 979 072 B).
+  - Missing-linker diagnostic re-checked with the 0.7.7 seed and
+    `PATH=C:\Windows\System32`: exit 1, `cannot locate a linker
+    (lld-link/ld.lld/clang++); set VYN_LINKER or add one to PATH` (no
+    `INFO:` line).
+
+## W2-fix in 0.7.7 — pin VYN_LINKER after resolving LLVM root
+
+- **Problem**: `selfhost/build.ps1` exported `VYN_LINKER = $clang` before
+  `$clang` was assigned, so the variable could be empty and the driver fell
+  back to `where clang++` (only matching the harness by PATH coincidence).
+  Once W2 changed linker discovery, the golden `link` diagnostics could also
+  pick up `clang.exe` instead of the frozen `clang++` name.
+- **Fix** (separate commit, P10): move the export below the `$clang` assignment
+  and existence check; `-Golden` passes `-Linker <llvm>/bin/clang++.exe` to
+  `check_golden.ps1` (fallback `$clang`) so frozen `clang++: error` lines
+  match.  `CHANGELOG.md` records the fix under `0.7.7 / Fixed`.
+- **Fixture / golden**: unchanged.
+
+## Release 0.7.7
+
+- **Bump**: `selfhost/app/buildinfo.vyn:19`, `selfhost/build.ps1:52` (plus
+  comment) and `selfhost/build.sh:79` (plus usage) stamp `0.7.7`.
+- **Seeds**: Win64 `selfhost/bootstrap/vyn-stage0.exe`
+  `C01369425B9053F620D6F40366E691C58CE56E9EBBD28F2C1DC6676C248FDA83`
+  (38 979 072 B) and Linux `selfhost/bootstrap/linux/vyn-stage0`
+  `9379B0FD8F3CF7810D5DA8045CA1E8EF99E87FCA11BB10DBA0D12377E2AE0247`
+  (42 920 192 B), both reporting `vyn 0.7.7 (7f987ac4e6cb)`; `.sha256`
+  files and `selfhost/bootstrap/README.md` updated.
+- **Packages**: `vyn-0.7.7-linux-x64.tar.gz` `17 654 673 B` (0.7.6:
+  17 645 015 B), SHA-256 `A967EAD295A5FD9E24DAD3CDE0789753612D22D1CCA2981779741C2A3042AEFA`;
+  `vyn-0.7.7-win64.zip` `17 864 695 B` (0.7.6: 17 857 734 B), SHA-256
+  `75194B5088D8C20DFAFD82D565A5E94791D7F0777FD0FD2CB8A3179CD3C4241A`; each
+  49 files with `LICENSE-LLVM.txt` and updated `PACKAGE.txt`; verified
+  standalone: Linux package reports `vyn 0.7.7 (7f987ac4e6cb)`, `ldd` has no
+  `libLLVM`/`libz3`/`libxml2`, compiles/runs `hello.vyn` both with default
+  discovery (`ld.lld-21`) and `VYN_LINKER=/usr/bin/ld.lld-21`; Win64 package
+  reports `vyn 0.7.7 (7f987ac4e6cb)` and compiles/runs `hello.vyn` both with
+  default discovery and `VYN_LINKER=lld-link`.
+- **Unchanged**: parser/HIR/MIR/ABI/layout, semantics, `rt.o`/`rt.obj`;
+  golden Win64/Linux; tags `0.7.6` = `cadfea3`, `0.7.5` = `3ac7a5f`,
+  `0.7.4`, `0.7.3`, `0.7.2`, `0.7.1`, `0.7.0` unchanged.
+- **Release**: commit, push `main`, annotated tag `0.7.7`, GitHub Release
+  `0.7.7` with Linux/Win64 compiler assets (2027-01-01).

@@ -546,6 +546,7 @@ struct Driver {
                     char* vynrt = this.find_vynrt(argv0);
                     Linker lk;
                     lk.set_platform(this.platform_);
+                    lk.set_argv0(argv0);
                     if (self_link != 0) {
                         lk.set_self_link(1);
                         lk.collect_self_link();

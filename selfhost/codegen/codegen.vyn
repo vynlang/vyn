@@ -854,9 +854,16 @@ struct StrBuf {
 //
 //   1. temp object path next to the exe: `<dir>/<stem>__tmp.obj`;
 //   2. emit it through `ObjEmit` (the H6.3 `emitObject` mirror);
-//   3. locate the linker: `VYN_LINKER`, else the first line of
-//      `_popen("where clang++")`;
-//   4. run `"<linker>" "<obj>" -o "<exe>" "<vynrt>"` (every path quoted);
+//   3. locate the linker (W2): `VYN_LINKER`, else a bundled `lld-link.exe`
+//      / `ld.lld` next to the driver executable, else `lld-link`/`ld.lld` on
+//      PATH (on Linux only when the system CRT objects are present), else
+//      `clang++` (`where clang++` / `command -v clang++`), then `clang` (and
+//      `cc`/`gcc` on Linux);
+//   4. run the link: compiler drivers keep `"<linker>" "<obj>" -o "<exe>"
+//      "<vynrt>"` (every path quoted); `lld-link` gets a direct COFF line
+//      and `ld.lld` a direct ELF line with the system CRT objects.  With a
+//      direct lld, `import c`/`import cpp` headers are compiled by a
+//      separately probed `clang++`/`clang`/`g++`/`gcc`;
 //   5. delete the temp object on success, keep it on failure.
 //
 // H9.8 ports the `import cpp` / `import c` header objects: each local header
@@ -867,7 +874,9 @@ struct StrBuf {
 // the module objects through `add_module_object`, and the corpus does not use
 // `--crt-static`.
 //
-// `code()` values: 0 success, 1 object emission failed, 2 no linker found,
+// `code()` values: 0 success, 1 object emission failed, 2 no linker found
+// (or a prerequisite missing: ELF CRT objects for `ld.lld`, or a C/C++
+// compiler for `import c`/`import cpp` headers with direct lld),
 // 3 linker exited non-zero, 4 an `import cpp`/`import c` header failed to
 // compile. `emit_code()` is the `ObjEmit` code (1-6) when `code() == 1`.
 // `link_rc()` is the linker process exit status when `code() == 3`. `err()` is
@@ -880,6 +889,13 @@ export struct Linker {
     int64 tag;
     // O6b-M2: target platform (0 = win64, 1 = linux-x64).
     int64 platform_;
+    // W2: linker flavor of the resolved linker: 0 = compiler driver
+    // (clang++/clang/gcc, existing link line), 1 = lld-link (COFF direct),
+    // 2 = ld.lld (ELF direct).
+    int64 lkind_;
+    // W2: directory of the compiler executable (`argv[0]`), used to find a
+    // bundled `lld-link.exe` / `ld.lld` next to it.
+    char* driver_dir_;
     int64 code_;
     int64 emit_code_;
     int64 link_rc_;
@@ -1120,9 +1136,9 @@ export struct Linker {
 
     const char* linker_probe() {
 #ifdef __vyn_linux__
-        return "command -v clang++";
+        return "command -v clang++ 2>/dev/null";
 #else
-        return "where clang++";
+        return "where clang++ 2>nul";
 #endif
     }
 
@@ -1233,6 +1249,336 @@ export struct Linker {
             return r;
         } }
         unsafe { return (char*)0; }
+    }
+
+    // --- W2: linker discovery helpers --------------------------------------
+
+    // True when `s` starts with `p`.
+    bool has_prefix(const char* s, const char* p) {
+        unsafe {
+            int64 n = (int64) __vyn_strlen(s);
+            int64 m = (int64) __vyn_strlen(p);
+            if (m > n) { return false; }
+            int64 k = 0;
+            while (k < m) {
+                if (s[k] != p[k]) { return false; }
+                k = k + 1;
+            }
+        }
+        return true;
+    }
+
+    // Case-sensitive string equality without `strcmp` (Windows has no binding
+    // for it in this module).
+    bool text_equals(const char* a, const char* b) {
+        unsafe {
+            int64 n = (int64) __vyn_strlen(a);
+            int64 m = (int64) __vyn_strlen(b);
+            if (n != m) { return false; }
+            int64 k = 0;
+            while (k < n) {
+                if (a[k] != b[k]) { return false; }
+                k = k + 1;
+            }
+        }
+        return true;
+    }
+
+    // Lowercase copy of the file name part of `path` (no directory, no
+    // trailing `.exe`), used to recognise `lld-link` / `ld.lld`.
+    char* linker_base_lower(const char* path) {
+        unverified { unsafe {
+            int64 n = (int64) __vyn_strlen(path);
+            int64 sep = -1;
+            int64 i = 0;
+            while (i < n) {
+                if (path[i] == 92 || path[i] == 47) { sep = i; }
+                i = i + 1;
+            }
+            int64 start = sep + 1;
+            int64 end = n;
+            if (n - start > 4) {
+                int a = (int) path[n - 4];
+                int b = (int) path[n - 3];
+                int c = (int) path[n - 2];
+                int d = (int) path[n - 1];
+                if (a >= 65 && a <= 90) { a = a + 32; }
+                if (b >= 65 && b <= 90) { b = b + 32; }
+                if (c >= 65 && c <= 90) { c = c + 32; }
+                if (d >= 65 && d <= 90) { d = d + 32; }
+                if (a == 46 && b == 101 && c == 120 && d == 101) {
+                    end = n - 4;
+                }
+            }
+            int64 len = end - start;
+            if (len < 0) { len = 0; }
+            char* r = (char*) this.arena_.alloc_bytes(len + 1);
+            int64 k = 0;
+            while (k < len) {
+                int c2 = (int) path[start + k];
+                if (c2 >= 65 && c2 <= 90) { c2 = c2 + 32; }
+                r[k] = (char) c2;
+                k = k + 1;
+            }
+            r[len] = 0;
+            return r;
+        } }
+        unsafe { return (char*) 0; }
+    }
+
+    // 0 compiler driver (existing link line), 1 lld-link, 2 ld.lld.
+    int64 classify_linker(const char* path) {
+        unsafe {
+            char* b = this.linker_base_lower(path);
+            if (this.text_equals(b, (char*) "lld-link")) { return 1; }
+            if (this.text_equals(b, (char*) "ld.lld")) { return 2; }
+            if (this.has_prefix(b, (char*) "ld.lld-")) { return 2; }
+        }
+        return 0;
+    }
+
+    // First stdout line of a shell probe command (trimmed), or null.
+    char* popen_first_line(const char* command) {
+        unverified { unsafe {
+#ifdef __vyn_linux__
+            void* pipe = popen(command, "r");
+#else
+            void* pipe = _popen(command, "r");
+#endif
+            if (pipe == (void*) 0) {
+                return (char*) 0;
+            }
+            char* buf = (char*) this.arena_.alloc_bytes(1024);
+            char* got = fgets(buf, 1024, pipe);
+            char* found = (char*) 0;
+            if (got != (char*) 0) {
+                int64 n = (int64) __vyn_strlen(buf);
+                while (n > 0 && (buf[n - 1] == 10 || buf[n - 1] == 13)) {
+                    buf[n - 1] = 0;
+                    n = n - 1;
+                }
+                if (n > 0) {
+                    found = this.arena_dup(buf);
+                }
+            }
+            this.close_pipe(pipe);
+            return found;
+        } }
+        unsafe { return (char*) 0; }
+    }
+
+    // W2: remember the driver executable directory so a bundled `lld-link.exe`
+    // / `ld.lld` placed next to it is found without searching PATH.
+    void set_argv0(const char* p) {
+        unsafe {
+            int64 n = (int64) __vyn_strlen(p);
+            int64 sep = -1;
+            int64 i = 0;
+            while (i < n) {
+                if (p[i] == 92 || p[i] == 47) { sep = i; }
+                i = i + 1;
+            }
+            int64 dl = 0;
+            if (sep == 0) { dl = 1; }
+            if (sep > 0) { dl = sep; }
+            char* r = (char*) this.arena_.alloc_bytes(dl + 1);
+            if (dl == 1 && sep == 0) {
+                r[0] = p[0];
+            } else {
+                int64 k = 0;
+                while (k < dl) { r[k] = p[k]; k = k + 1; }
+            }
+            r[dl] = 0;
+            this.driver_dir_ = r;
+        }
+    }
+
+    // Directory part of an absolute path (for `gcc -print-file-name` output).
+    char* dir_of_slash(const char* p) {
+        unverified { unsafe {
+            int64 n = (int64) __vyn_strlen(p);
+            int64 sep = -1;
+            int64 i = 0;
+            while (i < n) {
+                if (p[i] == 92 || p[i] == 47) { sep = i; }
+                i = i + 1;
+            }
+            if (sep < 0) { return this.arena_dup(""); }
+            if (sep == 0) { return this.arena_dup("/"); }
+            char* r = (char*) this.arena_.alloc_bytes(sep + 1);
+            int64 k = 0;
+            while (k < sep) { r[k] = p[k]; k = k + 1; }
+            r[sep] = 0;
+            return r;
+        } }
+        unsafe { return (char*) 0; }
+    }
+
+    // W2: `import c` / `import cpp` headers need a compiler driver even when
+    // the linker itself is lld-link/ld.lld.  Probed only when headers exist.
+    char* find_header_compiler() {
+        unsafe {
+#ifdef __vyn_linux__
+            return this.popen_first_line((char*) "command -v clang++ 2>/dev/null || command -v clang 2>/dev/null || command -v g++ 2>/dev/null || command -v gcc 2>/dev/null");
+#else
+            return this.popen_first_line((char*) "where clang++ 2>nul || where clang 2>nul");
+#endif
+        }
+        unsafe { return (char*) 0; }
+    }
+
+#ifdef __vyn_linux__
+    // --- W2: Linux ELF CRT discovery for direct `ld.lld` linking -----------
+
+    bool elf_has_crt(const char* dir) {
+        if (this.file_exists(this.join2(dir, "crt1.o")) &&
+            this.file_exists(this.join2(dir, "crti.o")) &&
+            this.file_exists(this.join2(dir, "crtn.o"))) {
+            return true;
+        }
+        return false;
+    }
+
+    char* elf_crt_dir() {
+        unverified { unsafe {
+            char* d = (char*) "/usr/lib/x86_64-linux-gnu";
+            if (this.elf_has_crt(d)) { return d; }
+            d = (char*) "/lib/x86_64-linux-gnu";
+            if (this.elf_has_crt(d)) { return d; }
+            d = (char*) "/usr/lib64";
+            if (this.elf_has_crt(d)) { return d; }
+            d = (char*) "/lib64";
+            if (this.elf_has_crt(d)) { return d; }
+            d = (char*) "/usr/lib";
+            if (this.elf_has_crt(d)) { return d; }
+            d = (char*) "/lib";
+            if (this.elf_has_crt(d)) { return d; }
+            return (char*) 0;
+        } }
+        unsafe { return (char*) 0; }
+    }
+
+    // Directory holding `crtbegin.o` / `crtend.o` / `libgcc*`: ask the
+    // system compiler first, then fall back to the usual Debian layout.
+    char* elf_gcc_dir() {
+        unverified { unsafe {
+            int64 q = 0;
+            while (q < 4) {
+                char* cmd = (char*) "gcc -print-file-name=crtbegin.o 2>/dev/null";
+                if (q == 1) { cmd = (char*) "cc -print-file-name=crtbegin.o 2>/dev/null"; }
+                if (q == 2) { cmd = (char*) "clang -print-file-name=crtbegin.o 2>/dev/null"; }
+                if (q == 3) { cmd = (char*) "clang++ -print-file-name=crtbegin.o 2>/dev/null"; }
+                char* out = this.capture_cmd(cmd);
+                this.trim_end(out);
+                if (out[0] == 47 && this.file_exists(out)) {
+                    return this.dir_of_slash(out);
+                }
+                q = q + 1;
+            }
+            int64 v = 22;
+            while (v >= 10) {
+                StrBuf sb;
+                sb.setup(48);
+                sb.add("/usr/lib/gcc/x86_64-linux-gnu/");
+                sb.add_int(v);
+                char* vd = this.arena_dup(sb.str());
+                sb.release();
+                if (this.file_exists(this.join2(vd, "crtbegin.o"))) {
+                    return vd;
+                }
+                v = v - 1;
+            }
+            return (char*) 0;
+        } }
+        unsafe { return (char*) 0; }
+    }
+
+    char* elf_dynlinker() {
+        unverified { unsafe {
+            char* p = (char*) "/lib64/ld-linux-x86-64.so.2";
+            if (this.file_exists(p)) { return p; }
+            p = (char*) "/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2";
+            if (this.file_exists(p)) { return p; }
+            p = (char*) "/usr/lib64/ld-linux-x86-64.so.2";
+            if (this.file_exists(p)) { return p; }
+            p = (char*) "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2";
+            if (this.file_exists(p)) { return p; }
+            return (char*) 0;
+        } }
+        unsafe { return (char*) 0; }
+    }
+#endif
+
+    // W2: convert one rendered self-link fragment for direct `lld-link`.
+    // Returns the text to append (without the leading space), or "" to skip.
+    char* coff_extra(const char* frag) {
+        unverified { unsafe {
+            if (frag[0] == 0) { return this.arena_dup(""); }
+            if (frag[0] == 34) { return this.arena_dup(frag); }
+            if (this.text_equals(frag, (char*) "-Wl,/Brepro")) {
+                return this.arena_dup("");  // /Brepro is already on the line
+            }
+            if (this.has_prefix(frag, (char*) "-Wl,")) {
+                return this.arena_dup(frag + 4);
+            }
+            if (this.has_prefix(frag, (char*) "-l") && frag[2] != 0) {
+                StrBuf sb;
+                sb.setup((unsigned long long) (__vyn_strlen(frag) + 16));
+                sb.add("/defaultlib:");
+                sb.add(frag + 2);
+                char* r = this.arena_dup(sb.str());
+                sb.release();
+                return r;
+            }
+            return this.arena_dup(frag);
+        } }
+        unsafe { return (char*) 0; }
+    }
+
+    // W2: convert one rendered self-link fragment for direct `ld.lld`.
+    // `-Wl,<flags>` loses the wrapper, `-Wl,-rpath,<dir>` becomes
+    // `-rpath=<dir>`, and duplicate `-no-pie` is skipped.
+    char* elf_extra(const char* frag) {
+        unverified { unsafe {
+            if (frag[0] == 0) { return this.arena_dup(""); }
+            if (frag[0] == 34) { return this.arena_dup(frag); }
+            if (this.text_equals(frag, (char*) "-no-pie")) {
+                return this.arena_dup("");
+            }
+            if (this.has_prefix(frag, (char*) "-Wl,")) {
+                char* rest = (char*) frag;
+                rest = rest + 4;
+                if (this.has_prefix(rest, (char*) "-rpath,")) {
+                    StrBuf sb;
+                    sb.setup((unsigned long long) (__vyn_strlen(frag) + 16));
+                    sb.add("-rpath=");
+                    sb.add(rest + 7);
+                    StrBuf q;
+                    q.setup((unsigned long long) (__vyn_strlen(sb.str()) + 8));
+                    q.add_quoted(sb.str());
+                    char* r = this.arena_dup(q.str());
+                    q.release();
+                    sb.release();
+                    return r;
+                }
+                StrBuf sb;
+                sb.setup((unsigned long long) (__vyn_strlen(rest) + 8));
+                int64 i = 0;
+                while (rest[i] != 0) {
+                    if (rest[i] == 44) {
+                        sb.add_char(32);
+                    } else {
+                        sb.add_char(rest[i]);
+                    }
+                    i = i + 1;
+                }
+                char* r = this.arena_dup(sb.str());
+                sb.release();
+                return r;
+            }
+            return this.arena_dup(frag);
+        } }
+        unsafe { return (char*) 0; }
     }
 
     // `list` is a space-separated lowercase list; exact token match.
@@ -1571,39 +1917,79 @@ export struct Linker {
         return 1;
     }
 
-    // `VYN_LINKER` first, then `where clang++` (codegen.cpp:2830-2860).
-    // Returns an owned copy, or null when neither yields a path.
+    // W2: `VYN_LINKER` first, then a bundled `lld-link` / `ld.lld` next to
+    // the compiler executable, then the system `lld-link` / `ld.lld`, then
+    // `clang++` (codegen.cpp:2830-2860 for the original probe), then `clang`
+    // (and `cc`/`gcc` on Linux).  Returns an owned copy, or null when none
+    // yields a path; sets `lkind_` for the resolved linker.
     char* find_linker() {
         unverified { unsafe {
+            this.lkind_ = 0;
             char* env = getenv("VYN_LINKER");
             if (env != (char*) 0 && env[0] != 0) {
-                return this.arena_dup(env);
+                char* p = this.arena_dup(env);
+                this.lkind_ = this.classify_linker(p);
+                return p;
             }
 
+            // W2: a bundled linker ships next to the driver executable.
+            char* dd = this.driver_dir_;
+            if (dd != (char*) 0 && dd[0] != 0) {
 #ifdef __vyn_linux__
-            void* pipe = popen(this.linker_probe(), "r");
+                char* bcand = this.join2(dd, "ld.lld");
 #else
-            void* pipe = _popen(this.linker_probe(), "r");
+                char* bcand = this.join2(dd, "lld-link.exe");
 #endif
-            if (pipe == (void*) 0) {
-                return (char*) 0;
-            }
-            char* buf = (char*) this.arena_.alloc_bytes(1024);
-            char* got = fgets(buf, 1024, pipe);
-            char* found = (char*) 0;
-            if (got != (char*) 0) {
-                int64 n = (int64) __vyn_strlen(buf);
-                while (n > 0 && (buf[n - 1] == 10 || buf[n - 1] == 13)) {
-                    buf[n - 1] = 0;
-                    n = n - 1;
-                }
-                if (n > 0) {
-                    found = this.arena_dup(buf);
+                if (this.file_exists(bcand)) {
+                    this.lkind_ = this.classify_linker(bcand);
+                    return bcand;
                 }
             }
-            this.close_pipe(pipe);
-            return found;
+
+            // W2: system lld before clang++ (no LLVM needed just to link).
+#ifdef __vyn_linux__
+            char* lld = this.popen_first_line((char*) "command -v ld.lld 2>/dev/null || command -v ld.lld-22 2>/dev/null || command -v ld.lld-21 2>/dev/null || command -v ld.lld-20 2>/dev/null || command -v ld.lld-19 2>/dev/null || command -v ld.lld-18 2>/dev/null || command -v ld.lld-17 2>/dev/null || command -v ld.lld-16 2>/dev/null || command -v ld.lld-15 2>/dev/null || command -v ld.lld-14 2>/dev/null");
+#else
+            char* lld = this.popen_first_line((char*) "where lld-link 2>nul");
+#endif
+            if (lld != (char*) 0 && lld[0] != 0) {
+                int64 k = this.classify_linker(lld);
+                if (k == 1) {
+                    this.lkind_ = 1;
+                    return lld;
+                }
+                if (k == 2) {
+#ifdef __vyn_linux__
+                    char* cd = this.elf_crt_dir();
+                    char* gd = this.elf_gcc_dir();
+                    char* dl = this.elf_dynlinker();
+                    if (cd != (char*) 0 && gd != (char*) 0 && dl != (char*) 0) {
+                        this.lkind_ = 2;
+                        return lld;
+                    }
+#endif
+                }
+            }
+
+            // Compiler driver fallback: clang++ first (original probe), then
+            // clang and (on Linux) cc/gcc.
+            char* lk = this.popen_first_line(this.linker_probe());
+            if (lk != (char*) 0 && lk[0] != 0) {
+                this.lkind_ = this.classify_linker(lk);
+                return lk;
+            }
+#ifdef __vyn_linux__
+            lk = this.popen_first_line((char*) "command -v clang 2>/dev/null || command -v cc 2>/dev/null || command -v gcc 2>/dev/null");
+#else
+            lk = this.popen_first_line((char*) "where clang 2>nul");
+#endif
+            if (lk != (char*) 0 && lk[0] != 0) {
+                this.lkind_ = 0;
+                return lk;
+            }
+            return (char*) 0;
         } }
+        unsafe { return (char*) 0; }
     }
 
     int link_text(const char* ir, unsigned long long len, const char* exe_path,
@@ -1634,21 +2020,64 @@ export struct Linker {
             if (linker == (char*) 0 || linker[0] == 0) {
                 remove(obj_path);
                 this.code_ = 2;
-                this.err_ = "cannot locate a linker (clang++); set VYN_LINKER or add clang++ to PATH";
+                this.err_ = "cannot locate a linker (lld-link/ld.lld/clang++); set VYN_LINKER or add one to PATH";
                 return 2;
             }
+
+            // W2: direct `ld.lld` needs the system C runtime (CRT objects,
+            // `crtbegin.o`/`crtend.o`, the ELF interpreter) just like clang++
+            // would pass to it.
+            char* crt1 = (char*) 0;
+            char* crti = (char*) 0;
+            char* crtn = (char*) 0;
+            char* crtbegin = (char*) 0;
+            char* crtend = (char*) 0;
+            char* gcc_dir = (char*) 0;
+            char* crt_dir = (char*) 0;
+            char* dyn_linker = (char*) 0;
+#ifdef __vyn_linux__
+            if (this.lkind_ == 2) {
+                crt_dir = this.elf_crt_dir();
+                gcc_dir = this.elf_gcc_dir();
+                dyn_linker = this.elf_dynlinker();
+                if (crt_dir == (char*) 0 || gcc_dir == (char*) 0 ||
+                    dyn_linker == (char*) 0) {
+                    remove(obj_path);
+                    this.code_ = 2;
+                    this.err_ = "cannot locate the system C runtime (crt1.o/crti.o/crtn.o, crtbegin.o, ld-linux-x86-64.so.2) required by ld.lld; install the C runtime development files or set VYN_LINKER to a compiler driver such as clang++";
+                    return 2;
+                }
+                crt1 = this.join2(crt_dir, "crt1.o");
+                crti = this.join2(crt_dir, "crti.o");
+                crtn = this.join2(crt_dir, "crtn.o");
+                crtbegin = this.join2(gcc_dir, "crtbegin.o");
+                crtend = this.join2(gcc_dir, "crtend.o");
+            }
+#endif
 
             // 3b) H9.8: compile the `import cpp` / `import c` headers into
             //     temporary objects (codegen.cpp:2869-2960).  The objects are
             //     linked after the program object and before the modules.
+            //     W2: when the linker is lld-link/ld.lld (not a compiler
+            //     driver), a separate C/C++ compiler is probed only here.
             int64 ntot = this.ncpph_ + this.nch_;
+            char* hcomp = linker;
+            if (ntot > 0 && this.lkind_ != 0) {
+                hcomp = this.find_header_compiler();
+                if (hcomp == (char*) 0 || hcomp[0] == 0) {
+                    remove(obj_path);
+                    this.code_ = 2;
+                    this.err_ = "cannot locate a C/C++ compiler (clang++/clang/gcc) to compile import c/cpp headers; set VYN_LINKER to a compiler driver or add clang++ to PATH";
+                    return 2;
+                }
+            }
             char** hobj = (char**) this.arena_.alloc_bytes((int64) ((ntot + 1) * 8));
             int64 nh = 0;
             int64 hk = 0;
             while (hk < this.ncpph_) {
                 char* hv = this.cpph_[hk];
                 char* op = this.header_obj_path(exe_path, hk, 1);
-                int64 hrc = this.compile_header(linker, hv, op, 1);
+                int64 hrc = this.compile_header(hcomp, hv, op, 1);
                 if (hrc != 0) {
                     StrBuf m;
                     m.setup((unsigned long long) (__vyn_strlen(hv) +
@@ -1679,7 +2108,7 @@ export struct Linker {
             while (hk < this.nch_) {
                 char* hv = this.ch_[hk];
                 char* op = this.header_obj_path(exe_path, hk, 0);
-                int64 hrc = this.compile_header(linker, hv, op, 0);
+                int64 hrc = this.compile_header(hcomp, hv, op, 0);
                 if (hrc != 0) {
                     StrBuf m;
                     m.setup((unsigned long long) (__vyn_strlen(hv) +
@@ -1710,63 +2139,152 @@ export struct Linker {
             // 4) Build the command line: "linker" "obj" ["mods"...] -o "exe"
             //    ["vynrt"], or with `--self-link` the harness spelling
             //    "linker" "obj" ["mods"...] "vynrt" [extras] -o "exe".
+            //    W2: lld-link / ld.lld get a direct, driver-less command line
+            //    (COFF options or ELF CRT/standard-library sequence); the
+            //    clang++/clang/gcc compiler-driver branch is unchanged.
             StrBuf cmd;
             cmd.setup(256);
-            cmd.add_quoted(linker);
-            cmd.add_char(32);
-            cmd.add_quoted(obj_path);
-            // H9.8: header objects first (codegen.cpp:2999-3004).
             int64 ho = 0;
-            while (ho < nh) {
-                cmd.add_char(32);
-                cmd.add_quoted(hobj[ho]);
-                ho = ho + 1;
-            }
-            // D1: imported module objects, before `-o` (codegen.cpp:3005-3008).
-            int64 mo = 0;
-            while (mo < this.nmod_) {
-                cmd.add_char(32);
-                cmd.add_quoted(this.mods_[mo]);
-                mo = mo + 1;
-            }
             char* rt = (char*) vynrt_lib;
-            if (this.self_link_ != 0) {
-                // H9.4: the harness link line is
-                //   <objs> <rt.obj> <llvm libs> <system libs> -Wl,/Brepro -o <exe>
-                // so `-o` moves to the end and the collected extras follow the
-                // runtime.
+            if (this.lkind_ == 1) {
+                // W2: direct COFF link with lld-link.
+                cmd.add_quoted(linker);
+                cmd.add(" /nologo /Brepro /subsystem:console /out:");
+                cmd.add_quoted(exe_path);
+                cmd.add_char(32);
+                cmd.add_quoted(obj_path);
+                while (ho < nh) {
+                    cmd.add_char(32);
+                    cmd.add_quoted(hobj[ho]);
+                    ho = ho + 1;
+                }
+                int64 mo1 = 0;
+                while (mo1 < this.nmod_) {
+                    cmd.add_char(32);
+                    cmd.add_quoted(this.mods_[mo1]);
+                    mo1 = mo1 + 1;
+                }
                 if (rt != (char*) 0 && rt[0] != 0) {
                     cmd.add_char(32);
                     cmd.add_quoted(vynrt_lib);
                 }
-                int64 ex = 0;
-                while (ex < this.nextra_) {
-                    cmd.add_char(32);
-                    cmd.add(this.extra_[ex]);
-                    ex = ex + 1;
+                int64 ex1 = 0;
+                while (ex1 < this.nextra_) {
+                    char* tok = this.coff_extra(this.extra_[ex1]);
+                    if (tok != (char*) 0 && tok[0] != 0) {
+                        cmd.add_char(32);
+                        cmd.add(tok);
+                    }
+                    ex1 = ex1 + 1;
                 }
-                cmd.add(" -o ");
+                cmd.add(" /defaultlib:libcmt /defaultlib:oldnames");
+            } else if (this.lkind_ == 2) {
+                // W2: direct ELF link with ld.lld (CRT objects from the
+                // system before the program objects, standard libraries
+                // after the program/runtime/self-link libraries, crtend/crtn
+                // last).
+                cmd.add_quoted(linker);
+                cmd.add(" --hash-style=gnu --build-id --eh-frame-hdr -m elf_x86_64 -dynamic-linker ");
+                cmd.add_quoted(dyn_linker);
+                cmd.add(" -no-pie -o ");
                 cmd.add_quoted(exe_path);
+                cmd.add_char(32);
+                cmd.add_quoted(crt1);
+                cmd.add_char(32);
+                cmd.add_quoted(crti);
+                cmd.add_char(32);
+                cmd.add_quoted(crtbegin);
+                cmd.add(" -L");
+                cmd.add(gcc_dir);
+                cmd.add(" -L");
+                cmd.add(crt_dir);
+                cmd.add(" -L/usr/lib64 -L/lib -L/usr/lib");
+                cmd.add_char(32);
+                cmd.add_quoted(obj_path);
+                while (ho < nh) {
+                    cmd.add_char(32);
+                    cmd.add_quoted(hobj[ho]);
+                    ho = ho + 1;
+                }
+                int64 mo2 = 0;
+                while (mo2 < this.nmod_) {
+                    cmd.add_char(32);
+                    cmd.add_quoted(this.mods_[mo2]);
+                    mo2 = mo2 + 1;
+                }
+                if (rt != (char*) 0 && rt[0] != 0) {
+                    cmd.add_char(32);
+                    cmd.add_quoted(vynrt_lib);
+                }
+                int64 ex2 = 0;
+                while (ex2 < this.nextra_) {
+                    char* tok = this.elf_extra(this.extra_[ex2]);
+                    if (tok != (char*) 0 && tok[0] != 0) {
+                        cmd.add_char(32);
+                        cmd.add(tok);
+                    }
+                    ex2 = ex2 + 1;
+                }
+                cmd.add(" -lm --as-needed -lstdc++ --no-as-needed -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc");
+                cmd.add_char(32);
+                cmd.add_quoted(crtend);
+                cmd.add_char(32);
+                cmd.add_quoted(crtn);
             } else {
-                // H9.7: every link is reproducible.  `/Brepro` makes lld use a
-                // hash of the contents instead of the current time for the PE
-                // header, so the same object files always produce the same
-                // executable (the oracle leaves the timestamp in).  The flag
-                // sits before `-o`, like the self-link extras above.
-#ifndef __vyn_linux__
-                cmd.add(" -Wl,/Brepro");
-#else
-                cmd.add(" -no-pie");
-#endif
-                cmd.add(" -o ");
-                cmd.add_quoted(exe_path);
-                if (rt != (char*) 0 && rt[0] != 0) {
+                cmd.add_quoted(linker);
+                cmd.add_char(32);
+                cmd.add_quoted(obj_path);
+                // H9.8: header objects first (codegen.cpp:2999-3004).
+                while (ho < nh) {
                     cmd.add_char(32);
-                    cmd.add_quoted(vynrt_lib);
+                    cmd.add_quoted(hobj[ho]);
+                    ho = ho + 1;
                 }
-#ifdef __vyn_linux__
-                cmd.add(" -lm");
+                // D1: imported module objects, before `-o` (codegen.cpp:3005-3008).
+                int64 mo = 0;
+                while (mo < this.nmod_) {
+                    cmd.add_char(32);
+                    cmd.add_quoted(this.mods_[mo]);
+                    mo = mo + 1;
+                }
+                if (this.self_link_ != 0) {
+                    // H9.4: the harness link line is
+                    //   <objs> <rt.obj> <llvm libs> <system libs> -Wl,/Brepro -o <exe>
+                    // so `-o` moves to the end and the collected extras follow the
+                    // runtime.
+                    if (rt != (char*) 0 && rt[0] != 0) {
+                        cmd.add_char(32);
+                        cmd.add_quoted(vynrt_lib);
+                    }
+                    int64 ex = 0;
+                    while (ex < this.nextra_) {
+                        cmd.add_char(32);
+                        cmd.add(this.extra_[ex]);
+                        ex = ex + 1;
+                    }
+                    cmd.add(" -o ");
+                    cmd.add_quoted(exe_path);
+                } else {
+                    // H9.7: every link is reproducible.  `/Brepro` makes lld use a
+                    // hash of the contents instead of the current time for the PE
+                    // header, so the same object files always produce the same
+                    // executable (the oracle leaves the timestamp in).  The flag
+                    // sits before `-o`, like the self-link extras above.
+#ifndef __vyn_linux__
+                    cmd.add(" -Wl,/Brepro");
+#else
+                    cmd.add(" -no-pie");
 #endif
+                    cmd.add(" -o ");
+                    cmd.add_quoted(exe_path);
+                    if (rt != (char*) 0 && rt[0] != 0) {
+                        cmd.add_char(32);
+                        cmd.add_quoted(vynrt_lib);
+                    }
+#ifdef __vyn_linux__
+                    cmd.add(" -lm");
+#endif
+                }
             }
             // Copy into the Linker arena so `cmd()` stays valid until
             // `release()`.

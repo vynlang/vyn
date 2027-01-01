@@ -121,13 +121,13 @@ if (-not (Test-LlvmRoot $LlvmRoot)) {
 # the authoritative installation.  `VYN_LINKER` (when set) pins the driver to
 # the same clang++ the harness links with.
 $env:LLVM_ROOT = $LlvmRoot
-if (-not $env:VYN_LINKER) { $env:VYN_LINKER = $clang }
 
 $clang = Join-Path $LlvmRoot "bin\clang.exe"
 $llvmConfig = Join-Path $LlvmRoot "bin\llvm-config.exe"
 $llvmLib = Join-Path $LlvmRoot "lib"
 if (-not (Test-Path -LiteralPath $clang)) { Fail ("clang not found: " + $clang) }
 if (-not (Test-Path -LiteralPath $llvmConfig)) { Fail ("llvm-config not found: " + $llvmConfig) }
+if (-not $env:VYN_LINKER) { $env:VYN_LINKER = $clang }
 
 $tempBase = $TempRoot
 if ($tempBase -eq "") { $tempBase = [System.IO.Path]::GetTempPath() }
@@ -508,9 +508,14 @@ if ($Golden) {
         }
     }
     # check_golden.ps1 uses PowerShell 7's `ForEach-Object -Parallel` for its
-    # worker pool, so spawn `pwsh`, not Windows PowerShell 5.1.
+    # worker pool, so spawn `pwsh`, not Windows PowerShell 5.1.  W2-fix: pass
+    # clang++ explicitly so the inherited `VYN_LINKER` (clang.exe) does not
+    # change the linker name in the frozen `link` diagnostics (`clang++: error`).
+    $goldenLinker = Join-Path $LlvmRoot "bin\clang++.exe"
+    if (-not (Test-Path -LiteralPath $goldenLinker)) { $goldenLinker = $clang }
     & pwsh -NoProfile -File $check -Driver $stage1Exe `
-           -Runtime $vynrt -VymDir $vymDir -TempRoot (Join-Path $runDir "golden")
+           -Runtime $vynrt -VymDir $vymDir -Linker $goldenLinker `
+           -TempRoot (Join-Path $runDir "golden")
     if ($LASTEXITCODE -ne 0) { Fail ("golden check failed (exit " + $LASTEXITCODE + ")") }
 }
 

@@ -1850,3 +1850,19 @@ bản Linux và bump version/seed.
   khi so; `check_golden.sh` hết cảnh báo giả, các check golden không đổi
   (`checks: 14509, failures: 0`).
 - **Fixture / golden**: không đổi. `rt.o` và manifest giữ nguyên.
+
+## 0.7.7 — 2027-01-01
+
+### Fixed
+
+#### `W2-fix` — `build.ps1` gán `VYN_LINKER` sau khi đã xác định `$clang`
+
+- **Cũ**: `selfhost/build.ps1` export `VYN_LINKER = $clang` khi `$clang` chưa
+  được gán (dòng export đứng trước `$clang = Join-Path $LlvmRoot "bin\clang.exe"`),
+  nên biến rỗng/không được đặt; driver phải tự dò `where clang++` (chỉ trùng
+  với harness vì cùng nằm trên `PATH`). Không ảnh hưởng golden.
+- **Mới**: chuyển export xuống sau khi `$clang` được gán (và kiểm tồn tại), để
+  harness và driver dùng chung đúng một `clang.exe`; lệnh `-Golden` truyền
+  `-Linker <llvm>/bin/clang++.exe` cho `check_golden.ps1` để tên linker trong
+  chẩn đoán `link` giữ `clang++: error` như golden.
+- **Fixture / golden**: không đổi.
